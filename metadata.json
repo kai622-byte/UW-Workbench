@@ -1,0 +1,80 @@
+{
+  "cli_version": "0.13.4",
+  "checkpoint_id": "01M9E5FCV6XAVNMGKS3VVGX2QB",
+  "strategy": "manual-commit",
+  "branch": "worktree-agent-a802af75b239d7b58",
+  "checkpoints_count": 1,
+  "files_touched": [
+    "web/src/components/AddBrokerForm.test.tsx",
+    "web/src/components/AppShell.test.tsx",
+    "web/src/components/ResolveEmailForm.test.tsx",
+    "web/src/components/SuggestPanel.test.tsx",
+    "web/src/components/ui/shared-pieces.test.tsx",
+    "web/src/lib/api/client.test.ts",
+    "web/src/lib/theme.test.tsx",
+    "web/src/pages/Brief.test.tsx",
+    "web/src/pages/Email.test.tsx",
+    "web/src/pages/Intake.test.tsx",
+    "web/src/pages/Review.test.tsx",
+    "web/src/pages/Suggestions.test.tsx",
+    "web/src/pages/WorkQueue.test.tsx",
+    "web/src/pages/cuo/brokers.test.tsx",
+    "web/src/pages/cuo/guide.test.tsx",
+    "web/src/pages/cuo/replay.test.tsx",
+    "web/src/pages/cuo/rules/table.test.tsx",
+    "web/src/pages/cuo/score.test.tsx",
+    "web/src/pages/portfolio/exposure-book.test.tsx",
+    "web/src/pages/portfolio/premium.test.tsx",
+    "web/src/pages/portfolio/producers.test.tsx",
+    "web/src/pages/submission/agent.test.tsx",
+    "web/src/pages/submission/clearance.test.tsx",
+    "web/src/pages/submission/exposure.test.tsx",
+    "web/src/pages/submission/flags.test.tsx",
+    "web/src/pages/submission/index.test.tsx",
+    "web/src/pages/submission/key-figures.test.tsx",
+    "web/src/pages/submission/layout.test.tsx",
+    "web/src/pages/submission/risk/loss-history.test.tsx",
+    "web/src/pages/submission/risk/loss-runs.test.tsx",
+    "web/src/pages/submission/summary.test.tsx",
+    "web/src/pages/submission/triage.test.tsx",
+    "web/src/test/setup.ts"
+  ],
+  "sessions": [
+    {
+      "metadata": "/0/metadata.json",
+      "transcript": "/0/full.jsonl",
+      "compact_transcript": "/0/transcript.jsonl",
+      "content_hash": "/0/content_hash.txt",
+      "prompt": ""
+    }
+  ],
+  "token_usage": {
+    "input_tokens": 0,
+    "cache_creation_tokens": 0,
+    "cache_read_tokens": 0,
+    "output_tokens": 0,
+    "api_call_count": 0,
+    "subagent_tokens": {
+      "input_tokens": 46,
+      "cache_creation_tokens": 16906,
+      "cache_read_tokens": 4849673,
+      "output_tokens": 9512,
+      "api_call_count": 23
+    },
+    "subagent_tokens_complete": true
+  },
+  "redaction": {
+    "replacements": 287,
+    "layers": {
+      "betterleaks": 20,
+      "connection_string": 0,
+      "credential_key": 0,
+      "credential_value": 4,
+      "credentialed_uri": 2,
+      "entropy": 264,
+      "key_context": 1,
+      "provider_token": 0,
+      "shell_stdin": 0
+    }
+  }
+}
