@@ -1,0 +1,47 @@
+{
+  "cli_version": "0.13.4",
+  "checkpoint_id": "01M9DACCJQ8B9DRHV7BXY27G3F",
+  "strategy": "manual-commit",
+  "branch": "kai622-byte/suggest-feature-notification-clarity",
+  "checkpoints_count": 3,
+  "files_touched": [
+    ".env.example",
+    "api/app/config.py",
+    "api/app/main.py",
+    "api/app/schemas.py",
+    "api/app/suggestions/mail.py",
+    "api/tests/conftest.py",
+    "api/tests/test_auth.py",
+    "api/tests/test_suggestion_mail.py"
+  ],
+  "sessions": [
+    {
+      "metadata": "/0/metadata.json",
+      "transcript": "/0/full.jsonl",
+      "compact_transcript": "/0/transcript.jsonl",
+      "content_hash": "/0/content_hash.txt",
+      "prompt": "/0/prompt.txt"
+    }
+  ],
+  "token_usage": {
+    "input_tokens": 2,
+    "cache_creation_tokens": 4274,
+    "cache_read_tokens": 633222,
+    "output_tokens": 2344,
+    "api_call_count": 1
+  },
+  "redaction": {
+    "replacements": 148,
+    "layers": {
+      "betterleaks": 0,
+      "connection_string": 0,
+      "credential_key": 0,
+      "credential_value": 14,
+      "credentialed_uri": 0,
+      "entropy": 133,
+      "key_context": 1,
+      "provider_token": 0,
+      "shell_stdin": 0
+    }
+  }
+}

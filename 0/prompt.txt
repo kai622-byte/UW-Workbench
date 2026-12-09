@@ -1,0 +1,226 @@
+<task-notification>
+<task-id>a91f4407b16649d17</task-id>
+<tool-use-id>toolu_01YBguT2yxD6ThRbUKKaEnAS</tool-use-id>
+<output-file>/private/tmp/claude-501/-Users-kai622-orca-workspaces-uw-workbench-telescopefish/6b2dfaf9-ad2a-483e-9290-cfb50a6d33d6/tasks/a91f4407b16649d17.output</output-file>
+<status>completed</status>
+<summary>Agent "U1: governing texts" finished</summary>
+<note>A task-notification fires each time this agent stops with no live background children of its own. The user can send it another message and resume it, so the same task-id may notify more than once.</note>
+<result>Unit U1 is done: the ruling is recorded as point 74, and the governing texts are corrected. Nothing is committed and I made no Git writes, apart from one `git fetch` at the start, which moved no branch and touched no index. I did not run pytest. Instead I ran a standalone copy of the file-only checks in `api/tests/test_review_pack.py` (citations, decision rows, host and identifier scan), which imports nothing from the repo. It found 748 citations and 279 decision rows, with no problems. No email address or mail domain appears anywhere in my changes.
+
+**(a) Files changed**
+- `/Users/kai622/orca/workspaces/uw-workbench/telescopefish/docs/plan.md`
+- `/Users/kai622/orca/workspaces/uw-workbench/telescopefish/AGENTS.md`
+- `/Users/kai622/orca/workspaces/uw-workbench/telescopefish/docs/screens.md`
+- `/Users/kai622/orca/workspaces/uw-workbench/telescopefish/docs/contracts/depth.md`
+- `/Users/kai622/orca/workspaces/uw-workbench/telescopefish/docs/review-pack/threat-model.md`
+- `/Users/kai622/orca/workspaces/uw-workbench/telescopefish/docs/review-pack/data-flow.md`
+- `/Users/kai622/orca/workspaces/uw-workbench/telescopefish/docs/review-pack/data-flow.mmd`
+- `/Users/kai622/orca/workspaces/uw-workbench/telescopefish/docs/review-pack/data-flow.png`
+- `/Users/kai622/orca/workspaces/uw-workbench/telescopefish/docs/review-pack/data-flow.svg`
+- `/Users/kai622/orca/workspaces/uw-workbench/telescopefish/docs/review-pack/data-flow.excalidraw`
+- `/Users/kai622/orca/workspaces/uw-workbench/telescopefish/docs/review-pack/decisions.md`
+
+**(b) The seven steps**
+1. **`docs/plan.md`:** point 74 is the last item of section 14, after point 73. Its heading is "Suggestions go as written, with pasted screenshots, to one inbox by email".
+   - It opens with no record, field, permission or migration; the route that changes and the route that goes; the list and health fields; and the model task that goes.
+   - It then gives the owner's four points (a) to (d) and the narrow exception: not way C of depth contract section 10, not a notification, not an outside source.
+   - Everything after (a) to (d) is marked "proposed, built as proposed until the owner says otherwise", following points 56 to 58.
+   - I rewrote the Step 5 "Suggestions" paragraph and added a pointer to point 74 in section 2 "Sending anything to a broker" and in design decisions 16 and 17. Their headings are unchanged, and the dated 18 November entries are untouched.
+   - Beyond the brief, I added a "Suggestion mail" row to the section 7 architecture table. The "Mail" row there listed only Graph.
+2. **`AGENTS.md`:** both bold headings are unchanged word for word.
+   - After the broker heading: the one exception, `app/suggestions/mail.py` as the only sender, its recipient only `SUGGESTION_INBOX`, no model, not part of `app/outside/`, and the inbox's address never written into the repository.
+   - In the unattended-work rule: a suggestion's email is started by the person and is not a notification from unattended work.
+3. **`docs/screens.md`:** I rewrote "Suggestions (depth contract)" and added "The owner's changes of 9 December 2026" after the 8 December sections. It has:
+   - a sketch of the panel, with all the proposed words from `suggestion-words.md`, marked as the owner's to change;
+   - a sketch of the readers' list, with the email-state words and the withdraw line;
+   - the mail's make-up.
+4. **`docs/contracts/depth.md`:** I corrected the section 3 action row and the section 4.2 `suggestion` row, and added "## 22. Amendment: suggestions by email (the owner, 9 December 2026)" with points SM1 to SM14:
+   - SM1 sent as written; SM2 routes; SM3 the record unchanged; SM4 the log actions and email states; SM5 send after commit; SM6 screenshot limits; SM7 the one place a screenshot can rest;
+   - SM8 settings; SM9 one sender; SM10 the message; SM11 what leaves; SM12 empty by default and in tests; SM13 review links; SM14 who reads.
+   - It closes with "What it does not do", "The screen" and "The build".
+5. **`threat-model.md`:**
+   - M4 no longer says "no way to send mail at all".
+   - M5 drops the suggestion from the list of model answers.
+   - The hazards bullet's "calls nothing but" is now dated and points to the data-flow page.
+   - New section 7, "A suggestion's email (arrows 15 and 16)", with rows S1 to S5: the paste leaving, the mail outliving deletion, the password in the API container, the sender account's copy, and the name the mail carries plus the 20-second wait.
+6. **Data flow:**
+   - The `.mmd` gains a "Suggestion mail" subgraph with arrows 15 and 16, and the page gains rows 15 and 16.
+   - The "API calls nothing else" sentence is rewritten.
+   - Related corrections: the Secrets row, arrow 4's size limit, the laptop stand-ins, build arrow 6, and a "What differs at work" bullet.
+7. **`decisions.md`:**
+   - I added a "Point 74" row.
+   - I also updated the status cells of design decision 16, design decision 17, "Section 2, Sending anything to a broker." and the AGENTS.md broker row to name the exception. Each still starts with "decided".
+
+**(c) What did not go as briefed**
+- **The picture was rendered again.** The diagrams were made with gstack's `/diagram` renderer, which the existing `.excalidraw` names as its source. That skill is not in this session's list, but its renderer is installed under `~/.claude/skills/gstack`, as are `bun` and gstack's own browser, so nothing new was installed.
+  - The PNG is 1950px wide as before, and I checked it by eye.
+  - The `.excalidraw` is again a single image, as the page already says.
+  - The new files hold no UUID and no Azure host name.
+- **The "API calls nothing else" sentence was already untrue before this change.** The public hazard services and OFAC's lists are built behind settings that are off by default. I named them in the corrected sentence (citing `api/app/outside/public_hazards.py` and `api/app/outside/ofac.py`) but did not draw them or add threat rows for them.
+- **Threat model section 7:** its middle column is headed "What the change does against it", not "Exists today", because the code does not exist yet and the section has no citations. The unit that writes `mail.py` should add citations and restore the heading.
+- **Not added:**
+  - No open point in the threat model's open-points list: `docs/review-pack/README.md`, which is not my file, says there are fourteen.
+  - No SM rows in `decisions.md`, which has no rows for depth contract sections 19 to 21 either.
+- **One mismatch with the brief:** `decisions.md` does not quote the AGENTS.md unattended-work heading; it quotes the plan's design decision 16. I left both AGENTS.md headings unchanged anyway.
+- **One fragile line:** the mail's sign-off line in `docs/screens.md` ends in a trailing space ("-- "). An editor that strips trailing spaces would change it. The prose beside it says "two hyphens and a space", so the meaning survives.
+
+**Sentences in `docs/review-pack/` the test will check**
+- In `decisions.md`, the Point 74 heading is checked against `docs/plan.md`, and the four changed status cells must still start with "decided".
+- In `data-flow.md`:
+  - Row 15 cites `api/app/routers/suggestions.py` as a file, with no symbol. It breaks if the code unit renames that file.
+  - The "API calls nothing else" bullet cites the two `api/app/outside/` files named above.
+- In `threat-model.md`, the hazards bullet cites `docs/review-pack/data-flow.md`. Section 7 has no backticked paths.
+- The host and UUID scan reads the new `.mmd`, `.svg` and `.excalidraw`.</result>
+<usage><subagent_tokens>316996</subagent_tokens><tool_uses>95</tool_uses><duration_ms>626751</duration_ms></usage>
+</task-notification>
+
+---
+
+<task-notification>
+<task-id>a4679f6a116a6c2ac</task-id>
+<tool-use-id>toolu_01Qcq3jQYNZZPrX2cNmkiYky</tool-use-id>
+<output-file>/private/tmp/claude-501/-Users-kai622-orca-workspaces-uw-workbench-telescopefish/6b2dfaf9-ad2a-483e-9290-cfb50a6d33d6/tasks/a4679f6a116a6c2ac.output</output-file>
+<status>completed</status>
+<summary>Agent "U6: Azure go-live" finished</summary>
+<note>A task-notification fires each time this agent stops with no live background children of its own. The user can send it another message and resume it, so the same task-id may notify more than once.</note>
+<result>I've built the set-up script and changed the deploy script, the workflow and the README; the edits are uncommitted. Shellcheck passes on both scripts, and the app definition is byte-identical to the baseline's whenever mail is not passed. The real-server run (a wrong password against the real mail server, then the real send) is still the owner's, in step 2 of "Going live".
+
+## (a) Files changed or created
+- `/Users/kai622/orca/workspaces/uw-workbench/telescopefish/infra/azure/setup-suggestion-mail.sh` (new, made executable)
+- `/Users/kai622/orca/workspaces/uw-workbench/telescopefish/infra/azure/deploy-review.sh`
+  - A mail block placed after the mailbox block:
+    - It runs only on a link that is not a twin and only when `SUGGESTION_SMTP_HOST` is set.
+    - It reads the four secrets and masks each one.
+    - If all four are there it passes them; if any is missing it passes none and warns.
+  - In `write_spec`, the four secrets go into `configuration.secrets`. The `api` container gets four `secretRef` entries plus the host, the port and `SUGGESTION_ORIGIN`.
+  - `check()` now also reads `suggestion_mail` from the health answer, and the build summary gets one line from it.
+- `/Users/kai622/orca/workspaces/uw-workbench/telescopefish/.github/workflows/review-link.yml`: adds `SUGGESTION_SMTP_HOST` and `SUGGESTION_SMTP_PORT` from `vars.*`. No address passes through it.
+- `/Users/kai622/orca/workspaces/uw-workbench/telescopefish/README.md`: a new "Emailing suggestions (optional)" section after the mailbox one, a bullet under "How it is protected", and the new script in the Files line.
+
+## (b) Verification
+- **Shellcheck:** `bash scripts/gstack/health.sh shell` passes. It only checks tracked files, so the new untracked script was not in it; I ran `uv run shellcheck` on both scripts and both pass. `bash -n` passes on both, and the workflow parses as YAML.
+- **The `jq` program, three ways.** I lifted the mail block and `write_spec` into a harness with a stubbed `kv_secret` and dummy values. The baseline came from `git show 98c6127:infra/azure/deploy-review.sh`.
+  1. **With mail values:** the output is valid JSON with the four secrets in `configuration.secrets`.
+     - The `api` container gets `SUGGESTION_INBOX`, `SUGGESTION_SMTP_USERNAME`, `SUGGESTION_MAIL_FROM` and `SUGGESTION_SMTP_PASSWORD` as `secretRef`.
+     - It also gets `SUGGESTION_SMTP_HOST`, `SUGGESTION_SMTP_PORT` and `SUGGESTION_ORIGIN=main` as plain settings.
+     - The `web` container is unchanged.
+  2. **Without:** with the host variable unset, the output is byte-identical to the baseline's. With the host set but the password secret missing, it is also byte-identical to the baseline's, and the warning prints.
+  3. **Twin** (`main-verify` and `m2a-verify`, host set, all four secrets in the vault): byte-identical to the baseline twin, with no mention of suggestions.
+- **The test message.** I ran it against a local mail-server stand-in on 127.0.0.1 with a throwaway certificate authority. The real script ran on a pseudo-terminal, with stand-ins for `gh` and `az` on PATH that only log calls.
+  - **Wrong password:** it printed `The mail server answered 535: 5.7.8 Username and Password not accepted…` followed by "Nothing was stored…", exited 1, and made no `az keyvault secret set` or `gh variable set` call. The password was not echoed.
+  - **Right password:** the server accepted the message. The script then made the four secret writes and the two variable writes, and nothing it printed after the questions shows the password or any address.
+  - **Sender is the inbox, answered N:** it warned, then stopped before connecting to the server, and stored nothing.
+  - **Certificate not trusted:** it stopped with `CERTIFICATE_VERIFY_FAILED` and stored nothing, which shows the certificate check is on.
+- The scratch harness and the stand-ins are in `/private/tmp/claude-501/-Users-kai622-orca-workspaces-uw-workbench-telescopefish/6b2dfaf9-ad2a-483e-9290-cfb50a6d33d6/scratchpad/u6/`.
+
+## (c) How the owner runs it
+- **From a checkout** (repository root, signed in with `gh` and `az`): `infra/azure/setup-suggestion-mail.sh`
+- **From Cloud Shell before the merge** (the branch must be pushed first):
+  ```
+  gh api -H "Accept: application/vnd.github.raw" "repos/kai622-byte/UW-Workbench/contents/infra/azure/setup-suggestion-mail.sh?ref=kai622-byte/suggest-feature-notification-clarity" &gt; setup-suggestion-mail.sh
+  bash setup-suggestion-mail.sh
+  ```
+  After the merge the ref is `main`, as the script's header shows.
+
+**Questions, in order:**
+1. "The inbox suggestions are emailed to" (no default).
+2. "The mail server (SMTP)" (default: the existing variable, else `smtp.gmail.com`).
+3. "Its port, which takes STARTTLS" (default: the existing variable, else 587; must be a number).
+4. "The sender's user name on that server" (no default).
+5. "The From address" (default: the user name).
+6. "The sender's password", hidden as you type.
+7. Only when the user name or From matches the inbox, ignoring case: a warning, then "Go on with the inbox as the sender? [y/N]".
+
+**What it does after the questions:**
+- It sends the test message. If that fails, it prints the server's code and text and stops.
+- It stores four Key Vault secrets in the vault that `AZURE_KEY_VAULT` names: `suggestion-inbox`, `suggestion-smtp-username`, `suggestion-mail-from` and `suggestion-smtp-password`.
+- It then sets the repository variables `SUGGESTION_SMTP_PORT` and, last, `SUGGESTION_SMTP_HOST`. Host goes last so that a run cut short leaves every link as it was.
+- It ends by saying the next build passes the settings on, without printing an address.
+
+## (d) What did not go as briefed
+- **`SUGGESTION_ORIGIN`** is the bare link name (`main`, `m2a`), not `uw-workbench-main`.
+- **The port** is not part of the all-or-none check, matching the API's group. If the port variable is unset, the deploy passes 587.
+- **The summary line** comes from the health answer of the version just checked through the gate, as briefed. At the time of my last check the API worker had not yet added `suggestion_mail` to health. Until it does, the summary will read "listed only".
+- **Driving the script:** feeding answers through macOS `script` failed because the answers arrived before the prompts. I drove it with a small Python pseudo-terminal script instead, and stopped one hung attempt of my own. No real Azure, GitHub or mail server was touched, and I made no Git writes.
+- **Considered and not built:**
+  - Refusing an inbox or sender equal to `INTAKE_MAILBOX` in the set-up script. The API already refuses to start in that case, the build fails, and the running version stays up.
+  - Keeping the password out of `az`'s command line by passing it as a file. I kept the existing scripts' `--value` pattern. I checked the local az 2.92.0 source and its command log strips values, but the password is briefly visible to `ps` on the machine running the script.
+  - A warning when the settings were passed but health says mail is not set up.
+- **Run locally,** `deploy-review.sh` prints `::add-mask::&lt;value&gt;` lines to the terminal, as it already does for the other secrets. So a person running it by hand would see the inbox address on their own screen. A GitHub build log does not show it.
+- **On a Mac,** a python.org Python without its certificates installed will fail the certificate check. The script then stops and stores nothing; Cloud Shell or Homebrew Python works.</result>
+<usage><subagent_tokens>186392</subagent_tokens><tool_uses>64</tool_uses><duration_ms>658295</duration_ms></usage>
+</task-notification>
+
+---
+
+<task-notification>
+<task-id>a7e78bcb5aa259e96</task-id>
+<tool-use-id>toolu_01Edps7QftR3sedPfyMwrgaj</tool-use-id>
+<output-file>/private/tmp/claude-501/-Users-kai622-orca-workspaces-uw-workbench-telescopefish/6b2dfaf9-ad2a-483e-9290-cfb50a6d33d6/tasks/a7e78bcb5aa259e96.output</output-file>
+<status>completed</status>
+<summary>Agent "U2: mail module and settings" finished</summary>
+<note>A task-notification fires each time this agent stops with no live background children of its own. The user can send it another message and resume it, so the same task-id may notify more than once.</note>
+<result>I've built and tested the mail module, its settings, the start-up check and the new `suggestion_mail` word on the health answer. Nothing is committed; everything below is left uncommitted for you.
+
+**(a) Files**
+- New: `api/app/suggestions/mail.py`, `api/tests/test_suggestion_mail.py`
+- Changed: `api/app/config.py`, `api/app/main.py`, `api/app/schemas.py`, `api/tests/conftest.py`, `.env.example`
+- Also changed: `api/tests/test_auth.py`. Its `test_health` compares the whole health answer exactly, so it gains `"suggestion_mail": "not_configured"`.
+
+**(b) Verification**
+- **Behaviour changed:** the health answer has a new field, and the API now refuses to start when the mail settings are only partly set. With no mail settings, every other behaviour is as before.
+- **Existing tests I read first:** `test_auth.py::test_health`, the settings checks in `test_capacity.py`, the injected transport in `test_llm_and_mailbox.py`, and the scan for activity-action strings in `test_depth_machinery.py`.
+- **Red, first stage:** before the module existed, the new test file failed to load (`ImportError: cannot import name 'check_suggestion_mail'`).
+- **Red, second stage:** against a stub that had the types but no behaviour:
+  - the 20 sending tests (the guard test among them) failed with `NotImplementedError`;
+  - the 9 start-up refusals failed with `DID NOT RAISE SettingsError`;
+  - the health test failed with `KeyError: 'suggestion_mail'`, and `test_auth::test_health` failed on the missing key;
+  - the 5 "these settings start" cases passed on the stub, as they should: they guard against refusing too much.
+- **First green run:** 6 tests that read the message body failed because the parsed body keeps CRLF line breaks, which is how mail carries them. I fixed the test's reader, not the module.
+- **A red I added myself:** real `smtplib` reports a reply that never comes as `SMTPServerDisconnected`, with the `TimeoutError` only underneath (I checked the 3.14 source). I added a test case raising it that way; it failed as "the mail server ended the conversation". I then fixed the mapping to give the time-out sentence.
+- **Mutation check:** I made the module log the error's own text for one run. Six failure cases then failed the "no address" assertion, so that assertion is not vacuous; the module is restored.
+- **Final results:**
+  - `uv run pytest tests/test_suggestion_mail.py tests/test_auth.py tests/test_capacity.py tests/test_llm_and_mailbox.py` plus the action-scan test: 79 passed.
+  - `uv run ruff check .` and `ruff format --check`: clean. `uv run mypy`: no issues in 485 files.
+  - `scripts/ci/comment-policy.py` exits 0. `vulture api/app --min-confidence 80` is clean; that is why the protocol's parameters are positional-only with underscored names.
+
+**(c) Interface for the next unit** (`from app.suggestions import mail`)
+- **How to call it:** `mail.send(text, *, name, role, screen, at, screenshots=())` returns `mail.Outcome`.
+  - `text` is passed exactly as typed.
+  - `name` and `role` are the signed-in person's name and role name from the record.
+  - `at` must be timezone-aware; it is shown in UTC.
+  - `screenshots` is a sequence of `mail.Screenshot(data: bytes, kind: mail.ImageKind)`, in the order pasted. `ImageKind.PNG` is `"png"` and `ImageKind.JPEG` is `"jpeg"`; attachments are named `screenshot-1.png`, `screenshot-2.jpg` and so on.
+- **What it returns:** `Outcome(state, reason)`.
+  - `state` is a `mail.State` string enum: `"sent"`, `"failed"` or `"not_set_up"`.
+  - `reason` is `None` unless the send failed. Then it is one of the module's fixed sentences, all taken from the words file: `SIGN_IN_REFUSED`, `DAILY_LIMIT`, `TOO_LARGE`, `INBOX_REFUSED`, `UNREACHABLE`, `TIMED_OUT`, `ENDED`, `REFUSED`, `WENT_WRONG`. Your route's catch-all for an unexpected error should use `mail.WENT_WRONG`.
+  - A delivery failure never raises. Anything else can: for example, an outbox folder that cannot be written raises `OSError`, which the route's catch-all would then record as failed.
+- **Other names:**
+  - Connector name: `mail.NAME = "suggestion-mail"`.
+  - Health word: `mail.status()` gives `"smtp"` or `"not_configured"`.
+  - Start-up check: `config.check_suggestion_mail`, called from `get_settings()`.
+  - Grouped settings: `config.SUGGESTION_MAIL_SETTINGS`.
+- **Settings in a test:** the conftest fixture `mail_settings(**env)` sets them by their environment names and clears the settings cache, for example `mail_settings(SUGGESTION_OUTBOX_DIR=str(tmp_path))`. The suite's own values (none) come back afterwards.
+- **Stand-in for the mail server:** `monkeypatch.setattr(mail, "CONNECT", factory)`, where `factory(host, port, timeout)` returns an object with these methods:
+  - `starttls(*, context)`
+  - `login(user, password)`
+  - `sendmail(from_addr, to_addrs, msg_bytes)`
+  - `quit()`
+  - `close()`
+  
+  `Server` in `test_suggestion_mail.py` is a worked example. For your "sender that returns failed" scenarios, `monkeypatch.setattr(mail, "send", ...)` also works, provided the route calls `mail.send` through the module rather than importing the function.
+- **The guard:** the autouse fixture `_no_mail_server` in conftest replaces `mail.CONNECT` with a function that records the attempt and calls `pytest.fail("a test reached a mail server: ...")`. That exception is a `BaseException`, so it passes through `except Exception` in the module and in your route. The fixture also asserts at teardown that nothing reached a server, in case something swallowed the failure.
+
+**(d) Not as briefed, and considered but not built**
+- **Clean-up:** besides control characters, the module also replaces line and paragraph separators and invisible formatting characters with spaces in the lines it adds. The person's words are untouched.
+- **Failures while connecting:** any failure while opening the connection reads "the mail server could not be reached", a time-out there included, since nothing can have been sent. The "may or may not have gone" sentence is kept for time-outs after the connection is open, including the form `smtplib` actually raises.
+- **After a failed conversation** the module just closes the connection rather than sending QUIT, so a dead server cannot add another 20-second wait.
+- **The plan's citations of this module in `docs/review-pack/`:** not made, as you instructed. The other workers' texts in `docs/contracts/depth.md` and `infra/azure/deploy-review.sh` agree with the setting names and the health field.
+- **Considered and not built:**
+  - Sizes and SHA-256 hashes on the outcome: the route has the bytes and records them.
+  - Recognising a screenshot's kind from its first bytes: that is your unit's check.
+  - A range check on the port.
+  - A `Message-ID` header: Gmail adds one.
+  - A separate sentence for a time-out during the TLS handshake: it currently reads "may or may not have gone".
+- No action was refused, I wrote nothing to Git, and I changed nothing outside the files above. I did not run the whole suite.</result>
+<usage><subagent_tokens>222044</subagent_tokens><tool_uses>79</tool_uses><duration_ms>1292649</duration_ms></usage>
+</task-notification>
