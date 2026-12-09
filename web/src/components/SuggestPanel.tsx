@@ -11,7 +11,6 @@ import { X } from "lucide-react";
 import {
   useEffect,
   useId,
-  useMemo,
   useRef,
   useState,
   type ClipboardEvent,
@@ -276,10 +275,18 @@ export function SuggestPanel({ onClose }: { onClose: () => void }) {
   );
 }
 
+/**
+ * The address is made in the effect that revokes it, so the mount, clean-up and mount
+ * again that StrictMode runs in development leave a live address on the image.
+ */
 function Thumbnail({ file, label }: { file: File; label: string }) {
-  const url = useMemo(() => URL.createObjectURL(file), [file]);
-  useEffect(() => () => URL.revokeObjectURL(url), [url]);
-  return <img src={url} alt={label} className="h-16 w-auto rounded-md border border-border object-contain" />;
+  const image = useRef<HTMLImageElement>(null);
+  useEffect(() => {
+    const url = URL.createObjectURL(file);
+    if (image.current) image.current.src = url;
+    return () => URL.revokeObjectURL(url);
+  }, [file]);
+  return <img ref={image} alt={label} className="h-16 w-auto rounded-md border border-border object-contain" />;
 }
 
 function stateWords(suggestion: Suggestion): string {

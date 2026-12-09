@@ -89,7 +89,12 @@ test("a suggestion is sent with a pasted screenshot and listed for the roles tha
     data.items.add(new File([bytes], "image.png", { type: "image/png" }));
     target.dispatchEvent(new ClipboardEvent("paste", { clipboardData: data, bubbles: true, cancelable: true }));
   }, ONE_PIXEL_PNG);
-  await expect(panel.getByRole("img", { name: "Screenshot 1 of 1" })).toBeVisible();
+  const thumbnail = panel.getByRole("img", { name: "Screenshot 1 of 1" });
+  await expect(thumbnail).toBeVisible();
+  // The picture itself loaded, not only an element carrying its label.
+  await expect
+    .poll(() => thumbnail.evaluate((img: HTMLImageElement) => (img.complete ? img.naturalWidth : 0)))
+    .toBeGreaterThan(0);
   await expect(box).toHaveValue(words);
 
   // On a stack whose mail is live, Send would email the owner's inbox.

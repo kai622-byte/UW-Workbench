@@ -92,7 +92,7 @@ beforeEach(() => {
 
 afterEach(() => vi.unstubAllGlobals());
 
-function renderPanel() {
+function renderPanel({ strict = false } = {}) {
   const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
   render(
     <QueryClientProvider client={client}>
@@ -100,6 +100,7 @@ function renderPanel() {
         <SuggestPanel onClose={() => {}} />
       </MemoryRouter>
     </QueryClientProvider>,
+    { reactStrictMode: strict },
   );
   return userEvent.setup();
 }
@@ -148,6 +149,14 @@ describe("the Suggest panel: screenshots", () => {
     expect(screen.getByRole("button", { name: "Remove screenshot 1" })).toBeInTheDocument();
     expect(announced()).toHaveTextContent("Screenshot added. 1 attached.");
     expect(box()).toHaveValue("");
+  });
+
+  it("shows the picture from a live address under StrictMode, as on the development server", async () => {
+    const user = renderPanel({ strict: true });
+    await pasteInto(user, box(), clipboard({ files: [png()] }));
+    const thumbnail = await screen.findByRole("img", { name: "Screenshot 1 of 1" });
+    await waitFor(() => expect(thumbnail.getAttribute("src")).toMatch(/^blob:/));
+    expect(revoked).not.toContain(thumbnail.getAttribute("src"));
   });
 
   it("puts pasted plain text in the box and adds no thumbnail", async () => {
