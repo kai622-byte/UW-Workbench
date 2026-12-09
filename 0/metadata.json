@@ -1,0 +1,98 @@
+{
+  "cli_version": "0.13.4",
+  "checkpoint_id": "01M9E5VH7C1SZGSZAMXZ6KGHC0",
+  "session_id": "20950f1d-a3c6-4003-8b4e-d0736e2c5992",
+  "strategy": "manual-commit",
+  "created_at": "2026-12-09T19:53:06.47755Z",
+  "branch": "worktree-agent-a0426bf942380cb6b",
+  "checkpoints_count": 1,
+  "files_touched": [
+    "web/src/components/AppShell.tsx",
+    "web/src/components/DataTable.tsx",
+    "web/src/components/ResolveEmailForm.tsx",
+    "web/src/components/ui/map.tsx",
+    "web/src/components/ui/native-select.tsx",
+    "web/src/pages/Ingestion.tsx",
+    "web/src/pages/Operations.tsx",
+    "web/src/pages/Review.tsx",
+    "web/src/pages/WorkQueue.tsx",
+    "web/src/pages/cuo/assignment.tsx",
+    "web/src/pages/cuo/class-tables.tsx",
+    "web/src/pages/cuo/fields.tsx",
+    "web/src/pages/cuo/likelihood.tsx",
+    "web/src/pages/cuo/profitability.tsx",
+    "web/src/pages/cuo/rules/form.tsx",
+    "web/src/pages/cuo/rules/table.tsx",
+    "web/src/pages/cuo/targets.tsx",
+    "web/src/pages/portfolio/exposures.tsx",
+    "web/src/pages/portfolio/index.tsx",
+    "web/src/pages/portfolio/over-time.tsx",
+    "web/src/pages/portfolio/premium.tsx",
+    "web/src/pages/portfolio/targets.tsx",
+    "web/src/pages/submission/agent.tsx",
+    "web/src/pages/submission/clearance-depth.tsx",
+    "web/src/pages/submission/drafts.tsx",
+    "web/src/pages/submission/handoff.tsx",
+    "web/src/pages/submission/property/premises.tsx",
+    "web/src/pages/submission/property/rows.tsx",
+    "web/src/pages/submission/property/values.tsx",
+    "web/src/pages/submission/risk/claims.tsx",
+    "web/src/pages/submission/risk/loss-history.tsx",
+    "web/src/pages/submission/risk/rows.tsx",
+    "web/src/pages/submission/submission.tsx",
+    "web/src/pages/submission/triage.tsx"
+  ],
+  "agent": "Claude Code",
+  "model": "claude-fable-5-2",
+  "turn_id": "cba5de2f234f",
+  "checkpoint_transcript_start": 1914,
+  "transcript_lines_at_start": 1914,
+  "compact_transcript_start": 84,
+  "token_usage": {
+    "input_tokens": 4,
+    "cache_creation_tokens": 2982,
+    "cache_read_tokens": 226998,
+    "output_tokens": 516,
+    "api_call_count": 1,
+    "subagent_tokens": {
+      "input_tokens": 16,
+      "cache_creation_tokens": 8113,
+      "cache_read_tokens": 1698571,
+      "output_tokens": 5172,
+      "api_call_count": 8
+    },
+    "subagent_tokens_complete": true
+  },
+  "session_token_usage": {
+    "input_tokens": 130,
+    "cache_creation_tokens": 198869,
+    "cache_read_tokens": 7901684,
+    "output_tokens": 100940,
+    "api_call_count": 56,
+    "subagent_tokens": {
+      "input_tokens": 2344,
+      "cache_creation_tokens": 5176682,
+      "cache_read_tokens": 234896830,
+      "output_tokens": 1180363,
+      "api_call_count": 1167
+    },
+    "subagent_tokens_complete": true
+  },
+  "redaction": {
+    "replacements": 317,
+    "layers": {
+      "betterleaks": 20,
+      "connection_string": 0,
+      "credential_key": 0,
+      "credential_value": 4,
+      "credentialed_uri": 2,
+      "entropy": 294,
+      "key_context": 1,
+      "provider_token": 0,
+      "shell_stdin": 0
+    }
+  },
+  "session_metrics": {
+    "turn_count": 10
+  }
+}
