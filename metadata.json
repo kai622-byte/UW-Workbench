@@ -1,0 +1,53 @@
+{
+  "cli_version": "0.13.4",
+  "checkpoint_id": "01M9E5J6ZHN9YJ4KEH6MBJRBEK",
+  "strategy": "manual-commit",
+  "branch": "worktree-agent-a0426bf942380cb6b",
+  "checkpoints_count": 1,
+  "files_touched": [
+    "web/src/pages/Clearance.tsx",
+    "web/src/pages/Ingestion.tsx",
+    "web/src/pages/WorkQueue.tsx",
+    "web/src/pages/cuo/rules/table.tsx",
+    "web/src/pages/portfolio/producers.tsx",
+    "web/src/pages/submission/risk/loss-runs.tsx"
+  ],
+  "sessions": [
+    {
+      "metadata": "/0/metadata.json",
+      "transcript": "/0/full.jsonl",
+      "compact_transcript": "/0/transcript.jsonl",
+      "content_hash": "/0/content_hash.txt",
+      "prompt": ""
+    }
+  ],
+  "token_usage": {
+    "input_tokens": 0,
+    "cache_creation_tokens": 0,
+    "cache_read_tokens": 0,
+    "output_tokens": 0,
+    "api_call_count": 0,
+    "subagent_tokens": {
+      "input_tokens": 12,
+      "cache_creation_tokens": 4918,
+      "cache_read_tokens": 1061128,
+      "output_tokens": 2310,
+      "api_call_count": 6
+    },
+    "subagent_tokens_complete": true
+  },
+  "redaction": {
+    "replacements": 298,
+    "layers": {
+      "betterleaks": 20,
+      "connection_string": 0,
+      "credential_key": 0,
+      "credential_value": 4,
+      "credentialed_uri": 2,
+      "entropy": 275,
+      "key_context": 1,
+      "provider_token": 0,
+      "shell_stdin": 0
+    }
+  }
+}
