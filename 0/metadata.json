@@ -1,0 +1,84 @@
+{
+  "cli_version": "0.13.4",
+  "checkpoint_id": "01M9E52MT6J3BY26JGVQ443F2H",
+  "session_id": "20950f1d-a3c6-4003-8b4e-d0736e2c5992",
+  "strategy": "manual-commit",
+  "created_at": "2026-12-09T19:39:25.668216Z",
+  "branch": "worktree-agent-a0426bf942380cb6b",
+  "checkpoints_count": 1,
+  "files_touched": [
+    "web/src/components/SuggestPanel.tsx",
+    "web/src/pages/Approvals.tsx",
+    "web/src/pages/Brief.tsx",
+    "web/src/pages/Operations.tsx",
+    "web/src/pages/WorkQueue.tsx",
+    "web/src/pages/cuo/chat.tsx",
+    "web/src/pages/cuo/endorsements.tsx",
+    "web/src/pages/cuo/guide.tsx",
+    "web/src/pages/cuo/index.tsx",
+    "web/src/pages/cuo/rules/index.tsx",
+    "web/src/pages/cuo/skills.tsx",
+    "web/src/pages/portfolio/exposure-book.tsx",
+    "web/src/pages/portfolio/exposures.tsx",
+    "web/src/pages/portfolio/index.tsx",
+    "web/src/pages/portfolio/over-time.tsx",
+    "web/src/pages/portfolio/overview.tsx",
+    "web/src/pages/portfolio/premium.tsx",
+    "web/src/pages/portfolio/targets.tsx",
+    "web/src/pages/portfolio/team.tsx",
+    "web/src/pages/submission/summary.tsx"
+  ],
+  "agent": "Claude Code",
+  "model": "claude-fable-5-2",
+  "turn_id": "d09cf57fc21d",
+  "checkpoint_transcript_start": 1696,
+  "transcript_lines_at_start": 1696,
+  "compact_transcript_start": 84,
+  "token_usage": {
+    "input_tokens": 0,
+    "cache_creation_tokens": 0,
+    "cache_read_tokens": 0,
+    "output_tokens": 0,
+    "api_call_count": 0,
+    "subagent_tokens": {
+      "input_tokens": 32,
+      "cache_creation_tokens": 18125,
+      "cache_read_tokens": 2666782,
+      "output_tokens": 7123,
+      "api_call_count": 16
+    },
+    "subagent_tokens_complete": true
+  },
+  "session_token_usage": {
+    "input_tokens": 126,
+    "cache_creation_tokens": 195887,
+    "cache_read_tokens": 7674686,
+    "output_tokens": 100424,
+    "api_call_count": 55,
+    "subagent_tokens": {
+      "input_tokens": 1886,
+      "cache_creation_tokens": 4628084,
+      "cache_read_tokens": 190668812,
+      "output_tokens": 1050911,
+      "api_call_count": 939
+    },
+    "subagent_tokens_complete": true
+  },
+  "redaction": {
+    "replacements": 255,
+    "layers": {
+      "betterleaks": 20,
+      "connection_string": 0,
+      "credential_key": 0,
+      "credential_value": 4,
+      "credentialed_uri": 2,
+      "entropy": 232,
+      "key_context": 1,
+      "provider_token": 0,
+      "shell_stdin": 0
+    }
+  },
+  "session_metrics": {
+    "turn_count": 10
+  }
+}
