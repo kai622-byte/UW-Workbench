@@ -1,0 +1,62 @@
+{
+  "cli_version": "0.13.4",
+  "checkpoint_id": "01M9E5ABKR75M2JM1T6AKAGK2X",
+  "strategy": "manual-commit",
+  "branch": "worktree-agent-a802af75b239d7b58",
+  "checkpoints_count": 1,
+  "files_touched": [
+    "web/eslint.config.js",
+    "web/src/components/AddBrokerForm.test.tsx",
+    "web/src/components/ResolveEmailForm.test.tsx",
+    "web/src/components/SuggestPanel.test.tsx",
+    "web/src/pages/Email.test.tsx",
+    "web/src/pages/Intake.test.tsx",
+    "web/src/pages/Review.test.tsx",
+    "web/src/pages/Suggestions.test.tsx",
+    "web/src/pages/WorkQueue.test.tsx",
+    "web/src/pages/portfolio/producers.test.tsx",
+    "web/src/pages/submission/risk/loss-runs.test.tsx",
+    "web/src/pages/submission/summary.test.tsx",
+    "web/src/pages/submission/triage.test.tsx",
+    "web/src/test/fixtures.ts",
+    "web/src/test/harness.tsx"
+  ],
+  "sessions": [
+    {
+      "metadata": "/0/metadata.json",
+      "transcript": "/0/full.jsonl",
+      "compact_transcript": "/0/transcript.jsonl",
+      "content_hash": "/0/content_hash.txt",
+      "prompt": ""
+    }
+  ],
+  "token_usage": {
+    "input_tokens": 0,
+    "cache_creation_tokens": 0,
+    "cache_read_tokens": 0,
+    "output_tokens": 0,
+    "api_call_count": 0,
+    "subagent_tokens": {
+      "input_tokens": 44,
+      "cache_creation_tokens": 23002,
+      "cache_read_tokens": 4260882,
+      "output_tokens": 11832,
+      "api_call_count": 22
+    },
+    "subagent_tokens_complete": true
+  },
+  "redaction": {
+    "replacements": 279,
+    "layers": {
+      "betterleaks": 20,
+      "connection_string": 0,
+      "credential_key": 0,
+      "credential_value": 4,
+      "credentialed_uri": 2,
+      "entropy": 256,
+      "key_context": 1,
+      "provider_token": 0,
+      "shell_stdin": 0
+    }
+  }
+}
