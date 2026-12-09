@@ -1,0 +1,17 @@
+Instead of using the full name of the line, such as general liability, access, workers compensation, use the abbreviation and also use the color for the line shown in other places of the submission
+
+---
+
+Fix in subagents
+
+---
+
+merge
+
+---
+
+[Image #1] how come the 5 years exposures are not calculated for CA (commercial auto" in the screenshot?
+
+---
+
+calculate the 5 years sum of exposures and use the loss evaluation date for the latest year for the 5 years row. Only do this for "As reported: undeveloped, untreded". execute in subagent
