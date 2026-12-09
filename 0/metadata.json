@@ -55,14 +55,14 @@
     "subagent_tokens_complete": true
   },
   "redaction": {
-    "replacements": 274,
+    "replacements": 286,
     "layers": {
       "betterleaks": 0,
       "connection_string": 0,
       "credential_key": 0,
       "credential_value": 14,
       "credentialed_uri": 0,
-      "entropy": 259,
+      "entropy": 271,
       "key_context": 1,
       "provider_token": 0,
       "shell_stdin": 0
@@ -244,6 +244,161 @@
       "collapse": {
         "target": "tool_pair",
         "label": "Skill: compound-engineering:ce-code-review",
+        "default_collapsed": true
+      }
+    },
+    {
+      "id": "claude-skill-toolu_012o6fArqqUAq7VE1ZWzA449",
+      "event_type": "tool_invocation",
+      "skill": {
+        "name": "compound-engineering:ce-compound"
+      },
+      "source": {
+        "agent": "claude-code",
+        "signal": "skill_tool_use",
+        "confidence": "explicit"
+      },
+      "turn_id": "6ebe72efa2ea",
+      "transcript_anchor": {
+        "unit": "line",
+        "start": 3478,
+        "end": 3479,
+        "entry_ids": [
+          "a7100e3a-b4c0-4b74-ae67-b1957c747c4d"
+        ],
+        "tool_use_id": "toolu_012o6fArqqUAq7VE1ZWzA449"
+      },
+      "native": {
+        "tool_name": "Skill",
+        "tool_use_id": "toolu_012o6fArqqUAq7VE1ZWzA449"
+      },
+      "collapse": {
+        "target": "tool_pair",
+        "label": "Skill: compound-engineering:ce-compound",
+        "default_collapsed": true
+      }
+    },
+    {
+      "id": "claude-skill-toolu_01C8TzaJboaN3fza9d82SVuV",
+      "event_type": "tool_invocation",
+      "skill": {
+        "name": "compound-engineering:ce-test-browser"
+      },
+      "source": {
+        "agent": "claude-code",
+        "signal": "skill_tool_use",
+        "confidence": "explicit"
+      },
+      "turn_id": "6ebe72efa2ea",
+      "transcript_anchor": {
+        "unit": "line",
+        "start": 3596,
+        "end": 3597,
+        "entry_ids": [
+          "89b87f76-bc3a-432b-9ea8-b03c68b82089"
+        ],
+        "tool_use_id": "toolu_01C8TzaJboaN3fza9d82SVuV"
+      },
+      "native": {
+        "tool_name": "Skill",
+        "tool_use_id": "toolu_01C8TzaJboaN3fza9d82SVuV"
+      },
+      "collapse": {
+        "target": "tool_pair",
+        "label": "Skill: compound-engineering:ce-test-browser",
+        "default_collapsed": true
+      }
+    },
+    {
+      "id": "claude-skill-toolu_01VdY5M3GDfoEmbheDL92S92",
+      "event_type": "tool_invocation",
+      "skill": {
+        "name": "compound-engineering:ce-commit-push-pr"
+      },
+      "source": {
+        "agent": "claude-code",
+        "signal": "skill_tool_use",
+        "confidence": "explicit"
+      },
+      "turn_id": "6ebe72efa2ea",
+      "transcript_anchor": {
+        "unit": "line",
+        "start": 3672,
+        "end": 3673,
+        "entry_ids": [
+          "724513f6-0330-4cd2-bdf4-313f8e8a0650"
+        ],
+        "tool_use_id": "toolu_01VdY5M3GDfoEmbheDL92S92"
+      },
+      "native": {
+        "tool_name": "Skill",
+        "tool_use_id": "toolu_01VdY5M3GDfoEmbheDL92S92"
+      },
+      "collapse": {
+        "target": "tool_pair",
+        "label": "Skill: compound-engineering:ce-commit-push-pr",
+        "default_collapsed": true
+      }
+    },
+    {
+      "id": "claude-skill-toolu_01Qa9sFEoVDaPX6H2XzkSaah",
+      "event_type": "tool_invocation",
+      "skill": {
+        "name": "compound-engineering:ce-noslop"
+      },
+      "source": {
+        "agent": "claude-code",
+        "signal": "skill_tool_use",
+        "confidence": "explicit"
+      },
+      "turn_id": "6ebe72efa2ea",
+      "transcript_anchor": {
+        "unit": "line",
+        "start": 3869,
+        "end": 3870,
+        "entry_ids": [
+          "86065a8d-d411-4138-a5c3-13b6b312bf25"
+        ],
+        "tool_use_id": "toolu_01Qa9sFEoVDaPX6H2XzkSaah"
+      },
+      "native": {
+        "tool_name": "Skill",
+        "tool_use_id": "toolu_01Qa9sFEoVDaPX6H2XzkSaah"
+      },
+      "collapse": {
+        "target": "tool_pair",
+        "label": "Skill: compound-engineering:ce-noslop",
+        "default_collapsed": true
+      }
+    },
+    {
+      "id": "claude-skill-toolu_01Ty1Tz1Zh8hsnHtkbRKTh2U",
+      "event_type": "tool_invocation",
+      "skill": {
+        "name": "compound-engineering:ce-babysit-pr"
+      },
+      "source": {
+        "agent": "claude-code",
+        "signal": "skill_tool_use",
+        "confidence": "explicit"
+      },
+      "turn_id": "6ebe72efa2ea",
+      "transcript_anchor": {
+        "unit": "line",
+        "start": 4117,
+        "end": 4118,
+        "entry_ids": [
+          "630bb6af-8c34-46d8-8e6b-6bbc0e930fc4"
+        ],
+        "tool_use_id": "toolu_01Ty1Tz1Zh8hsnHtkbRKTh2U"
+      },
+      "native": {
+        "tool_name": "Skill",
+        "tool_use_id": "toolu_01Ty1Tz1Zh8hsnHtkbRKTh2U"
+      },
+      "collapse": {
+        "target": "tool_pair",
+        "label": "Skill: compound-engineering:ce-babysit-pr",
         "default_collapsed": true
       }
     }
