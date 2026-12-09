@@ -34,6 +34,9 @@ if os.environ["DATABASE_URL"] == (
     dotenv_values(Path(__file__).resolve().parents[2] / ".env").get("DATABASE_URL")
 ):
     raise RuntimeError("TEST_DATABASE_URL is the development database (DATABASE_URL in .env)")
+# With no database named, PostgreSQL would connect to the one named after the role.
+if not make_url(os.environ["DATABASE_URL"]).database:
+    raise RuntimeError("TEST_DATABASE_URL names no database")
 # Under pytest-xdist each worker runs on its own copy of the seeded database.
 if worker := os.environ.get("PYTEST_XDIST_WORKER"):
     shared = make_url(os.environ["DATABASE_URL"])
@@ -194,15 +197,20 @@ TEMPLATE = pytest.StashKey[str]()
 BUILT_TEMPLATE = pytest.StashKey[str]()
 # The tests drop and recreate these, so none may be the development database, and
 # PostgreSQL silently shortens a name past 63 bytes, which could make two of them one.
+# One server can go by several host names, so a name made here (the template, a
+# worker's copy) is refused on its name alone; the configured database is refused on
+# the same host and port, as the URL comparison above refuses it.
 for _name in (TEST_DATABASE, SEEDED_TEMPLATE, OWN_TEMPLATE):
     if len(_name.encode()) > 63:
         raise RuntimeError(f"{_name} is longer than PostgreSQL keeps a database name")
-    if (_test_url.host, _test_url.port or 5432, _name) == (
-        _development_url.host,
-        _development_url.port or 5432,
-        _development_url.database,
-    ):
-        raise RuntimeError(f"{_name} is the development database (DATABASE_URL in .env)")
+if _development_url.database in {SEEDED_TEMPLATE, OWN_TEMPLATE, TEST_DATABASE} - {
+    SHARED_DATABASE
+} or (_test_url.host, _test_url.port or 5432, SHARED_DATABASE) == (
+    _development_url.host,
+    _development_url.port or 5432,
+    _development_url.database,
+):
+    raise RuntimeError("a database the tests replace is the development database (.env)")
 
 
 def _server() -> Engine:
@@ -307,11 +315,16 @@ def engine(request: pytest.FixtureRequest, dataset: Dataset) -> Iterator[Engine]
 def restore_seeded_book(request: pytest.FixtureRequest, engine: Engine) -> Callable[[], None]:
     """Put back the database as the session built it: the schema at head and the seeded
     book, with the same rows and ids. A test that walks the migrations calls it when
-    done, so the tests after it see the seeded book."""
+    done, so the tests after it see the seeded book. It first takes the schema down to
+    base from whatever the test left, so every downgrade still runs over the rows the
+    test wrote, as the rebuild it replaces did."""
 
     def restore() -> None:
-        engine.dispose()
-        _copy_database(request.config.stash[TEMPLATE], TEST_DATABASE)
+        try:
+            command.downgrade(_alembic_config(), "base")
+        finally:
+            engine.dispose()
+            _copy_database(request.config.stash[TEMPLATE], TEST_DATABASE)
 
     return restore
 
