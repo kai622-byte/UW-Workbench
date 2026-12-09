@@ -22,7 +22,7 @@ type Mail = "smtp" | "not_configured" | "unreadable" | "unanswered";
 
 let mail: Mail;
 let mine: Suggestion[];
-let answer: (said: string) => Response;
+let answer: (said: string) => Response | Promise<Response>;
 let posted: { path: string; body: FormData | null }[];
 let made: string[];
 let revoked: string[];
@@ -356,6 +356,68 @@ describe("the Suggest panel: sending", () => {
   it("shows the word Send on a button named Send suggestion", () => {
     renderPanel();
     expect(sendButton()).toHaveTextContent(/^Send$/);
+  });
+});
+
+describe("the Suggest panel: while a send is in flight", () => {
+  const SENT = "Show the broker's office";
+
+  /** Types the words, pastes one screenshot and presses Send; the API answers only when
+   * the returned function is called, and then answers that it was emailed. */
+  async function sendHeldOpen() {
+    let answerNow = () => {};
+    answer = (said) =>
+      new Promise<Response>((resolve) => {
+        answerNow = () => resolve(json(suggestion({ said, restated: said }), 201));
+      });
+    const user = renderPanel();
+    await user.type(box(), SENT);
+    await pasteInto(user, box(), clipboard({ files: [png("sent.png")] }));
+    await user.click(sendButton());
+    await waitFor(() => expect(posted).toHaveLength(1));
+    await waitFor(() => expect(sendButton()).toBeDisabled());
+    return { user, answerNow: () => answerNow() };
+  }
+
+  async function emailedAndCleared(answerNow: () => void) {
+    act(() => answerNow());
+    await within(panel()).findByText("Emailed. Thank you.", { selector: ":not([role=status])" });
+    expect(box()).toHaveValue("");
+    expect(thumbnails()).toHaveLength(0);
+  }
+
+  it("takes no typing in the box, and keeps it readable", async () => {
+    const { user, answerNow } = await sendHeldOpen();
+    await user.type(box(), " and the producer");
+    expect(box()).toHaveValue(SENT);
+    expect(box()).toHaveAttribute("readonly");
+    expect(box()).toBeEnabled();
+    await emailedAndCleared(answerNow);
+  });
+
+  it("adds no thumbnail for a pasted screenshot", async () => {
+    const { user, answerNow } = await sendHeldOpen();
+    await pasteInto(user, box(), clipboard({ files: [png("pasted.png")] }));
+    expect(thumbnails()).toHaveLength(1);
+    expect(within(panel()).queryByRole("alert")).toBeNull();
+    await emailedAndCleared(answerNow);
+  });
+
+  it("adds no thumbnail for a dropped screenshot, and keeps the browser on the page", async () => {
+    const { answerNow } = await sendHeldOpen();
+    for (const target of [panel(), box()]) {
+      const drop = createEvent.drop(target, { dataTransfer: clipboard({ files: [png("dropped.png")] }) });
+      fireEvent(target, drop);
+      expect(drop.defaultPrevented).toBe(true);
+    }
+    expect(thumbnails()).toHaveLength(1);
+    await emailedAndCleared(answerNow);
+  });
+
+  it("cannot remove a screenshot", async () => {
+    const { answerNow } = await sendHeldOpen();
+    expect(screen.getByRole("button", { name: "Remove screenshot 1" })).toBeDisabled();
+    await emailedAndCleared(answerNow);
   });
 });
 

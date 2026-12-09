@@ -99,7 +99,6 @@ def _connect(host: str, port: int, timeout: float) -> Connection:
     return smtplib.SMTP(host, port, timeout=timeout)
 
 
-# A test puts a stand-in for the server here.
 CONNECT: Connect = _connect
 
 
@@ -108,7 +107,6 @@ def set_up(settings: Settings) -> bool:
 
 
 def status() -> Literal["smtp", "not_configured"]:
-    """For the health endpoint."""
     return "smtp" if set_up(get_settings()) else "not_configured"
 
 

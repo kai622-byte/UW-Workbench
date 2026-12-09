@@ -472,7 +472,7 @@ def test_readers_see_kept_rows_newest_first_and_the_writer_sees_all_of_their_own
     for reader in ("margarethe", "silas", "wendeline"):
         listed = client.get("/api/suggestions", headers=sign_in(reader))
         assert [s["id"] for s in listed.json()] == newest_first, reader
-    # The subject a model chose for a row from before is no longer a filter.
+    # The readers' list has no subject filter (depth contract section 22, SM2).
     by_subject = client.get("/api/suggestions?subject=layout", headers=sign_in("margarethe"))
     assert [s["id"] for s in by_subject.json()] == newest_first
     assert client.get("/api/suggestions", headers=sign_in("priya")).status_code == 403

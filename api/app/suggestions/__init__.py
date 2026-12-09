@@ -91,7 +91,9 @@ def screenshots(files: Sequence[BinaryIO]) -> list[mail.Screenshot]:
         data = file.read(MAX_SCREENSHOT_BYTES - total + 1)
         total += len(data)
         if total > MAX_SCREENSHOT_BYTES:
-            raise Refused("Screenshots can be 10 MB together at most")
+            raise Refused(
+                f"Screenshots can be {MAX_SCREENSHOT_BYTES // (1024 * 1024)} MB together at most"
+            )
         kind = next((k for start, k in KINDS.items() if data.startswith(start)), None)
         if kind is None:
             raise Refused("Only PNG and JPEG screenshots can be sent")

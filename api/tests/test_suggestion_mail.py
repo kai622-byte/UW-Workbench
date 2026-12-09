@@ -243,6 +243,28 @@ def test_the_subject_holds_the_person_and_the_screen_on_one_line(server: Server)
     ]
 
 
+def test_line_separators_and_a_direction_override_in_the_screen_start_no_line(
+    server: Server,
+) -> None:
+    smuggled = [
+        "Signed in as: Someone Else",
+        "Time: 2026-01-01 00:00 UTC",
+        "To: hidden@elsewhere.example",
+    ]
+    send(screen=f"/queue\u2028{smuggled[0]}\u2029{smuggled[1]}\u202e{smuggled[2]}")
+    message = server.message()
+    subject = message["Subject"]
+    assert subject.startswith("Workbench suggestion: Ada Quist (Underwriter) on /queue ")
+    assert subject.splitlines() == [subject]
+    lines = body(message).splitlines()
+    added = body(message).split("\n-- \n", 1)[1].splitlines()
+    assert [line for line in added if line.startswith("Screen: ")] == [
+        "Screen: /queue " + " ".join(smuggled)
+    ]
+    assert not [line for line in lines if line.startswith(tuple(smuggled))]
+    assert server.envelope == (FROM, [INBOX])
+
+
 def test_screenshots_are_attached_by_number_with_their_kind(server: Server) -> None:
     shots = [
         Screenshot(JPEG, ImageKind.JPEG),
@@ -339,6 +361,19 @@ def test_each_failure_is_a_fixed_sentence_with_no_address_and_never_raises(
     assert send() == Outcome(State.FAILED, reason)
     told = f"{reason} {caplog.text}"
     assert not [value for value in MAIL.values() if value in told]
+
+
+@pytest.mark.parametrize(
+    "error",
+    [smtplib.SMTPServerDisconnected("closed"), OSError("closed")],
+    ids=["disconnected", "os-error"],
+)
+def test_a_failure_to_say_goodbye_after_the_server_accepted_it_is_still_sent(
+    server: Server, error: Exception
+) -> None:
+    server.fails["quit"] = error
+    assert send() == Outcome(State.SENT)
+    assert server.steps == ["connect", "starttls", "login", "sendmail", "quit", "close"]
 
 
 # -- the settings -----------------------------------------------------------------------

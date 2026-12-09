@@ -23,7 +23,7 @@ import { Button } from "@/components/ui/button";
 import { Marked, Notice, Working } from "@/components/ui/marks";
 import { api, type Suggestion } from "@/lib/api";
 import { formatDateTime } from "@/lib/format";
-import { emailWords } from "@/pages/Suggestions";
+import { emailWords, WENT_WRONG } from "@/pages/Suggestions";
 
 const FIELD =
   "min-h-9 w-full rounded-md border border-input bg-card px-3 py-2 text-sm outline-none placeholder:text-faint focus-visible:ring-2 focus-visible:ring-ring";
@@ -59,9 +59,9 @@ function screenshotsIn(data: DataTransfer | null): File[] {
 
 function refusal(attached: Screenshot[], added: File[]): string | null {
   if (added.some((file) => !SCREENSHOT_TYPES.has(file.type))) return "Only PNG and JPEG screenshots can be sent";
-  if (attached.length + added.length > MOST_SCREENSHOTS) return "At most 4 screenshots";
+  if (attached.length + added.length > MOST_SCREENSHOTS) return `At most ${MOST_SCREENSHOTS} screenshots`;
   const bytes = [...attached.map((shot) => shot.file), ...added].reduce((sum, file) => sum + file.size, 0);
-  if (bytes > MOST_BYTES) return "Screenshots can be 10 MB together at most";
+  if (bytes > MOST_BYTES) return `Screenshots can be ${MOST_BYTES / (1024 * 1024)} MB together at most`;
   return null;
 }
 
@@ -72,7 +72,7 @@ function outcomeWords({ state, reason }: Suggestion["email"]): string {
     case "not_set_up":
       return "Listed. Not emailed: this copy has no mail set up.";
     case "failed":
-      return `Listed, but the email was not sent: ${reason ?? "something went wrong while sending"}. The screenshots were not kept. Press Send to try again.`;
+      return `Listed, but the email was not sent: ${reason ?? WENT_WRONG}. The screenshots were not kept. Press Send to try again.`;
     case "none":
       return "Listed. No email on record.";
   }
@@ -115,6 +115,7 @@ export function SuggestPanel({ onClose }: { onClose: () => void }) {
   });
 
   function attach(files: File[]) {
+    if (send.isPending) return;
     const why = refusal(screenshots, files);
     setRefused(why);
     if (why) return;
@@ -137,7 +138,7 @@ export function SuggestPanel({ onClose }: { onClose: () => void }) {
   }
   function onDrop(event: DragEvent) {
     const files = screenshotsIn(event.dataTransfer);
-    if (files.length === 0 && event.target === box.current) return;
+    if (files.length === 0 && event.target === box.current && !send.isPending) return;
     event.preventDefault();
     if (files.length > 0) attach(files);
   }
@@ -200,11 +201,12 @@ export function SuggestPanel({ onClose }: { onClose: () => void }) {
           rows={3}
           maxLength={MOST_CHARACTERS}
           value={said}
+          readOnly={send.isPending}
           onChange={(event) => setSaid(event.target.value)}
           className={FIELD}
         />
         <p className="type-meta">
-          Paste or drop screenshots here: at most 4, PNG or JPEG, 10 MB together.
+          {`Paste or drop screenshots here: at most ${MOST_SCREENSHOTS}, PNG or JPEG, ${MOST_BYTES / (1024 * 1024)} MB together.`}
         </p>
         {screenshots.length > 0 && (
           <ul ref={list} aria-label="Screenshots" className="flex flex-wrap gap-2">
@@ -216,6 +218,7 @@ export function SuggestPanel({ onClose }: { onClose: () => void }) {
                   variant="ghost"
                   size="icon"
                   aria-label={`Remove screenshot ${index + 1}`}
+                  disabled={send.isPending}
                   onClick={() => remove(index)}
                 >
                   <X aria-hidden />

@@ -204,8 +204,8 @@ class Suggestion(Base, IdMixin, TenantMixin, TimestampMixin):
     # The screen they were on, as its path.
     screen: Mapped[str] = mapped_column(String(300))
     said: Mapped[str] = mapped_column(Text)  # the person's own words
-    # Equal to `said` for a suggestion written since 9 December 2026; a model's wording only
-    # on an earlier row.
+    # Equal to `said`, except on a row a model restated before suggestions were sent as
+    # written (depth contract section 22, SM3).
     restated: Mapped[str] = mapped_column(Text)
     subject: Mapped[SuggestionSubject] = mapped_column(
         text_enum(SuggestionSubject, "suggestion_subject")

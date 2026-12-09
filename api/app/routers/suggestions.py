@@ -51,10 +51,14 @@ class SuggestionOut(BaseModel):
 
 def _out(db: DbSession, rows: Sequence[Suggestion]) -> list[SuggestionOut]:
     emails = suggestions.emails(db, rows)
+    writers = {
+        user.id: user
+        for user in db.scalars(select(User).where(User.id.in_({s.user_id for s in rows})))
+    }
     return [
         SuggestionOut(
             id=s.id,
-            user=UserSummary.model_validate(db.get_one(User, s.user_id)),
+            user=UserSummary.model_validate(writers[s.user_id]),
             screen=s.screen,
             said=s.said,
             restated=s.restated,

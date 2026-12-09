@@ -15,12 +15,14 @@ import { formatDateTime } from "@/lib/format";
 import { SUGGESTION_EMAIL_MARK } from "@/lib/status";
 import { useUrlState } from "@/lib/url-state";
 
+export const WENT_WRONG = "something went wrong while sending";
+
 export function emailWords({ state, reason }: Suggestion["email"]): string {
   switch (state) {
     case "sent":
       return "Emailed";
     case "failed":
-      return `Not emailed: ${reason ?? "something went wrong while sending"}`;
+      return `Not emailed: ${reason ?? WENT_WRONG}`;
     case "not_set_up":
       return "Not emailed: no mail set up";
     case "none":
