@@ -1,0 +1,77 @@
+{
+  "cli_version": "0.13.4",
+  "checkpoint_id": "01M9E67Y45DG3PVP07K3H71649",
+  "session_id": "20950f1d-a3c6-4003-8b4e-d0736e2c5992",
+  "strategy": "manual-commit",
+  "created_at": "2026-12-09T19:59:48.341697Z",
+  "branch": "worktree-agent-a0426bf942380cb6b",
+  "checkpoints_count": 1,
+  "files_touched": [
+    "web/src/lib/api/agent.ts",
+    "web/src/lib/api/clearance.ts",
+    "web/src/lib/api/client.ts",
+    "web/src/lib/api/config.ts",
+    "web/src/lib/api/contract.ts",
+    "web/src/lib/api/followups.ts",
+    "web/src/lib/api/guide.ts",
+    "web/src/lib/api/handoff.ts",
+    "web/src/lib/api/intake.ts",
+    "web/src/lib/api/portfolio.ts",
+    "web/src/lib/api/risk.ts",
+    "web/src/lib/api/suggestions.ts",
+    "web/src/lib/api/triage.ts"
+  ],
+  "agent": "Claude Code",
+  "model": "claude-fable-5-2",
+  "turn_id": "cba5de2f234f",
+  "checkpoint_transcript_start": 2012,
+  "transcript_lines_at_start": 2012,
+  "compact_transcript_start": 87,
+  "token_usage": {
+    "input_tokens": 0,
+    "cache_creation_tokens": 0,
+    "cache_read_tokens": 0,
+    "output_tokens": 0,
+    "api_call_count": 0,
+    "subagent_tokens": {
+      "input_tokens": 34,
+      "cache_creation_tokens": 23898,
+      "cache_read_tokens": 3527277,
+      "output_tokens": 10047,
+      "api_call_count": 17
+    },
+    "subagent_tokens_complete": true
+  },
+  "session_token_usage": {
+    "input_tokens": 132,
+    "cache_creation_tokens": 199431,
+    "cache_read_tokens": 8131664,
+    "output_tokens": 101289,
+    "api_call_count": 57,
+    "subagent_tokens": {
+      "input_tokens": 2506,
+      "cache_creation_tokens": 5950810,
+      "cache_read_tokens": 251738531,
+      "output_tokens": 1223112,
+      "api_call_count": 1248
+    },
+    "subagent_tokens_complete": true
+  },
+  "redaction": {
+    "replacements": 342,
+    "layers": {
+      "betterleaks": 20,
+      "connection_string": 0,
+      "credential_key": 0,
+      "credential_value": 4,
+      "credentialed_uri": 2,
+      "entropy": 319,
+      "key_context": 1,
+      "provider_token": 0,
+      "shell_stdin": 0
+    }
+  },
+  "session_metrics": {
+    "turn_count": 11
+  }
+}
