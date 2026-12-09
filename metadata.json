@@ -1,0 +1,58 @@
+{
+  "cli_version": "0.13.4",
+  "checkpoint_id": "01M9E596MMD4ZK7M84YM841NGC",
+  "strategy": "manual-commit",
+  "branch": "worktree-agent-aef80d2167f7b31c8",
+  "checkpoints_count": 1,
+  "files_touched": [
+    "api/app/workflow/agent.py",
+    "api/app/workflow/clearance.py",
+    "api/app/workflow/core.py",
+    "api/app/workflow/handoff.py",
+    "api/app/workflow/intake.py",
+    "api/app/workflow/playbook.py",
+    "api/app/workflow/property.py",
+    "api/app/workflow/risk.py",
+    "api/app/workflow/rows.py",
+    "api/app/workflow/submission.py",
+    "api/app/workflow/triage.py"
+  ],
+  "sessions": [
+    {
+      "metadata": "/0/metadata.json",
+      "transcript": "/0/full.jsonl",
+      "compact_transcript": "/0/transcript.jsonl",
+      "content_hash": "/0/content_hash.txt",
+      "prompt": ""
+    }
+  ],
+  "token_usage": {
+    "input_tokens": 0,
+    "cache_creation_tokens": 0,
+    "cache_read_tokens": 0,
+    "output_tokens": 0,
+    "api_call_count": 0,
+    "subagent_tokens": {
+      "input_tokens": 30,
+      "cache_creation_tokens": 14862,
+      "cache_read_tokens": 2803517,
+      "output_tokens": 8971,
+      "api_call_count": 15
+    },
+    "subagent_tokens_complete": true
+  },
+  "redaction": {
+    "replacements": 275,
+    "layers": {
+      "betterleaks": 20,
+      "connection_string": 0,
+      "credential_key": 0,
+      "credential_value": 4,
+      "credentialed_uri": 2,
+      "entropy": 252,
+      "key_context": 1,
+      "provider_token": 0,
+      "shell_stdin": 0
+    }
+  }
+}
