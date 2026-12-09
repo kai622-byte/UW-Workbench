@@ -1,0 +1,15 @@
+{
+  "tool_use_id": "toolu_01D9i7K66R3jfxpR2NYsLEh7",
+  "agent_id": "aa666d478e36d616d",
+  "subagent_type": "general-purpose",
+  "task_description": "Survey API decision packages",
+  "token_usage": {
+    "input_tokens": 124,
+    "cache_creation_tokens": 452021,
+    "cache_read_tokens": 18096501,
+    "output_tokens": 92599,
+    "api_call_count": 62
+  },
+  "started_at": "2026-12-09T13:02:54.99865-05:00",
+  "completed_at": "2026-12-09T13:18:35.362063-05:00"
+}

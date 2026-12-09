@@ -1,0 +1,15 @@
+{
+  "tool_use_id": "toolu_01GyLeZVxU4McrvdaMKWmRkE",
+  "agent_id": "a91b0b068feab565f",
+  "subagent_type": "general-purpose",
+  "task_description": "Survey web tests and specs",
+  "token_usage": {
+    "input_tokens": 110,
+    "cache_creation_tokens": 447341,
+    "cache_read_tokens": 15116984,
+    "output_tokens": 82518,
+    "api_call_count": 55
+  },
+  "started_at": "2026-12-09T13:03:43.237849-05:00",
+  "completed_at": "2026-12-09T13:17:33.534534-05:00"
+}

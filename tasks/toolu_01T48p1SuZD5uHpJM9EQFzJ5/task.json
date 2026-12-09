@@ -1,0 +1,15 @@
+{
+  "tool_use_id": "toolu_01T48p1SuZD5uHpJM9EQFzJ5",
+  "agent_id": "ad9057e4cb4a096ae",
+  "subagent_type": "general-purpose",
+  "task_description": "Survey API core, synth, evals",
+  "token_usage": {
+    "input_tokens": 136,
+    "cache_creation_tokens": 472290,
+    "cache_read_tokens": 19506071,
+    "output_tokens": 106228,
+    "api_call_count": 68
+  },
+  "started_at": "2026-12-09T13:03:11.308261-05:00",
+  "completed_at": "2026-12-09T13:39:30.127956-05:00"
+}

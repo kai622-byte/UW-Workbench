@@ -1,0 +1,249 @@
+I have 30% left on my fable usage for the week and one reset for the week that's expiring tomorrow. I'd like to perform an ambitious project for the workbench repository, such as cutting down the line of code by 50% without breaking it.
+
+---
+
+<task-notification>
+<task-id>bxwahxobv</task-id>
+<tool-use-id>toolu_01N5Yx53eZ9xzJSXp1AuNzkU</tool-use-id>
+<output-file>/private/tmp/claude-501/-Users-kai622-orca-workspaces-uw-workbench-grouper/20950f1d-a3c6-4003-8b4e-d0736e2c5992/tasks/bxwahxobv.output</output-file>
+<status>failed</status>
+<summary>Background command "Create a second test database and run the suite there with case, assertion and coverage counting" failed with exit code 127</summary>
+</task-notification>
+
+---
+
+<task-notification>
+<task-id>a91b0b068feab565f</task-id>
+<tool-use-id>toolu_01GyLeZVxU4McrvdaMKWmRkE</tool-use-id>
+<output-file>/private/tmp/claude-501/-Users-kai622-orca-workspaces-uw-workbench-grouper/20950f1d-a3c6-4003-8b4e-d0736e2c5992/tasks/a91b0b068feab565f.output</output-file>
+<status>completed</status>
+<summary>Agent "Survey web tests and specs" finished</summary>
+<note>A task-notification fires each time this agent stops with no live background children of its own. The user can send it another message and resume it, so the same task-id may notify more than once.</note>
+<result>Findings are at `/private/tmp/claude-501/-Users-kai622-orca-workspaces-uw-workbench-grouper/20950f1d-a3c6-4003-8b4e-d0736e2c5992/scratchpad/survey/F-web-tests.md`. Nothing was run and no repository file was changed; every figure comes from reading, `grep` and three read-only scripts in `work-F/`.
+
+**The slice yields about 574 net lines, 3.9% of its 14,732.** The tests are long because each file carries its own API answers and assertions, used once. Only the scaffolding around them repeats.
+
+| Risk | Net lines |
+|---|---|
+| Low | 480 |
+| Medium | 94 |
+| High | 0 |
+
+**Five largest candidates**
+- **F1 (190, low):** one `renderIn` helper replaces the hand-written `QueryClientProvider` / `MemoryRouter` / `AuthProvider` tree at 38 sites in 32 files.
+- **F2 (120, low):** one `stubFetch` and one `json()` replace the five lines that install a `fetch` stand-in at 37 sites, with handler bodies untouched.
+- **F3 (105, low):** fixtures copied between two or three files become shared builders (a 31-line `EmailDetail` is identical in two files).
+- **F5 (80, medium):** browser specs use `e2e/helpers.ts` instead of private copies of `signIn`, `asPerson` and `api`; no spec is moved, renamed or retitled.
+- **F4 (49: F4a 35 low, F4b 14 medium):** `session.set("test-token")` moves to `setup.ts`, and `unstubGlobals` goes in the vitest config.
+
+**Decisions for you**
+1. **Yield.** If the pass needs 10 to 15 per cent, it will not come from this slice.
+2. **Packaging.** F1, F2, F3, F4 and F6 edit the same 35 unit test files, so they are one work order, in that order. F5 can run beside them.
+3. **Proof of F5.** Three date-moving tests skip on a workspace stack (`ALLOW_SET_DATE` off). Either accept the local run plus `playwright test --list`, or the owner asks for a review link.
+4. **Case count.** It rises by two, because `design-rules.test.ts` makes one case per source file and F1 and F3 each add a file.
+5. **Routers.** F1 puts a `MemoryRouter` round six sites that have none today; leaving them out costs 16 lines.
+6. **F4b.** I could not run the config change it rests on; dropping it costs 14 lines.</result>
+<usage><subagent_tokens>467532</subagent_tokens><tool_uses>71</tool_uses><duration_ms>830408</duration_ms></usage>
+</task-notification>
+
+---
+
+<task-notification>
+<task-id>b0jrulls0</task-id>
+<tool-use-id>toolu_017Gi559heZsjWZNb9XkFYLg</tool-use-id>
+<output-file>/private/tmp/claude-501/-Users-kai622-orca-workspaces-uw-workbench-grouper/20950f1d-a3c6-4003-8b4e-d0736e2c5992/tasks/b0jrulls0.output</output-file>
+<status>completed</status>
+<summary>Background command "Run the full check on the untouched branch as a baseline" completed (exit code 0)</summary>
+</task-notification>
+
+---
+
+<task-notification>
+<task-id>aef842de6f1fabfa7</task-id>
+<tool-use-id>toolu_01815pME6oAXgCia9f13kUTn</tool-use-id>
+<output-file>/private/tmp/claude-501/-Users-kai622-orca-workspaces-uw-workbench-grouper/20950f1d-a3c6-4003-8b4e-d0736e2c5992/tasks/aef842de6f1fabfa7.output</output-file>
+<status>completed</status>
+<summary>Agent "Survey API intake and risk" finished</summary>
+<note>A task-notification fires each time this agent stops with no live background children of its own. The user can send it another message and resume it, so the same task-id may notify more than once.</note>
+<result>Findings are in `/private/tmp/claude-501/-Users-kai622-orca-workspaces-uw-workbench-grouper/20950f1d-a3c6-4003-8b4e-d0736e2c5992/scratchpad/survey/B-api-intake-risk.md`. No repository file was changed, and no tests were run.
+
+**This slice holds about 630 lines, 2.2% of its 28,028 (2.9% of its 21,741 code lines), not 10 to 15%.** The code is tight: repeated shapes are rare and almost all docstrings state constraints.
+
+**Totals by risk:** low 491, medium 140, high none.
+
+**Five largest:**
+- **B1 (medium, about 130):** response models built keyword by keyword read their copied fields from the record through one `from_record` helper; 146 copied lines at 18 sites, each checked against model and ORM fields.
+- **B2 (low, about 110):** an `activity.record_on(db, subject, action, summary, …)` helper for the slice's `activity.record` calls. In all 45, the subject type is the record's table name; 44 convert.
+- **B3 (low, 85):** in `intake/apply.py`, one find-or-make helper for 7 record kinds, one helper for values worked out by code, and one attention note.
+- **B4 (low with a byte comparison, about 50):** a `strict_object` function for the 17 JSON schema literals sent to models; all 17 verified by syntax tree to have the same four keys in the same order.
+- **B5 (low, about 44):** docstrings that only restate the name, each listed by `path:line`.
+
+**For the planner to decide:**
+1. The rest of the target has to come from other slices.
+2. Three helpers live outside this slice and need one owner each before the sweeps: `app/activity.py` (119 calls across `api/app`), `app/llm.py` (34 strict schema objects across `api/app`), and a home for `from_record`.
+3. B1 is a matter of taste: is `from_record(Model, record, …)` plainer than the keyword list? Without it the slice gives about 500.
+4. B4 touches what is sent to a model. Is byte-for-byte comparison of every schema constant plus `make eval` enough proof for limit 2?
+5. B6's shared CSV reader has a third user in `app/triage/profitability.py`, in another slice, with one small difference.
+
+About a third of the slice was covered by scripts and outlines only; the report names those files. The rejected list has 19 entries.</result>
+<usage><subagent_tokens>441734</subagent_tokens><tool_uses>72</tool_uses><duration_ms>896818</duration_ms></usage>
+</task-notification>
+
+---
+
+<task-notification>
+<task-id>aa666d478e36d616d</task-id>
+<tool-use-id>toolu_01D9i7K66R3jfxpR2NYsLEh7</tool-use-id>
+<output-file>/private/tmp/claude-501/-Users-kai622-orca-workspaces-uw-workbench-grouper/20950f1d-a3c6-4003-8b4e-d0736e2c5992/tasks/aa666d478e36d616d.output</output-file>
+<status>completed</status>
+<summary>Agent "Survey API decision packages" finished</summary>
+<note>A task-notification fires each time this agent stops with no live background children of its own. The user can send it another message and resume it, so the same task-id may notify more than once.</note>
+<result>Findings are in `/private/tmp/claude-501/-Users-kai622-orca-workspaces-uw-workbench-grouper/20950f1d-a3c6-4003-8b4e-d0736e2c5992/scratchpad/survey/A-api-decisions.md`. Scripts are in `work-A/` beside it; no repository file was changed.
+
+**This slice does not hold 10 to 15 per cent.** I can stand behind about 588 lines net, which is 2.2% of its 27,165 lines.
+
+| Risk | Net lines |
+|---|---|
+| Low | 399 |
+| Medium | 189 |
+| High | 0 |
+
+About 60% was read line by line; the rest was covered by outline and AST scans, so items under 20 lines may remain there.
+
+**Five largest**
+- **A1 (169, medium):** 26 response builders name every field as `x=record.x`. One `from_record(shape, record, **worked_out)` in `app/schemas.py` replaces the copied keywords.
+- **A9 (106, low):** ten small repeats, each under 25 lines.
+- **A2 (85, low):** `needs_person=True` is written on 38 of 40 workflow `Action` declarations; make it the default.
+- **A3 (68, low):** the activity entry about a submission is spelled out at eight sites and wrapped by three private `_log` helpers. One `activity.on_submission` replaces them.
+- **A4 and A5 (42 each, low):** a new draft `ConfigVersion` is built identically in five places, and the parsed-rules-file loops are duplicated between `rules/loader.py` and `guide/playbook.py`.
+
+**For the planner to decide**
+1. Meet the target elsewhere or lower it for this slice.
+2. A1 and A3 each add a function to another slice's file (`app/schemas.py`, `app/activity.py`), and the same patterns exist outside this slice. Decide them once for the whole API.
+3. A1 gives up mypy's per-keyword check on those builders; runtime validation and route tests remain.
+4. A3 adds an entry point beside `app.activity.record`, which `AGENTS.md` names. It calls `record`, so the rule holds, but the sentence may need to mention it.
+5. A7 (26, low) removes `outcomes.record` and renames nine test calls, with no assertion changes; those tests belong to another slice.
+6. The only larger thing left is about 120 lines of forwarding functions in the workflow stage files. I rejected it because the contract names them and routers, seed and tests would change; it needs the owner.</result>
+<usage><subagent_tokens>452871</subagent_tokens><tool_uses>80</tool_uses><duration_ms>940439</duration_ms></usage>
+</task-notification>
+
+---
+
+<task-notification>
+<task-id>a335b4b608fda2431</task-id>
+<tool-use-id>toolu_01Sud2ZYr9K5mWf72nL3No7m</tool-use-id>
+<output-file>/private/tmp/claude-501/-Users-kai622-orca-workspaces-uw-workbench-grouper/20950f1d-a3c6-4003-8b4e-d0736e2c5992/tasks/a335b4b608fda2431.output</output-file>
+<status>completed</status>
+<summary>Agent "Survey Python tests" finished</summary>
+<note>A task-notification fires each time this agent stops with no live background children of its own. The user can send it another message and resume it, so the same task-id may notify more than once.</note>
+<result>Findings are in `/private/tmp/claude-501/-Users-kai622-orca-workspaces-uw-workbench-grouper/20950f1d-a3c6-4003-8b4e-d0736e2c5992/scratchpad/survey/D-api-tests.md`. The repository is untouched.
+
+**This slice gives about 1,150 lines, 2.6% of its 44,395, not 10 to 15%.** Parametrising finds almost nothing: one pair among 1,442 test functions differs only in its constants.
+
+**Totals:** low 825, medium 325, high none. About 95 more wait on #163 (`test_standing_switch.py`).
+
+**Five largest:**
+- **D1 (172, low):** imports written inside test functions, hoisted in five files; 106 are in `test_clearance.py`.
+- **D5a (170, medium):** one `logged` helper for about 40 inline activity-log lookups across 23 files.
+- **D3a (150, low):** one builder for an agent run and its tool context, replacing 13 hand-built `AgentRun` records.
+- **D4 (140, low):** one bare-submission builder for six 25-line copies, plus one `open_submission` for four.
+- **D2 (110, low):** `test_followups.py` and `test_standing.py` share 125 identical lines of builders.
+
+**Your two measures** are enough only for D1 and three small items (D10 to D12, 42 lines). The builder candidates also need coverage compared per test. The candidates that touch asserting lines (D5, D3b, D9) also need a per-test count of assertions made, and D5 needs hand-made mutants with the same failing tests before and after. Compare the list of collected test ids, not only its length.
+
+**To decide:**
+1. Add `pythonpath = ["api/tests"]` to the root `pyproject.toml`, which #163 also edits, or pay about 80 lines for a `sys.path.insert` in every importing file (D5a falls to 125).
+2. Order: do this slice after #163, and never reshape a test file in the same pull request as the app code it proves.
+3. Whether to do D5 at all: it rewrites the lines that prove the activity log. Without it the slice gives about 940.
+4. Coverage tooling is not a dependency; `uv run --with pytest-cov` avoids adding one.
+5. Shared `support_*.py` modules end the "tests share no module" habit noted at `test_standing.py:38`.
+
+I read nine of the largest files whole and `test_attached_msg.py` but for lines 121 to 269, 22 files in part, and covered the other 77 by script only.</result>
+<usage><subagent_tokens>509205</subagent_tokens><tool_uses>71</tool_uses><duration_ms>983525</duration_ms></usage>
+</task-notification>
+
+---
+
+<task-notification>
+<task-id>a1e28f3cfbe7cf574</task-id>
+<tool-use-id>toolu_0126BAWpnodRtyBEf1mh3ZGw</tool-use-id>
+<output-file>/private/tmp/claude-501/-Users-kai622-orca-workspaces-uw-workbench-grouper/20950f1d-a3c6-4003-8b4e-d0736e2c5992/tasks/a1e28f3cfbe7cf574.output</output-file>
+<status>completed</status>
+<summary>Agent "Survey web product code" finished</summary>
+<note>A task-notification fires each time this agent stops with no live background children of its own. The user can send it another message and resume it, so the same task-id may notify more than once.</note>
+<result>The survey is written to `/private/tmp/claude-501/-Users-kai622-orca-workspaces-uw-workbench-grouper/20950f1d-a3c6-4003-8b4e-d0736e2c5992/scratchpad/survey/E-web-product.md`. This slice gives about 1,400 lines, 3.8% of 36,902, not 10 to 15%. No repository file was changed.
+
+**Totals per risk band**
+- Low: 1,253 lines (E1 to E7, E10 to E13)
+- Medium: 148 lines (E8, E9)
+- High: none
+- 1,202 are measured site by site; 199 rest partly on judgement (E6, E8, E12).
+
+**Five largest**
+- **E1 (341):** a `Refused` component replaces the 5-line failed-change notice at 87 sites.
+- **E2 (288):** an `options()` helper replaces the 5-line mapped `&lt;option&gt;` list at 81 sites.
+- **E3 (120):** `upload` and `put` helpers in the API client, plus four shared types.
+- **E4 (100):** a `FileButton` replaces the hidden file input and its button at 8 sites.
+- **E5 (90):** a `TitledCard` with the same DOM as the 7-line card frame at 21 sites.
+
+No candidate moves a mark or colour, so `design-rules.test.ts` is unaffected.
+
+**For the planner to decide**
+1. **Why the yield is low:** no large block repeats, and 3,438 of the 5,003 lines in `lib/api/` are hand-written interfaces mirroring the API. Generating them needs a new dependency, so it is a question for the owner.
+2. **Overlap:** E1, E2, E5, E7 and E12 share about 60 files. Cut the work by directory after one small change that adds the helpers; E3 is disjoint.
+3. **E2 is a matter of taste** (a call in place of JSX).
+4. **Proof:** one before-and-after DOM diff on a seeded stack should be built first; several touched screens have no test.
+5. **E8 needs care:** the endorsement summary must keep its own counts line, because the API counts notes and SIC codes for those versions too.
+6. **Coverage:** I read about a third of the pages whole and searched the rest by shape, so an unread page may hold more.</result>
+<usage><subagent_tokens>395024</subagent_tokens><tool_uses>101</tool_uses><duration_ms>1003429</duration_ms></usage>
+</task-notification>
+
+---
+
+<task-notification>
+<task-id>buiiglkfg</task-id>
+<tool-use-id>toolu_017TCFV8WjL8BjVVHTi75rJf</tool-use-id>
+<output-file>/private/tmp/claude-501/-Users-kai622-orca-workspaces-uw-workbench-grouper/20950f1d-a3c6-4003-8b4e-d0736e2c5992/tasks/buiiglkfg.output</output-file>
+<status>completed</status>
+<summary>Background command "Run the suite on the extra test database with case, assertion and coverage counting" completed (exit code 0)</summary>
+</task-notification>
+
+---
+
+<task-notification>
+<task-id>ad9057e4cb4a096ae</task-id>
+<tool-use-id>toolu_01T48p1SuZD5uHpJM9EQFzJ5</tool-use-id>
+<output-file>/private/tmp/claude-501/-Users-kai622-orca-workspaces-uw-workbench-grouper/20950f1d-a3c6-4003-8b4e-d0736e2c5992/tasks/ad9057e4cb4a096ae.output</output-file>
+<status>completed</status>
+<summary>Agent "Survey API core, synth, evals" finished</summary>
+<note>A task-notification fires each time this agent stops with no live background children of its own. The user can send it another message and resume it, so the same task-id may notify more than once.</note>
+<result>Findings: `/private/tmp/claude-501/-Users-kai622-orca-workspaces-uw-workbench-grouper/20950f1d-a3c6-4003-8b4e-d0736e2c5992/scratchpad/survey/C-api-core-synth.md`
+
+Slice C yields about 880 lines, 2.7% of its 33,000, so it will not carry a 10–15% share. No repository file was changed.
+
+**Totals**
+- **Low:** 758, mostly measured on formatted scratch copies. 338 of these wait on a ruling; 420 without them.
+- **Medium:** about 121 (C7, C9, C17).
+- **High:** 26 (C12, not recommended).
+
+**Five largest**
+- **C1, 112:** four industry profiles in `synth/uw_synth/vocab.py` that `generate()` never draws from.
+- **C2, 102:** 56 identical `try/except Refused → HTTPException` blocks in 17 routers become one `with refused(status, Error):` block.
+- **C3, 88:** `api/app/models/__init__.py` names each model once (`X as X`), and `__all__` goes.
+- **C4, 62:** the application renderer's 28 rows named by field path alone.
+- **C5, 59:** a `unique_where` helper for 13 partial unique indexes.
+
+The five router candidates (C2, C6, C18, C19, C23) measured together come to 191. On the scratch copy the OpenAPI document was byte-identical; mypy passed except for one site, `handoff.py:155`, which is excluded from the count.
+
+**Decisions for the planner**
+- **C1:** deletes invented vocabulary, so it needs the owner's nod.
+- **C2 and C3:** whether the shorter form is plainer is a style call.
+- **C10:** is the generator's version-history comment narrative or documentation?
+- **C7** (`activity.record_on`, about 55): its 38 call sites lie mostly in other slices' files and it derives the stored `subject_type` from the table name. Take it last, or not at all.
+- **Dead shapes:** four in `schemas.py` (about 30 lines) are used by nothing, but the contract names them.
+- **Triple declaration:** about 2,600 field lines repeat across ORM, pydantic and TypeScript; removing them needs a generated file, which is out by rule.
+- **Migrations:** a squash would save roughly 2,800–3,200 lines but is the owner's question; details are in the file.
+- **C19:** no test asserts the 413 or the "file was not loaded" wording at the four upload routes.
+- **C8 and C11:** the seed-dump comparison has not been run across two seeds.</result>
+<usage><subagent_tokens>445193</subagent_tokens><tool_uses>81</tool_uses><duration_ms>2178921</duration_ms></usage>
+</task-notification>

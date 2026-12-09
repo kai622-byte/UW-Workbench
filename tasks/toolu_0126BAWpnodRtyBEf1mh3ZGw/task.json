@@ -1,0 +1,15 @@
+{
+  "tool_use_id": "toolu_0126BAWpnodRtyBEf1mh3ZGw",
+  "agent_id": "a1e28f3cfbe7cf574",
+  "subagent_type": "general-purpose",
+  "task_description": "Survey web product code",
+  "token_usage": {
+    "input_tokens": 172,
+    "cache_creation_tokens": 374946,
+    "cache_read_tokens": 20813884,
+    "output_tokens": 100117,
+    "api_call_count": 86
+  },
+  "started_at": "2026-12-09T13:03:32.967294-05:00",
+  "completed_at": "2026-12-09T13:20:16.321431-05:00"
+}

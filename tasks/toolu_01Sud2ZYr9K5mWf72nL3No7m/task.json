@@ -1,0 +1,15 @@
+{
+  "tool_use_id": "toolu_01Sud2ZYr9K5mWf72nL3No7m",
+  "agent_id": "a335b4b608fda2431",
+  "subagent_type": "general-purpose",
+  "task_description": "Survey Python tests",
+  "token_usage": {
+    "input_tokens": 132,
+    "cache_creation_tokens": 489037,
+    "cache_read_tokens": 20095573,
+    "output_tokens": 94767,
+    "api_call_count": 66
+  },
+  "started_at": "2026-12-09T13:03:23.06971-05:00",
+  "completed_at": "2026-12-09T13:19:46.52278-05:00"
+}

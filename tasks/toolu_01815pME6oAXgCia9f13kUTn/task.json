@@ -1,0 +1,15 @@
+{
+  "tool_use_id": "toolu_01815pME6oAXgCia9f13kUTn",
+  "agent_id": "aef842de6f1fabfa7",
+  "subagent_type": "general-purpose",
+  "task_description": "Survey API intake and risk",
+  "token_usage": {
+    "input_tokens": 116,
+    "cache_creation_tokens": 421601,
+    "cache_read_tokens": 15022690,
+    "output_tokens": 89442,
+    "api_call_count": 58
+  },
+  "started_at": "2026-12-09T13:03:01.054103-05:00",
+  "completed_at": "2026-12-09T13:17:57.798509-05:00"
+}
