@@ -1,8 +1,10 @@
 """Tests run against a real PostgreSQL with PostGIS (see README for how to start one).
 
 The schema is built once per run by the real migrations and seeded with the
-standard 50 submissions. Each test then runs inside a transaction that is
-rolled back, so tests cannot see each other's changes.
+standard 50 submissions, then kept as a template database. Each test then runs
+inside a transaction that is rolled back, so tests cannot see each other's
+changes; a test that walks the migrations restores the database from the
+template when done.
 """
 
 from __future__ import annotations
@@ -73,8 +75,10 @@ from app.models import Document, Fact, InboundEmail, Organisation, Submission, U
 from app.seed import EMAIL_DOMAIN, _alembic_config, seed
 from app.workflow.version import VERSION_HEADER
 from fastapi.testclient import TestClient
-from sqlalchemy import Engine, select
+from sqlalchemy import Engine, create_engine, select, text
+from sqlalchemy.engine import make_url
 from sqlalchemy.orm import Session
+from sqlalchemy.pool import NullPool
 from uw_evals.answer_key_model import AnswerKeyModel, Tamper
 from uw_evals.dataset import SampleInbox as Inbox
 from uw_synth import Dataset, generate
@@ -170,8 +174,43 @@ def mail_settings() -> Iterator[Callable[..., None]]:
     get_settings.cache_clear()
 
 
+TEST_DATABASE = make_url(os.environ["DATABASE_URL"]).database or ""
+SEEDED_TEMPLATE = f"{TEST_DATABASE}_seeded"
+
+
+def _server() -> Engine:
+    return create_engine(
+        make_url(os.environ["DATABASE_URL"]).set(database="postgres"),
+        isolation_level="AUTOCOMMIT",
+        poolclass=NullPool,
+    )
+
+
+def _copy_database(source: str, target: str) -> None:
+    """PostgreSQL copies a database only while nobody is connected to the source, and
+    drops one only while nobody is connected to it: stray connections (an Alembic run
+    keeps its pool) are ended first."""
+    with _server().connect() as connection:
+        connection.execute(text(f'DROP DATABASE IF EXISTS "{target}" WITH (FORCE)'))
+        connection.execute(
+            text(
+                "SELECT pg_terminate_backend(pid) FROM pg_stat_activity"
+                " WHERE datname = :source AND pid <> pg_backend_pid()"
+            ),
+            {"source": source},
+        )
+        connection.execute(text(f'CREATE DATABASE "{target}" TEMPLATE "{source}"'))
+
+
+def _drop_database(name: str) -> None:
+    with _server().connect() as connection:
+        connection.execute(text(f'DROP DATABASE IF EXISTS "{name}" WITH (FORCE)'))
+
+
 @pytest.fixture(scope="session")
 def engine(dataset: Dataset) -> Iterator[Engine]:
+    """The schema built by the real migrations and the seeded book, kept as a template
+    that `restore_seeded_book` copies back in a fraction of a second."""
     config = _alembic_config()
     command.downgrade(config, "base")
     command.upgrade(config, "head")
@@ -179,8 +218,24 @@ def engine(dataset: Dataset) -> Iterator[Engine]:
     with Session(engine) as session:
         seed(session, dataset)
         session.commit()
+    engine.dispose()
+    _copy_database(TEST_DATABASE, SEEDED_TEMPLATE)
     yield engine
     engine.dispose()
+    _drop_database(SEEDED_TEMPLATE)
+
+
+@pytest.fixture
+def restore_seeded_book(engine: Engine) -> Callable[[], None]:
+    """Put back the database as the session built it: the schema at head and the seeded
+    book, with the same rows and ids. A test that walks the migrations calls it when
+    done, so the tests after it see the seeded book."""
+
+    def restore() -> None:
+        engine.dispose()
+        _copy_database(SEEDED_TEMPLATE, TEST_DATABASE)
+
+    return restore
 
 
 @pytest.fixture

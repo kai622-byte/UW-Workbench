@@ -42,7 +42,6 @@ from fastapi.testclient import TestClient
 from sqlalchemy import Engine, delete, func, select, text, update
 from sqlalchemy.exc import OperationalError
 from sqlalchemy.orm import Session
-from uw_synth import Dataset
 
 # -- building files (as test_standing.py builds them; tests share no module) ------------
 
@@ -221,22 +220,8 @@ def with_other_item(db: Session, user: User, day: date) -> None:
 # -- the switch ---------------------------------------------------------------------------
 
 
-def _rebuild(engine: Engine, dataset: Dataset) -> None:
-    """Going down through 0033 takes the seeded book's scores and settings of structure 2,
-    which the earlier schema cannot hold: rebuild and seed again, as `test_migrations`
-    does, so the tests after this one see the seeded book."""
-    from app.seed import seed
-
-    config = _alembic_config()
-    command.downgrade(config, "base")
-    command.upgrade(config, "head")
-    with Session(engine) as session:
-        seed(session, dataset)
-        session.commit()
-
-
 def test_the_migration_goes_up_and_down_and_the_default_is_on(
-    engine: Engine, dataset: Dataset
+    engine: Engine, restore_seeded_book: Callable[[], None]
 ) -> None:
     config = _alembic_config()
 
@@ -257,7 +242,7 @@ def test_the_migration_goes_up_and_down_and_the_default_is_on(
         command.upgrade(config, "head")
         assert "standing_and_follow_ups" in columns()
     finally:
-        _rebuild(engine, dataset)
+        restore_seeded_book()
     with engine.connect() as connection:
         default = connection.execute(
             text(
