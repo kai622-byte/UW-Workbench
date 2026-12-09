@@ -1,0 +1,62 @@
+{
+  "cli_version": "0.13.4",
+  "checkpoint_id": "01M9E64M7BQ2BNK15V5328M8QG",
+  "strategy": "manual-commit",
+  "branch": "worktree-agent-a0426bf942380cb6b",
+  "checkpoints_count": 1,
+  "files_touched": [
+    "web/src/components/AddBrokerForm.tsx",
+    "web/src/components/ResolveEmailForm.tsx",
+    "web/src/components/ui/input.tsx",
+    "web/src/pages/Brief.tsx",
+    "web/src/pages/Factors.tsx",
+    "web/src/pages/OutcomeImports.tsx",
+    "web/src/pages/cuo/class-tables.tsx",
+    "web/src/pages/cuo/fields.tsx",
+    "web/src/pages/submission/clearance-depth.tsx",
+    "web/src/pages/submission/clearance.tsx",
+    "web/src/pages/submission/drafts.tsx",
+    "web/src/pages/submission/handoff.tsx",
+    "web/src/pages/submission/risk/rows.tsx",
+    "web/src/pages/submission/risk/waiting.tsx",
+    "web/src/pages/submission/triage.tsx"
+  ],
+  "sessions": [
+    {
+      "metadata": "/0/metadata.json",
+      "transcript": "/0/full.jsonl",
+      "compact_transcript": "/0/transcript.jsonl",
+      "content_hash": "/0/content_hash.txt",
+      "prompt": "/0/prompt.txt"
+    }
+  ],
+  "token_usage": {
+    "input_tokens": 0,
+    "cache_creation_tokens": 0,
+    "cache_read_tokens": 0,
+    "output_tokens": 0,
+    "api_call_count": 0,
+    "subagent_tokens": {
+      "input_tokens": 14,
+      "cache_creation_tokens": 9824,
+      "cache_read_tokens": 1427870,
+      "output_tokens": 3929,
+      "api_call_count": 7
+    },
+    "subagent_tokens_complete": true
+  },
+  "redaction": {
+    "replacements": 329,
+    "layers": {
+      "betterleaks": 20,
+      "connection_string": 0,
+      "credential_key": 0,
+      "credential_value": 4,
+      "credentialed_uri": 2,
+      "entropy": 306,
+      "key_context": 1,
+      "provider_token": 0,
+      "shell_stdin": 0
+    }
+  }
+}
