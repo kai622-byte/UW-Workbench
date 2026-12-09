@@ -334,9 +334,12 @@ NOT_EVENTS: frozenset[str] = frozenset(
         "view.saved",
         # The depth contract's own actions.
         "clock.set",
-        "suggestion.written",
+        "suggestion.written",  # no longer written; old entries carry it
         "suggestion.kept",
         "suggestion.withdrawn",
+        "suggestion.emailed",  # depth contract 22, SM4: a send's outcome, logged
+        "suggestion.email_failed",
+        "suggestion.email_not_set_up",
         "tick.settings_changed",
         "tick.switch_changed",  # depth contract 18: file status and follow-ups, logged
     }

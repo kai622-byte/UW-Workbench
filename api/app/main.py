@@ -47,6 +47,7 @@ from app.routers import (
     views,
 )
 from app.schemas import Health
+from app.suggestions import mail as suggestion_mail
 from app.workflow import version as version_guard
 
 log = logging.getLogger(__name__)
@@ -134,6 +135,7 @@ def create_app() -> FastAPI:
             storage=storage.status(),
             model=llm.status(),
             model_route=llm.route(),
+            suggestion_mail=suggestion_mail.status(),
         )
 
     api.include_router(auth.router)

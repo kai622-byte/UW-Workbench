@@ -1,5 +1,6 @@
 """The depth contract's machinery (Part 1): the event record, the version guard, the
-clock, the tick and the brief, suggestions, the technical lead and the display setting."""
+clock, the tick and the brief, the technical lead and the display setting. Suggestions are
+in `test_suggestions.py`."""
 
 from __future__ import annotations
 
@@ -12,7 +13,7 @@ from typing import Any
 
 import pytest
 from alembic import command
-from app import activity, clock, events, listeners, llm, tick, waiting
+from app import activity, clock, events, listeners, tick, waiting
 from app.config import get_settings
 from app.enums import (
     ActorType,
@@ -21,8 +22,6 @@ from app.enums import (
     OutcomeKind,
     RoleKey,
     Stage,
-    SuggestionStatus,
-    SuggestionSubject,
     TickStatus,
     WaitingEndedBy,
     WaitingParty,
@@ -34,13 +33,11 @@ from app.models import (
     Event,
     Organisation,
     Submission,
-    Suggestion,
     TickRun,
     User,
     WaitingOn,
 )
 from app.seed import _alembic_config
-from app.suggestions import prompts
 from app.tick import brief as briefs
 from app.tick import standing
 from app.workflow.moves import move_stage
@@ -133,7 +130,7 @@ NOT_ACTIONS = {
     "document.classify", "document.id", "endorsement.id", "guide.ask", "guide.draft",
     "guide.reply", "outcome.id", "outside_finding.id", "profitability.csv", "rule.id",
     "rules.xlsx", "submission.effective_date",
-    "submission.id", "submission.lines", "submission.prior_carrier", "suggestion.restate",
+    "submission.id", "submission.lines", "submission.prior_carrier",
     "playbook.draft", "playbook.spot",  # model tasks
     "triage.assistant",
     "draft.follow_up", "factors.csv",  # a model task, a default filename
@@ -634,87 +631,6 @@ def test_a_manager_is_told_of_triaged_work_nobody_has(db: Session) -> None:
     listed = [u["reference"] for u in team["unassigned"]]
     assert listed == sorted(nobody)[: briefs.MOST_UNASSIGNED]
     assert not [i for i in brief.items if i["kind"] in ("unassigned", "unassigned_more")]
-
-
-# -- suggestions --------------------------------------------------------------------
-
-
-class Constructed:
-    """A model that answers with what the test gives it."""
-
-    def __init__(self, data: dict[str, Any]) -> None:
-        self.data = data
-        self.asked: list[dict[str, Any]] = []
-
-    @property
-    def model(self) -> str:
-        return "constructed"
-
-    def structured(self, **request: Any) -> llm.Reply:
-        self.asked.append(request)
-        return llm.Reply(data=self.data, model="constructed")
-
-
-class Unavailable:
-    model = "none"
-
-    def structured(self, **_: Any) -> llm.Reply:
-        raise llm.ModelUnavailable("no model")
-
-
-def test_a_suggestion_is_restated_and_kept_only_once_confirmed(
-    client: TestClient, sign_in: SignIn, monkeypatch: pytest.MonkeyPatch
-) -> None:
-    model = Constructed(
-        {"restated": "Show the broker's office on the submission file.", "subject": "layout"}
-    )
-    monkeypatch.setattr(llm, "get_client", lambda: model)
-    written = client.post(
-        "/api/suggestions",
-        headers=sign_in("priya"),
-        json={"said": "can we see which office the broker is in", "screen": "/submissions/x"},
-    )
-    assert written.status_code == 201, written.text
-    body = written.json()
-    assert body["restated"] == "Show the broker's office on the submission file."
-    assert body["subject"] == "layout"
-    assert body["status"] == "drafted"
-    assert body["prompt_version"] == prompts.PROMPT_VERSION
-    assert model.asked[0]["task"] == prompts.TASK
-    assert "/submissions/x" in model.asked[0]["parts"][0].text
-    # A draft is its writer's until confirmed.
-    assert client.get("/api/suggestions", headers=sign_in("margarethe")).json() == []
-    # Only the writer confirms it.
-    other = client.post(f"/api/suggestions/{body['id']}/keep", headers=sign_in("halima"), json={})
-    assert other.status_code == 404
-    kept = client.post(
-        f"/api/suggestions/{body['id']}/keep",
-        headers=sign_in("priya"),
-        json={"restated": "Show the broker's office on the file.", "subject": "data"},
-    )
-    assert kept.status_code == 200
-    assert kept.json()["status"] == "kept"
-    for reader in ("margarethe", "silas", "wendeline"):
-        listed = client.get("/api/suggestions", headers=sign_in(reader)).json()
-        assert [s["restated"] for s in listed] == ["Show the broker's office on the file."]
-    assert client.get("/api/suggestions", headers=sign_in("priya")).status_code == 403
-    assert len(client.get("/api/suggestions/mine", headers=sign_in("priya")).json()) == 1
-
-
-def test_with_no_model_the_words_are_kept_as_written(
-    client: TestClient, sign_in: SignIn, db: Session, monkeypatch: pytest.MonkeyPatch
-) -> None:
-    monkeypatch.setattr(llm, "get_client", lambda: Unavailable())
-    written = client.post(
-        "/api/suggestions", headers=sign_in("wendeline"), json={"said": "  Faster loading  "}
-    ).json()
-    assert written["restated"] == "Faster loading"
-    assert written["model"] is None
-    assert written["subject"] == SuggestionSubject.OTHER
-    row = db.get_one(Suggestion, written["id"])
-    assert row.status == SuggestionStatus.DRAFTED
-    empty = client.post("/api/suggestions", headers=sign_in("priya"), json={"said": " "})
-    assert empty.status_code == 409
 
 
 # -- the technical lead and the display setting --------------------------------------

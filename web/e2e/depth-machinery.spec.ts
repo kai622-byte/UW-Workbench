@@ -3,9 +3,9 @@ import { everyonesQueue } from "./helpers";
 
 /*
  * The depth contract's machinery (Part 1): the brief after the administrator moves
- * "today" forward on a review link; a suggestion written, restated (no model on the test
- * twin, so kept as written) and listed for the roles that read them; and an action on a
- * file that changed since it was opened, refused and reloaded.
+ * "today" forward on a review link; a suggestion written with a pasted screenshot, sent
+ * on a copy with no mail set up and listed for the roles that read them; and an action on
+ * a file that changed since it was opened, refused and reloaded.
  */
 
 async function signIn(page: Page, name: string) {
@@ -61,28 +61,59 @@ test("the brief is written for the day after today moves forward", async ({ brow
   await expect(brief).not.toContainText("waiting");
 });
 
-test("a suggestion is written, kept and listed for the roles that read them", async ({ browser }) => {
+// A PNG of one transparent pixel.
+const ONE_PIXEL_PNG =
+  "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNkYAAAAAYAAjCB0C8AAAAASUVORK5CYII=";
+
+test("a suggestion is sent with a pasted screenshot and listed for the roles that read them", async ({
+  browser,
+  request,
+}) => {
+  const { suggestion_mail: mail } = (await (await request.get("/api/health")).json()) as {
+    suggestion_mail: "smtp" | "not_configured";
+  };
   const words = `Show the broker's office on the file (${Date.now()})`;
   const priya = await asPerson(browser, "Priya Venkataraman");
   await priya.getByRole("button", { name: "Suggest" }).click();
   const panel = priya.getByRole("region", { name: "Suggest" });
-  await panel.getByLabel("Your suggestion").fill(words);
-  await panel.getByRole("button", { name: "Send" }).click();
-  // The test twin has no model key: the words are kept as written, and it says so.
   await expect(
-    panel.getByText("No model was available to restate it, so your words are kept as written.").or(
-      panel.getByText(/Restated in the workbench's words/),
-    ),
+    panel.getByText(mail === "smtp" ? /It is emailed as you wrote it/ : /has no mail set up, so nothing is emailed/),
   ).toBeVisible();
-  await panel.getByRole("button", { name: "Keep" }).click();
-  await expect(panel.getByLabel("Your suggestion")).toBeVisible();
+  const box = panel.getByLabel("Your suggestion");
+  await box.fill(words);
+  // A paste as the browser hands one over when the clipboard holds a screenshot: the
+  // image and nothing else. The real clipboard is never read.
+  await box.evaluate((target, png) => {
+    const data = new DataTransfer();
+    const bytes = Uint8Array.from(atob(png), (c) => c.charCodeAt(0));
+    data.items.add(new File([bytes], "image.png", { type: "image/png" }));
+    target.dispatchEvent(new ClipboardEvent("paste", { clipboardData: data, bubbles: true, cancelable: true }));
+  }, ONE_PIXEL_PNG);
+  const thumbnail = panel.getByRole("img", { name: "Screenshot 1 of 1" });
+  await expect(thumbnail).toBeVisible();
+  // The picture itself loaded, not only an element carrying its label.
+  await expect
+    .poll(() => thumbnail.evaluate((img: HTMLImageElement) => (img.complete ? img.naturalWidth : 0)))
+    .toBeGreaterThan(0);
+  await expect(box).toHaveValue(words);
+
+  // On a stack whose mail is live, Send would email the owner's inbox.
+  test.skip(mail === "smtp", "This stack emails suggestions: the browser tests send none");
+  await panel.getByRole("button", { name: "Send suggestion" }).click();
+  const outcome = "Listed. Not emailed: this copy has no mail set up.";
+  await expect(panel.locator("p:not([role=status])", { hasText: outcome })).toBeVisible();
+  await expect(panel.getByRole("status")).toHaveText(outcome);
+  await expect(box).toHaveValue("");
+  await expect(panel.getByRole("img", { name: /^Screenshot/ })).toHaveCount(0);
 
   const lead = await asPerson(browser, "Wendeline Marchetti");
   const menu = lead.getByRole("navigation", { name: "Main" });
   await expect(menu.getByRole("link", { name: /Work queue/ })).toHaveCount(0);
   await menu.getByRole("link", { name: "Suggestions" }).click();
   await expect(lead.getByRole("heading", { name: "Suggestions", level: 1 })).toBeVisible();
-  await expect(lead.getByText(words)).toBeVisible();
+  const row = lead.getByRole("row").filter({ hasText: words });
+  await expect(row).toBeVisible();
+  await expect(row).toContainText("Not emailed: no mail set up");
 });
 
 test("an action on a file that changed since it was opened is refused and reloaded", async ({ browser }) => {

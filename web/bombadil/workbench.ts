@@ -26,10 +26,19 @@ export {
 /*
  * Bombadil's explorers, less the few controls whose effect reaches past the data a reseed
  * restores or past this workbench: switching follow-ups off for the whole organisation,
- * issuing or revoking the key an outside product delivers with, and deleting an email
- * for good. Matched on the words a person reads on the control.
+ * issuing or revoking the key an outside product delivers with, deleting an email for
+ * good, and sending a suggestion, which emails the owner's inbox on a copy with mail set
+ * up. Matched on the words a person reads on the control, or its name for a screen reader
+ * where the two differ: the suggestion's button reads "Send", like two others that stay
+ * in bounds.
  */
-const OUT_OF_BOUNDS = [/^Switch off\b/, /^Issue a new key\b/, /^Revoke the key\b/, /^Delete for good\b/];
+const OUT_OF_BOUNDS = [
+  /^Switch off\b/,
+  /^Issue a new key\b/,
+  /^Revoke the key\b/,
+  /^Delete for good\b/,
+  /^Send suggestion$/,
+];
 
 export const explore = defaultActions.filter((action) => {
   if (!isAction(action, "Click")) return true;

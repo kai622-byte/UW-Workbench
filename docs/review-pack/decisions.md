@@ -36,8 +36,8 @@ Found while this log was built, on 23 November 2026. The log does not choose bet
 | Design decision 13 | Text a model wrote is labelled and cites its sources. | by 16 November 2026 | decided | `docs/plan.md` |
 | Design decision 14 | Feedback is captured. | by 16 November 2026 | decided | `docs/plan.md` |
 | Design decision 15 | Unknown is shown and counted. | by 16 November 2026 | decided | `docs/plan.md` |
-| Design decision 16 | Unattended work has two outputs. | 17 November 2026 | decided | `docs/plan.md` |
-| Design decision 17 | Nothing is sent to a broker. | 17 November 2026 | decided | `docs/plan.md` |
+| Design decision 16 | Unattended work has two outputs. | 17 November 2026 | decided (a suggestion a person sends is not a notification: section 14, point 74) | `docs/plan.md` |
+| Design decision 17 | Nothing is sent to a broker. | 17 November 2026 | decided (one exception since 9 December 2026, which sends nothing to a broker: section 14, point 74) | `docs/plan.md` |
 | Design decision 18 | What unattended work never does. | 17 November 2026 | decided | `docs/plan.md` |
 | Design decision 19 | A flag a model spots is a reading, not a decision | 18 November 2026 | decided | `docs/plan.md` |
 | Design decision 20 | Exposure is held to be understood, not to rate | 18 November 2026 | decided | `docs/plan.md` |
@@ -122,13 +122,14 @@ Approved by the owner on 16 November 2026. Where the whole-path contract states 
 | Point 42 | What the workbench cannot know, and what follows. | 22 November 2026 | decided | `docs/plan.md` |
 | Paragraph of 23 November (the switch) | Decided by the owner on 23 November 2026 (a switch for file status and follow-ups | 23 November 2026 | decided (governed by depth contract section 18) | `docs/plan.md` |
 | Paragraph of 23 November (the review pack) | Decided by the owner on 23 November 2026 (the review pack for IT | 23 November 2026 | decided (the work order below) | `docs/plan.md` |
+| Point 74 | Suggestions go as written, with pasted screenshots, to one inbox by email | 9 December 2026 | decided (an exception to design decisions 16 and 17; the details proposed; governed by depth contract section 22) | `docs/plan.md` |
 
 ## The plan: decisions stated in other sections
 
 | Reference | Heading in the source | Date | Status | Source |
 |---|---|---|---|---|
 | Section 2 | Refused by the owner on 17 November 2026 | 17 November 2026 | decided (design decision 18) | `docs/plan.md` |
-| Section 2 | Sending anything to a broker. | 17 November 2026 | decided (design decision 17) | `docs/plan.md` |
+| Section 2 | Sending anything to a broker. | 17 November 2026 | decided (design decision 17; one exception since 9 December 2026, section 14, point 74) | `docs/plan.md` |
 | Section 2 | Referral for authority. | 16 November 2026 | decided (point 14 proposes to reverse it) | `docs/plan.md` |
 | Section 9b | Guard against a closed loop. | 16 November 2026 | decided | `docs/plan.md` |
 | Section 11 | Which model does what (the owner's rule, 16 November 2026) | 16 November 2026 | decided | `docs/plan.md` |
@@ -357,7 +358,7 @@ Amendments (sections 16 to 18): hazard grades from public sources, the underwrit
 | Synthetic data | the owner holds a personal licence for the bureaus' class tables | 18 November 2026 | decided | `AGENTS.md` |
 | Synthetic data | A vehicle's make and model are real makers' names chosen by the generator | 22 November 2026 | decided (governed by depth contract section 14) | `AGENTS.md` |
 | General | Follow-ups and the standing picture | 22 November 2026 | decided (governed by depth contract section 15) | `AGENTS.md` |
-| General | The workbench never sends anything to a broker | 17 November 2026 | decided (design decision 17) | `AGENTS.md` |
+| General | The workbench never sends anything to a broker | 17 November 2026 | decided (design decision 17; one exception since 9 December 2026, plan section 14, point 74) | `AGENTS.md` |
 | General | The workbench never rates. | by 16 November 2026 | decided (design decision 6) | `AGENTS.md` |
 | General | Only `app/llm.py` imports a model SDK. | 16 November 2026 | decided | `AGENTS.md` |
 | General | Azure is the platform. | by 16 November 2026 | decided | `AGENTS.md` |

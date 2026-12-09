@@ -108,6 +108,19 @@ class Settings(BaseSettings):
     graph_client_id: str = ""
     graph_client_secret: str = ""
 
+    # Suggestion mail (`app.suggestions.mail`): each suggestion, as written, to the one
+    # inbox named here, by SMTP submission. The inbox, the host, the user name, the
+    # password and From are all set or none (`check_suggestion_mail`). With none, nothing
+    # is sent, and the message is written to the outbox folder only when that is set.
+    suggestion_inbox: str = ""
+    suggestion_smtp_host: str = ""
+    suggestion_smtp_port: int = 587
+    suggestion_smtp_username: str = ""
+    suggestion_smtp_password: str = ""
+    suggestion_mail_from: str = ""
+    suggestion_origin: str = ""  # what this copy of the workbench calls itself in the mail
+    suggestion_outbox_dir: str = ""
+
     # A review link only (depth contract DP17): an administrator may move "today" forward
     # for the organisation, and the scheduled work runs for each day passed. Off by
     # default and at work; `infra/azure/deploy-review.sh` switches it on for review links.
@@ -146,8 +159,38 @@ def check_connections(settings: Settings) -> None:
         )
 
 
+SUGGESTION_MAIL_SETTINGS = (
+    "suggestion_inbox",
+    "suggestion_smtp_host",
+    "suggestion_smtp_username",
+    "suggestion_smtp_password",
+    "suggestion_mail_from",
+)
+
+
+def check_suggestion_mail(settings: Settings) -> None:
+    """Suggestion mail is set up in full or not at all, and is never sent to or from the
+    central submissions mailbox, where every email is taken in as a submission. The
+    message names settings, never their values."""
+    missing = [name.upper() for name in SUGGESTION_MAIL_SETTINGS if not getattr(settings, name)]
+    if missing and len(missing) < len(SUGGESTION_MAIL_SETTINGS):
+        raise SettingsError(
+            f"Suggestion mail is half set up; missing: {', '.join(missing)}. "
+            f"Set all of {', '.join(name.upper() for name in SUGGESTION_MAIL_SETTINGS)}, "
+            "or none of them"
+        )
+    intake = settings.intake_mailbox.strip().casefold()
+    for name in ("suggestion_inbox", "suggestion_mail_from"):
+        if intake and getattr(settings, name).strip().casefold() == intake:
+            raise SettingsError(
+                f"{name.upper()} is INTAKE_MAILBOX, the central submissions mailbox: "
+                "suggestions are neither sent to it nor from it"
+            )
+
+
 @lru_cache
 def get_settings() -> Settings:
     settings = Settings()
     check_connections(settings)
+    check_suggestion_mail(settings)
     return settings

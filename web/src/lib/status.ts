@@ -1,5 +1,12 @@
 import type { MarkKind } from "@/components/ui/marks";
-import type { Delivery, EmailStatus, ExtractionRun, Finding, VersionStatus } from "@/lib/api";
+import type {
+  Delivery,
+  EmailStatus,
+  ExtractionRun,
+  Finding,
+  SuggestionEmailState,
+  VersionStatus,
+} from "@/lib/api";
 
 /*
  * Which mark goes beside a status the API reports. Only the choice of mark lives here;
@@ -72,6 +79,17 @@ export const TIER_MARK: Record<string, MarkKind | null> = {
   adverse: "held",
   caution: "waiting",
   attractive: "done",
+  none: null,
+};
+
+/**
+ * What happened to a suggestion's email: only a failed send is an exception. Emailed,
+ * no mail set up and no email on record are plain words.
+ */
+export const SUGGESTION_EMAIL_MARK: Record<SuggestionEmailState, MarkKind | null> = {
+  sent: null,
+  failed: "failed",
+  not_set_up: null,
   none: null,
 };
 

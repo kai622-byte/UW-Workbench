@@ -274,16 +274,6 @@ sent = "The named insured's name and how many things are still missing. Nothing 
 checked_by = "A sentence is kept only if it is courtesy: no digit, date, day, amount in words, currency, promise of terms, or name the code did not give (`api/app/risk/drafts.py`, `_kept`). The workbench sends nothing: a person copies the draft into their own mail (plan section 6, design decision 17)."
 recorded_in = "The draft keeps the model and the prompt version when a model's sentence was kept (`api/app/risk/drafts.py`, `prompt_version`)."
 
-[[tasks]]
-task = "suggestion.restate"
-purpose = "Restates a person's suggestion about the workbench in the workbench's own words and sorts it under a subject."
-version_from = "app.suggestions.prompts:PROMPT_VERSION"
-prompt = "`api/app/suggestions/prompts.py` (`SYSTEM`)"
-called_from = "`api/app/suggestions/__init__.py` (`restate`)"
-sent = "What the person wrote (at most 4,000 characters) and the address of the screen they were on. No submission data unless the person typed it."
-checked_by = "The person confirms or edits the wording before it is kept. Nothing acts on a suggestion. With no model, the person's own words are kept as written."
-recorded_in = "The suggestion keeps the model and the prompt version, and the activity log has an entry by the model (`api/app/suggestions/__init__.py`, `suggestion.written`)."
-
 # -- the stand-in ----------------------------------------------------------------------------
 
 [stand_in]

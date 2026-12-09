@@ -24,7 +24,6 @@ from app.guide import prompts as guide_prompts
 from app.intake import reading
 from app.risk import drafts as risk_drafts
 from app.risk import prompts as risk_prompts
-from app.suggestions import prompts as suggestion_prompts
 from app.triage import assistant
 from pydantic import ValidationError
 from uw_evals.dataset import build as build_test_set
@@ -619,7 +618,6 @@ PRODUCT_SCHEMAS: dict[str, dict[str, Any]] = {
     "intake JUDGE_SCHEMA": reading.JUDGE_SCHEMA,
     "risk drafts SCHEMA": risk_drafts.SCHEMA,
     "risk summary SCHEMA": risk_prompts.SCHEMA,
-    "suggestions SCHEMA": suggestion_prompts.SCHEMA,
     "triage assistant SCHEMA": assistant.SCHEMA,
 }
 # A schema known not to fit a route, by name and route, with why. Empty since the triage
@@ -640,7 +638,6 @@ SENT_FROM = {
     "intake/reading.py": {"EMAIL_SCHEMA", "CLASSIFY_SCHEMA", "JUDGE_SCHEMA"},
     "risk/drafts.py": {"SCHEMA"},
     "risk/summary.py": {"SCHEMA"},
-    "suggestions/__init__.py": {"prompts.SCHEMA"},
     "triage/assistant.py": {"SCHEMA"},
 }
 
