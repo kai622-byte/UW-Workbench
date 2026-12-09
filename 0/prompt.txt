@@ -1,0 +1,223 @@
+<task-notification>
+<task-id>acc5254b9b8b5c592</task-id>
+<tool-use-id>toolu_019yxZWvmCZECePTAWgSa3S2</tool-use-id>
+<output-file>/private/tmp/claude-501/-Users-kai622-orca-workspaces-uw-workbench-telescopefish/6b2dfaf9-ad2a-483e-9290-cfb50a6d33d6/tasks/acc5254b9b8b5c592.output</output-file>
+<status>completed</status>
+<summary>Agent "U4+U5: panel and readers' list" finished</summary>
+<note>A task-notification fires each time this agent stops with no live background children of its own. The user can send it another message and resume it, so the same task-id may notify more than once.</note>
+<result>I've built both units, the Suggest panel and the readers' list. Typecheck and lint are clean and the whole web suite passes under Node 22: 48 files, 765 tests. The browser spec is written but not run, as briefed, and the five paste cases were not tried with real clipboards in Chrome or Safari; that trial is yours.
+
+**(a) Files**
+- Changed:
+  - `/Users/kai622/orca/workspaces/uw-workbench/telescopefish/web/src/components/SuggestPanel.tsx`
+  - `/Users/kai622/orca/workspaces/uw-workbench/telescopefish/web/src/components/SuggestPanel.test.tsx` (the two old-flow tests are replaced)
+  - `/Users/kai622/orca/workspaces/uw-workbench/telescopefish/web/src/lib/api/suggestions.ts`
+  - `/Users/kai622/orca/workspaces/uw-workbench/telescopefish/web/src/pages/Suggestions.tsx`
+  - `/Users/kai622/orca/workspaces/uw-workbench/telescopefish/web/e2e/depth-machinery.spec.ts`
+  - `/Users/kai622/orca/workspaces/uw-workbench/telescopefish/web/bombadil/workbench.ts`
+- New: `/Users/kai622/orca/workspaces/uw-workbench/telescopefish/web/src/pages/Suggestions.test.tsx`
+- Not changed: `web/src/lib/api/index.ts` (it already exports this module), `AppShell.tsx` and `cuo/index.tsx`.
+
+**(b) Evidence**
+
+*The panel.* The model step, the confirm step and the subject are gone. The person types, pastes or drops screenshots, and presses Send once. Every scenario in the unit has a test, plus one for the 4,000-character limit on the box.
+- **Red before any code:** 27 of the 31 new tests failed, each because the behaviour was missing. Examples: "Unable to find role=img and name 'Screenshot 1 of 1'", "Unable to find … 'Send suggestion'", the drop test's "expected false to be true", and the length test's missing `maxlength`.
+- **Four passed before any code:** pasting plain text, pasting spreadsheet cells, pasting a word-processor passage, and "No suggestions yet." The old panel had no paste handler, so text already went into the box.
+- **Those tests do catch breakage.** I broke the rule on purpose and restored it:
+  - Without the plain-text-and-HTML exception, the spreadsheet and passage tests failed.
+  - Without blocking the paste's default, the file-manager test failed, because the file's name was pasted into the box.
+
+*The readers' list and Bombadil.* The columns are When, Who, Suggestion, Email and Screen. A failed row gets the failed mark and the row tint. A row a model restated before this change keeps that wording inside `WrittenByAI`, with "In their words: …" beside it. The Subject column and filter are gone, and an address naming a subject lists every row.
+- **Red:** 4 of the 5 new tests failed before any code (e.g. the columns were `['When','Who','Subject',…]`, and no "Written by AI" region was found). The fifth, "No suggestions yet.", already held.
+- Bombadil's out-of-bounds list gains `/^Send suggestion$/`, so the two other "Send" buttons stay in bounds.
+
+*Commands*, all with `PATH="$HOME/.local/shims:$PATH"`:
+
+| Command | Result |
+|---|---|
+| vitest (Node 22) on the two new test files | red 27 failed / 4 passed, then 31 passed |
+| the same, with the rule broken on purpose | 3 failed as expected |
+| vitest, length test alone, without the limit | 1 failed as expected |
+| `pnpm typecheck` (includes `e2e` and `bombadil`) | clean |
+| `pnpm lint` | 0 errors, 85 warnings |
+| `pnpm exec knip` | nothing in my files (5 findings already present elsewhere) |
+| whole web suite under Node 22 | 48 files, 765 tests passed |
+
+The one lint warning in my files is `emailWords` exported from `Suggestions.tsx`; it takes the place of the same warning `subjectLabel` raised there before.
+
+**(c) What I assumed about the API's answers**
+- The 409 refusal's words arrive in `detail`, and the panel shows them as they come.
+- Every row carries `email`, including drafted and withdrawn rows; those show "Never confirmed" and "Withdrawn" whatever their email says.
+- `restated` and `model` are still in the answer.
+- A `failed` row whose `reason` is null shows "something went wrong while sending".
+- `POST /api/suggestions` never answers `none`. If it did, the panel would show "Listed. No email on record." — those words are mine, not from `screens.md`.
+- `POST /api/suggestions/{id}/withdraw` answers the whole suggestion, which replaces that row in "Your suggestions".
+- `GET /api/suggestions` is called with no query string.
+- `GET /api/health` answers without a session. The panel reads only `suggestion_mail`.
+- At paste, the panel checks a screenshot's kind from the browser's declared file type. The API checks the first bytes, so a mislabelled file is caught there.
+
+**(d) What did not go as briefed**
+- **Browser spec not run.** It reads health first, pastes a one-pixel PNG through a synthetic paste event built in the page, and skips the send when `suggestion_mail` is `smtp`. The orchestrator still needs to run it.
+- **Clipboard rule built from known contents only.** A paste or drop whose data carries files counts as screenshots, unless it carries both plain text and HTML. Files are read from the clipboard's `items` list, not its `files` list.
+- **The failed-mark choice is not in `src/lib/status.ts`.** `AGENTS.md` says which mark a status gets belongs there, but that file is outside mine, so the choice sits in `Suggestions.tsx`. Moving it is one line.
+- **"Could not tell whether suggestions are emailed on this copy."** It shows as plain words rather than a failed notice: it is information about where the suggestion goes, not an error to act on.
+- **The Send button's accessible name stays "Send suggestion"** while it shows "Sending".
+- **The withdraw line** ("Takes it off the list the readers see…") appears once under "Your suggestions", and each Withdraw button points to it for screen readers, rather than repeating it on every row.
+- **Considered and not built:** reading the clipboard's `files` list as well as its `items`. That would be a second path to keep, and `items` covers both paste and drop in Chrome, Safari and Firefox.
+- Nothing was refused and nothing was committed. The changes under `api/` in the tree are the other worker's.</result>
+<usage><subagent_tokens>230333</subagent_tokens><tool_uses>79</tool_uses><duration_ms>765453</duration_ms></usage>
+</task-notification>
+
+---
+
+<task-notification>
+<task-id>ac970b1cba8726887</task-id>
+<tool-use-id>toolu_011iGQLTHe45f5Zj4FucgAKz</tool-use-id>
+<output-file>/private/tmp/claude-501/-Users-kai622-orca-workspaces-uw-workbench-telescopefish/6b2dfaf9-ad2a-483e-9290-cfb50a6d33d6/tasks/ac970b1cba8726887.output</output-file>
+<status>completed</status>
+<summary>Agent "U3: suggestion flow in the API" is waiting on its own background work</summary>
+<note>This agent stopped with background work of its own still running. It may resume on its own when that work completes or reports, and the same task-id notifies again if it does; the result below may be interim.</note>
+<result>The full suite is running. I'll report once it finishes.</result>
+<usage><subagent_tokens>262735</subagent_tokens><tool_uses>114</tool_uses><duration_ms>1497852</duration_ms></usage>
+</task-notification>
+
+---
+
+<task-notification>
+<task-id>ac970b1cba8726887</task-id>
+<output-file>/private/tmp/claude-501/-Users-kai622-orca-workspaces-uw-workbench-telescopefish/6b2dfaf9-ad2a-483e-9290-cfb50a6d33d6/tasks/ac970b1cba8726887.output</output-file>
+<status>completed</status>
+<summary>Agent "U3: suggestion flow in the API" finished</summary>
+<note>A task-notification fires each time this agent stops with no live background children of its own. The user can send it another message and resume it, so the same task-id may notify more than once.</note>
+<result>I've finished U3, and nothing is committed: one multipart `POST /api/suggestions` now keeps the text exactly as typed, commits the row, sends it through `mail.send` and logs the outcome. Both lists carry each row's email state, `/keep` and the model step are gone, and the whole Python suite passes (4,647 tests).
+
+**(a) Files**
+- Changed:
+  - `/Users/kai622/orca/workspaces/uw-workbench/telescopefish/api/app/suggestions/__init__.py`
+  - `/Users/kai622/orca/workspaces/uw-workbench/telescopefish/api/app/routers/suggestions.py`
+  - `/Users/kai622/orca/workspaces/uw-workbench/telescopefish/api/app/events.py` (three new actions added to `NOT_EVENTS`; the earlier three kept)
+  - `/Users/kai622/orca/workspaces/uw-workbench/telescopefish/api/app/enums.py` (the `SuggestionSubject` docstring, plus the two stale comments on `SuggestionStatus.DRAFTED` and `.KEPT`)
+  - `/Users/kai622/orca/workspaces/uw-workbench/telescopefish/api/tests/access/rows_suggestions.py` (the `/keep` row removed)
+  - `/Users/kai622/orca/workspaces/uw-workbench/telescopefish/api/tests/test_depth_machinery.py` (old-flow tests, their model stand-ins and `"suggestion.restate"` in `NOT_ACTIONS` removed; the technical lead test kept)
+  - `/Users/kai622/orca/workspaces/uw-workbench/telescopefish/api/tests/test_llm_routes.py` (the suggestions schema entries removed)
+  - `/Users/kai622/orca/workspaces/uw-workbench/telescopefish/docs/review-pack/model-inventory.toml` (the `suggestion.restate` row removed)
+  - `/Users/kai622/orca/workspaces/uw-workbench/telescopefish/docs/review-pack/model-inventory.md` (regenerated)
+  - `/Users/kai622/orca/workspaces/uw-workbench/telescopefish/docs/review-pack/threat-model.md`: section 7's intro reworded, the column heading is now "Exists today", and rows S1 to S5 cite the code.
+  - `/Users/kai622/orca/workspaces/uw-workbench/telescopefish/docs/review-pack/data-flow.md`: arrow 15 and the laptop paragraph cite the code.
+- Created: `/Users/kai622/orca/workspaces/uw-workbench/telescopefish/api/tests/test_suggestions.py` (23 tests)
+- Deleted with `rm`: `/Users/kai622/orca/workspaces/uw-workbench/telescopefish/api/app/suggestions/prompts.py`
+
+**(b) Verification**
+- **Behaviour changed:** yes, as the unit asks.
+- **Existing tests inspected:** the old suggestion tests and `NOT_ACTIONS` in `test_depth_machinery.py`, the schema lists in `test_llm_routes.py`, the access table (it checks rows against routes both ways), `test_review_pack.py` (citation form), `test_suggestion_mail.py` and `conftest.py`.
+- **Contract test, against the old code:** red, because the old route takes JSON (`RequestValidationError: Input should be a valid dictionary`).
+- **Other scenarios:** I wrote them against a first version that kept the old text handling, `/keep`, the subject filter and the model call. The red I saw for each:
+  - Outcome details: they held only `connector`, with no count, sizes or hashes.
+  - Failed send: `reason` came back null.
+  - No outbox folder: `KeyError: 'screenshots'` on the outcome entry.
+  - A sender that raises: the `RuntimeError` reached the test instead of a 201.
+  - Commit before the send: the second session found nothing.
+  - Spaces and blank lines: they were stripped.
+  - 4,000 characters sent as CR LF: refused with 409 "Keep it under 4000 characters".
+  - Five screenshots, over 10 MB together, GIF, PDF, and WebP named `.png`: each was answered 201.
+  - The limits themselves: no count in the details.
+  - Model stand-in that fails on any call: `Failed: no model reads a suggestion`.
+  - Readers' list: `?subject=layout` still filtered.
+  - `/keep`: answered 200.
+- **Never seen red:**
+  - The refusals of blank text and of 4,001 characters: the old code already refused both.
+  - The 422 for an empty form, and three tests that were already green on the first version (outbox file written, a row restated before the change listed, withdrawing).
+  - The JPEG case I added to the outbox test, and exactly 10 MB being accepted: no limits existed then.
+- **Commands, all passing:**
+  - `uv run ruff check .`
+  - `uv run ruff format --check .`
+  - `uv run python scripts/ci/comment-policy.py`
+  - `uv run mypy` (rerun after removing `.mypy_cache`)
+  - `cd api &amp;&amp; uv run alembic check`: no new upgrade operations
+  - `uv run python -m uw_evals.model_inventory --check`: up to date
+  - The changed files, the review pack and the access tests together: 2,597 passed
+  - The whole suite, `ALLOW_SET_DATE=false uv run pytest` from the repository root: **4,647 passed** in 28 min 35 s
+
+**(c) Where the answer differs from the brief's contract (for the web side)**
+- **`said` sent as exactly `""` gets 422, not 409.** FastAPI 0.163 treats an empty form value the same as a missing field. Text of only spaces or line breaks does get 409 "Write the suggestion first". The panel should not send an empty text.
+- **`screen`:** over 300 characters is 422 from the form's own check, as before. An empty value becomes `/`, and surrounding spaces are trimmed.
+- **Refusal order:** blank text, then length, then count, then each file in turn (the size so far, then its kind).
+- **`email.reason`** is null unless the state is `failed`.
+- **Order of the lists:** the readers' list is newest `kept_at` first; "mine" is newest `created_at` first.
+- **Route function name:** now `send_suggestion`, so the OpenAPI operation id changed. The web has no generated client, so nothing reads it.
+- **Activity details** look like `{"connector": "suggestion-mail", "screenshot_count": n, "screenshots": [{"bytes", "sha256"}], "reason"}`, with `reason` only on a failure. The failure's summary also carries the fixed reason.
+- **JPEG check:** a JPEG is recognised by FF D8, the contract's start-of-image marker.
+
+**(d) What did not go as briefed**
+- I stopped one full-suite run partway: started from `api/`, it would have left out the synth and evals tests. The rerun from the root is the one counted above.
+- The commit-before-send test removes the test session override so the request commits for real, then deletes its suggestion row. Its two activity entries stay in the test database, because the log refuses deletes; the next rebuild clears them, and the full suite passed with them in place.
+- **Left stale, outside my files:** the `Suggestion` docstring in `api/app/models/unattended.py` still says "Kept once they confirm the wording".
+- **Considered and not built:**
+  - Answering `said=""` with 409: that would mean reading the raw form outside FastAPI.
+  - A test of a text made only of zero-width characters: the blank-text check uses `strip()`, as the test scenario covers, and such a text would be accepted.
+- No migration, no permission change, and nothing outside my files. The `web/` changes in the tree are the other worker's.</result>
+<usage><subagent_tokens>268003</subagent_tokens><tool_uses>117</tool_uses><duration_ms>3223939</duration_ms></usage>
+</task-notification>
+
+---
+
+<task-notification>
+<task-id>ac970b1cba8726887</task-id>
+<tool-use-id>toolu_01Xr3MURwgHLsfp2pYMh6TcC</tool-use-id>
+<output-file>/private/tmp/claude-501/-Users-kai622-orca-workspaces-uw-workbench-telescopefish/6b2dfaf9-ad2a-483e-9290-cfb50a6d33d6/tasks/ac970b1cba8726887.output</output-file>
+<status>completed</status>
+<summary>Agent "U3: suggestion flow in the API" finished</summary>
+<note>A task-notification fires each time this agent stops with no live background children of its own. The user can send it another message and resume it, so the same task-id may notify more than once.</note>
+<result>I corrected both stale passages in `/Users/kai622/orca/workspaces/uw-workbench/telescopefish/api/app/models/unattended.py`, and all four checks pass. Only words changed: no column, type, constraint or name.
+
+**Exact new wording**
+
+- The `Suggestion` class docstring:
+  ```
+  """A person's suggestion about the workbench. Kept at once, exactly as typed, when they
+  press Send; nothing acts on one."""
+  ```
+- On `restated`: the line was too long for an end-of-line comment, so the comment now sits on the two lines above the column, which itself is unchanged:
+  ```
+  # Equal to `said` for a suggestion written since 9 December 2026; a model's wording only
+  # on an earlier row.
+  restated: Mapped[str] = mapped_column(Text)
+  ```
+
+**The four results**
+1. `uv run ruff check api/app/models/unattended.py`: "All checks passed!"
+2. `uv run ruff format --check api/app/models/unattended.py`: "1 file already formatted"
+3. `uv run python scripts/ci/comment-policy.py`: passed, with no findings.
+4. `cd api &amp;&amp; uv run alembic check`: "No new upgrade operations detected."
+
+I left the comment on `model` as it was, because "Empty when no model restated it and the person's words were kept as written" is still true. I ran no pytest, made no Git writes, and touched nothing else.</result>
+<usage><subagent_tokens>270540</subagent_tokens><tool_uses>121</tool_uses><duration_ms>3262540</duration_ms></usage>
+</task-notification>
+
+---
+
+<task-notification>
+<task-id>acc5254b9b8b5c592</task-id>
+<tool-use-id>toolu_01J4nbhqrRhLhZpd9GtCyRGV</tool-use-id>
+<output-file>/private/tmp/claude-501/-Users-kai622-orca-workspaces-uw-workbench-telescopefish/6b2dfaf9-ad2a-483e-9290-cfb50a6d33d6/tasks/acc5254b9b8b5c592.output</output-file>
+<status>completed</status>
+<summary>Agent "U4+U5: panel and readers' list" finished</summary>
+<note>A task-notification fires each time this agent stops with no live background children of its own. The user can send it another message and resume it, so the same task-id may notify more than once.</note>
+<result>The readers' list now reads the mark for each email state from `web/src/lib/status.ts`, and `Suggestions.tsx` no longer makes that choice itself. Nothing changes on screen, and the three test files, typecheck and lint all pass.
+
+**Files changed**
+- `/Users/kai622/orca/workspaces/uw-workbench/telescopefish/web/src/lib/status.ts`: a new entry, `SUGGESTION_EMAIL_MARK`, written like the entries already there. A failed email gets the failed mark; emailed, no mail set up and no email on record get none.
+- `/Users/kai622/orca/workspaces/uw-workbench/telescopefish/web/src/pages/Suggestions.tsx`: the Email column's mark and the row tint both come from that entry.
+
+"Your suggestions" in the panel shows plain words with no mark, so it needed no change. The panel's own "Emailed. Thank you." keeps its done mark; that is the result of pressing Send, not a status in a list, so I left it where it is.
+
+`status.ts` has no test of its own, so the list's existing tests are the proof. They check that a failed row has the failed mark and the tint, and that the other three kinds of row have neither, so a wrong entry would fail them.
+
+**Results** (with `PATH="$HOME/.local/shims:$PATH"`)
+- **Tests:** `Suggestions.test.tsx`, `SuggestPanel.test.tsx` and `design-rules.test.ts` under Node 22: all 3 files and 323 tests passed.
+- **`pnpm typecheck`:** clean.
+- **`pnpm lint`:** no errors, and the warning count is the same 85 as before. The only warning in these files is the existing one for `emailWords`, exported from `Suggestions.tsx`.
+
+Nothing else was touched, nothing was committed, and the browser tests and pytest were not run.</result>
+<usage><subagent_tokens>234979</subagent_tokens><tool_uses>8</tool_uses><duration_ms>52941</duration_ms></usage>
+</task-notification>
