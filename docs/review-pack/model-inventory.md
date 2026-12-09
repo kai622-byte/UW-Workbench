@@ -44,7 +44,7 @@ Where a model call can go.
 
 ## The tasks
 
-21 rows, 19 task names. The prompt version is read from the constant named under each task; the test that compares this page with the code also checks that every call to a model under `api/app` belongs to a row.
+20 rows, 18 task names. The prompt version is read from the constant named under each task; the test that compares this page with the code also checks that every call to a model under `api/app` belongs to a row.
 
 | Task | Prompt version | Prompt | Called from |
 |---|---|---|---|
@@ -68,7 +68,6 @@ Where a model call can go.
 | `triage.assistant` | `triage-assistant-4` | `api/app/triage/assistant.py` (`system`) | `api/app/triage/assistant.py` (`reply`) |
 | `submission-summary` | `summary-6` | `api/app/risk/prompts.py` (`SYSTEM`) | `api/app/risk/summary.py` (`write`) |
 | `draft.follow_up` | `follow-up-1` | `api/app/risk/drafts.py` (`SYSTEM`) | `api/app/risk/drafts.py` (`_model_wording`) |
-| `suggestion.restate` | `suggestion-restate-3` | `api/app/suggestions/prompts.py` (`SYSTEM`) | `api/app/suggestions/__init__.py` (`restate`) |
 
 ### `email.read`
 
@@ -269,16 +268,6 @@ Words the opening and the closing courtesy of a follow-up to a broker, when a pe
 - **What is sent:** The named insured's name and how many things are still missing. Nothing else.
 - **What checks the answer:** A sentence is kept only if it is courtesy: no digit, date, day, amount in words, currency, promise of terms, or name the code did not give (`api/app/risk/drafts.py`, `_kept`). The workbench sends nothing: a person copies the draft into their own mail (plan section 6, design decision 17).
 - **Where the model and the prompt version are recorded:** The draft keeps the model and the prompt version when a model's sentence was kept (`api/app/risk/drafts.py`, `prompt_version`).
-
-### `suggestion.restate`
-
-Restates a person's suggestion about the workbench in the workbench's own words and sorts it under a subject.
-
-- **Prompt:** `api/app/suggestions/prompts.py` (`SYSTEM`), version `suggestion-restate-3`, read from `api/app/suggestions/prompts.py` (`PROMPT_VERSION`).
-- **Called from:** `api/app/suggestions/__init__.py` (`restate`).
-- **What is sent:** What the person wrote (at most 4,000 characters) and the address of the screen they were on. No submission data unless the person typed it.
-- **What checks the answer:** The person confirms or edits the wording before it is kept. Nothing acts on a suggestion. With no model, the person's own words are kept as written.
-- **Where the model and the prompt version are recorded:** The suggestion keeps the model and the prompt version, and the activity log has an entry by the model (`api/app/suggestions/__init__.py`, `suggestion.written`).
 
 ## The answer-key stand-in
 

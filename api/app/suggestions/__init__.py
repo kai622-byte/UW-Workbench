@@ -1,119 +1,118 @@
-"""Suggestions about the workbench (depth contract DP21, `docs/screens.md` 12).
+"""Suggestions about the workbench (depth contract DP21 and section 22, `docs/screens.md` 12).
 
-A person writes a suggestion in their own words on any screen. A model restates it in
-the workbench's own words and sorts it under one subject; it proposes nothing else and
-decides nothing. The person confirms or edits the wording before it is kept. With no
-model the person's own words are kept as written, and the list says so. Nothing acts on
-a suggestion: it is read by the roles with `suggestion:read` and by its writer.
+A person writes a suggestion in their own words on any screen and presses Send once. The
+words are kept exactly as typed and emailed, with the screenshots pasted, to the one inbox
+the settings name (`app.suggestions.mail`). No model reads, restates or sorts a suggestion.
+Each send ends in one outcome entry in the activity log, and a row's email state is read
+from its latest one. Nothing acts on a suggestion: it is read by the roles with
+`suggestion:read` and by its writer.
+
+A row a model restated before suggestions were sent as written keeps that wording and its
+model; a row left drafted then is never listed for readers and can still be withdrawn by
+its writer.
 """
 
 from __future__ import annotations
 
+import hashlib
+import logging
+import uuid
+from collections.abc import Sequence
 from dataclasses import dataclass
 from datetime import UTC, datetime
+from typing import BinaryIO, Literal
 
+from sqlalchemy import select
+from sqlalchemy.dialects.postgresql import distinct_on
 from sqlalchemy.orm import Session
 
-from app import activity, llm
-from app.enums import ActorType, SuggestionStatus, SuggestionSubject
-from app.models import Suggestion, User
-from app.suggestions import prompts
+from app import activity
+from app.enums import SuggestionStatus, SuggestionSubject
+from app.models import ActivityEvent, Suggestion, User
+from app.suggestions import mail
+
+log = logging.getLogger(__name__)
 
 MAX_SAID = 4000
+MAX_SCREENSHOTS = 4
+MAX_SCREENSHOT_BYTES = 10 * 1024 * 1024  # all of a suggestion's screenshots together
+
+# The PNG signature and the JPEG start-of-image marker.
+KINDS = {b"\x89PNG\r\n\x1a\n": mail.ImageKind.PNG, b"\xff\xd8": mail.ImageKind.JPEG}
+
+EmailState = Literal["sent", "failed", "not_set_up", "none"]
+
+OUTCOMES = {
+    mail.State.SENT: "suggestion.emailed",
+    mail.State.FAILED: "suggestion.email_failed",
+    mail.State.NOT_SET_UP: "suggestion.email_not_set_up",
+}
+STATES: dict[str, EmailState] = {
+    OUTCOMES[mail.State.SENT]: "sent",
+    OUTCOMES[mail.State.FAILED]: "failed",
+    OUTCOMES[mail.State.NOT_SET_UP]: "not_set_up",
+}
+SUMMARIES = {
+    mail.State.SENT: "Emailed a suggestion",
+    mail.State.FAILED: "A suggestion was not emailed: {reason}",
+    mail.State.NOT_SET_UP: "A suggestion was not emailed: no mail is set up",
+}
 
 
 class Refused(ValueError):
-    """Why the suggestion cannot be written or changed, in words for the person."""
+    """Why the suggestion cannot be sent or changed, in words for the person."""
 
 
 @dataclass(frozen=True)
-class Restated:
-    text: str
-    subject: SuggestionSubject
-    model: str
+class Email:
+    state: EmailState
+    reason: str | None = None
 
 
-def restate(said: str, screen: str) -> Restated | None:
-    """The model's restatement, or None when no model answers usably."""
-    try:
-        reply = llm.get_client().structured(
-            task=prompts.TASK,
-            prompt_version=prompts.PROMPT_VERSION,
-            system=prompts.SYSTEM,
-            parts=[llm.Part.of_text(prompts.request_text(said, screen))],
-            schema=prompts.SCHEMA,
-            max_tokens=2000,
-        )
-    except (llm.ModelUnavailable, llm.ModelError):
-        return None
-    text = str(reply.data.get("restated") or "").strip()
-    try:
-        subject = SuggestionSubject(str(reply.data.get("subject")))
-    except ValueError:
-        subject = SuggestionSubject.OTHER
-    if not text:
-        return None
-    return Restated(text, subject, reply.model)
-
-
-def write(db: Session, user: User, said: str, screen: str) -> Suggestion:
-    """A drafted suggestion, restated by the model when one answers."""
-    words = said.strip()
-    if not words:
+def as_typed(said: str) -> str:
+    """The words as the person typed them. A browser's form sends each line break as CR LF;
+    it is turned back before the words are counted. Nothing is trimmed."""
+    words = said.replace("\r\n", "\n")
+    if not words.strip():
         raise Refused("Write the suggestion first")
     if len(words) > MAX_SAID:
         raise Refused(f"Keep it under {MAX_SAID} characters")
-    where = (screen or "").strip()[:300] or "/"
-    restated = restate(words, where)
+    return words
+
+
+def screenshots(files: Sequence[BinaryIO]) -> list[mail.Screenshot]:
+    """The pasted images, in order, each known by its first bytes and never by its name
+    or declared type. Each is read no further than one byte past what is left."""
+    if len(files) > MAX_SCREENSHOTS:
+        raise Refused(f"At most {MAX_SCREENSHOTS} screenshots")
+    shots = []
+    total = 0
+    for file in files:
+        data = file.read(MAX_SCREENSHOT_BYTES - total + 1)
+        total += len(data)
+        if total > MAX_SCREENSHOT_BYTES:
+            raise Refused("Screenshots can be 10 MB together at most")
+        kind = next((k for start, k in KINDS.items() if data.startswith(start)), None)
+        if kind is None:
+            raise Refused("Only PNG and JPEG screenshots can be sent")
+        shots.append(mail.Screenshot(data, kind))
+    return shots
+
+
+def write(db: Session, user: User, said: str, screen: str) -> Suggestion:
+    """The suggestion, kept at once: `said` as `as_typed` gave it."""
     suggestion = Suggestion(
         organisation_id=user.organisation_id,
         user_id=user.id,
-        screen=where,
-        said=words,
-        restated=restated.text if restated else words,
-        subject=restated.subject if restated else SuggestionSubject.OTHER,
-        model=restated.model if restated else None,
-        prompt_version=prompts.PROMPT_VERSION if restated else None,
-        status=SuggestionStatus.DRAFTED,
+        screen=screen.strip() or "/",
+        said=said,
+        restated=said,
+        subject=SuggestionSubject.OTHER,
+        status=SuggestionStatus.KEPT,
+        kept_at=datetime.now(UTC),
     )
     db.add(suggestion)
     db.flush()
-    if restated:
-        activity.record(
-            db,
-            organisation_id=user.organisation_id,
-            action="suggestion.written",
-            subject_type="suggestion",
-            subject_id=suggestion.id,
-            summary="A suggestion was restated for its writer to confirm",
-            actor_type=ActorType.MODEL,
-            actor_label=restated.model,
-            details={"prompt_version": prompts.PROMPT_VERSION, "subject": restated.subject},
-        )
-    return suggestion
-
-
-def keep(
-    db: Session,
-    user: User,
-    suggestion: Suggestion,
-    wording: str | None,
-    subject: SuggestionSubject | None,
-) -> Suggestion:
-    """The writer confirms the wording, edited or not: only then is it kept."""
-    if suggestion.user_id != user.id:
-        raise Refused("Only the person who wrote it can confirm it")
-    if suggestion.status != SuggestionStatus.DRAFTED:
-        raise Refused(f"This suggestion is already {suggestion.status.value}")
-    if wording is not None:
-        text = wording.strip()
-        if not text:
-            raise Refused("The wording cannot be empty")
-        suggestion.restated = text[:MAX_SAID]
-    if subject is not None:
-        suggestion.subject = subject
-    suggestion.status = SuggestionStatus.KEPT
-    suggestion.kept_at = datetime.now(UTC)
     activity.record(
         db,
         organisation_id=user.organisation_id,
@@ -122,9 +121,70 @@ def keep(
         subject_id=suggestion.id,
         summary="Kept a suggestion",
         user=user,
-        details={"subject": suggestion.subject.value},
     )
     return suggestion
+
+
+def email(
+    db: Session, user: User, suggestion: Suggestion, shots: Sequence[mail.Screenshot]
+) -> None:
+    """Send it and log the outcome. Whatever the send raises is a failed send: the log line
+    names the error's kind and not its words, which can carry an address."""
+    assert suggestion.kept_at is not None
+    try:
+        outcome = mail.send(
+            suggestion.said,
+            name=user.name,
+            role=", ".join(sorted(role.name for role in user.roles)),
+            screen=suggestion.screen,
+            at=suggestion.kept_at,
+            screenshots=shots,
+        )
+    except Exception as error:
+        log.warning("suggestion mail raised %s", type(error).__name__)
+        outcome = mail.Outcome(mail.State.FAILED, mail.WENT_WRONG)
+    details: dict[str, object] = {
+        "connector": mail.NAME,
+        "screenshot_count": len(shots),
+        "screenshots": [
+            {"bytes": len(shot.data), "sha256": hashlib.sha256(shot.data).hexdigest()}
+            for shot in shots
+        ],
+    }
+    if outcome.reason:
+        details["reason"] = outcome.reason
+    activity.record(
+        db,
+        organisation_id=user.organisation_id,
+        action=OUTCOMES[outcome.state],
+        subject_type="suggestion",
+        subject_id=suggestion.id,
+        summary=SUMMARIES[outcome.state].format(reason=outcome.reason),
+        user=user,
+        details=details,
+    )
+
+
+def emails(db: Session, suggestions: Sequence[Suggestion]) -> dict[uuid.UUID, Email]:
+    """Each suggestion's email state from its latest outcome entry, in one query; `none`
+    for a row with no outcome entry (kept before suggestions were emailed, or a process that
+    stopped mid-send)."""
+    ids = [s.id for s in suggestions]
+    latest = db.execute(
+        select(ActivityEvent.subject_id, ActivityEvent.action, ActivityEvent.details)
+        .where(
+            ActivityEvent.subject_type == "suggestion",
+            ActivityEvent.subject_id.in_(ids),
+            ActivityEvent.action.in_(STATES),
+        )
+        .order_by(ActivityEvent.subject_id, ActivityEvent.occurred_at.desc())
+        .ext(distinct_on(ActivityEvent.subject_id))
+    ).all()
+    found = {
+        subject_id: Email(STATES[action], details.get("reason"))
+        for subject_id, action, details in latest
+    }
+    return {i: found.get(i, Email("none")) for i in ids}
 
 
 def withdraw(db: Session, user: User, suggestion: Suggestion) -> Suggestion:

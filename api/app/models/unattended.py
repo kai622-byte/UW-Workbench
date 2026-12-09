@@ -193,8 +193,8 @@ class FollowUpFile(Base, IdMixin, TenantMixin):
 
 
 class Suggestion(Base, IdMixin, TenantMixin, TimestampMixin):
-    """A person's suggestion about the workbench. Kept once they confirm the wording;
-    nothing acts on one."""
+    """A person's suggestion about the workbench. Kept at once, exactly as typed, when they
+    press Send; nothing acts on one."""
 
     __tablename__ = "suggestion"
 
@@ -204,7 +204,9 @@ class Suggestion(Base, IdMixin, TenantMixin, TimestampMixin):
     # The screen they were on, as its path.
     screen: Mapped[str] = mapped_column(String(300))
     said: Mapped[str] = mapped_column(Text)  # the person's own words
-    restated: Mapped[str] = mapped_column(Text)  # the model's restatement, or `said`
+    # Equal to `said` for a suggestion written since 9 December 2026; a model's wording only
+    # on an earlier row.
+    restated: Mapped[str] = mapped_column(Text)
     subject: Mapped[SuggestionSubject] = mapped_column(
         text_enum(SuggestionSubject, "suggestion_subject")
     )

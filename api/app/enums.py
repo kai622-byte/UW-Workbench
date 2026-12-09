@@ -695,13 +695,15 @@ class TickStatus(StrEnum):
 
 
 class SuggestionStatus(StrEnum):
-    DRAFTED = "drafted"  # written, wording not yet confirmed by the person
-    KEPT = "kept"  # the person confirmed the wording
+    DRAFTED = "drafted"  # a model's wording its writer never confirmed; none is drafted now
+    KEPT = "kept"  # sent: kept at once, as typed
     WITHDRAWN = "withdrawn"
 
 
 class SuggestionSubject(StrEnum):
-    """What a suggestion is about: the fixed list the restating model picks one from."""
+    """What a suggestion is about. A model chose one for a row it restated before
+    suggestions were sent as written; every suggestion sent since is `other`, and no model
+    sorts it (depth contract section 22, SM3)."""
 
     WORDING = "wording"
     LAYOUT = "layout"
