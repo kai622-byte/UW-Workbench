@@ -517,6 +517,71 @@ GL                   Preferred       Preferred  Preferred · Restaurants: genera
 - **Below 4.5:1 on the light theme, by the owner's choice.** As text on the panel the four read at 2.83:1 (Preferred), 2.19:1 (Considered), 3.35:1 (Undesirable) and 1.74:1 (N/A) in the light theme, and at 6.05:1, 7.84:1, 5.11:1 and 9.84:1 in the dark. On the ground, where the file's header draws the requested lines, the light theme's figures are lower: 2.62:1, 2.02:1, 3.10:1 and 1.61:1. The owner was shown the panel's figures and darker inks as an alternative, and kept the four colours: an exception for these words alone.
 - **Unchanged:** the word on hover and for a screen reader where it is not written, the key at the foot of the main menu, a tier of the earlier structure (its chip with its word) and an unknown tier (plain grey words).
 
+### The owner's changes of 9 December 2026
+
+Plan section 14, point 74; depth contract section 22. A suggestion goes as written, with the screenshots pasted, to one inbox by email, and no model reads it. Where a sentence elsewhere in this file speaks of a model restating a suggestion, of confirming its wording or of "Awaiting confirmation", this section governs. The words below are proposed, and the owner's to change; the code and its tests take them from here. `{…}` is a value code fills in.
+
+```
+┌ Suggest something about the workbench ─────────────────────────────────── × ┐
+│ Say it in your own words. It is emailed as you wrote it to the workbench's  │   on a copy with mail set up
+│ suggestion inbox and listed for the people who read suggestions. Nobody     │
+│ rewrites it. Screenshots go in the email and are not kept in the workbench. │
+│ The email carries the name you are signed in as here. Add your own name if  │
+│ you want an answer.                                                         │
+│ ┌─────────────────────────────────────────────────────────────────────────┐ │
+│ │ the person's words, as typed                                            │ │   focus here when the panel opens;
+│ └─────────────────────────────────────────────────────────────────────────┘ │   at most 4,000 characters
+│ Paste or drop screenshots here: at most 4, PNG or JPEG, 10 MB together.     │   always shown
+│ [▣ 1 ×] [▣ 2 ×]                                                             │   "Screenshot 1 of 2", "Remove screenshot 1"
+│                                                                    [Send]   │   named "Send suggestion"
+│ (✓ Emailed. Thank you.)                                                     │
+│                                                                             │
+│ Your suggestions                                                            │
+│  9 Dec 2026   Emailed                                           [Withdraw]  │
+│  8 Dec 2026   No email on record                                [Withdraw]  │
+└─────────────────────────────────────────────────────────────────────────────┘
+```
+
+- **Before sending, where it goes.** The panel reads whether this copy has mail set up when it opens (`GET /api/health`, `suggestion_mail`). With mail set up: "Say it in your own words. It is emailed as you wrote it to the workbench's suggestion inbox and listed for the people who read suggestions. Nobody rewrites it. Screenshots go in the email and are not kept in the workbench." Under it: "The email carries the name you are signed in as here. Add your own name if you want an answer." With no mail set up: "Say it in your own words. This copy of the workbench has no mail set up, so nothing is emailed: your words are listed for the people who read suggestions, and screenshots are not kept." Until the panel knows which, neither sentence; if it cannot find out: "Could not tell whether suggestions are emailed on this copy."
+- **Screenshots.** Always under the box: "Paste or drop screenshots here: at most 4, PNG or JPEG, 10 MB together." A paste or a drop anywhere in the open panel adds a picture, wherever the focus is inside it; copied text and copied cells paste as text into the box, and a drop never takes the browser away from the page. Each screenshot is a numbered thumbnail with the edge from the tokens, labelled "Screenshot {n} of {count}", with a ghost icon button named "Remove screenshot {n}"; after a removal the focus goes to the next remove button, or to the box. Adding and removing are announced: "Screenshot added. {count} attached." and "Screenshot removed. {count} attached." Refused at paste, in a failed notice, with those already attached kept: "At most 4 screenshots", "Screenshots can be 10 MB together at most", "Only PNG and JPEG screenshots can be sent". With screenshots and no words: "Add a few words: a screenshot is not sent without them", and Send cannot be used.
+- **Send.** The word on the button is "Send", and its name for a screen reader "Send suggestion", so it is told apart from the two other buttons that read "Send". While it sends: "Sending", with the progress dots. Every button in the panel is ghost: the panel sits over every screen, and the screen keeps its own primary button.
+- **What happened.** Emailed: "Emailed. Thank you." with the done mark, announced; the box and the thumbnails clear. No mail set up: "Listed. Not emailed: this copy has no mail set up." in plain words, with no signal, announced; the box clears. Failed: a failed notice, "Listed, but the email was not sent: {reason}. The screenshots were not kept. Press Send to try again." The words and the thumbnails stay; pressing Send again sends a second suggestion. A refusal from the API is a failed notice in its words, and the draft stays. Closing the panel clears it, as before.
+- **Why an email was not sent.** `{reason}` is one fixed sentence, chosen by code and never the mail server's own words: "the mail server refused the sign-in", "the mail server's daily limit is reached", "the message is too large for the mail server", "the mail server refused the inbox's address", "the mail server could not be reached", "the mail server did not answer in time, so it may or may not have gone", "the mail server ended the conversation", "the mail server refused it", "something went wrong while sending".
+- **Your suggestions**, in the panel: each of the person's own, newest first, with its date and what happened to it: "Emailed", "Not emailed: {reason}", "Not emailed: no mail set up", "No email on record" (kept before this change, or its sending stopped half way: never read as "not sent"), "Never confirmed" (a draft left before this change), "Withdrawn". "Withdraw" stands on each of the person's own that is not withdrawn, with under it: "Takes it off the list the readers see. An email already sent stays sent." "Awaiting confirmation" and the step that asked for it are gone.
+
+The Suggestions page, for whoever reads suggestions:
+
+```
+Suggestions
+What people suggested about the workbench, as they wrote it, and whether it was emailed. A suggestion a model restated
+before 9 December 2026 keeps that wording, marked as written by AI. Nothing changes by itself.
+
+When          Who                  Suggestion                              Email                               Screen
+9 Dec 14:02   Priya · Underwriter  The loss runs topic should open on …    Emailed                             /queue
+8 Dec 09:15   Hal · Manager        (Written by AI) The queue's …           (✖ Not emailed: the mail server     /portfolio     the row takes
+                                   In their words: why can't I …             refused the sign-in)                             the failed tint
+```
+
+- **Columns:** When, Who, Suggestion, Email, Screen, in the shared table. The Subject column and its filter are gone; an address that still names a subject shows every row.
+- **Email** says what "Your suggestions" says. A row whose email failed carries the failed mark with its reason, and the failed row tint; the other states are plain words.
+- **A row a model restated before this change** shows that wording inside "Written by AI", with "In their words: {said}" beside it. A row with no model shows the person's words alone. With nothing to list: "No suggestions yet."
+
+The email, plain text. Its subject: "Workbench suggestion: {name} ({role name}) on {screen path}". The sender's name: "Underwriting workbench". Its body is the person's words first, exactly as typed, then a line holding only two hyphens and a space, then the lines the workbench adds:
+
+```
+{the person's words, exactly as typed}
+-- 
+Sent from the underwriting workbench. Everything above the line is the person's own words.
+Signed in as: {name}, {role name}
+Screen: {screen path}
+Workbench: {this copy's name}            left out when no name is set
+Time: {YYYY-MM-DD HH:MM} UTC
+Screenshots: {n} attached                or "Screenshots: none"
+Replies to this address are not read.
+```
+
+The screenshots are attached as `screenshot-1.png`, `screenshot-2.jpg` and so on, numbered in the order they were pasted; the name a file had is not sent.
+
 ### Named insureds topic (depth contract)
 
 Since 2 December 2026 the first named insured has its own card above this one, the card below it is titled "Other named insureds", and the first named insured is not a row of it ("The owner's changes of 2 December 2026", above).
@@ -661,7 +726,7 @@ Draft for the broker     Template [Missing loss runs ▾]      missing loss runs
 
 ### Suggestions (depth contract)
 
-A person on any screen can write a suggestion for the workbench in their own words. A model restates it in the workbench's own names for things and sorts it under a subject; the person confirms the wording before it is kept. A draft suggestion is marked "Awaiting confirmation". Suggestions are listed for people to read beside Feedback. Nothing acts on one.
+A person on any screen can write a suggestion for the workbench in their own words, paste screenshots, and press Send once. Since 9 December 2026 no model restates or sorts a suggestion and the person confirms nothing: the words are kept as typed and emailed, with the screenshots, to the one inbox held as a setting (plan section 14, point 74). "The owner's changes of 9 December 2026", above, has the panel, the list and their words. Suggestions are listed for people to read beside Feedback, each saying what happened to its email. Nothing acts on one.
 
 ### The Brief page: where the files stand, and follow-ups (depth contract 15)
 

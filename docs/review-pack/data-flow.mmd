@@ -23,6 +23,10 @@ graph LR
     agents["Anthropic Managed Agents: the underwriter agents' sessions"]
     websearch["Web search and page reading, run on the provider's side"]
   end
+  subgraph mail["Suggestion mail"]
+    smtp["Mail server named in settings: SMTP"]
+    inbox["The one suggestion inbox, held in a setting"]
+  end
   entra["Entra ID sign-in inside the app: not built"]
 
   person -->|"1 HTTPS, a Microsoft account"| gate
@@ -39,3 +43,5 @@ graph LR
   person -.->|"12 not built yet"| entra
   api -->|"13 a run's first message, each tool's answer"| agents
   agents -->|"14 searches and page readings"| websearch
+  api -->|"15 a suggestion as written, its screenshots"| smtp
+  smtp -->|"16 delivered"| inbox
