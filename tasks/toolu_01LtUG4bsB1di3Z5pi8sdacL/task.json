@@ -1,0 +1,15 @@
+{
+  "tool_use_id": "toolu_01LtUG4bsB1di3Z5pi8sdacL",
+  "agent_id": "aeafdf79f84a3cc12",
+  "subagent_type": "general-purpose",
+  "task_description": "Web check: SMTP sender facts",
+  "token_usage": {
+    "input_tokens": 24,
+    "cache_creation_tokens": 144572,
+    "cache_read_tokens": 1226400,
+    "output_tokens": 38393,
+    "api_call_count": 12
+  },
+  "started_at": "2026-12-09T05:40:44.786395-05:00",
+  "completed_at": "2026-12-09T05:47:39.263685-05:00"
+}

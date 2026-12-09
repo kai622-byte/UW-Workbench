@@ -1,0 +1,15 @@
+{
+  "tool_use_id": "toolu_01CtcacsbWarLGvkvSgMuztm",
+  "agent_id": "a31475f7807c6ebbd",
+  "subagent_type": "general-purpose",
+  "task_description": "Doc review: scope",
+  "token_usage": {
+    "input_tokens": 20,
+    "cache_creation_tokens": 200330,
+    "cache_read_tokens": 1285315,
+    "output_tokens": 61981,
+    "api_call_count": 10
+  },
+  "started_at": "2026-12-09T05:54:35.216159-05:00",
+  "completed_at": "2026-12-09T06:04:55.343416-05:00"
+}

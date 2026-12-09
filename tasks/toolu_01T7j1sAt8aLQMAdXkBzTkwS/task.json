@@ -1,0 +1,15 @@
+{
+  "tool_use_id": "toolu_01T7j1sAt8aLQMAdXkBzTkwS",
+  "agent_id": "ab3cd63ee4c05412c",
+  "subagent_type": "general-purpose",
+  "task_description": "Web research: sending mail from Azure",
+  "token_usage": {
+    "input_tokens": 36,
+    "cache_creation_tokens": 239064,
+    "cache_read_tokens": 3098428,
+    "output_tokens": 55063,
+    "api_call_count": 18
+  },
+  "started_at": "2026-12-09T05:20:47.217609-05:00",
+  "completed_at": "2026-12-09T05:36:07.929018-05:00"
+}

@@ -1,0 +1,15 @@
+{
+  "tool_use_id": "toolu_018b8SJSrVECL43KAt17RWcs",
+  "agent_id": "ad98031954ec09c90",
+  "subagent_type": "general-purpose",
+  "task_description": "Doc review: security",
+  "token_usage": {
+    "input_tokens": 16,
+    "cache_creation_tokens": 221965,
+    "cache_read_tokens": 944201,
+    "output_tokens": 50209,
+    "api_call_count": 8
+  },
+  "started_at": "2026-12-09T05:54:43.562856-05:00",
+  "completed_at": "2026-12-09T06:03:03.191602-05:00"
+}

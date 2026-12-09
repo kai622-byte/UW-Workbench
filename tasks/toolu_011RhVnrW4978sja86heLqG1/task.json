@@ -1,0 +1,15 @@
+{
+  "tool_use_id": "toolu_011RhVnrW4978sja86heLqG1",
+  "agent_id": "a87af9f65f9fd57f1",
+  "subagent_type": "general-purpose",
+  "task_description": "Flow analysis: suggestion by email",
+  "token_usage": {
+    "input_tokens": 28,
+    "cache_creation_tokens": 188164,
+    "cache_read_tokens": 1946556,
+    "output_tokens": 62883,
+    "api_call_count": 14
+  },
+  "started_at": "2026-12-09T05:34:33.300455-05:00",
+  "completed_at": "2026-12-09T05:45:20.984123-05:00"
+}

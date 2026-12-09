@@ -1,0 +1,15 @@
+{
+  "tool_use_id": "toolu_01RXF4MzcJoPHSPc2d4DXAhp",
+  "agent_id": "a10ae055571204f57",
+  "subagent_type": "general-purpose",
+  "task_description": "Doc review: coherence",
+  "token_usage": {
+    "input_tokens": 20,
+    "cache_creation_tokens": 188588,
+    "cache_read_tokens": 1228206,
+    "output_tokens": 71510,
+    "api_call_count": 10
+  },
+  "started_at": "2026-12-09T05:54:19.132603-05:00",
+  "completed_at": "2026-12-09T06:05:11.131345-05:00"
+}

@@ -1,0 +1,15 @@
+{
+  "tool_use_id": "toolu_015iKcUKAwhP3Pr7YVWd3mM2",
+  "agent_id": "aa498955bdba2432e",
+  "subagent_type": "general-purpose",
+  "task_description": "Doc review: adversarial",
+  "token_usage": {
+    "input_tokens": 34,
+    "cache_creation_tokens": 205061,
+    "cache_read_tokens": 2641661,
+    "output_tokens": 66568,
+    "api_call_count": 17
+  },
+  "started_at": "2026-12-09T05:55:01.35831-05:00",
+  "completed_at": "2026-12-09T06:06:01.247039-05:00"
+}

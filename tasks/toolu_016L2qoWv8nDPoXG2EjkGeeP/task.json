@@ -1,0 +1,15 @@
+{
+  "tool_use_id": "toolu_016L2qoWv8nDPoXG2EjkGeeP",
+  "agent_id": "a017f3460be42ff77",
+  "subagent_type": "general-purpose",
+  "task_description": "Doc review: design",
+  "token_usage": {
+    "input_tokens": 12,
+    "cache_creation_tokens": 147823,
+    "cache_read_tokens": 570937,
+    "output_tokens": 44232,
+    "api_call_count": 6
+  },
+  "started_at": "2026-12-09T05:54:51.93978-05:00",
+  "completed_at": "2026-12-09T06:02:01.667342-05:00"
+}
