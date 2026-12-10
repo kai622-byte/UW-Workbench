@@ -306,7 +306,6 @@ const ANYONE = "anyone";
  * view saved before it without `hide` showed every column; one saved after, the three.
  */
 const HIDE_DEFAULTS_FROM = "2026-11-21T12:47:23Z";
-/** Retired queue query keys ignored by saved views on load, match and save. */
 const RETIRED_VIEW_KEYS = ["layout"] as const;
 
 /** A value on one line, cut short if the column is narrow, the whole of it on hover. */
