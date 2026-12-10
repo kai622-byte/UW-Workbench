@@ -16,6 +16,7 @@ import {
   ExportButton,
   Pager,
   SavedViews,
+  TableToolbar,
   useDataTable,
 } from "@/components/DataTable";
 import { matchingRows } from "@/components/table-export";
@@ -329,7 +330,20 @@ export function PremisesPanel({ submission: s, can, onChanged }: PanelProps) {
 
   return (
     <div className="space-y-4">
-      <div className="flex flex-wrap items-center gap-2">
+      <TableToolbar
+        actions={
+          <>
+            {can("add_row") && !adding && (
+              <Button variant="outline" size="sm" onClick={() => setAdding(true)}>
+                Add a premises
+              </Button>
+            )}
+            <SavedViews screen="premises" url={url} />
+            <ColumnChooser table={table} />
+            <ExportButton filename={`${s.reference}-premises.csv`} load={exportRows} />
+          </>
+        }
+      >
         <NativeSelect
           aria-label="State"
           value={query.state}
@@ -384,17 +398,7 @@ export function PremisesPanel({ submission: s, can, onChanged }: PanelProps) {
             Clear filters
           </Button>
         )}
-        <span className="ml-auto inline-flex flex-wrap items-center gap-2">
-          {can("add_row") && !adding && (
-            <Button variant="outline" size="sm" onClick={() => setAdding(true)}>
-              Add a premises
-            </Button>
-          )}
-          <SavedViews screen="premises" url={url} />
-          <ColumnChooser table={table} />
-          <ExportButton filename={`${s.reference}-premises.csv`} load={exportRows} />
-        </span>
-      </div>
+      </TableToolbar>
 
       {adding && <AddPremises submissionId={s.id} onChanged={onChanged} onClose={() => setAdding(false)} />}
       {removing && (
@@ -477,7 +481,7 @@ function ValueRange({
     onApply(from.trim(), to.trim());
   }
   return (
-    <form onSubmit={submit} className="inline-flex items-center gap-1.5">
+    <form onSubmit={submit} className="inline-flex max-w-full flex-wrap items-center gap-1.5">
       <span className="text-xs text-muted-foreground">Value from</span>
       <Input
         aria-label="Insured value from"

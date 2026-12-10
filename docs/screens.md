@@ -64,7 +64,7 @@ Queue
 - Each row is one line (the owner, 21 November 2026). The insured, broker and industry type are cut short to fit, with the whole value on hover; the reference is shown under the insured's name on hover, not as a second line. "Needs information" reads "Needs info" and "Decline suggested" reads "Decline?" in the queue, with the full words on hover and for screen readers, so the Score column stays narrow. When the window narrows, the space beside the score and tier goes first: those columns take only what their words need, and the insured, broker and industry type share the rest (broker names run long, so the broker keeps more), each down to a readable floor before the table scrolls in its card. Assigned to and Time in stage are hidden at first and can be shown from Columns; Office is hidden at first too, except for an underwriter, who sees it. An underwriter's queue opens on their own work ("Assigned to me"); "Anyone" shows everyone's (the owner, 21 November 2026). Search, lines, tier and Assigned to are always in view; the other filters sit behind "More filters", which counts those in use.
 - "To work" is ordered by priority; every other tab by time in stage.
 - A renewal carries the word "Renewal" after the insured's name. m2a
-- Later: a board layout, tick-boxes for bulk actions, a menu on each row.
+- Bulk assigning is built for roles with `submission:assign`. The board layout was retired on 10 December 2026 (plan section 14, point 75): the queue shows only the table, and legacy `layout=board` links and saved views open as the table. Across every table toolbar, filters sit on the left and view controls (`Saved views`, `Columns`, `Export`) sit on the right when both fit on one row; when the window narrows enough to wrap, the view controls drop cleanly to a left-aligned row below the filters, and `Columns` opens inside the viewport without overlapping the side navigation. Later: a menu on each row.
 - Later (section 12): a column for the SIC code behind the industry type, in the column chooser.
 
 ## 3. Submission file
@@ -894,7 +894,7 @@ The Summary card, with the owner's example as it reads once it says less. The nu
 | Reply to the broker with templates | Depth pass, as drafts to copy: the workbench never sends to a broker (C14). Named templates (missing loss runs, missing list of named insureds). The switch for attachments, the indication template and the indication-sent mark are drawn as not available yet (section 12) |
 | News, legal filings, licences, recalls and similar topics | Depth pass, when sources are licensed; the workplace safety topic sets the pattern |
 | Per-premises profile of class-specific attributes | Depth pass |
-| Board layout, bulk actions | Depth pass |
+| Board layout, bulk actions | Bulk assigning built in depth pass; board layout retired on 10 December 2026 (plan section 14, point 75) |
 | Several files open at once | Depth pass, as tabs (section 12) |
 | Rules that set a status, send an email or refer | Not planned: a person decides (C6) |
 | An assistant on every screen | Depth pass; in the first iteration it is in the appetite guide and writes the summary |

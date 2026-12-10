@@ -12,6 +12,7 @@ import {
   NONE_HIDDEN,
   Pager,
   SavedViews,
+  TableToolbar,
   useDataTable,
   type StatedKey,
 } from "@/components/DataTable";
@@ -305,57 +306,13 @@ const ANYONE = "anyone";
  * view saved before it without `hide` showed every column; one saved after, the three.
  */
 const HIDE_DEFAULTS_FROM = "2026-11-21T12:47:23Z";
+const RETIRED_VIEW_KEYS = ["layout"] as const;
 
 /** A value on one line, cut short if the column is narrow, the whole of it on hover. */
 function OneLine({ value, className }: { value: string; className?: string }) {
   return (
     <div className={cn("min-w-0 truncate", className)} title={value}>
       {value}
-    </div>
-  );
-}
-
-/** The same rows laid out by stage: a column per stage, a card per submission. */
-function Board({ rows }: { rows: SubmissionListItem[] }) {
-  const stages: { label: string; rows: SubmissionListItem[] }[] = [];
-  for (const row of rows) {
-    const found = stages.find((s) => s.label === row.stage_label);
-    if (found) found.rows.push(row);
-    else stages.push({ label: row.stage_label, rows: [row] });
-  }
-  if (rows.length === 0) return <p className="text-faint">Nothing here right now.</p>;
-  return (
-    <div className="flex gap-4 overflow-x-auto pb-2" aria-label="Board by stage">
-      {stages.map((stage) => (
-        <section key={stage.label} aria-label={stage.label} className="w-72 shrink-0 space-y-2">
-          <h2 className="type-section-header">
-            {stage.label} <span className="tabular-nums text-faint">{stage.rows.length}</span>
-          </h2>
-          <ul className="space-y-2">
-            {stage.rows.map((row) => (
-              <li key={row.id} className="space-y-1 rounded-md border p-3 animate-enter">
-                <Link to={`/submissions/${row.id}`} className="link">
-                  {row.insured.legal_name}
-                </Link>
-                <p className="text-xs text-faint">
-                  {row.reference} · {row.broker.name}
-                </p>
-                <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
-                  {row.score_state ? (
-                    <ScoreWords state={row.score_state} value={row.score} />
-                  ) : (
-                    <span className="text-faint">Not scored</span>
-                  )}
-                  {row.tier && <TierWords tier={row.tier} />}
-                </div>
-                <p className="text-xs text-muted-foreground">
-                  {row.assigned_underwriter?.name ?? "Unassigned"} · {formatDuration(row.stage_entered_at)} in stage
-                </p>
-              </li>
-            ))}
-          </ul>
-        </section>
-      ))}
     </div>
   );
 }
@@ -550,7 +507,6 @@ export function WorkQueuePage() {
         }),
         ...columns,
       ];
-  const board = get("layout") === "board";
 
   const defaultHidden = isUnderwriter ? HIDDEN_FOR_UNDERWRITERS : HIDDEN_BY_DEFAULT;
   const table = useDataTable({
@@ -657,7 +613,21 @@ export function WorkQueuePage() {
         </Notice>
       )}
 
-      <div className="mt-4 flex flex-wrap items-center gap-2">
+      <TableToolbar
+        className="mt-4"
+        actions={
+          <>
+            <SavedViews
+              screen="queue"
+              url={url}
+              statedKeys={statedKeys}
+              retiredKeys={RETIRED_VIEW_KEYS}
+            />
+            <ColumnChooser table={table} />
+            <ExportButton filename="work-queue.csv" load={exportRows} />
+          </>
+        }
+      >
         <div className="relative w-full sm:w-64">
           <Search
             aria-hidden
@@ -747,20 +717,7 @@ export function WorkQueuePage() {
             Clear filters
           </Button>
         )}
-        <span className="ml-auto inline-flex flex-wrap items-center gap-2">
-          <NativeSelect
-            aria-label="Layout"
-            value={board ? "board" : "table"}
-            onChange={(event) => update({ layout: event.target.value === "board" ? "board" : "" })}
-          >
-            <option value="table">Table</option>
-            <option value="board">Board by stage</option>
-          </NativeSelect>
-          <SavedViews screen="queue" url={url} statedKeys={statedKeys} />
-          <ColumnChooser table={table} />
-          <ExportButton filename="work-queue.csv" load={exportRows} />
-        </span>
-      </div>
+      </TableToolbar>
       {/* Always rendered, so the button's aria-controls names a real element. */}
       <div
         id="more-filters"
@@ -838,32 +795,23 @@ export function WorkQueuePage() {
       </div>
 
       <div className="mt-4 space-y-3">
-        {canAssign && !board && (
+        {canAssign && (
           <BulkAssign
             chosen={rows.filter((r) => chosen.includes(r.id))}
             underwriters={filters.data?.underwriters ?? []}
             onDone={setChosen}
           />
         )}
-        {board && queue.isError && (
-          <Notice kind="failed" role="alert">
-            Could not load the queue: {queue.error.message}
-          </Notice>
-        )}
-        {board ? (
-          !queue.isError && <Board rows={rows} />
-        ) : (
-          <DataTable
-            table={table}
-            label={tabLabel ? `Work queue: ${tabLabel}` : "Work queue"}
-            error={queue.isError ? `Could not load the queue: ${queue.error.message}` : null}
-            empty={
-              filtered
-                ? "No submissions match these filters."
-                : `Nothing ${tabLabel ? `in ${tabLabel.toLowerCase()}` : "here"} right now.`
-            }
-          />
-        )}
+        <DataTable
+          table={table}
+          label={tabLabel ? `Work queue: ${tabLabel}` : "Work queue"}
+          error={queue.isError ? `Could not load the queue: ${queue.error.message}` : null}
+          empty={
+            filtered
+              ? "No submissions match these filters."
+              : `Nothing ${tabLabel ? `in ${tabLabel.toLowerCase()}` : "here"} right now.`
+          }
+        />
         {total !== undefined && (
           <Pager
             page={page}

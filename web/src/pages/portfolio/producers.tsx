@@ -15,6 +15,7 @@ import {
   DataTable,
   ExportButton,
   Pager,
+  TableToolbar,
   useDataTable,
 } from "@/components/DataTable";
 import { matchingRows } from "@/components/table-export";
@@ -219,7 +220,14 @@ export function ProducersView({ bar, url }: { bar: PortfolioQuery; url: UrlState
 
   return (
     <div className="space-y-4">
-      <div className="flex flex-wrap items-center gap-2">
+      <TableToolbar
+        actions={
+          <>
+            <ColumnChooser table={table} />
+            <ExportButton filename={`portfolio-${of}.csv`} load={exportRows} />
+          </>
+        }
+      >
         <nav aria-label="Brokers, offices or producers" className="inline-flex gap-1 rounded-md border p-0.5">
           {(["brokers", "offices", "producers"] as const).map((choice) => (
             <button
@@ -247,11 +255,7 @@ export function ProducersView({ bar, url }: { bar: PortfolioQuery; url: UrlState
             onChange={(event) => onSearch(event.target.value)}
           />
         </div>
-        <span className="ml-auto inline-flex flex-wrap items-center gap-2">
-          <ColumnChooser table={table} />
-          <ExportButton filename={`portfolio-${of}.csv`} load={exportRows} />
-        </span>
-      </div>
+      </TableToolbar>
       {result.data && <SyntheticNote count={result.data.synthetic} />}
       <dl className="grid grid-cols-[repeat(auto-fit,minmax(min(100%,260px),1fr))] gap-x-6 gap-y-1 text-sm">
         {DEFINITIONS.filter(([name]) => brokers || !name.startsWith("Hit ratio")).map(([name, words]) => (

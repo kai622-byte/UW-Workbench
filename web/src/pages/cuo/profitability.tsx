@@ -15,6 +15,7 @@ import {
   DataTable,
   ExportButton,
   Pager,
+  TableToolbar,
   useDataTable,
 } from "@/components/DataTable";
 import { matchingRows } from "@/components/table-export";
@@ -168,7 +169,14 @@ export function ProfitabilityPanel() {
       )}
       {canLoad && <LoadForm />}
 
-      <div className="flex flex-wrap items-center gap-2">
+      <TableToolbar
+        actions={
+          <>
+            <ColumnChooser table={dataTable} />
+            <ExportButton filename="profitability-table.csv" load={exportRows} />
+          </>
+        }
+      >
         <Input
           aria-label="Search industry type or note"
           placeholder="Search industry type or note"
@@ -204,11 +212,7 @@ export function ProfitabilityPanel() {
             </option>
           ))}
         </NativeSelect>
-        <span className="ml-auto inline-flex items-center gap-2">
-          <ColumnChooser table={dataTable} />
-          <ExportButton filename="profitability-table.csv" load={exportRows} />
-        </span>
-      </div>
+      </TableToolbar>
       <DataTable
         table={dataTable}
         label="Profitability table"

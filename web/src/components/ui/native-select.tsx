@@ -16,7 +16,7 @@ function NativeSelect({
   ...props
 }: ComponentProps<"select"> & { tone?: "field" | "chrome" }) {
   return (
-    <div className={cn("relative", className)}>
+    <div className={cn("relative min-w-0 max-w-full", className)}>
       <select
         className={cn(
           "peer w-full appearance-none rounded-md py-1 pr-8 pl-3 text-sm",

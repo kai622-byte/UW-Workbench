@@ -3,7 +3,15 @@ import { Plus, Search } from "lucide-react";
 import { useState } from "react";
 import { Link } from "react-router";
 
-import { ColumnChooser, DataTable, ExportButton, Pager, SavedViews, useDataTable } from "@/components/DataTable";
+import {
+  ColumnChooser,
+  DataTable,
+  ExportButton,
+  Pager,
+  SavedViews,
+  TableToolbar,
+  useDataTable,
+} from "@/components/DataTable";
 import { matchingRows } from "@/components/table-export";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -135,7 +143,15 @@ export function LossRunsPanel({ submission: s, can, onChanged }: PanelProps) {
         }
       />
 
-      <div className="flex flex-wrap items-center gap-2">
+      <TableToolbar
+        actions={
+          <>
+            <SavedViews screen="loss_runs" url={url} />
+            <ColumnChooser table={table} />
+            <ExportButton filename={`${s.reference}-claims.csv`} load={exportRows} />
+          </>
+        }
+      >
         <div className="relative w-full sm:w-64">
           <Search
             aria-hidden
@@ -159,12 +175,7 @@ export function LossRunsPanel({ submission: s, can, onChanged }: PanelProps) {
           Correct a value on the review screen
         </Link>
         {answering && <Loading what="the claims" className="text-xs" />}
-        <span className="ml-auto inline-flex flex-wrap items-center gap-2">
-          <SavedViews screen="loss_runs" url={url} />
-          <ColumnChooser table={table} />
-          <ExportButton filename={`${s.reference}-claims.csv`} load={exportRows} />
-        </span>
-      </div>
+      </TableToolbar>
 
       {adding && (
         <AddClaimForm
