@@ -140,15 +140,19 @@ let tabs: QueueTabCount[] = [
 ];
 
 let requests: URL[];
-/** The person's saved views of the queue, and the views saved during a test. */
+/** The person's saved views of the queue, and the views saved or deleted during a test. */
 let views: SavedView[] = [];
 let saved: { name: string; state: Record<string, string> }[];
+let deletedViews: string[];
+let currentMe: Me;
 let filtersFail = false;
 
 beforeEach(() => {
   requests = [];
   views = [];
   saved = [];
+  deletedViews = [];
+  currentMe = me;
   filtersFail = false;
   session.set("test-token");
   vi.stubGlobal(
@@ -161,9 +165,14 @@ beforeEach(() => {
         const view = JSON.parse(String(init.body)) as { name: string; state: Record<string, string> };
         saved.push(view);
         body = { id: "new", screen: "queue", created_at: "", ...view };
+      } else if (url.pathname.startsWith("/api/views/") && init?.method === "DELETE") {
+        const id = url.pathname.slice("/api/views/".length);
+        deletedViews.push(id);
+        views = views.filter((v) => v.id !== id);
+        return new Response(null, { status: 204 });
       } else if (url.pathname === "/api/submissions/filters" && filtersFail)
         return new Response(JSON.stringify({ detail: "The filters are down" }), { status: 500 });
-      else if (url.pathname === "/api/me") body = me;
+      else if (url.pathname === "/api/me") body = currentMe;
       else if (url.pathname === "/api/submissions/filters") body = filters;
       else if (url.pathname === "/api/submissions/tabs") body = tabs;
       else if (url.pathname === "/api/views") body = views;
@@ -686,5 +695,119 @@ describe("WorkQueuePage", () => {
       // Authorization belongs to Azure's sign-in layer in front of the review links.
       expect(headers.get("Authorization")).toBeNull();
     }
+  });
+
+  it("renders no Layout selector or Board by stage option", async () => {
+    renderQueue();
+    await screen.findByText("Insured 1 LLC");
+    expect(screen.queryByRole("combobox", { name: "Layout" })).not.toBeInTheDocument();
+    expect(screen.queryByRole("option", { name: "Board by stage" })).not.toBeInTheDocument();
+  });
+
+  it("renders the table with manager selection and clean filters when opened with layout=board", async () => {
+    const user = userEvent.setup();
+    currentMe = { ...me, permissions: ["submission:read", "submission:assign"] };
+    renderQueue("/queue?tab=to_work&layout=board");
+    await screen.findByText("Insured 1 LLC");
+
+    expect(screen.getByRole("table", { name: "Work queue: To work" })).toBeInTheDocument();
+    expect(screen.queryByLabelText("Board by stage")).not.toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Clear filters" })).not.toBeInTheDocument();
+    const moreFilters = screen.getByRole("button", { name: "More filters" });
+    expect(moreFilters).toHaveAttribute("aria-expanded", "false");
+    expect(moreFilters).toHaveAttribute("aria-controls", "more-filters");
+    expect(document.getElementById("more-filters")).toHaveAttribute("hidden");
+
+    expect(screen.getByRole("checkbox", { name: "Choose every row on this page" })).toBeInTheDocument();
+    const chooseFirst = screen.getByRole("checkbox", { name: "Choose SUB-2026-00001" });
+    expect(chooseFirst).toBeInTheDocument();
+    await user.click(chooseFirst);
+    expect(screen.getByRole("group", { name: "Assign the chosen submissions" })).toBeInTheDocument();
+  });
+
+  it("applies a saved view with layout=board as a table, stripping layout mid-search and preserving historical defaults", async () => {
+    views = [
+      {
+        id: "v-board",
+        screen: "queue",
+        name: "Old board view",
+        state: { tab: "to_work", layout: "board" },
+        created_at: "2026-11-20T09:00:00Z",
+      },
+    ];
+    renderQueue();
+    await screen.findByText("Insured 1 LLC");
+    await screen.findByRole("option", { name: "Old board view" });
+
+    const box = screen.getByLabelText("Search insured or reference");
+    const savedViews = screen.getByRole("combobox", { name: "Saved views" });
+
+    fireEvent.change(box, { target: { value: "zz" } });
+    fireEvent.change(savedViews, { target: { value: "v-board" } });
+    await new Promise((resolve) => setTimeout(resolve, 400));
+
+    await waitFor(() => expect(lastQueueRequest().get("underwriter_id")).toBeNull());
+    expect(screen.getByRole("table", { name: "Work queue: To work" })).toBeInTheDocument();
+    expect(address().get("layout")).toBeNull();
+    expect(address().get("tab")).toBe("to_work");
+    expect(address().get("underwriter")).toBe("anyone");
+    expect(address().get("hide")).toBe("none");
+    expect(address().get("q")).toBeNull();
+    expect(box).toHaveValue("");
+    expect(screen.getByRole("columnheader", { name: "Assigned to" })).toBeInTheDocument();
+    expect(savedViews).toHaveValue("v-board");
+    expect(screen.getByRole("button", { name: "Delete view" })).toBeInTheDocument();
+    const searched = requests
+      .filter((url) => url.pathname === "/api/submissions")
+      .map((url) => url.searchParams.get("q"));
+    expect(searched).not.toContain("zz");
+  });
+
+  it("omits layout when saving a view from a URL that carries layout=board", async () => {
+    const user = userEvent.setup();
+    renderQueue("/queue?layout=board");
+    await screen.findByText("Insured 1 LLC");
+
+    await user.click(screen.getByRole("button", { name: "Save this view" }));
+    await user.type(screen.getByRole("textbox", { name: "Name of the view" }), "Table view");
+    await user.click(screen.getByRole("button", { name: "Save" }));
+
+    await waitFor(() => expect(saved).toHaveLength(1));
+    expect(saved[0]!.state).toEqual({ underwriter: "u1", hide: "underwriter,time_in_stage" });
+    expect(saved[0]!.state).not.toHaveProperty("layout");
+  });
+
+  it("deletes the selected legacy board view when another saved view shares the same table parameters", async () => {
+    const user = userEvent.setup();
+    views = [
+      {
+        id: "v-table",
+        screen: "queue",
+        name: "My queue",
+        state: { tab: "to_work", underwriter: "u1", hide: "underwriter,time_in_stage" },
+        created_at: "2026-11-25T09:00:00Z",
+      },
+      {
+        id: "v-board",
+        screen: "queue",
+        name: "My queue (board)",
+        state: { tab: "to_work", underwriter: "u1", hide: "underwriter,time_in_stage", layout: "board" },
+        created_at: "2026-11-25T10:00:00Z",
+      },
+    ];
+    renderQueue();
+    await screen.findByText("Insured 1 LLC");
+    await screen.findByRole("option", { name: "My queue (board)" });
+
+    const savedViews = screen.getByRole("combobox", { name: "Saved views" });
+    await user.selectOptions(savedViews, "v-board");
+    await waitFor(() => expect(address().get("tab")).toBe("to_work"));
+    expect(address().get("layout")).toBeNull();
+    expect(savedViews).toHaveValue("v-board");
+
+    await user.click(screen.getByRole("button", { name: "Delete view" }));
+    await waitFor(() => expect(deletedViews).toEqual(["v-board"]));
+    await waitFor(() => expect(screen.queryByRole("option", { name: "My queue (board)" })).not.toBeInTheDocument());
+    expect(screen.getByRole("option", { name: "My queue" })).toBeInTheDocument();
   });
 });
