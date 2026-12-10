@@ -259,8 +259,20 @@ export function ColumnChooser<Row extends RowData>({ table }: { table: DataTable
         setOpen(false);
       }
     }
+    function onKeyDown(event: KeyboardEvent) {
+      if (event.key === "Escape" && detailsRef.current?.open) {
+        event.preventDefault();
+        detailsRef.current.open = false;
+        setOpen(false);
+        summaryRef.current?.focus();
+      }
+    }
     document.addEventListener("pointerdown", onPointerDown);
-    return () => document.removeEventListener("pointerdown", onPointerDown);
+    document.addEventListener("keydown", onKeyDown);
+    return () => {
+      document.removeEventListener("pointerdown", onPointerDown);
+      document.removeEventListener("keydown", onKeyDown);
+    };
   }, [open]);
 
   return (
@@ -272,14 +284,6 @@ export function ColumnChooser<Row extends RowData>({ table }: { table: DataTable
         if (next && !measuredRef.current) measureAlign();
         measuredRef.current = false;
         setOpen(next);
-      }}
-      onKeyDown={(event) => {
-        if (event.key === "Escape" && detailsRef.current?.open) {
-          event.preventDefault();
-          detailsRef.current.open = false;
-          setOpen(false);
-          summaryRef.current?.focus();
-        }
       }}
     >
       <summary

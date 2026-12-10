@@ -173,6 +173,15 @@ describe("ColumnChooser", () => {
     fireEvent.keyDown(checkbox, { key: "Escape" });
     expect(details.open).toBe(false);
     expect(document.activeElement).toBe(trigger);
+
+    // Escape still closes and restores focus when focus has left <details> (for example after tabbing out).
+    await user.click(trigger);
+    expect(details.open).toBe(true);
+    const outside = screen.getByRole("button", { name: "Outside" });
+    outside.focus();
+    await user.keyboard("{Escape}");
+    expect(details.open).toBe(false);
+    expect(document.activeElement).toBe(trigger);
   });
 });
 
@@ -272,5 +281,46 @@ describe("SavedViews retiredKeys", () => {
 
     await user.click(screen.getByRole("button", { name: "Delete view" }));
     await waitFor(() => expect(deleteSpy).toHaveBeenCalledWith("v-board"));
+  });
+
+  it("keeps a newly saved duplicate view selected and deletes it rather than an earlier matching view", async () => {
+    const user = userEvent.setup();
+    const views: SavedView[] = [
+      {
+        id: "v-alpha",
+        screen: "queue",
+        name: "Alpha queue",
+        state: { tab: "to_work" },
+        created_at: "2026-11-25T09:00:00Z",
+      },
+    ];
+    vi.spyOn(api, "views").mockImplementation(async () => [...views]);
+    vi.spyOn(api, "saveView").mockImplementation(async (_screen, name, state) => {
+      const created: SavedView = {
+        id: "v-zeta",
+        screen: "queue",
+        name,
+        state,
+        created_at: "2026-12-10T09:00:00Z",
+      };
+      views.push(created);
+      return created;
+    });
+    const deleteSpy = vi.spyOn(api, "deleteView").mockResolvedValue(undefined);
+
+    renderSavedViews("/queue?tab=to_work&layout=board", ["layout"]);
+    const select = await screen.findByRole("combobox", { name: "Saved views" });
+    await screen.findByRole("option", { name: "Alpha queue" });
+    expect(select).toHaveValue("v-alpha");
+
+    await user.click(screen.getByRole("button", { name: "Save this view" }));
+    await user.type(screen.getByRole("textbox", { name: "Name of the view" }), "Zeta queue");
+    await user.click(screen.getByRole("button", { name: "Save" }));
+
+    await screen.findByRole("option", { name: "Zeta queue" });
+    await waitFor(() => expect(select).toHaveValue("v-zeta"));
+
+    await user.click(screen.getByRole("button", { name: "Delete view" }));
+    await waitFor(() => expect(deleteSpy).toHaveBeenCalledWith("v-zeta"));
   });
 });
