@@ -1,0 +1,18 @@
+{
+  "tool_use_id": "toolu_01ApeU3UDb5HH8HMqZGDUDRW",
+  "agent_id": "ae7eea62bfc8f99ce",
+  "subagent_type": "general-purpose",
+  "task_description": "ship p3 adversarial-native",
+  "files": [
+    "web/tsconfig.tsbuildinfo"
+  ],
+  "token_usage": {
+    "input_tokens": 48,
+    "cache_creation_tokens": 100855,
+    "cache_read_tokens": 2297864,
+    "output_tokens": 19988,
+    "api_call_count": 24
+  },
+  "started_at": "2026-12-08T11:59:18.699626-05:00",
+  "completed_at": "2026-12-08T11:59:18.700774-05:00"
+}

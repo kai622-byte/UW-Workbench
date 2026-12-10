@@ -1,0 +1,18 @@
+{
+  "tool_use_id": "toolu_019WQNuD3BojPrLg7dAH9zmh",
+  "agent_id": "a5dd3392cd4da6a0c",
+  "subagent_type": "general-purpose",
+  "task_description": "ship p3 specialist-batched",
+  "files": [
+    "web/tsconfig.tsbuildinfo"
+  ],
+  "token_usage": {
+    "input_tokens": 24,
+    "cache_creation_tokens": 116722,
+    "cache_read_tokens": 1094329,
+    "output_tokens": 7335,
+    "api_call_count": 12
+  },
+  "started_at": "2026-12-08T11:56:54.480725-05:00",
+  "completed_at": "2026-12-08T11:56:54.481509-05:00"
+}

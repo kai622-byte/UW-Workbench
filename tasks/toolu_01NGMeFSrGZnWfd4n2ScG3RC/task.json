@@ -1,0 +1,18 @@
+{
+  "tool_use_id": "toolu_01NGMeFSrGZnWfd4n2ScG3RC",
+  "agent_id": "afffb5d65d2cb4628",
+  "subagent_type": "general-purpose",
+  "task_description": "ship p3 targeted",
+  "files": [
+    "web/tsconfig.tsbuildinfo"
+  ],
+  "token_usage": {
+    "input_tokens": 20,
+    "cache_creation_tokens": 94175,
+    "cache_read_tokens": 873363,
+    "output_tokens": 8781,
+    "api_call_count": 10
+  },
+  "started_at": "2026-12-08T11:57:22.750841-05:00",
+  "completed_at": "2026-12-08T11:57:22.751795-05:00"
+}

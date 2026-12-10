@@ -1,0 +1,1 @@
+I actually think it should be the reverse. The account one should have the fill color and use the current styling, but the line of business ones should be the no fill color, no background color, only colored fonts.

@@ -1,0 +1,18 @@
+{
+  "tool_use_id": "toolu_01Gqh7DKZA982UpHHeV6NNmU",
+  "agent_id": "a8b9b510eebe9f9a5",
+  "subagent_type": "general-purpose",
+  "task_description": "ship p3 red-team",
+  "files": [
+    "web/tsconfig.tsbuildinfo"
+  ],
+  "token_usage": {
+    "input_tokens": 28,
+    "cache_creation_tokens": 101765,
+    "cache_read_tokens": 1336272,
+    "output_tokens": 17409,
+    "api_call_count": 14
+  },
+  "started_at": "2026-12-08T12:05:17.750263-05:00",
+  "completed_at": "2026-12-08T12:05:17.751331-05:00"
+}
