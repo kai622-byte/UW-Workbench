@@ -103,10 +103,18 @@ test("ColumnChooser stays inside the viewport, clears nested sidebars, and dismi
   await page.getByRole("heading", { level: 1 }).click();
   await expect(popover).toBeHidden();
 
-  // Escape closes the popover and returns focus to the Columns trigger.
+  // Escape closes the popover and returns focus to the Columns trigger, both from inside
+  // the checkbox list and after focus moves outside <details> (for example to Export).
   await columnsTrigger.click();
   await expect(popover).toBeVisible();
   await popover.locator('input[type="checkbox"]').first().focus();
+  await page.keyboard.press("Escape");
+  await expect(popover).toBeHidden();
+  await expect(columnsTrigger).toBeFocused();
+
+  await columnsTrigger.click();
+  await expect(popover).toBeVisible();
+  await page.getByRole("button", { name: "Export" }).focus();
   await page.keyboard.press("Escape");
   await expect(popover).toBeHidden();
   await expect(columnsTrigger).toBeFocused();

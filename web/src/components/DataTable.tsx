@@ -21,7 +21,7 @@ import {
   type SortingState,
 } from "@tanstack/react-table";
 import { ArrowDown, ArrowUp, ArrowUpDown, Columns3, Download, X } from "lucide-react";
-import { useEffect, useRef, useState, type FormEvent, type ReactNode } from "react";
+import { useEffect, useLayoutEffect, useRef, useState, type FormEvent, type ReactNode } from "react";
 
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -251,11 +251,12 @@ export function ColumnChooser<Row extends RowData>({ table }: { table: DataTable
     if (box) setAlign(chooseColumnPopoverAlign(box, document.documentElement.clientWidth));
   }
 
-  useEffect(() => {
+  useLayoutEffect(() => {
     if (!open) return;
     function onPointerDown(event: PointerEvent) {
       if (detailsRef.current && !detailsRef.current.contains(event.target as Node)) {
         detailsRef.current.open = false;
+        measuredRef.current = false;
         setOpen(false);
       }
     }
@@ -263,6 +264,7 @@ export function ColumnChooser<Row extends RowData>({ table }: { table: DataTable
       if (event.key === "Escape" && detailsRef.current?.open) {
         event.preventDefault();
         detailsRef.current.open = false;
+        measuredRef.current = false;
         setOpen(false);
         summaryRef.current?.focus();
       }
@@ -289,11 +291,12 @@ export function ColumnChooser<Row extends RowData>({ table }: { table: DataTable
       <summary
         ref={summaryRef}
         onClick={() => {
-          // Measure before <details> opens so the first paint never overflows the viewport.
-          if (!detailsRef.current?.open) {
-            measureAlign();
-            measuredRef.current = true;
-          }
+          // Measure and sync open state before <details> toggles so first paint stays in
+          // bounds and dismissal listeners attach without waiting on async toggle.
+          const next = !detailsRef.current?.open;
+          if (next) measureAlign();
+          measuredRef.current = next;
+          setOpen(next);
         }}
         className="inline-flex h-8 cursor-pointer list-none items-center gap-2 rounded-md border bg-card px-3 text-xs font-medium text-foreground hover:bg-accent"
       >
