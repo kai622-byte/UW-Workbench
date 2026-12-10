@@ -17,6 +17,7 @@ import {
   ExportButton,
   Pager,
   SavedViews,
+  TableToolbar,
   useDataTable,
 } from "@/components/DataTable";
 import { matchingRows } from "@/components/table-export";
@@ -390,7 +391,15 @@ function DeliveriesSection() {
               (deliveries.data?.waiting ? `, ${deliveries.data.waiting} needing attention` : "")}
         </p>
       </div>
-      <div className="flex flex-wrap items-center gap-2">
+      <TableToolbar
+        actions={
+          <>
+            <SavedViews screen="deliveries" url={url} />
+            <ColumnChooser table={table} />
+            <ExportButton filename="deliveries.csv" load={exportRows} />
+          </>
+        }
+      >
         <div className="relative w-full sm:w-72">
           <Search aria-hidden className="absolute top-1/2 left-2.5 size-4 -translate-y-1/2 text-muted-foreground" />
           <Input
@@ -412,12 +421,7 @@ function DeliveriesSection() {
             </option>
           ))}
         </NativeSelect>
-        <span className="ml-auto inline-flex flex-wrap items-center gap-2">
-          <SavedViews screen="deliveries" url={url} />
-          <ColumnChooser table={table} />
-          <ExportButton filename="deliveries.csv" load={exportRows} />
-        </span>
-      </div>
+      </TableToolbar>
       <DataTable
         table={table}
         label="Deliveries"

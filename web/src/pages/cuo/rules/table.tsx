@@ -12,6 +12,7 @@ import {
   ExportButton,
   Pager,
   SavedViews,
+  TableToolbar,
   useDataTable,
 } from "@/components/DataTable";
 import { matchingRows } from "@/components/table-export";
@@ -181,7 +182,24 @@ export function RulesTable({ version, canEdit }: { version: VersionDetail; canEd
 
   return (
     <div className="space-y-3">
-      <div className="flex flex-wrap items-center gap-2">
+      <TableToolbar
+        actions={
+          <>
+            <span className="text-muted-foreground" aria-live="polite">
+              {total === undefined ? "Loading…" : `${plural(total, "rule")}`}
+            </span>
+            <SavedViews screen="rules" url={url} />
+            <ColumnChooser table={table} />
+            <ExportButton filename={`rules-v${version.number}.csv`} load={exportRows} />
+            {canEdit && (
+              <Button variant="outline" size="sm" onClick={() => setEditing("new")}>
+                <Plus aria-hidden />
+                Add a rule
+              </Button>
+            )}
+          </>
+        }
+      >
         <div className="relative w-full sm:w-64">
           <Search
             aria-hidden
@@ -244,21 +262,7 @@ export function RulesTable({ version, canEdit }: { version: VersionDetail; canEd
             Clear filters
           </Button>
         )}
-        <span className="ml-auto inline-flex flex-wrap items-center gap-2">
-          <span className="text-muted-foreground" aria-live="polite">
-            {total === undefined ? "Loading…" : `${plural(total, "rule")}`}
-          </span>
-          <SavedViews screen="rules" url={url} />
-          <ColumnChooser table={table} />
-          <ExportButton filename={`rules-v${version.number}.csv`} load={exportRows} />
-          {canEdit && (
-            <Button variant="outline" size="sm" onClick={() => setEditing("new")}>
-              <Plus aria-hidden />
-              Add a rule
-            </Button>
-          )}
-        </span>
-      </div>
+      </TableToolbar>
       {editing && (
         <RuleForm
           key={editing === "new" ? "new" : editing.id}

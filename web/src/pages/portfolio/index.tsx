@@ -9,7 +9,7 @@ import { RotateCcw } from "lucide-react";
 import type { ReactNode } from "react";
 import { Navigate, NavLink, useParams } from "react-router";
 
-import { SavedViews } from "@/components/DataTable";
+import { SavedViews, TableToolbar } from "@/components/DataTable";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Notice, Working } from "@/components/ui/marks";
@@ -100,7 +100,7 @@ export function FilterBar({ url, screen = "portfolio" }: { url: UrlState; screen
   const set = (changes: Record<string, string>) => update({ ...changes, page: "" });
   return (
     <div className="space-y-2">
-      <div className="flex flex-wrap items-center gap-2">
+      <TableToolbar actions={screen ? <SavedViews screen={screen} url={url} /> : undefined}>
         <NativeSelect
           aria-label="Effective date"
           value={get("period")}
@@ -267,12 +267,7 @@ export function FilterBar({ url, screen = "portfolio" }: { url: UrlState; screen
             Reset
           </Button>
         )}
-        {screen && (
-          <span className="ml-auto">
-            <SavedViews screen={screen} url={url} />
-          </span>
-        )}
-      </div>
+      </TableToolbar>
       {options.isError && (
         <Notice kind="failed" role="alert">
           Could not load the filters: {options.error.message}

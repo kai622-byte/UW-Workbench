@@ -16,6 +16,7 @@ import {
   ExportButton,
   Pager,
   SavedViews,
+  TableToolbar,
   useDataTable,
 } from "@/components/DataTable";
 import { matchingRows } from "@/components/table-export";
@@ -377,7 +378,16 @@ export function ClearancePage() {
         items={(queue.data?.tabs ?? []).map((t) => ({ ...t, waiting: WAITS.has(t.key) }))}
       />
 
-      <div className="mt-4 flex flex-wrap items-center gap-2">
+      <TableToolbar
+        className="mt-4"
+        actions={
+          <>
+            <SavedViews screen="clearance" url={url} />
+            <ColumnChooser table={table} />
+            <ExportButton filename="clearance.csv" load={exportRows} />
+          </>
+        }
+      >
         <div className="relative w-full sm:w-64">
           <Search
             aria-hidden
@@ -391,12 +401,7 @@ export function ClearancePage() {
             onChange={(event) => onSearch(event.target.value)}
           />
         </div>
-        <span className="ml-auto inline-flex flex-wrap items-center gap-2">
-          <SavedViews screen="clearance" url={url} />
-          <ColumnChooser table={table} />
-          <ExportButton filename="clearance.csv" load={exportRows} />
-        </span>
-      </div>
+      </TableToolbar>
 
       <div className="mt-4 space-y-3">
         <DataTable
