@@ -4,8 +4,8 @@
  * (`useUrlState`), so a view can be bookmarked, shared or saved by name.
  *
  * A screen builds its columns with `columnHelper<Row>()`, gets a table from
- * `useDataTable`, and lays out the pieces it wants: `DataTable`, `ColumnChooser`,
- * `ExportButton`, `SavedViews`, `Pager`.
+ * `useDataTable`, and lays out the pieces it wants: `TableToolbar`, `DataTable`,
+ * `ColumnChooser`, `ExportButton`, `SavedViews`, `Pager`.
  */
 
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
@@ -21,7 +21,7 @@ import {
   type SortingState,
 } from "@tanstack/react-table";
 import { ArrowDown, ArrowUp, ArrowUpDown, Columns3, Download, X } from "lucide-react";
-import { useEffect, useState, type FormEvent, type ReactNode } from "react";
+import { useEffect, useRef, useState, type FormEvent, type ReactNode } from "react";
 
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -206,16 +206,97 @@ export function DataTable<Row extends RowData>({
   );
 }
 
+/**
+ * A table's filters and view controls: split left and right when both fit on one row,
+ * dropping the view controls to a left-aligned row below the filters as the window narrows.
+ */
+export function TableToolbar({
+  children,
+  actions,
+  className,
+}: {
+  children: ReactNode;
+  actions?: ReactNode;
+  className?: string;
+}) {
+  return (
+    <div className={cn("flex flex-wrap items-center justify-between gap-2", className)}>
+      <div className="flex min-w-0 max-w-full flex-wrap items-center gap-2 max-sm:w-full">{children}</div>
+      {actions ? <div className="flex min-w-0 max-w-full flex-wrap items-center gap-2">{actions}</div> : null}
+    </div>
+  );
+}
+
+const COLUMN_POPOVER_WIDTH = 224; // w-56
+const COLUMN_POPOVER_MARGIN = 16;
+
+function chooseColumnPopoverAlign(rect: Pick<DOMRect, "left" | "right">, clientWidth: number): "left" | "right" {
+  if (clientWidth <= 0) return "left";
+  if (rect.left + COLUMN_POPOVER_WIDTH <= clientWidth - COLUMN_POPOVER_MARGIN) return "left";
+  if (rect.right - COLUMN_POPOVER_WIDTH >= COLUMN_POPOVER_MARGIN) return "right";
+  return clientWidth - rect.left >= rect.right ? "left" : "right";
+}
+
 /** Which columns show. Hidden columns are remembered in the address and in saved views. */
 export function ColumnChooser<Row extends RowData>({ table }: { table: DataTableInstance<Row> }) {
   const columns = table.getAllLeafColumns().filter((column) => column.getCanHide());
+  const detailsRef = useRef<HTMLDetailsElement>(null);
+  const summaryRef = useRef<HTMLElement>(null);
+  const [open, setOpen] = useState(false);
+  const [align, setAlign] = useState<"left" | "right">("left");
+
+  function measureAlign() {
+    const box = detailsRef.current?.getBoundingClientRect();
+    if (box) setAlign(chooseColumnPopoverAlign(box, document.documentElement.clientWidth));
+  }
+
+  useEffect(() => {
+    if (!open) return;
+    function onPointerDown(event: PointerEvent) {
+      if (detailsRef.current && !detailsRef.current.contains(event.target as Node)) {
+        detailsRef.current.open = false;
+        setOpen(false);
+      }
+    }
+    document.addEventListener("pointerdown", onPointerDown);
+    return () => document.removeEventListener("pointerdown", onPointerDown);
+  }, [open]);
+
   return (
-    <details className="relative">
-      <summary className="inline-flex h-8 cursor-pointer list-none items-center gap-2 rounded-md border bg-card px-3 text-xs font-medium text-foreground hover:bg-accent">
+    <details
+      ref={detailsRef}
+      className="relative"
+      onToggle={(event) => {
+        const next = event.currentTarget.open;
+        if (next) measureAlign();
+        setOpen(next);
+      }}
+      onKeyDown={(event) => {
+        if (event.key === "Escape" && detailsRef.current?.open) {
+          event.preventDefault();
+          detailsRef.current.open = false;
+          setOpen(false);
+          summaryRef.current?.focus();
+        }
+      }}
+    >
+      <summary
+        ref={summaryRef}
+        onClick={() => {
+          // Measure before <details> opens so the first paint never overflows the viewport.
+          if (!detailsRef.current?.open) measureAlign();
+        }}
+        className="inline-flex h-8 cursor-pointer list-none items-center gap-2 rounded-md border bg-card px-3 text-xs font-medium text-foreground hover:bg-accent"
+      >
         <Columns3 aria-hidden className="size-4" />
         Columns
       </summary>
-      <fieldset className="absolute right-0 z-10 mt-1 w-56 space-y-1 rounded-md border bg-card p-3 animate-enter">
+      <fieldset
+        className={cn(
+          "absolute z-10 mt-1 max-h-80 w-56 max-w-[calc(100vw-2rem)] space-y-1 overflow-y-auto rounded-md border bg-card p-3 animate-enter",
+          align === "left" ? "left-0" : "right-0",
+        )}
+      >
         <legend className="sr-only">Columns to show</legend>
         {columns.map((column) => {
           const header = column.columnDef.header;
@@ -258,7 +339,7 @@ export function ExportButton({
     },
   });
   return (
-    <span className="inline-flex items-center gap-2">
+    <div className="inline-flex min-w-0 max-w-full flex-wrap items-center gap-2">
       <Button variant="outline" size="sm" onClick={() => run.mutate()} disabled={run.isPending}>
         <Download aria-hidden />
         Export
@@ -268,7 +349,7 @@ export function ExportButton({
           Could not export: {run.error.message}
         </Notice>
       )}
-    </span>
+    </div>
   );
 }
 
@@ -290,16 +371,19 @@ export interface StatedKey {
   before: string | ((view: SavedView) => string);
 }
 
-/** The address with every stated key filled in from what it is now. */
-function statedNow(state: Record<string, string>, keys: StatedKey[]) {
-  const filled = { ...state };
+const NO_STATED_KEYS: StatedKey[] = [];
+const NO_RETIRED_KEYS: readonly string[] = [];
+
+/** The address with retired keys removed and every stated key filled in from what it is now. */
+function statedNow(state: Record<string, string>, keys: StatedKey[], retiredKeys: readonly string[]) {
+  const filled = viewState(state, retiredKeys);
   for (const k of keys) if (!filled[k.key]) filled[k.key] = k.now;
   return filled;
 }
 
-/** A saved view with every stated key filled in from what leaving it out meant then. */
-function statedThen(view: SavedView, keys: StatedKey[]) {
-  const filled = { ...view.state };
+/** A saved view with retired keys removed and every stated key filled in from what leaving it out meant then. */
+function statedThen(view: SavedView, keys: StatedKey[], retiredKeys: readonly string[]) {
+  const filled = viewState(view.state, retiredKeys);
   for (const k of keys) {
     if (!filled[k.key]) filled[k.key] = typeof k.before === "function" ? k.before(view) : k.before;
   }
@@ -310,28 +394,37 @@ function statedThen(view: SavedView, keys: StatedKey[]) {
 export function SavedViews({
   screen,
   url,
-  statedKeys = [],
+  statedKeys = NO_STATED_KEYS,
+  retiredKeys = NO_RETIRED_KEYS,
 }: {
   screen: ViewScreen;
   url: UrlState;
   statedKeys?: StatedKey[];
+  /** Query keys removed from the screen, dropped on save, apply and view matching. */
+  retiredKeys?: readonly string[];
 }) {
   const queryClient = useQueryClient();
   const views = useQuery({ queryKey: ["views", screen], queryFn: () => api.views(screen) });
   const refresh = () => queryClient.invalidateQueries({ queryKey: ["views", screen] });
   const [naming, setNaming] = useState(false);
   const [name, setName] = useState("");
+  const [pickedId, setPickedId] = useState<string | null>(null);
   const save = useMutation({
-    mutationFn: () => api.saveView(screen, name.trim(), statedNow(viewState(url.all()), statedKeys)),
-    onSuccess: () => {
+    mutationFn: () => api.saveView(screen, name.trim(), statedNow(url.all(), statedKeys, retiredKeys)),
+    onSuccess: (created) => {
+      setPickedId(created.id);
       setNaming(false);
       setName("");
       void refresh();
     },
   });
-  const remove = useMutation({ mutationFn: api.deleteView, onSuccess: () => void refresh() });
-  const shown = statedNow(viewState(url.all()), statedKeys);
-  const current = views.data?.find((view) => sameState(statedThen(view, statedKeys), shown));
+  const remove = useMutation({
+    mutationFn: (id: string) => api.deleteView(id),
+    onSuccess: () => void refresh(),
+  });
+  const shown = statedNow(url.all(), statedKeys, retiredKeys);
+  const matching = views.data?.filter((view) => sameState(statedThen(view, statedKeys, retiredKeys), shown)) ?? [];
+  const current = matching.find((view) => view.id === pickedId) ?? matching[0];
 
   function submit(event: FormEvent) {
     event.preventDefault();
@@ -339,13 +432,21 @@ export function SavedViews({
   }
 
   return (
-    <span className="inline-flex flex-wrap items-center gap-2">
+    <div className="inline-flex min-w-0 max-w-full flex-wrap items-center gap-2">
       <NativeSelect
         aria-label="Saved views"
         value={current?.id ?? ""}
         onChange={(event) => {
-          const view = views.data?.find((v) => v.id === event.target.value);
-          if (view) url.replace(statedThen(view, statedKeys));
+          const id = event.target.value;
+          if (!id) {
+            setPickedId(null);
+            return;
+          }
+          const view = views.data?.find((v) => v.id === id);
+          if (view) {
+            setPickedId(view.id);
+            url.replace(statedThen(view, statedKeys, retiredKeys));
+          }
         }}
       >
         <option value="">{views.data?.length ? "Saved views" : "No saved views"}</option>
@@ -367,11 +468,11 @@ export function SavedViews({
         </Button>
       )}
       {naming ? (
-        <form onSubmit={submit} className="inline-flex items-center gap-2">
+        <form onSubmit={submit} className="inline-flex max-w-full flex-wrap items-center gap-2">
           <Input
             aria-label="Name of the view"
             placeholder="Name of the view"
-            className="h-8 w-44"
+            className="h-8 w-44 max-w-full"
             value={name}
             autoFocus
             onChange={(event) => setName(event.target.value)}
@@ -393,14 +494,17 @@ export function SavedViews({
           {(save.error ?? remove.error)?.message}
         </Notice>
       )}
-    </span>
+    </div>
   );
 }
 
-/** What a view keeps: everything but the page, which belongs to the moment, not the view. */
-function viewState(state: Record<string, string>): Record<string, string> {
-  const { page: _page, ...kept } = state;
-  void _page;
+/** What a view keeps: everything but the page (which belongs to the moment) and retired keys. */
+function viewState(state: Record<string, string>, retiredKeys: readonly string[] = NO_RETIRED_KEYS): Record<string, string> {
+  const dropped = new Set(["page", ...retiredKeys]);
+  const kept: Record<string, string> = {};
+  for (const [key, value] of Object.entries(state)) {
+    if (!dropped.has(key)) kept[key] = value;
+  }
   return kept;
 }
 
