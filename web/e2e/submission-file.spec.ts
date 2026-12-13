@@ -7,6 +7,15 @@ import { everyonesQueue, signIn } from "./helpers";
  * beside a list whose names never move; several files open as tabs kept in the address.
  */
 
+test("a change of account in another tab replaces the displayed identity", async ({ page, context }) => {
+  await signIn(page, "Priya Venkataraman");
+  const other = await context.newPage();
+  await signIn(other, "Constance Achterberg", { signOutFirst: true });
+  await expect(page.getByRole("banner").getByText("Constance Achterberg")).toBeVisible({ timeout: 10000 });
+  await other.getByRole("button", { name: "Sign out" }).click();
+  await expect(page.getByRole("navigation", { name: "Main" })).not.toBeVisible();
+});
+
 test("one topic at a time, Overview first; the list goes to one and back keeps what was typed", async ({ page }) => {
   await signIn(page, "Priya Venkataraman");
   await page.goto(everyonesQueue("tab=in_review"));

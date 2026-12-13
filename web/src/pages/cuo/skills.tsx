@@ -144,7 +144,7 @@ function SkillVersionView({ versionId, canEdit }: { versionId: string; canEdit: 
   if (!version.data) return <Working>Loading</Working>;
   return (
     <div className="space-y-4">
-      <Summary version={version.data} canEdit={canEdit} />
+      <Summary key={version.data.approvals.at(-1)?.round} version={version.data} canEdit={canEdit} />
       <FigureLines version={version.data} />
       <Skills version={version.data} />
     </div>
@@ -163,8 +163,9 @@ function Summary({ version, canEdit }: { version: SkillVersion; canEdit: boolean
     mutationFn: async (what: "submit" | "discard" | "approve" | "return"): Promise<void> => {
       if (what === "submit") await api.submitVersion(version.id, comment);
       else if (what === "discard") await api.discardVersion(version.id);
-      else if (what === "approve") await api.approveVersion(version.id, comment);
-      else await api.returnVersion(version.id, comment);
+      else if (!round) throw new Error("The approval round is missing. Reload the page.");
+      else if (what === "approve") await api.approveVersion(version.id, round.round, comment);
+      else await api.returnVersion(version.id, round.round, comment);
     },
     onSuccess: () => {
       setComment("");

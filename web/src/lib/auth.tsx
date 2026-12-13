@@ -30,6 +30,16 @@ export function AuthProvider({ children }: { children: ReactNode }) {
 
   useEffect(() => {
     session.onUnauthorised(() => queryClient.setQueryData(["me"], null));
+    const sync = () => {
+      if (session.changed()) window.location.reload();
+    };
+    window.addEventListener("storage", sync);
+    window.addEventListener("pageshow", sync);
+    sync();
+    return () => {
+      window.removeEventListener("storage", sync);
+      window.removeEventListener("pageshow", sync);
+    };
   }, [queryClient]);
 
   const signIn = useCallback(

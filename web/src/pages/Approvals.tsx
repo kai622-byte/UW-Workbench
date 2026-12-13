@@ -57,7 +57,7 @@ export function ApprovalsPage() {
       {count === 0 && <p className="mt-4 text-muted-foreground">Nothing waits for approval.</p>}
       <ul className="mt-4 max-w-4xl space-y-3">
         {waiting.data?.map((version) => (
-          <Waiting key={version.id} version={version} />
+          <Waiting key={`${version.id}-${version.approvals.at(-1)?.round}`} version={version} />
         ))}
       </ul>
     </div>
@@ -72,10 +72,12 @@ function Waiting({ version }: { version: VersionDetail }) {
   const mine = round?.submitted_by.id === user?.id;
   const canDecide = (user?.permissions.includes("config:approve") ?? false) && !mine;
   const decide = useMutation({
-    mutationFn: (what: "approve" | "return") =>
-      what === "approve"
-        ? api.approveVersion(version.id, comment)
-        : api.returnVersion(version.id, comment),
+    mutationFn: (what: "approve" | "return") => {
+      if (!round) throw new Error("The approval round is missing. Reload the page.");
+      return what === "approve"
+        ? api.approveVersion(version.id, round.round, comment)
+        : api.returnVersion(version.id, round.round, comment);
+    },
     onSuccess: () => {
       setComment("");
       void queryClient.invalidateQueries({ queryKey: ["config"] });

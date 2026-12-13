@@ -142,6 +142,7 @@ def _log(
 
 def submit(db: Session, user: User, version: ConfigVersion, note: str | None = None) -> Approval:
     """Send a draft for approval. Refused while anything in it is undecided."""
+    db.refresh(version, ["status"], with_for_update=True)
     if version.status != VersionStatus.DRAFT:
         raise ApprovalRefused(f"Only a draft can be submitted; this one is {version.status}")
     reasons = READY[ConfigKind(version.kind)](db, version)
@@ -170,22 +171,30 @@ def submit(db: Session, user: User, version: ConfigVersion, note: str | None = N
     return approval
 
 
-def _decidable(db: Session, user: User, version: ConfigVersion) -> Approval:
+def _decidable(db: Session, user: User, version: ConfigVersion, expected_round: int) -> Approval:
+    db.refresh(version, ["status"], with_for_update=True)
     approval = pending(db, version)
     if version.status != VersionStatus.SUBMITTED or approval is None:
         raise ApprovalRefused(f"{name(version).capitalize()} is not waiting for approval")
+    if approval.round != expected_round:
+        raise ApprovalRefused("The approval round has changed. Review the new submission first")
     if approval.submitted_by_user_id == user.id:
         raise ApprovalRefused("You submitted this version, so someone else must decide it")
     return approval
 
 
 def approve(
-    db: Session, user: User, version: ConfigVersion, comment: str | None = None
+    db: Session,
+    user: User,
+    version: ConfigVersion,
+    comment: str | None = None,
+    *,
+    expected_round: int = 1,
 ) -> Approval:
     """Approve a submitted version: it becomes current and the one before is superseded.
     A score settings version is held to what submitting it is (one of the earlier structure
     submitted before that structure was refused is returned, not approved)."""
-    approval = _decidable(db, user, version)
+    approval = _decidable(db, user, version, expected_round)
     if version.kind == ConfigKind.SCORE_SETTINGS:
         reasons = READY[ConfigKind.SCORE_SETTINGS](db, version)
         if reasons:
@@ -219,13 +228,13 @@ def approve(
 
 
 def return_version(
-    db: Session, user: User, version: ConfigVersion, comment: str | None
+    db: Session, user: User, version: ConfigVersion, comment: str | None, *, expected_round: int = 1
 ) -> Approval:
     """Return a submitted version with a comment: it is a draft again."""
     text = (comment or "").strip()
     if not text:
         raise ApprovalRefused("Say why it is returned")
-    approval = _decidable(db, user, version)
+    approval = _decidable(db, user, version, expected_round)
     approval.decision = ApprovalDecision.RETURNED
     approval.decided_by_user_id = user.id
     approval.decided_at = datetime.now(UTC)

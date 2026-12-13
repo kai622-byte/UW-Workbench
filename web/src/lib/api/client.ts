@@ -21,17 +21,25 @@ export class ApiError extends Error {
 }
 
 const TOKEN_KEY = "uw.session.token";
+// A tab must never send an action under an identity it hasn't loaded.
+let tabToken: string | null | undefined;
 let onUnauthorised: (() => void) | null = null;
 
 export const session = {
   get token(): string | null {
-    return localStorage.getItem(TOKEN_KEY);
+    if (tabToken === undefined) tabToken = localStorage.getItem(TOKEN_KEY);
+    return tabToken;
+  },
+  changed() {
+    return session.token !== localStorage.getItem(TOKEN_KEY);
   },
   set(token: string) {
     localStorage.setItem(TOKEN_KEY, token);
+    tabToken = token;
   },
   clear() {
-    localStorage.removeItem(TOKEN_KEY);
+    if (!session.changed()) localStorage.removeItem(TOKEN_KEY);
+    tabToken = null;
   },
   /** Called when the API rejects the session, so the app can return to sign-in. */
   onUnauthorised(handler: () => void) {
@@ -145,6 +153,8 @@ export async function request<T>(path: string, init: RequestInit = {}): Promise<
 
 /** Sends a request and returns the response, or throws what the API said went wrong. */
 async function send(path: string, init: RequestInit): Promise<Response> {
+  if (session.changed()) throw new ApiError(409, "Your session changed in another tab. Reload this page.");
+  const sentToken = session.token;
   const response = await fetch(`/api${path}`, init);
   if (!response.ok) {
     let message = response.statusText;
@@ -158,7 +168,7 @@ async function send(path: string, init: RequestInit): Promise<Response> {
     } catch {
       // not JSON; keep the status text
     }
-    if (response.status === 401 && session.token) {
+    if (response.status === 401 && sentToken && sentToken === session.token && !session.changed()) {
       session.clear();
       onUnauthorised?.();
     }

@@ -88,8 +88,15 @@ def test_load_confirm_submit_return_and_approve(
         )
     ).one()
     client.post(f"/api/config/versions/{vid}/submit", headers=owner, json={})
+    for action in ("approve", "return"):
+        for old in ({"round": 1, "comment": "Old decision"}, {"comment": "Old client"}):
+            stale = client.post(f"/api/config/versions/{vid}/{action}", headers=approver, json=old)
+            assert stale.status_code == 409
+            assert "round" in stale.json()["detail"]
     approved = client.post(
-        f"/api/config/versions/{vid}/approve", headers=approver, json={"comment": "Fine"}
+        f"/api/config/versions/{vid}/approve",
+        headers=approver,
+        json={"round": 2, "comment": "Fine"},
     ).json()
     assert approved["status"] == "approved"
     assert [a["round"] for a in approved["approvals"]] == [1, 2]
