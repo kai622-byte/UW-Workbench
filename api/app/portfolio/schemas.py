@@ -106,7 +106,7 @@ class ExposureRow(BaseModel):
     # An industry type's segment (None for a state, or "unknown"): the charts colour by it.
     segment: str | None = None
     submissions: int
-    value: Decimal
+    value: Decimal | None
     # Submissions in this row the measure applies to but that lack it.
     lacking: int
     queue: Queue
@@ -118,7 +118,7 @@ class ExposuresOut(BaseModel):
     label: str
     money: bool
     submissions: int
-    value: Decimal
+    value: Decimal | None
     # The measure applies but the value is missing.
     lacking: int
     lacking_queue: Queue

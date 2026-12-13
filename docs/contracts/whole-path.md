@@ -544,7 +544,7 @@ Answered on 17 November 2026 (second round):
 
 - **Expiry:** 60 days (A-C4). **Follow-through:** any reply from the broker; a hold kept alive without substance can be escalated and revoked by the CUO or the head of the profit centre (A-C5).
 - **A flag found after clearance:** resolved where the submission stands, from extracted to in review (A-C6).
-- **Escalation and revocation:** escalated by the roles that hold `clearance:resolve`; revoked by the configuration owner or the configuration approver. **After a revocation or a lapse:** the submission stays open, marked, and stops counting as a clash; a person may end it (B2).
+- **Escalation and revocation:** escalated by the roles that hold `clearance:resolve`; revoked by the configuration owner or the configuration approver. **After a revocation or a lapse** the submission stays open, marked, and stops counting as a clash. A person may end it (B2). A reply can restore a lapsed clearance. A revocation requires a person with `clearance:revoke` to restore the clearance with a reason after any open flags are resolved. Both paths check for another broker holding the same insured, term and active line, including a submission ready for rating. Restoration starts a fresh expiry period and leaves the stage unchanged.
 
 Still open; the default stands until the owner answers otherwise:
 

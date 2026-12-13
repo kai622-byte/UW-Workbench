@@ -181,19 +181,22 @@ def _line_state(line: Line) -> ColumnElement[str]:
     return found
 
 
-def _has_line(line: Line) -> ColumnElement[bool]:
-    return Submission.lines.contains(cast([line.value], Submission.lines.type))
+def has_line(line: Line) -> ColumnElement[bool]:
+    return and_(
+        Submission.lines.contains(cast([line.value], Submission.lines.type)),
+        not_(Submission.dropped_lines.contains([{"line": line.value}])),
+    )
 
 
 def state_condition(state: str) -> ColumnElement[bool]:
     if state == UNKNOWN:
         return and_(
             *(
-                or_(not_(_has_line(line)), func.coalesce(_line_state(line), "") == "")
+                or_(not_(has_line(line)), func.coalesce(_line_state(line), "") == "")
                 for line in Line
             )
         )
-    return or_(*(and_(_has_line(line), _line_state(line) == state) for line in Line))
+    return or_(*(and_(has_line(line), _line_state(line) == state) for line in Line))
 
 
 def states_of(lines: list[str], coverage: dict[str, object]) -> set[str]:
@@ -288,7 +291,7 @@ def conditions(
     if f.office_id:
         found.append(office_condition(f.office_id))
     if f.line:
-        found.append(_has_line(f.line))
+        found.append(has_line(f.line))
     if f.tier:
         found.append(_current_score(tier=f.tier))
     if f.score_state:
@@ -321,7 +324,7 @@ def extra_conditions(
     if f.reached:
         found.append(reached_condition(f.reached))
     if f.and_line:
-        found.append(_has_line(f.and_line))
+        found.append(has_line(f.and_line))
     if f.and_state:
         found.append(state_condition(f.and_state))
     if f.lacking:
@@ -377,11 +380,11 @@ def lacking_condition(measure: str) -> ColumnElement[bool]:
                 building.business_income_value.is_(None),
             )
         )
-        return and_(_has_line(Line.PROPERTY), or_(not_(exists(buildings)), exists(incomplete)))
+        return and_(has_line(Line.PROPERTY), or_(not_(exists(buildings)), exists(incomplete)))
     if measure == "vehicles":
         group = aliased(VehicleGroup)
         return and_(
-            _has_line(Line.COMMERCIAL_AUTO),
+            has_line(Line.COMMERCIAL_AUTO),
             not_(
                 exists(
                     select(group.id).where(

@@ -135,10 +135,17 @@ def run(context: SeedContext) -> None:
     db.flush()
 
     planted = {s.id for s in context.dataset.submissions if s.planted_claim is not None}
+    # The competing broker's pending letter must still be able to take effect. Once
+    # handed off, the original submission can no longer be displaced by that letter.
+    competing = {
+        s.insured_id for s in context.dataset.submissions if s.planted == "competing_broker"
+    }
     candidates = [
         s
         for s in in_review[STAY_IN_REVIEW:]
-        if s.waiting_on_broker_since is None and s.id not in planted
+        if s.waiting_on_broker_since is None
+        and s.id not in planted
+        and s.insured_id not in competing
     ]
     # a sanctions match (or a lapse) holds the hand-off, so the held are passed over
     # before counting, and every outcome below finds a submission.

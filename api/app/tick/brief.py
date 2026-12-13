@@ -25,7 +25,7 @@ from collections.abc import Collection
 from datetime import UTC, date, datetime, timedelta
 from typing import Any
 
-from sqlalchemy import Text, cast, or_, select, text
+from sqlalchemy import Text, and_, cast, func, or_, select, text
 from sqlalchemy.orm import Session
 
 from app.auth.permissions import Permission, has_permission
@@ -40,6 +40,7 @@ from app.followups import switch
 from app.followups.job import ordinal
 from app.followups.records import files_of
 from app.models import (
+    ActivityEvent,
     Approval,
     Brief,
     ConfigVersion,
@@ -86,7 +87,13 @@ def _item(
 
 
 def items_for(
-    db: Session, organisation: Organisation, user: User, as_of: date, since: datetime
+    db: Session,
+    organisation: Organisation,
+    user: User,
+    as_of: date,
+    since: datetime,
+    *,
+    until: datetime | None = None,
 ) -> list[dict[str, Any]]:
     """What the person's brief for `as_of` says, in order: their files, then approvals.
     The standing picture's items are added after it (`say_once`)."""
@@ -101,12 +108,24 @@ def items_for(
         )
     }
     if mine:
+        # An outcome may have happened days before it was entered. Keep its business
+        # date on the item, but use the activity log to decide which brief first knew it.
+        recorded = func.coalesce(ActivityEvent.occurred_at, Event.occurred_at)
         happened = db.scalars(
             select(Event)
+            .outerjoin(
+                ActivityEvent,
+                and_(
+                    ActivityEvent.id == Event.activity_event_id,
+                    ActivityEvent.organisation_id == organisation.id,
+                    ActivityEvent.action == "outcome.recorded",
+                ),
+            )
             .where(
                 Event.organisation_id == organisation.id,
                 Event.submission_id.in_(mine),
-                Event.occurred_at >= since,
+                recorded >= since,
+                recorded < (until or datetime.now(UTC)),
                 Event.kind.in_([*ENTERED, EventKind.WAITING_ENDED, EventKind.FLAG_SPOTTED]),
             )
             .order_by(Event.occurred_at)
@@ -162,13 +181,14 @@ def write_brief(db: Session, organisation: Organisation, user: User, as_of: date
         .limit(1)
     )
     since = previous.written_at if previous else datetime.now(UTC) - timedelta(days=1)
-    items = items_for(db, organisation, user, as_of, since)
+    written_at = datetime.now(UTC)
+    items = items_for(db, organisation, user, as_of, since, until=written_at)
     brief = db.scalar(select(Brief).where(Brief.user_id == user.id, Brief.for_date == as_of))
     if brief is None:
         brief = Brief(organisation_id=organisation.id, user_id=user.id, for_date=as_of)
         db.add(brief)
     brief.items = items
-    brief.written_at = datetime.now(UTC)
+    brief.written_at = written_at
     db.flush()
     return brief
 

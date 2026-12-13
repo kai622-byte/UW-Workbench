@@ -34,6 +34,7 @@ from app.models import (
     Organisation,
     Submission,
     TickRun,
+    TickSettings,
     User,
     WaitingOn,
 )
@@ -510,6 +511,67 @@ def outcome_allowed(db: Session, day: date) -> bool:
 
 
 # -- the tick and the brief ---------------------------------------------------------
+
+
+def test_a_late_outcome_appears_once_when_recorded_with_its_original_date(db: Session) -> None:
+    org = _organisation(db)
+    person = _person(db, RoleKey.UNDERWRITER)
+    submission = _extracted(db)
+    submission.assigned_underwriter_id = person.id
+    for stage in (Stage.CLEARED, Stage.TRIAGED, Stage.IN_REVIEW, Stage.READY_FOR_RATING):
+        move_stage(db, submission, stage, user=person)
+    today = clock.today(db, org)
+    when = today - timedelta(days=5)
+    since = datetime.now(UTC)
+    outcomes.record(db, submission, person, kind=OutcomeKind.BOUND, occurred_on=when)
+    db.flush()
+    items = briefs.items_for(db, org, person, today, since)
+    [item] = [i for i in items if i.get("submission_id") == str(submission.id)]
+    assert item["text"] == "Bound" and item["at"].startswith(when.isoformat())
+    later = briefs.items_for(db, org, person, today + timedelta(days=1), datetime.now(UTC))
+    assert not any(i.get("submission_id") == str(submission.id) for i in later)
+
+
+def test_the_schedule_retries_failure_and_stops_after_success(
+    db: Session, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    from contextlib import nullcontext
+    from types import SimpleNamespace
+
+    from app.tick import __main__ as schedule
+
+    org = _organisation(db)
+    today = clock.today(db, org) + timedelta(days=75)
+    monkeypatch.setattr(clock, "today", lambda *_: today)
+    monkeypatch.setattr(schedule, "get_settings", lambda: SimpleNamespace(tick_on_schedule=True))
+    monkeypatch.setattr(schedule, "get_sessionmaker", lambda: lambda: nullcontext(db))
+    monkeypatch.setattr("sys.argv", ["tick", "--if-due"])
+
+    settings = db.scalars(select(TickSettings).where(TickSettings.organisation_id == org.id)).one()
+    settings.brief_hour = 0
+    db.commit()
+    monkeypatch.setattr(tick, "JOBS", ("tests.test_depth_machinery:boom",))
+    with pytest.raises(SystemExit) as error:
+        schedule.main()
+    assert error.value.code == 1
+    monkeypatch.setattr(tick, "JOBS", ())
+    running = TickRun(
+        organisation_id=org.id, as_of=today, status=TickStatus.RUNNING, started_at=datetime.now(UTC)
+    )
+    db.add(running)
+    db.commit()
+    statuses = (
+        select(TickRun.status)
+        .where(TickRun.organisation_id == org.id, TickRun.as_of == today)
+        .order_by(TickRun.started_at)
+    )
+    schedule.main()
+    assert list(db.scalars(statuses)) == [TickStatus.FAILED, TickStatus.RUNNING]
+    running.started_at -= timedelta(minutes=31)
+    db.commit()
+    schedule.main()
+    schedule.main()
+    assert list(db.scalars(statuses)) == [TickStatus.RUNNING, TickStatus.FAILED, TickStatus.DONE]
 
 
 def test_the_tick_is_safe_to_run_twice(db: Session) -> None:

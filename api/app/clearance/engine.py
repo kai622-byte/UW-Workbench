@@ -445,11 +445,12 @@ def incumbent_policy(
     """The bound policy whose retailer is the incumbent (contract A-P4): the same insured's
     earlier submission that ended bound, shares a line with this one and expires within
     the settings' days of its effective date; the closest if several."""
+    lines = set(submission.active_lines)
     found = [
         (apart, s)
         for s in earlier
         if s.stage == Stage.BOUND
-        and any(line in s.lines for line in submission.lines)
+        and not lines.isdisjoint(s.active_lines)
         and (apart := _days_apart(s.expiration_date, submission.effective_date)) is not None
         and apart <= renewal_days
     ]
@@ -473,7 +474,8 @@ def _clash(
 ) -> tuple[ClearanceKind, dict[str, Any]] | None:
     """Whether `other` (the same insured, received earlier) clashes with `submission`.
     `incumbent` is the bound policy whose retailer is protected (contract A-C2), if any."""
-    common = [line for line in submission.lines if line in other.lines]
+    other_lines = set(other.active_lines)
+    common = [line for line in submission.active_lines if line in other_lines]
     if not common:
         return None
     apart = _days_apart(submission.effective_date, other.effective_date)

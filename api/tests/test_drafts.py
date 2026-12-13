@@ -7,6 +7,7 @@ import uuid
 from collections.abc import Callable
 from datetime import UTC, date, datetime, timedelta
 from decimal import Decimal
+from zoneinfo import ZoneInfo
 
 import pytest
 from app import facts, llm
@@ -21,6 +22,7 @@ from app.enums import (
     Stage,
     WrittenBy,
 )
+from app.followups.steps import file_steps
 from app.main import app as fastapi_app
 from app.models import (
     AskItem,
@@ -32,9 +34,11 @@ from app.models import (
     Insured,
     Organisation,
     Submission,
+    TickSettings,
     User,
 )
 from app.risk import ask, drafts
+from app.risk.shapes import ask_out
 from fastapi.testclient import TestClient
 from sqlalchemy import inspect, select
 from sqlalchemy.orm import Session
@@ -103,6 +107,27 @@ def test_a_draft_writes_the_ask_and_names_only_open_items(db: Session, underwrit
     follow = drafts.write(db, s, DraftTemplate.FOLLOW_UP, underwriter)
     assert "governing state" not in follow.body
     assert str(item.id) not in follow.items
+
+
+def test_dropping_a_line_stops_new_and_outstanding_requests_until_restored(
+    db: Session, underwriter: User
+) -> None:
+    s = _submission(db)
+    s.lines = ["general_liability", "commercial_auto"]
+    drafts.write(db, s, DraftTemplate.MISSING_INFORMATION, underwriter)
+    auto = {i.id for i in ask.open_items(db, s) if i.line == "commercial_auto"}
+    assert auto
+    s.dropped_lines = [{"line": "commercial_auto"}]
+    visible = ask_out(db, s)
+    assert all(i.line != "commercial_auto" for i in visible.missing)
+    assert not auto.intersection(i.id for i in visible.items)
+    settings = TickSettings(follow_up_days=1, follow_up_limit=2)
+    steps = file_steps(db, [s], EFFECTIVE, settings, ZoneInfo("UTC"))
+    assert steps[s.id].items and all(i.item.id not in auto for i in steps[s.id].items)
+    follow = drafts.write(db, s, DraftTemplate.FOLLOW_UP, underwriter)
+    assert not auto.intersection(uuid.UUID(i) for i in follow.items)
+    s.dropped_lines = []
+    assert {i.id for i in ask.open_items(db, s) if i.line == "commercial_auto"} == auto
 
 
 def test_an_item_is_ticked_off_by_a_follow_up_email_that_brings_it(

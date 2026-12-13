@@ -921,6 +921,9 @@ class VersionOut(Out):
 
 
 class ApprovalDecisionIn(BaseModel):
+    # A client predating rounds can only decide the original submission.
+    round: int = Field(default=1, ge=1, strict=True)
+
     comment: str | None = Field(default=None, max_length=4000)
 
 

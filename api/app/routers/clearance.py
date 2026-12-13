@@ -39,7 +39,7 @@ from app.models import (
     Submission,
     User,
 )
-from app.routers.common import check_allowed, get_submission_or_404
+from app.routers.common import check_allowed, get_submission_or_404, submission_for
 from app.routers.submissions import submission_detail
 from app.schemas import ClearanceResolutionIn, SubmissionDetail
 from app.workflow import clearance as clearance_actions
@@ -338,13 +338,28 @@ def revoke(
     db: DbSession, user: Revoker, submission_id: uuid.UUID, body: ReasonIn
 ) -> SubmissionDetail:
     """Revoke an escalated clearance, with a reason. The submission stays open."""
-    submission = _locked(db, user, submission_id)
-    check_allowed(submission, user, clearance_actions.REVOKE)
+    submission = submission_for(
+        db, user, submission_id, clearance_actions.REVOKE, with_competitors=True
+    )
     try:
         clearance_actions.revoke_clearance(db, submission, body.reason, user)
     except clearance_actions.Refused as exc:
         raise _refused(exc) from exc
     db.flush()
+    return submission_detail(db, user, submission)
+
+
+@router.post("/submissions/{submission_id}/clearance/restore")
+def restore(
+    db: DbSession, user: Revoker, submission_id: uuid.UUID, body: ReasonIn
+) -> SubmissionDetail:
+    submission = submission_for(
+        db, user, submission_id, clearance_actions.RESTORE, with_competitors=True
+    )
+    try:
+        clearance_actions.restore_clearance(db, submission, body.reason, user)
+    except clearance_actions.Refused as exc:
+        raise HTTPException(status.HTTP_409_CONFLICT, str(exc)) from exc
     return submission_detail(db, user, submission)
 
 

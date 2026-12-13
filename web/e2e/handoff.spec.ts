@@ -22,17 +22,16 @@ async function openOwnInReview(page: Page) {
   const flags = Number((await waiting.textContent())!.match(/\d+/)![0]);
   const flagged = page.getByRole("table", { name: /^Clearance/ }).locator("tbody a[href^='/submissions/']");
   if (flags > 0) await expect(flagged.first()).toBeVisible();
-  const named = new Set(await flagged.evaluateAll((links) => links.map((a) => a.getAttribute("href"))));
+  // A clearance link opens ?topic=clearance, while the queue opens the same file at its overview.
+  const submissionPaths = () => flagged.evaluateAll((links) => links.map((a) => (a as HTMLAnchorElement).pathname));
+  const named = new Set(await submissionPaths());
   // A possible sanctions match holds the hand-off: skip those files too.
   await page.goto("/clearance?tab=sanctions");
   const sanctions = page.getByRole("button", { name: /^OFAC \d+$/ });
   await expect(sanctions).toBeVisible();
   if (Number((await sanctions.textContent())!.match(/\d+/)![0]) > 0) {
-    const held = page.getByRole("table", { name: /^Clearance/ }).locator("tbody a[href^='/submissions/']");
-    await expect(held.first()).toBeVisible();
-    for (const href of await held.evaluateAll((links) => links.map((a) => a.getAttribute("href")))) {
-      named.add(href ? (href.split("?")[0] ?? null) : null);
-    }
+    await expect(flagged.first()).toBeVisible();
+    for (const path of await submissionPaths()) named.add(path);
   }
 
   await page.goto(everyonesQueue("tab=in_review"));
@@ -43,7 +42,7 @@ async function openOwnInReview(page: Page) {
   const hrefs = await rows.evaluateAll((trs) =>
     trs.map((tr) => tr.querySelector("a[href^='/submissions/']")?.getAttribute("href") ?? null),
   );
-  const own = hrefs.filter((href) => href && !named.has(href) && !named.has(href.split("?")[0] ?? null)).at(-1);
+  const own = hrefs.filter((href) => href && !named.has(new URL(href, page.url()).pathname)).at(-1);
   expect(own, "a submission in review that no clearance flag names").toBeTruthy();
   await page.goto(own!);
   await expect(page.getByRole("heading", { level: 1 })).toBeVisible();

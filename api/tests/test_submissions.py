@@ -114,13 +114,19 @@ def test_filters(client: TestClient, sign_in: SignIn, dataset: Dataset, db: Sess
     two_stages = _queue(client, headers, stage=["received", "extracted"])
     assert {r["stage"] for r in two_stages["items"]} == {"received", "extracted"}
 
-    property_rows = _queue(client, headers, line="property")
+    property_rows = _queue(client, headers, line="property", page_size=OPEN_BOOK)
     delivered = db.scalars(
         select(Submission).where(Submission.id.in_(select(IngestionDelivery.submission_id)))
     ).all()
-    assert property_rows["total"] == sum("property" in s.lines for s in dataset.submissions) + sum(
-        "property" in s.lines for s in delivered
-    )
+    requested = {s.reference for s in dataset.submissions if "property" in s.lines}
+    requested.update(s.reference for s in delivered if "property" in s.lines)
+    dropped = {
+        s.reference
+        for s in db.scalars(select(Submission).where(Submission.reference.in_(requested)))
+        if any(item["line"] == "property" for item in s.dropped_lines)
+    }
+    assert property_rows["total"] == len(requested - dropped)
+    assert {r["reference"] for r in property_rows["items"]} == requested - dropped
     assert all("property" in r["lines"] for r in property_rows["items"])
 
     broker = filters["brokers"][0]

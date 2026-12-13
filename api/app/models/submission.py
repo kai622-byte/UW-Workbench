@@ -200,6 +200,11 @@ class Submission(Base, IdMixin, TenantMixin, TimestampMixin):
         return {item["line"] for item in self.dropped_lines or []}
 
     @property
+    def active_lines(self) -> list[str]:
+        dropped = self.dropped
+        return [line for line in self.lines if line not in dropped]
+
+    @property
     def waiting_on_broker_since(self) -> datetime | None:
         """When the file started waiting on the broker, if it does."""
         waiting = self.waiting

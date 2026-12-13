@@ -268,7 +268,10 @@ def held(
         out.add(key, "industry_type", industry[0], industry[1], total)
         out.add(key, "quarter", quarter[0], quarter[1], total)
 
+    dropped = submission.dropped
     for line in view.lines if view else []:
+        if line.line in dropped:
+            continue
         present = [r for r in line.rows if r.removed_at is None]
         for t in line.totals:
             key: Key = (
@@ -316,7 +319,7 @@ def held(
                 out.add(key, "class_group", group or UNKNOWN, group or "unknown", amount)
                 out.add(key, "hazard_group", hazard or UNKNOWN, hazard or "unknown", amount)
 
-    groups = measures.present(submission.vehicle_groups)
+    groups = [] if Line.COMMERCIAL_AUTO in dropped else measures.present(submission.vehicle_groups)
     effective = submission.effective_date or clock.today(db, submission.organisation_id)
     if groups:
         whole(VEHICLES, topic.amount_of(Decimal(g.count) for g in groups))
@@ -363,7 +366,7 @@ def held(
             state = g.garaging_state
             out.add(VEHICLE_VALUE, "state", state or UNKNOWN, state or "unknown", value)
     # Vehicles listed by number, with or without a group (a schedule may come alone).
-    listed = measures.present(submission.vehicles)
+    listed = [] if Line.COMMERCIAL_AUTO in dropped else measures.present(submission.vehicles)
     if listed:
         whole(VEHICLES_LISTED, _one(len(listed)))
         for v in listed:
@@ -372,7 +375,7 @@ def held(
             label = "unknown" if age is None else f"{age} year{'' if age == 1 else 's'}"
             out.add(VEHICLES_LISTED, "age", part, label, _one(1))
 
-    if Line.PROPERTY.value in submission.lines:
+    if Line.PROPERTY.value in submission.active_lines:
         placed = property_values.placed(submission)
         if placed:
             whole(INSURED_VALUE, combined(_building(p.building) for p in placed))
@@ -455,7 +458,7 @@ def held_all(
     ).all()
     # Per-file lookups are made once for the book: a round trip each would grow with it.
     grades = property_grades.insured_value_by_grade_all(
-        db, organisation_id, [s for s in found if Line.PROPERTY.value in s.lines]
+        db, organisation_id, [s for s in found if Line.PROPERTY.value in s.active_lines]
     )
     classes: topic.ClassCache = {}
     return {s.id: held(db, s, by_id[s.id], grades.get(s.id), classes) for s in found}

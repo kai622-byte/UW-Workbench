@@ -103,7 +103,7 @@ export interface ExposureRow {
   /** An industry type's segment; null for a state or "unknown". */
   segment: string | null;
   submissions: number;
-  value: string;
+  value: string | null;
   lacking: number;
   queue: QueueParams;
   lacking_queue: QueueParams;
@@ -114,7 +114,7 @@ export interface PortfolioExposures {
   label: string;
   money: boolean;
   submissions: number;
-  value: string;
+  value: string | null;
   lacking: number;
   lacking_queue: QueueParams;
   not_applicable: number;

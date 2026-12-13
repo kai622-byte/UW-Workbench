@@ -100,17 +100,17 @@ def missing(db: Session, submission: Submission) -> list[Missing]:
 
 
 def open_items(db: Session, submission: Submission) -> list[AskItem]:
-    return list(
-        db.scalars(
-            select(AskItem)
-            .where(
-                AskItem.organisation_id == submission.organisation_id,
-                AskItem.submission_id == submission.id,
-                AskItem.received_on.is_(None),
-            )
-            .order_by(AskItem.created_at, AskItem.label)
+    items = db.scalars(
+        select(AskItem)
+        .where(
+            AskItem.organisation_id == submission.organisation_id,
+            AskItem.submission_id == submission.id,
+            AskItem.received_on.is_(None),
         )
+        .order_by(AskItem.created_at, AskItem.label)
     )
+    dropped = submission.dropped
+    return [item for item in items if item.line not in dropped]
 
 
 def all_items(db: Session, submission: Submission) -> list[AskItem]:

@@ -92,13 +92,13 @@ export function ClearanceStatus({
       {st.revoked ? (
         <Notice kind="held">
           Clearance revoked by {st.revoked_by ?? "unknown"}
-          {st.revoked_at ? `, ${formatDateTime(st.revoked_at)}` : ""}: {st.revocation_reason}. It stays open and no
-          longer holds the insured; a person may end it.
+          {st.revoked_at ? `, ${formatDateTime(st.revoked_at)}` : ""}: {st.revocation_reason}. The file stays open. It no longer
+          holds the insured. Restoring clearance requires a reason and a check for competing brokers.
         </Notice>
       ) : st.lapsed ? (
         <Notice kind="waiting">
           Clearance lapsed: no reply from the broker since it was cleared until {formatDate(st.cleared_until)}. It
-          no longer holds the insured; a reply from the broker clears it again.
+          no longer holds the insured. A reply clears it again if no other broker holds the risk.
         </Notice>
       ) : st.cleared_until ? (
         <p>
@@ -128,6 +128,15 @@ export function ClearanceStatus({
             />
           </div>
         </details>
+      )}
+      {can("restore_clearance") && (
+        <ReasonAction
+          name="Restore the clearance"
+          button="Restore the clearance"
+          placeholder="Why the clearance should hold again"
+          act={(reason) => api.restoreClearance(s.id, reason, s.version)}
+          onDone={onDone}
+        />
       )}
       {can("revoke_clearance") && (
         <ReasonAction

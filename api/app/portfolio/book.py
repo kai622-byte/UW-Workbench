@@ -96,6 +96,7 @@ def read(db: Session, organisation_id: uuid.UUID, f: filters.PortfolioFilters) -
             Submission.id,
             Submission.reference,
             Submission.lines,
+            Submission.dropped_lines,
             Submission.stage,
             Submission.effective_date,
             Submission.broker_id,
@@ -202,7 +203,8 @@ def read(db: Session, organisation_id: uuid.UUID, f: filters.PortfolioFilters) -
             if building_values and all(v is not None for v in building_values)
             else None
         )
-        lines = [Line(line) for line in r.lines]
+        dropped = {item["line"] for item in r.dropped_lines}
+        lines = [Line(line) for line in r.lines if line not in dropped]
         entries.append(
             Entry(
                 id=r.id,
@@ -214,7 +216,9 @@ def read(db: Session, organisation_id: uuid.UUID, f: filters.PortfolioFilters) -
                 office_id=r.office_id,
                 producer_id=r.producer_id,
                 underwriter_id=r.assigned_underwriter_id,
-                states=filters.states_of(list(r.lines), r.requested_coverage or {}),
+                states=filters.states_of(
+                    [line.value for line in lines], r.requested_coverage or {}
+                ),
                 industry=by_code.get(r.sic_code) if r.sic_code else None,
                 tier=score.tier if score else None,
                 score_state=score.state if score else None,

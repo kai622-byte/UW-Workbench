@@ -124,7 +124,8 @@ def item(
     )
     today = clock.today(db, org)
     waiting = {
-        r: letters.waits_for(db, submission, finding, r, other, today) for r, _, _ in labelled
+        r: clearance_actions.resolution_waits_for(db, submission, finding, r, other, today)
+        for r, _, _ in labelled
     } if open_ else {}  # fmt: skip
     by_system = finding.status == FindingStatus.RESOLVED and resolver is None
     out = ClearanceFindingOut.model_validate(finding)

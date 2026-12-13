@@ -37,7 +37,7 @@ Approved as written: DP1, DP3 to DP19 and DP22. Changed by the owner: DP21, and 
 | DP7 **Q5** | Assignment rules | A short ordered list the underwriting manager keeps: line, segment, industry type, state and broker (any may be left open), giving one underwriter or a team taken in turn. The first rule that matches assigns an unassigned submission when it is triaged, and the file says which rule. A manager can always reassign. Changes are logged, without approval. Assigning is not a stage change | Suggest an underwriter and let a manager press assign |
 | DP8 **Q6** | The outcome import | A file in the workbench's own published layout (one row per outcome: the submission's reference, or the insured's name with the effective date; the kind; the date; the premium; a premium for each line; the date an indication went out). Rows that match no submission, or more than one, are listed for a person and nothing is guessed. The CRM's own export is mapped to this layout at work | Wait for the CRM's layout |
 | DP9 **Q7** | A quote that never got an outcome | After a number of days the CUO sets (90), the tick lists it in the brief of its underwriter as "quoted, no outcome". A person closes it. The tick ends nothing, by design decision 18 | The tick ends it as lost |
-| DP10 **Q8** | Removing one line from a submission | Built now (whole-path P3 left it for depth): a person with `triage:decide` drops a line with a reason. The line stays on the file, marked dropped, and leaves the tier, the score, the missing list and the hand-off | Leave it out again |
+| DP10 **Q8** | Removing one line from a submission | Built now (whole-path P3 left it for depth): a person with `triage:decide` drops a line with a reason. The original request stays on the file, marked dropped. Only active lines enter the tier, score, missing list, outstanding requests, hand-off, clearance overlap, portfolio counts and matching queue filters. Restoring a line brings back its outstanding requests | Leave it out again |
 | DP11 **Q9** | Violent crime grades | Two new crime subjects, `robbery` and `assault` | One subject, `violent_crime` |
 | DP12 | A removal is a mark, not a deletion | A premises, a building, an exposure row, an earlier year, an underlying policy, a vehicle and a named insured can each be removed by a person with a reason. The row stays, marked removed, shown struck through, and leaves every total and every rule, as an excluded claim does today | Delete the row |
 | DP13 | The factor table | Loaded by the pricing actuary alone (new permission `factors:load`), in numbered loads, logged without approval: it moves no score. Others read it. It never feeds a premium (design decision 6) | Approval by the head of the profit centre |
@@ -59,7 +59,7 @@ New permissions, declared by the contract's code; a lane adds none.
 
 | Permission | Allows | UW | UA | MGR | ACT | ADM | CUO | HPC | TEC |
 |---|---|---|---|---|---|---|---|---|---|
-| `clearance:revoke` | Revoke an escalated clearance (D1, B2) | | | | | | yes | yes | |
+| `clearance:revoke` | Revoke an escalated clearance or restore it (D1, B2) | | | | | | yes | yes | |
 | `factors:load` | Load the development and trend factors | | | | yes | | | | |
 | `assignment:manage` | Keep the assignment rules | | | yes | | | | | |
 | `outcome:import` | Load an outcome import; settle its unmatched rows | | | yes | | | yes | | |
@@ -80,6 +80,7 @@ On a submission (each appears in `allowed_actions`, takes the version counter of
 | `record_letter`, `reject_letter`, `record_rescission` | Record a broker of record letter; reject it; record a rescinding letter | extracted to in review | `clearance:resolve` | clearance |
 | `escalate_clearance` | Escalate a clearance kept alive without substance, with a reason | cleared to in review | `clearance:resolve` | clearance |
 | `revoke_clearance` | Revoke an escalated clearance, with a reason | escalated | `clearance:revoke` | clearance |
+| `restore_clearance` | Restore a revoked clearance with a reason when no flag is open and no other broker holds the risk | revoked, from cleared through in review | `clearance:revoke` | clearance |
 | `resolve_sanctions_match` | Not a match, or confirmed match, with a reason | extracted to in review | `clearance:resolve` | clearance |
 | `drop_line`, `restore_line` | Drop a line with a reason; restore it | triaged, in review | `triage:decide` | triage |
 | `confirm_flag`, `dismiss_flag` | Confirm a flag a model spotted; dismiss it with a reason | triaged, in review | `fact:review` | appetite guide |
@@ -222,7 +223,7 @@ Unchanged in structure (the owner expects to revisit it after discussion at the 
 
 ## 7. What unattended work does
 
-The tick runs once a day and after `clock:set`. Its jobs, each safe to run again: open the clearance window for submissions held as too early; lapse clearances past `cleared_until`; make a broker of record letter effective when its rescission days have passed; list quotes with no outcome (DP9); write follow-up drafts for asks past `follow_up_days`; refresh rule results, scores and summaries marked stale by a changed fact; write each person's brief; weekly, the appetite replay over the open book and the calibration memo. It never declines, moves a stage, confirms a fact, sends anything or changes a point or a weight.
+The tick runs once a day and after `clock:set`. A failed scheduled run can be retried at the next hourly check. The scheduled reader uses the model route available to its review link. The brief reports late outcomes once, using the time they were recorded to decide which brief includes them and the original date to say when they happened. Its jobs, each safe to run again: open the clearance window for submissions held as too early; lapse clearances past `cleared_until`; make a broker of record letter effective when its rescission days have passed; list quotes with no outcome (DP9); write follow-up drafts for asks past `follow_up_days`; refresh rule results, scores and summaries marked stale by a changed fact; write each person's brief; weekly, the appetite replay over the open book and the calibration memo. It never declines, moves a stage, confirms a fact, sends anything or changes a point or a weight.
 
 ## 8. Synthetic inputs
 

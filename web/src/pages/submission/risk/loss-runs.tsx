@@ -60,6 +60,7 @@ export function LossRunsPanel({ submission: s, can, onChanged }: PanelProps) {
     void queryClient.invalidateQueries({ queryKey: ["losses", s.id] });
     void queryClient.invalidateQueries({ queryKey: ["developed", s.id] });
     void queryClient.invalidateQueries({ queryKey: ["findings", s.id] });
+    void queryClient.invalidateQueries({ queryKey: ["summary", s.id] });
     void queryClient.invalidateQueries({ queryKey: ["triage", s.id] });
     void queryClient.invalidateQueries({ queryKey: ["submission", s.id] });
     onChanged();

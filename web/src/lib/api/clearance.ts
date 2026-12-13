@@ -257,6 +257,8 @@ export const clearanceApi = {
     post<SubmissionDetail>(`/submissions/${id}/clearance/letters/${letterId}/rescind`, body),
   escalateClearance: (id: string, reason: string) =>
     post<SubmissionDetail>(`/submissions/${id}/clearance/escalate`, { reason }),
+  restoreClearance: (id: string, reason: string, version: number) =>
+    post<SubmissionDetail>(`/submissions/${id}/clearance/restore`, { reason }, version),
   revokeClearance: (id: string, reason: string, version: number) =>
     post<SubmissionDetail>(`/submissions/${id}/clearance/revoke`, { reason }, version),
   resolveSanctions: (id: string, findingId: string, resolution: SanctionsResolution, reason: string, version: number) =>

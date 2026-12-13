@@ -185,3 +185,13 @@ def lock(db: Session, user: User, ids: set[uuid.UUID | None]) -> None:
         .order_by(Submission.id)
         .with_for_update()
     )
+
+
+def lock_insured(db: Session, user: User, submission: Submission) -> None:
+    """Two competing files cannot both reclaim the same line after checking the other."""
+    others = engine.same_insured_all(db, submission)
+    lock(db, user, {submission.id, *(s.id for s in others)})
+    # The previous holder may have changed while the ordered locks were being taken.
+    for other in others:
+        db.expire(other)
+    db.refresh(submission)

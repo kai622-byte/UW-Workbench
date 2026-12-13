@@ -25,6 +25,21 @@ beforeEach(() => {
 
 afterEach(() => vi.unstubAllGlobals());
 
+it("blocks a write before the other tab's storage event arrives", async () => {
+  localStorage.setItem("uw.session.token", "different-session");
+  await expect(post("/submissions/s1/notes", { text: "Hello" })).rejects.toThrow(/session changed/);
+  expect(sent).toHaveLength(0);
+});
+
+it("a late rejection cannot sign a new account out", async () => {
+  answer = () => {
+    session.set("different-session");
+    return new Response("{}", { status: 401 });
+  };
+  await expect(request("/me")).rejects.toThrow(ApiError);
+  expect(session.token).toBe("different-session");
+});
+
 describe("the version guard", () => {
   it("sends the open file's version with a changing request, and not with a read", async () => {
     const close = openFile.open("s1");

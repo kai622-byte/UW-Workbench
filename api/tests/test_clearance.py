@@ -1309,6 +1309,23 @@ def test_an_escalated_clearance_is_revoked_only_by_the_configuration_roles(
     assert _open(db, later) == [] and later.stage == Stage.CLEARED
     status = client.get(path, headers=underwriter).json()["status"]
     assert status["status"] == "clearance revoked" and status["revoked_by"]
+    restore = f"{path}/restore"
+    reason = {"reason": "Received the complete documents"}
+    assert client.post(restore, headers=underwriter, json=reason).status_code == 403
+    decision = sign_in("silas")
+    assert client.post(restore, headers=decision, json=reason).status_code == 409
+    db.refresh(first)
+    assert first.clearance_revoked_at is not None
+    later.stage = Stage.WITHDRAWN
+    db.flush()
+    assert client.post(restore, headers=decision, json={"reason": " "}).status_code == 409
+    restored = client.post(restore, headers=decision, json=reason)
+    assert restored.status_code == 200, restored.text
+    db.refresh(first)
+    assert first.stage == Stage.CLEARED
+    assert first.clearance_revoked_at is None and first.clearance_escalated_at is None
+    assert first.cleared_until == DAY + timedelta(days=60)
+    assert client.post(restore, headers=decision, json=reason).status_code == 409
 
 
 def _incumbent_case(book: Book) -> tuple[Submission, Submission]:
@@ -1486,6 +1503,19 @@ def test_the_cleared_broker_is_displaced_only_with_a_letter(
     assert "the cleared broker" in choices["this_one_proceeds"]["waits_for"]
     assert choices["the_other_proceeds"]["allowed"] is True
     assert choices["carry_on"]["allowed"] is True
+    first.stage = Stage.READY_FOR_RATING
+    first.cleared_until = DAY - timedelta(days=1)
+    db.flush()
+    headers = sign_in("priya")
+    choice = next(
+        c for c in _choices(client, headers, later) if c["resolution"] == "this_one_proceeds"
+    )
+    assert choice["allowed"] is False and "ready for rating" in choice["waits_for"]
+    refused = _resolve(client, headers, later, "this_one_proceeds")
+    assert refused.status_code == 422
+    assert refused.json()["detail"] == choice["waits_for"]
+    db.refresh(first)
+    assert first.stage == Stage.READY_FOR_RATING
 
 
 def _wholesale(book: Book) -> tuple[Broker, Broker, Broker, Broker]:
@@ -1814,6 +1844,53 @@ def test_a_lapsed_or_revoked_clearance_holds_the_hand_off(
     assert holds.hand_off_held(submission)
 
 
+def test_a_dropped_line_does_not_make_the_broker_incumbent(db: Session, book: Book) -> None:
+    insured = book.insured(_unique("Pine Yard"))
+    old = book.submission(insured, stage=Stage.BOUND)
+    old.expiration_date = DAY
+    old.lines = ["general_liability", "commercial_auto"]
+    old.dropped_lines = [{"line": "commercial_auto"}]
+    new = book.submission(insured, broker=1, effective=DAY)
+    new.lines = ["commercial_auto"]
+    assert engine.incumbent_policy(new, [old], 30) is None
+    new.lines = ["general_liability"]
+    assert engine.incumbent_policy(new, [old], 30) is old
+
+
+def test_restoring_a_dropped_line_cannot_take_it_from_another_broker(
+    db: Session, book: Book, client: TestClient, sign_in: SignIn, on_day: Any
+) -> None:
+    insured = book.insured(_unique("Pine Workshop"))
+    first = book.submission(
+        insured, stage=Stage.TRIAGED, lines=("general_liability", "commercial_auto")
+    )
+    first.cleared_until = DAY + timedelta(days=30)
+    later = book.submission(
+        insured, broker=1, lines=("commercial_auto",), received=NOW + timedelta(hours=1)
+    )
+    db.flush()
+    engine.run(db, later, today=DAY)
+    assert [f.kind for f in _open(db, later)] == [ClearanceKind.COMPETING_BROKER]
+    manager = sign_in("constance")
+    dropped = client.post(
+        f"/api/submissions/{first.id}/triage/drop-line",
+        headers=manager,
+        json={"line": "commercial_auto", "reason": "Placed elsewhere"},
+    )
+    assert dropped.status_code == 200, dropped.text
+    db.refresh(later)
+    assert later.stage == Stage.CLEARED
+    response = client.post(
+        f"/api/submissions/{first.id}/triage/restore-line",
+        headers=manager,
+        json={"line": "commercial_auto"},
+    )
+    assert response.status_code == 409 and later.reference in response.json()["detail"]
+    db.refresh(first)
+    assert first.lines == ["general_liability", "commercial_auto"]
+    assert first.active_lines == ["general_liability"]
+
+
 def test_a_reply_does_not_take_the_insured_back_from_another_brokers_clearance(
     db: Session, book: Book
 ) -> None:
@@ -1833,6 +1910,10 @@ def test_a_reply_does_not_take_the_insured_back_from_another_brokers_clearance(
     window.on_reply(db, first, DAY)
     assert first.cleared_until == before
     assert window.status(first, DAY) == "clearance lapsed"
+    later.stage = Stage.READY_FOR_RATING
+    db.flush()
+    window.on_reply(db, first, DAY)
+    assert first.cleared_until == before
 
 
 def test_an_unknown_retailer_is_never_the_same_retailer(db: Session, book: Book) -> None:
