@@ -149,7 +149,8 @@ function InsuredFigures({
   );
 }
 
-function show(e: PortfolioExposures, value: string): string {
+function show(e: PortfolioExposures, value: string | null): string {
+  if (value === null) return "unknown";
   return e.money ? formatMoney(value) : formatNumber(value);
 }
 
@@ -228,17 +229,18 @@ function Breakdown({
 }) {
   const counted = e.measure !== "submissions" && e.measure !== "bound";
   const name = title.replace("By ", "");
+  const known = rows.filter((r): r is ExposureRow & { value: string } => r.value !== null);
   const shares = bySegment
     ? [
         ...e.segments.map((segment, index) => ({
           label: segment,
           slot: slotOf(index),
-          value: rows.filter((r) => r.segment === segment).reduce((sum, r) => sum + Number(r.value), 0),
+          value: known.filter((r) => r.segment === segment).reduce((sum, r) => sum + Number(r.value), 0),
         })),
         {
           label: "Unknown",
           slot: null,
-          value: rows.filter((r) => r.key === "unknown").reduce((sum, r) => sum + Number(r.value), 0),
+          value: known.filter((r) => r.key === "unknown").reduce((sum, r) => sum + Number(r.value), 0),
         },
       ]
     : [];
@@ -249,24 +251,30 @@ function Breakdown({
       ) : (
         <div className="flex flex-wrap gap-6">
           <div className="min-w-0 flex-[3_1_420px] space-y-4">
-            {bySegment && <ShareBar label={`${e.label} by segment`} parts={shares} />}
-            <BarChart
-              label={`${e.label} ${title.toLowerCase()}`}
-              data={rows.map((r) => ({
-                key: r.key,
-                label: r.label,
-                value: Number(r.value),
-                display: compact(e, r.value),
-                slot: slotFor(e, r, bySegment),
-                unknown: r.key === "unknown",
-                href: queueLink(bar, e.measure === "bound" ? { ...r.queue, outcome: "bound" } : r.queue),
-                detail: [
-                  `${formatNumber(r.submissions)} submission${r.submissions === 1 ? "" : "s"}`,
-                  ...(bySegment && r.segment ? [r.segment] : []),
-                  ...(counted && r.lacking ? [`${formatNumber(r.lacking)} lacking it`] : []),
-                ].join(" · "),
-              }))}
-            />
+            {known.length === 0 ? (
+              <p className="text-muted-foreground">{e.label} unknown</p>
+            ) : (
+              <>
+                {bySegment && <ShareBar label={`${e.label} by segment`} parts={shares} />}
+                <BarChart
+                  label={`${e.label} ${title.toLowerCase()}`}
+                  data={known.map((r) => ({
+                    key: r.key,
+                    label: r.label,
+                    value: Number(r.value),
+                    display: compact(e, r.value),
+                    slot: slotFor(e, r, bySegment),
+                    unknown: r.key === "unknown",
+                    href: queueLink(bar, e.measure === "bound" ? { ...r.queue, outcome: "bound" } : r.queue),
+                    detail: [
+                      `${formatNumber(r.submissions)} submission${r.submissions === 1 ? "" : "s"}`,
+                      ...(bySegment && r.segment ? [r.segment] : []),
+                      ...(counted && r.lacking ? [`${formatNumber(r.lacking)} lacking it`] : []),
+                    ].join(" · "),
+                  }))}
+                />
+              </>
+            )}
           </div>
           <div className="min-w-0 flex-[2_1_300px] self-start overflow-hidden rounded-md border border-subtle">
             <Table aria-label={`${e.label} ${title.toLowerCase()}`}>

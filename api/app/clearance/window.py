@@ -9,7 +9,7 @@
 - **Lapsed.** Past `cleared_until` with no reply, the clearance lapses (`lapse_clearances`
   logs it once). A lapsed or revoked submission stays open and says so; it no longer
   holds the insured, so it stops counting as a clash for other brokers' submissions, and
-  a reply clears a lapsed one again. Nothing here ends a submission.
+  a reply clears a lapsed one again if no other broker holds it. Nothing here ends a submission.
 """
 
 from __future__ import annotations
@@ -60,6 +60,14 @@ def holds_insured(submission: Submission, today: date) -> bool:
     """Whether its clearance still holds the insured against other brokers: not lapsed
     and not revoked. A submission not yet cleared, or ended, is judged as before."""
     return not is_revoked(submission) and not is_lapsed(submission, today)
+
+
+def protects_broker(submission: Submission, today: date) -> bool:
+    """Hand-off stops expiry, but the broker keeps the risk while it is open."""
+    return holds_insured(submission, today) and (
+        submission.stage == Stage.READY_FOR_RATING
+        or (submission.stage in HOLDING and submission.cleared_until is not None)
+    )
 
 
 def status(submission: Submission, today: date) -> str | None:
@@ -138,17 +146,20 @@ def on_reply(db: Session, submission: Submission, day: date | None = None) -> No
     db.flush()
 
 
-def held_by_another(db: Session, submission: Submission, today: date) -> Submission | None:
+def held_by_another(
+    db: Session, submission: Submission, today: date, *, restoring_line: str | None = None
+) -> Submission | None:
     """Another retailer's submission for the same insured and term whose clearance holds
     the insured now, if any."""
     from app.clearance import engine, wholesale
 
     settings = clearance_settings.current(db, submission.organisation_id)
     group = engine.same_insured_all(db, submission)
+    lines = {restoring_line} if restoring_line is not None else set(submission.active_lines)
     for other in group:
         if wholesale.same_retailer(other, submission):
             continue
-        if not set(other.lines) & set(submission.lines):
+        if lines.isdisjoint(other.active_lines):
             continue
         if (
             other.effective_date is not None
@@ -157,11 +168,7 @@ def held_by_another(db: Session, submission: Submission, today: date) -> Submiss
             > settings.duplicate_days
         ):
             continue
-        if (
-            other.stage in HOLDING
-            and other.cleared_until is not None
-            and holds_insured(other, today)
-        ):
+        if protects_broker(other, today):
             return other
     return None
 

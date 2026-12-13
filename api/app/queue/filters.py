@@ -78,7 +78,7 @@ def conditions(db: Session, user: User, f: QueueFilterParams) -> list[ColumnElem
     if f.stage:
         conditions.append(Submission.stage.in_(f.stage))
     if f.line:
-        conditions.append(Submission.lines.contains([f.line.value]))
+        conditions.append(portfolio_filters.has_line(f.line))
     if f.broker_id:
         conditions.append(Submission.broker_id == f.broker_id)
     if f.office_id:

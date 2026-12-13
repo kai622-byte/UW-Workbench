@@ -460,12 +460,7 @@ def waits_for(
     proceeds = submission if proceeds_side == "this" else other
     displaced = other if proceeds_side == "this" else submission
     incumbent = finding.basis.get("incumbent")
-    holds = (
-        displaced.stage in window.HOLDING
-        and displaced.cleared_until is not None
-        and window.holds_insured(displaced, today)
-    )
-    if incumbent != displaced_side and not holds:
+    if incumbent != displaced_side and not window.protects_broker(displaced, today):
         return None
     needed = list(finding.basis.get("lines") or [])
     appoint = engine.retailer_id(proceeds)

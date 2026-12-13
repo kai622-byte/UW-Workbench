@@ -57,7 +57,14 @@ test("the Loss runs topic shows each line's policy years and the claims, and a c
   await row.getByRole("button", { name: "Exclude" }).click();
   const form = region.getByRole("form", { name: /Exclude claim/ });
   await form.getByRole("textbox").fill("Duplicate of another claim (browser test)");
-  await form.getByRole("button", { name: "Exclude" }).click();
+  const summaryAfterClaimChange = () => {
+    let saved = false;
+    return page.waitForResponse((response) => {
+      if (response.url().endsWith("/exclude") && response.ok()) saved = true;
+      return saved && response.url().endsWith("/summary") && response.ok();
+    });
+  };
+  await Promise.all([summaryAfterClaimChange(), form.getByRole("button", { name: "Exclude" }).click()]);
   const excluded = region.getByRole("table", { name: "Claims" }).locator("tbody tr").filter({ hasText: claim });
   await expect(excluded.getByText(/Excluded: Duplicate of another claim/)).toBeVisible();
   await expect(region.getByText(/excluded claims? (is|are) left out/)).toBeVisible();
@@ -66,7 +73,7 @@ test("the Loss runs topic shows each line's policy years and the claims, and a c
   await excluded.getByRole("button", { name: "Include" }).click();
   const again = region.getByRole("form", { name: /Include claim/ });
   await again.getByRole("textbox").fill("Not a duplicate after all (browser test)");
-  await again.getByRole("button", { name: "Include" }).click();
+  await Promise.all([summaryAfterClaimChange(), again.getByRole("button", { name: "Include" }).click()]);
   await expect(excluded.getByRole("button", { name: "Exclude" })).toBeVisible();
 
   // Picking a claim's source shows where it came from beside the table.

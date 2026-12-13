@@ -86,8 +86,9 @@ class Sources:
 
 _IDS = re.compile(r"\[[A-Z]\d+\]")
 _FIGURE = re.compile(
-    r"(?<![A-Za-z0-9.])\$?(\d[\d,]*(?:\.\d+)?)"
-    r"(?:\s*(million|thousand|billion|bn|[kKmM])(?![A-Za-z]))?(?![A-Za-z\d])"
+    r"(?<![A-Za-z0-9.])(?:\$\s*)?(\d[\d,]*(?:\.\d+)?)"
+    r"(?:\s*(million|thousand|billion|bn|[km])(?![A-Za-z]))?(?![A-Za-z\d])",
+    re.IGNORECASE,
 )
 _SCALE = {
     "k": Decimal(1000),
@@ -234,6 +235,29 @@ def _references(text: str) -> tuple[set[str], str]:
     return found, _CODE.sub(take, _REFERENCE.sub(take, text))
 
 
+# Claim and grid sources put these labels immediately before their amounts.
+_LOSS_FIELD = r"(paid|incurred|reserved|reserves?)"
+_BEFORE_AMOUNT = re.compile(
+    rf"\b{_LOSS_FIELD}\b(?:\s+(?:loss(?:es)?|amounts?|was|were|are|is|at|of|an?|"
+    r"total(?:ed|l?ing)?|to|about))*\s*[:=]?\s*$",
+    re.IGNORECASE,
+)
+_AFTER_AMOUNT = re.compile(rf"^\s+(?:in\s+)?{_LOSS_FIELD}\b", re.IGNORECASE)
+_CLAIM_COUNT = re.compile(r"^\s+(?:(?:open|closed|reported)\s+)?claims?\b", re.IGNORECASE)
+_UNREAD_NUMBER = re.compile(
+    r"\b(?:thirty|forty|fifty|sixty|seventy|eighty|ninety|hundred|thousand|million|billion|trillion)\b",
+    re.IGNORECASE,
+)
+
+
+def _loss_field(text: str, start: int, end: int) -> str | None:
+    match = _BEFORE_AMOUNT.search(text[:start]) or _AFTER_AMOUNT.match(text[end:])
+    if not match:
+        return None
+    name = match[1].lower()
+    return "reserved" if name.startswith("reserve") else name
+
+
 @dataclass
 class _Cited:
     dates: set[date]
@@ -241,14 +265,22 @@ class _Cited:
     names: set[str]  # records named by number in a cited label, lower case
     values: list[Decimal]
     counts: set[Decimal]
+    loss_amounts: dict[str, set[Decimal]]
+    money: set[Decimal]
 
 
 def _cited(sources: Sources, cites: list[str]) -> _Cited:
     dates: set[date] = set()
     values: list[Decimal] = []
     references: set[str] = set()
-    for c in cites:
+    counts: set[Decimal] = set()
+    money: set[Decimal] = set()
+    loss_amounts: dict[str, set[Decimal]] = {}
+    claims: set[str] = set()
+    for c in dict.fromkeys(cites):
         source = sources.items[c]
+        if source.kind == "claim":
+            claims.add(str(source.ref.get("loss_id") or c))
         label_dates, label_rest = _dates(source.label)
         text_dates, rest = _dates(source.text)
         dates |= label_dates | text_dates
@@ -257,11 +289,24 @@ def _cited(sources: Sources, cites: list[str]) -> _Cited:
         # a building) and holds no value.
         found, rest = _references(rest)
         references |= found
-        values += [f.value for f in figures(rest)]
-    claims = sum(1 for c in cites if sources.items[c].kind == "claim")
-    counts = {Decimal(claims)} if claims else set()
+        for figure, start, end in _figure_matches(rest):
+            values.append(figure.value)
+            if "$" in rest[start:end]:
+                money.add(figure.value)
+            if source.kind == "grid" and _CLAIM_COUNT.match(rest[end:]):
+                counts.add(figure.value)
+            # A claim's description after the colon is free text.
+            if source.kind == "claim" and ":" in rest[:start]:
+                continue
+            name = _loss_field(rest, start, end)
+            if source.kind == "fact" and not name:
+                name = _loss_field(source.label, len(source.label), len(source.label))
+            if name:
+                loss_amounts.setdefault(name, set()).add(figure.value)
+    if claims:
+        counts.add(Decimal(len(claims)))
     names = _names(sources.items[c].label for c in cites)
-    return _Cited(dates, references, names, values, counts)
+    return _Cited(dates, references, names, values, counts, loss_amounts, money)
 
 
 def _names(labels: Iterable[str]) -> set[str]:
@@ -416,13 +461,29 @@ def why_dropped(sentence: dict[str, Any], sources: Sources) -> str | None:
         return f"the reference {reference.upper()} is not in a cited source"
     rest = reading.rest
     years = {Decimal(d.year) for d in cited.dates}
-    for figure in figures(rest):
-        if figure.value in cited.values or figure.value in years or figure.value in cited.counts:
-            continue
-        return f"the figure {figure.value.normalize():f} is not in a cited source"
+    unread = _FIGURE.sub(_blank, rest)
+    if "$" in unread:
+        return "an amount could not be checked"
+    if _UNREAD_NUMBER.search(unread):
+        return "a number written in words could not be checked"
+
+    def supported(value: Decimal, start: int, end: int) -> bool:
+        if _CLAIM_COUNT.match(rest[end:]):
+            return value in cited.counts
+        if name := _loss_field(rest, start, end):
+            return value in cited.loss_amounts.get(name, set())
+        if "$" in rest[start:end]:
+            return value in cited.money
+        if value in years and re.fullmatch(r"\d{4}", rest[start:end]):
+            return True
+        return value in cited.values or value in cited.counts
+
+    for figure, start, end in _figure_matches(rest):
+        if not supported(figure.value, start, end):
+            return f"the figure {figure.value.normalize():f} is not in a cited source"
     for match in _WORD.finditer(rest):
         value = _NUMBER_WORDS[match[1].lower()]
-        if value not in cited.values and value not in cited.counts:
+        if not supported(value, match.start(), match.end()):
             return f"the number {match[1].lower()} is not in a cited source"
     return None
 

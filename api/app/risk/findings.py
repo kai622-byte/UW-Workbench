@@ -160,7 +160,7 @@ def _missing_documents(db: Session, submission: Submission) -> list[MissingItemO
         c.line for c in submission.losses if c.line is not None and c.id not in by_hand
     }
     found: list[MissingItemOut] = []
-    lines = sorted((Line(x) for x in submission.lines), key=list(Line).index)
+    lines = sorted((Line(x) for x in submission.active_lines), key=list(Line).index)
     # One application serves every line: say so once.
     if lines and DocumentType.APPLICATION not in arrived:
         found.append(
@@ -223,7 +223,7 @@ def findings(db: Session, submission: Submission, score: Score | None,
         missing.append(MissingItemOut(kind="field", label=item["label"], field=item["field"]))
     # Lines with no governing state.
     coverage = submission.requested_coverage or {}
-    for line in sorted((Line(x) for x in submission.lines), key=list(Line).index):
+    for line in sorted((Line(x) for x in submission.active_lines), key=list(Line).index):
         state = (coverage.get(line.value) or {}).get("governing_state")
         if not state or not str(state).strip():
             missing.append(
@@ -242,7 +242,7 @@ def findings(db: Session, submission: Submission, score: Score | None,
             )
     else:
         for line in grid.out.lines:
-            if line.value not in submission.lines:
+            if line.value not in submission.active_lines:
                 continue
             for year in grid.years:
                 if grid.out.cells[line.value][str(year.label)].state == "no_loss_run":

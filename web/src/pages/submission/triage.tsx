@@ -412,7 +412,9 @@ function DroppedLines({ submission: s, can, onChanged, triage: t }: PanelProps &
   const done = () => {
     setOpen(false);
     setLine("");
-    void queryClient.invalidateQueries({ queryKey: ["triage", s.id] });
+    for (const key of ["triage", "findings", "ask", "summary", "handoff"]) {
+      void queryClient.invalidateQueries({ queryKey: [key, s.id] });
+    }
     void queryClient.invalidateQueries({ queryKey: ["submission", s.id] });
     onChanged();
   };

@@ -163,6 +163,29 @@ def test_a_year_developed_trended_and_set_against_its_exposure(db: Session, load
     )
 
 
+def test_a_split_year_never_borrows_another_periods_valuation_or_exposure(
+    db: Session, loaded: None
+) -> None:
+    s = _submission(db)
+    split = date(2024, 7, 1)
+    _year(db, s, date(2025, 1, 1), split)
+    s.loss_periods[0].period_start = split
+    s.loss_periods.append(
+        LossPeriod(
+            organisation_id=s.organisation_id,
+            line=Line.GENERAL_LIABILITY,
+            period_start=date(2024, 1, 1),
+            period_end=split,
+        )
+    )
+    db.flush()
+    cell = _cell(db, s)
+    assert cell.incurred == Decimal(10000)
+    assert cell.developed_trended is None and cell.per_unit is None
+    assert cell.valuation_date is None and cell.exposure is None
+    assert "multiple loss periods" in cell.missing
+
+
 def test_periods_32_days_apart_give_no_rate(db: Session, loaded: None) -> None:
     s = _submission(db)
     _year(db, s, date(2025, 7, 1), date(2024, 2, 2))

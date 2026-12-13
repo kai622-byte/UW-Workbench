@@ -36,6 +36,7 @@ from app.risk.schemas import (
     DevelopedLineOut,
     DevelopedOut,
 )
+from app.rules.values import periods_cover
 from app.schemas import LossGridCell
 
 # Periods "agree" when each end is within this many days of the other's (decision E7).
@@ -129,15 +130,13 @@ def agree(a_start: date, a_end: date, b_start: date, b_end: date) -> bool:
 
 
 def _period_for(submission: Submission, line: Line, year: PolicyYear) -> LossPeriod | None:
-    """The loss run's period that covers most of the policy year."""
-    best: tuple[int, LossPeriod] | None = None
-    for period in submission.loss_periods:
-        if Line(period.line) != line:
-            continue
-        overlap = (min(period.period_end, year.end) - max(period.period_start, year.start)).days
-        if overlap > 0 and (best is None or overlap > best[0]):
-            best = (overlap, period)
-    return best[1] if best else None
+    """An annual total can use a valuation only if one period covers the whole year."""
+    covering = [
+        p
+        for p in submission.loss_periods
+        if p.line == line and periods_cover([(p.period_start, p.period_end)], year.start, year.end)
+    ]
+    return covering[0] if len(covering) == 1 else None
 
 
 def _measure(
@@ -220,8 +219,11 @@ def _cell(
     period = _period_for(submission, line, year)
     out = _as_reported(year, reported, [])
     missing = out.missing  # the cell's own list: pydantic copied the one it was given
-    if reported.state == "no_loss_run" or period is None:
+    if reported.state == "no_loss_run":
         missing.append("no loss run")
+        return out
+    if period is None:
+        missing.append("multiple loss periods")
         return out
     out.period_start, out.period_end = period.period_start, period.period_end
     out.valuation_date = period.valuation_date

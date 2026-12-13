@@ -152,7 +152,10 @@ def file_steps(
     for submission in submissions:
         broker_date = _broker_date(submission)
         steps: list[ItemStep] = []
+        dropped = submission.dropped
         for item in items.get(submission.id, []):
+            if item.line in dropped:
+                continue
             state = ItemStep(item, copies=copied.get(str(item.id), []))
             done = len(state.copies)
             start = state.last_copy if done else item.asked_on

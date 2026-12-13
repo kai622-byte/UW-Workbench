@@ -145,6 +145,45 @@ def test_a_sentence_is_shown_without_the_identifiers_the_model_wrote_into_it() -
     assert summary_check.clean_text("See [note] and [f1].") == "See [note] and [f1]."
 
 
+@pytest.mark.parametrize(
+    "text",
+    [
+        "Incurred losses were $12,500.",
+        "The claim incurred a total of $12,500.",
+        "Incurred losses were $ 12,500.",
+        "Incurred losses were $99B.",
+        "Incurred losses were $99T.",
+        "The loss was $12,500 incurred.",
+        "Incurred losses were $2,024.",
+        "Incurred losses were thirty million dollars.",
+        "Two claims were reported.",
+        "2 claims were reported.",
+        "Paid $11,266 and incurred $12,500.",
+    ],
+)
+def test_claim_money_keeps_its_meaning_and_each_claim_counts_once(text: str) -> None:
+    sources = Sources()
+    claim = sources.add("C", "claim", "Claim AB-1", CLAIM_TEXT)
+    assert _dropped(text, sources, claim.id, "[C1]") is not None
+    assert _dropped("One claim incurred $11,266.", sources, claim.id, "[C1]") is None
+    assert _dropped("The claim incurred a total of $ 11,266.", sources, claim.id) is None
+
+
+def test_cited_grid_separates_counts_amounts_and_the_policy_year() -> None:
+    sources = Sources()
+    grid = sources.add(
+        "L",
+        "grid",
+        "Property, policy year from 1 January 2024",
+        "2 claims, paid $0, reserved $23,000, incurred $23,000",
+    )
+    assert _dropped("In 2024, two claims incurred $23K.", sources, grid.id) is None
+    assert _dropped("Paid $23,000.", sources, grid.id) is not None
+    assert _dropped("The loss was $2.", sources, grid.id) is not None
+    assert _dropped("The loss was $2,024.", sources, grid.id) is not None
+    assert _dropped("No less than 23,000 claims.", sources, grid.id) is not None
+
+
 # -- amounts, exactly --------------------------------------------------------------------------
 
 

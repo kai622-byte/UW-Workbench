@@ -316,7 +316,12 @@ def waiting_out(db: Session, submission: Submission) -> WaitingViewOut:
 
 
 def ask_out(db: Session, submission: Submission) -> AskOut:
-    items = ask.all_items(db, submission)
+    dropped = submission.dropped
+    items = [
+        item
+        for item in ask.all_items(db, submission)
+        if item.received_on is not None or item.line not in dropped
+    ]
     asked = {ask._key(i): i.asked_on for i in items if i.received_on is None}
     return AskOut(
         missing=[

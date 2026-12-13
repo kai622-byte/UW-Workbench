@@ -93,6 +93,12 @@ REVOKE = Action(
     Permission.CLEARANCE_REVOKE,
     needs_person=True,
 )
+RESTORE = Action(
+    "restore_clearance",
+    "Restore a revoked clearance, with a reason",
+    Permission.CLEARANCE_REVOKE,
+    needs_person=True,
+)
 RESOLVE_SANCTIONS = Action(
     "resolve_sanctions_match",
     "Decide a possible sanctions match",
@@ -165,6 +171,8 @@ def actions(submission: Submission) -> list[Action]:
         found.append(ESCALATE)
     if holding and submission.clearance_escalated_at is not None:
         found.append(REVOKE)
+    if submission.stage in window.HOLDING and window.is_revoked(submission):
+        found.append(RESTORE)
     if sanctions.undecided(db, submission):  # a match to decide, not merely unscreened
         found.append(RESOLVE_SANCTIONS)
     return found
@@ -199,6 +207,42 @@ def _resolve(
     finding.reason = reason
     finding.resolved_by_user_id = user.id if user else None
     finding.resolved_at = datetime.now(UTC)
+
+
+def resolution_waits_for(
+    db: Session,
+    submission: Submission,
+    finding: ClearanceFinding,
+    resolution: ClearanceResolution,
+    other: Submission | None,
+    today: date,
+) -> str | None:
+    """The same refusal on the choice and when the person takes it under a lock."""
+    # The incumbent keeps the account against its own bound policy (contract A-C2):
+    # "the other proceeds" stands although that policy has ended.
+    incumbent_is_other = finding.basis.get("incumbent") == "other"
+    if (
+        resolution == ClearanceResolution.THE_OTHER_PROCEEDS
+        and other is not None
+        and other.stage in ENDED_STAGES
+        and not incumbent_is_other
+    ):
+        return (
+            f"{other.reference} has ended ({other.stage.value.replace('_', ' ')}):"
+            " carry on, or let this one proceed"
+        )
+    if resolution == ClearanceResolution.THIS_ONE_PROCEEDS:
+        if other is None:
+            return "The other submission no longer exists"
+        if other.stage == Stage.READY_FOR_RATING:
+            return (
+                f"{other.reference} is already ready for rating: carry on, or let the other proceed"
+            )
+    # Displacing the incumbent's or the cleared broker needs an effective broker of record
+    # letter (whole-path 10.3, B1).
+    from app.clearance import letters
+
+    return letters.waits_for(db, submission, finding, resolution, other, today)
 
 
 def resolve_clearance(
@@ -236,32 +280,9 @@ def resolve_clearance(
         # Checked as it stands now, under a lock: it may have moved on since the flag.
         db.execute(select(Submission.id).where(Submission.id == other.id).with_for_update())
         db.refresh(other)
-    # The incumbent keeps the account against its own bound policy (contract A-C2):
-    # "the other proceeds" stands although that policy has ended.
-    incumbent_is_other = finding.basis.get("incumbent") == "other"
-    if (
-        resolution == ClearanceResolution.THE_OTHER_PROCEEDS
-        and other is not None
-        and other.stage in ENDED_STAGES
-        and not incumbent_is_other
-    ):
-        raise Refused(
-            f"{other.reference} has ended ({other.stage.value.replace('_', ' ')}):"
-            " carry on, or let this one proceed"
-        )
-    if resolution == ClearanceResolution.THIS_ONE_PROCEEDS:
-        if other is None:
-            raise Refused("The other submission no longer exists")
-        if other.stage == Stage.READY_FOR_RATING:
-            raise Refused(
-                f"{other.reference} is already ready for rating: carry on, or let the other proceed"
-            )
-    # Displacing the incumbent's or the cleared broker needs an effective broker of record
-    # letter (whole-path 10.3, B1).
     from app import clock
-    from app.clearance import letters
 
-    waiting = letters.waits_for(
+    waiting = resolution_waits_for(
         db, submission, finding, resolution, other, clock.today(db, submission.organisation_id)
     )
     if waiting is not None:
@@ -529,6 +550,40 @@ def revoke_clearance(db: Session, submission: Submission, reason: str, user: Use
     )
     db.flush()
     window.release(db, submission, clock.today(db, submission.organisation_id))
+
+
+def restore_clearance(db: Session, submission: Submission, reason: str, user: User) -> None:
+    """Undo a revocation only while the insured is still available to this broker."""
+    from app import clock
+    from app.clearance import engine, window
+
+    reason = reason.strip()
+    if not reason:
+        raise Refused("A reason is required")
+    if submission.stage not in window.HOLDING or not window.is_revoked(submission):
+        raise Refused("Only a revoked clearance can be restored")
+    if engine.open_findings(db, submission):
+        raise Refused("Resolve the open clearance flags first")
+    today = clock.today(db, submission.organisation_id)
+    holder = window.held_by_another(db, submission, today)
+    if holder is not None:
+        raise Refused(f"{holder.reference} holds the insured for another broker")
+    submission.clearance_revoked_at = None
+    submission.clearance_revoked_by_user_id = None
+    submission.clearance_revocation_reason = None
+    submission.clearance_escalated_at = None
+    submission.clearance_escalated_by_user_id = None
+    submission.clearance_escalation_reason = None
+    window.set_cleared(db, submission, today)
+    _log(
+        db,
+        submission,
+        user,
+        "clearance.restored",
+        f"Clearance restored until {submission.cleared_until}: {reason}",
+        {"reason": reason, "cleared_until": str(submission.cleared_until)},
+    )
+    db.flush()
 
 
 # -- a possible sanctions match (depth contract DP6) ----------------------------------------

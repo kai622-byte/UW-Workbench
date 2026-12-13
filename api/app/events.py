@@ -236,6 +236,7 @@ NOT_EVENTS: frozenset[str] = frozenset(
         "claim.excluded",
         "claim.included",
         "clearance.cleared_without_minimum",  # the stage change to cleared is the event
+        "clearance.restored",  # the original clearance already counts as entry to the stage
         "clearance.escalated",  # listed for revoking; the revocation counts
         "clearance.extended",  # a reply moved cleared_until
         "clearance.letter_effective",  # letters, a record of their own

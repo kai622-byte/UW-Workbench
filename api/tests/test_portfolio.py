@@ -248,7 +248,7 @@ def test_each_measure_says_how_many_lack_it(db: Session, book: Book) -> None:
     assert (revenue.lacking, revenue.not_applicable) == (1, 0)
     assert revenue.value == Decimal("2000000")
     tiv = views.exposures(db, book.org, book.filters, "total_insured_value")
-    assert (tiv.lacking, tiv.not_applicable, tiv.value) == (1, 2, Decimal(0))
+    assert (tiv.lacking, tiv.not_applicable, tiv.value) == (1, 2, None)
     vehicles = views.exposures(db, book.org, book.filters, "vehicles")
     assert (vehicles.lacking, vehicles.not_applicable, vehicles.value) == (0, 2, Decimal(4))
     premises = views.exposures(db, book.org, book.filters, "premises")
@@ -280,6 +280,42 @@ def test_team_and_producer_rates(db: Session, book: Book) -> None:
     assert (by_name["Bram"].submissions, by_name["Bram"].bind_rate) == (3, None)
     brokers = views.brokers(db, book.org, book.filters, as_of=TODAY)
     assert brokers.total == 1 and brokers.items[0].submissions == 5
+
+
+def test_every_revenue_missing_differs_from_a_reported_zero(db: Session, book: Book) -> None:
+    book.add(revenue=None)
+    missing = views.exposures(db, book.org, book.filters, "annual_revenue")
+    assert missing.value is None and missing.lacking == 1
+    assert missing.by_state[0].value is None and missing.by_industry_type[0].value is None
+    book.add(revenue=Decimal(0))
+    zero = views.exposures(db, book.org, book.filters, "annual_revenue")
+    assert zero.value == 0 and zero.by_state[0].value == 0 and zero.lacking == 1
+
+
+def test_a_dropped_line_does_not_count_as_bound_or_owe_a_premium(
+    db: Session, book: Book, client: TestClient, sign_in: SignIn
+) -> None:
+    from app.portfolio import premium
+    from app.portfolio.book import read
+
+    gl, auto = Line.GENERAL_LIABILITY, Line.COMMERCIAL_AUTO
+    s = book.add(lines=(gl, auto), stage=Stage.BOUND, outcomes=(OutcomeKind.BOUND,))
+    s.dropped_lines = [{"line": auto.value}]
+    db.flush()
+    rows = views.targets_view(db, book.org, book.filters, TODAY.year).rows
+    by_line = {r.key: r for r in rows if r.dimension == TargetDimension.LINE}
+    assert by_line[gl].bound == 1 and by_line[auto].bound == 0
+    assert (
+        _queue_total(
+            client,
+            sign_in("constance"),
+            {"broker_id": str(book.broker.id)},
+            by_line[auto].bound_queue,
+        )
+        == 0
+    )
+    reported = premium.reported(db, book.org, read(db, book.org, book.filters), "bound")
+    assert [r.line for r in reported] == [gl]
 
 
 def test_a_premium_appears_only_where_an_outcome_recorded_one(db: Session, book: Book) -> None:
@@ -474,4 +510,4 @@ def test_the_closed_history_carries_states_underwriters_and_exposures(db: Sessio
     with_property = [s for s in history if Line.PROPERTY.value in s.lines]
     assert with_property
     o = views.exposures(db, history[0].organisation_id, PortfolioFilters(), "total_insured_value")
-    assert o.value > 0
+    assert o.value is not None and o.value > 0

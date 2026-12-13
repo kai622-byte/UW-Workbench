@@ -14,7 +14,8 @@ from datetime import UTC, datetime
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
-from app import activity, decisions
+from app import activity, clock, decisions
+from app.clearance import window
 from app.enums import DecisionKind, Line
 from app.models import DecisionBasis, Fact, Submission, User
 from app.rules.values import LINE_LABELS
@@ -75,22 +76,15 @@ def _rescore(db: Session, submission: Submission, user: User) -> None:
     run.rerun_kept(db, submission, user)
 
 
-def _lock(db: Session, submission: Submission) -> None:
-    """Hold the submission, so two drops at once cannot both pass "not the last line"."""
-    db.execute(select(Submission.id).where(Submission.id == submission.id).with_for_update())
-    db.refresh(submission)
-
-
 def drop(db: Session, submission: Submission, user: User, line: str, reason: str | None) -> None:
     """Drop `line` with a reason, then score again under the versions triaged under."""
-    _lock(db, submission)
     text = (reason or "").strip()
     if not text:
         raise Refused("A reason is required")
     value = _line(submission, line)
     if value in submission.dropped:
         raise Refused(f"{_label(value)} is already dropped")
-    if [x for x in submission.lines if x not in submission.dropped] == [value]:
+    if submission.active_lines == [value]:
         raise Refused(
             "The last line cannot be dropped: to end the submission, decline it with a reason"
         )
@@ -118,14 +112,18 @@ def drop(db: Session, submission: Submission, user: User, line: str, reason: str
     )
     db.flush()
     _rescore(db, submission, user)
+    window.release(db, submission, clock.today(db, submission.organisation_id))
 
 
 def restore(db: Session, submission: Submission, user: User, line: str) -> None:
     """Bring a dropped line back, then score again."""
-    _lock(db, submission)
     value = _line(submission, line)
     if value not in submission.dropped:
         raise Refused(f"{_label(value)} is not dropped")
+    today = clock.today(db, submission.organisation_id)
+    holder = window.held_by_another(db, submission, today, restoring_line=value)
+    if holder is not None:
+        raise Refused(f"{holder.reference} holds {_label(value).lower()} for another broker")
     submission.dropped_lines = [x for x in submission.dropped_lines if x["line"] != value]
     _record_basis(db, submission, user)
     activity.record(

@@ -157,7 +157,7 @@ def rescore(db: DbSession, user: Rescorer, submission_id: uuid.UUID) -> TriageOu
 def drop_line(db: DbSession, user: Decider, submission_id: uuid.UUID, body: LineIn) -> TriageOut:
     """Drop one line with a reason (DP10): it stays on the file, marked dropped, and
     leaves the tier, the score and the missing list. Never the last line."""
-    submission = submission_for(db, user, submission_id, actions.DROP_LINE)
+    submission = submission_for(db, user, submission_id, actions.DROP_LINE, with_competitors=True)
     try:
         actions.drop_line(db, submission, user, body.line, body.reason)
     except actions.Refused as exc:
@@ -169,7 +169,9 @@ def drop_line(db: DbSession, user: Decider, submission_id: uuid.UUID, body: Line
 @router.post("/submissions/{submission_id}/triage/restore-line")
 def restore_line(db: DbSession, user: Decider, submission_id: uuid.UUID, body: LineIn) -> TriageOut:
     """Bring a dropped line back; triage scores it again."""
-    submission = submission_for(db, user, submission_id, actions.RESTORE_LINE)
+    submission = submission_for(
+        db, user, submission_id, actions.RESTORE_LINE, with_competitors=True
+    )
     try:
         actions.restore_line(db, submission, user, body.line)
     except actions.Refused as exc:

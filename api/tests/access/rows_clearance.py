@@ -76,6 +76,13 @@ ROWS = [
     ),
     (
         "POST",
+        "/api/submissions/{submission_id}/clearance/restore",
+        P.CLEARANCE_REVOKE,
+        REVOKERS,
+        ("restore_clearance", True),
+    ),
+    (
+        "POST",
         "/api/submissions/{submission_id}/clearance/sanctions/{finding_id}/resolve",
         P.CLEARANCE_RESOLVE,
         WORKERS,
@@ -107,7 +114,7 @@ def PREPARE(db: Session) -> None:
     engine.run(db, submission)
     assert not engine.qualifies(submission)
     # And one clearance escalated, so `revoke_clearance` is offered.
-    held = db.scalars(
+    held, revoked = db.scalars(
         select(Submission)
         .where(
             Submission.stage.in_((Stage.CLEARED, Stage.TRIAGED)),
@@ -117,9 +124,13 @@ def PREPARE(db: Session) -> None:
             Submission.reference.startswith("SUB-"),
         )
         .order_by(Submission.reference)
-        .limit(1)
-    ).one()
+        .limit(2)
+    ).all()
     # Holding whatever the real date is when the tests run.
     held.cleared_until = date.today() + timedelta(days=3650)
     priya = db.scalars(select(User).where(User.email.startswith("priya"))).one()
     clearance_actions.escalate_clearance(db, held, "Replies with nothing in them", priya)
+    revoker = db.scalars(select(User).where(User.email.startswith("silas"))).one()
+    revoked.cleared_until = held.cleared_until
+    clearance_actions.escalate_clearance(db, revoked, "No documents", priya)
+    clearance_actions.revoke_clearance(db, revoked, "The replies supplied no documents", revoker)

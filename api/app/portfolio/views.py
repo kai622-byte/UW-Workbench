@@ -42,6 +42,8 @@ from app.portfolio.schemas import (
     TeamOut,
     TeamRow,
 )
+from app.risk.exposure import amount_of
+from app.risk.schemas import AmountOut
 from app.rules.industry import current_appetite_version
 from app.rules.values import LINE_LABELS
 from app.schemas import BrokerSummary, FunnelOut, HitRatioOut, StageCount
@@ -259,12 +261,13 @@ def exposures(
 ) -> ExposuresOut:
     entries = read(db, organisation_id, f)
     label, money, line = MEASURES[measure]
-    applies = [e for e in entries if line is None or line in e.lines]
     # Submissions and bound policies are never missing; the other measures can be.
     lack: Queue = {} if measure in ("submissions", "bound") else {"lacking": measure}
-    lacking = [e for e in applies if _value(e, measure) is None]
 
     segment_of = industry_segments(db, organisation_id)
+
+    def totals(members: list[Entry]) -> AmountOut:
+        return amount_of(_value(e, measure) for e in members if line is None or line in e.lines)
 
     def rows(keys_of: Callable[[Entry], list[tuple[str, str]]], name: str) -> list[ExposureRow]:
         grouped: dict[tuple[str, str], list[Entry]] = defaultdict(list)
@@ -273,42 +276,40 @@ def exposures(
                 grouped[pair].append(e)
         out = []
         for (key, row_label), members in grouped.items():
-            known = [
-                v
-                for e in members
-                if line is None or line in e.lines
-                for v in [_value(e, measure)]
-                if v is not None
-            ]
+            subtotal = totals(members)
             out.append(
                 ExposureRow(
                     key=key,
                     label=row_label,
                     segment=segment_of.get(key) if name == "industry_type" else None,
                     submissions=len(members),
-                    value=sum(known, Decimal(0)),
-                    lacking=sum(
-                        1
-                        for e in members
-                        if (line is None or line in e.lines) and _value(e, measure) is None
-                    ),
+                    value=subtotal.known,
+                    lacking=subtotal.unknown,
                     queue=row_queue(f, name, key),
                     lacking_queue={**row_queue(f, name, key), **lack},
                 )
             )
         # Largest first; "unknown" always last.
-        out.sort(key=lambda r: (r.key == UNKNOWN, -r.value, r.label))
+        out.sort(
+            key=lambda r: (
+                r.key == UNKNOWN,
+                r.value is None,
+                -r.value if r.value is not None else None,
+                r.label,
+            )
+        )
         return out
 
+    total = totals(entries)
     return ExposuresOut(
         measure=measure,
         label=label,
         money=money,
         submissions=len(entries),
-        value=sum((v for e in applies for v in [_value(e, measure)] if v is not None), Decimal(0)),
-        lacking=len(lacking),
+        value=Decimal(0) if not entries and measure in ("submissions", "bound") else total.known,
+        lacking=total.unknown,
         lacking_queue=lack,
-        not_applicable=len(entries) - len(applies),
+        not_applicable=len(entries) - total.rows,
         applies_to=line,
         synthetic=sum(1 for e in entries if e.synthetic),
         by_state=rows(_state_keys, "state"),

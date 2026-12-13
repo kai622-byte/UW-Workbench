@@ -105,6 +105,11 @@ test("an escalated clearance is revoked by a person who may revoke one", async (
   await expect(page.getByRole("row").filter({ hasText: name })).toHaveCount(0);
   await page.goto(`/submissions/${id}?topic=clearance`);
   await expect(page.getByText(/^Clearance revoked by Margarethe/)).toBeVisible();
+  const restore = page.getByRole("group", { name: "Restore the clearance" });
+  await restore.getByRole("textbox").fill("The broker supplied the missing loss runs");
+  await restore.getByRole("button", { name: "Restore the clearance" }).click();
+  await expect(page.getByText(/^Cleared until /).first()).toBeVisible();
+  await expect(restore).not.toBeAttached();
 });
 
 test("a possible match from OFAC screening, on the stand-in, is decided by a person and ends nothing", async ({ page }) => {

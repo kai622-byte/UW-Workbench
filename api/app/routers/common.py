@@ -42,10 +42,20 @@ def check_allowed(submission: Submission, user: User, action: workflow.Action) -
 
 
 def submission_for(
-    db: Session, user: User, submission_id: uuid.UUID, action: workflow.Action
+    db: Session,
+    user: User,
+    submission_id: uuid.UUID,
+    action: workflow.Action,
+    *,
+    with_competitors: bool = False,
 ) -> Submission:
     """The submission, or 404; then 409 unless the action is allowed on it now."""
     submission = get_submission_or_404(db, user, submission_id)
+    if with_competitors:
+        from app.clearance.queries import lock_insured
+
+        # Take all the locks in ID order before the version check locks just this file.
+        lock_insured(db, user, submission)
     check_allowed(submission, user, action)
     return submission
 
