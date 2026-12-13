@@ -210,6 +210,19 @@ def _steps(db: Session, s: Submission, day: date) -> steps.FileSteps:
     return steps.file_steps(db, [s], day, settings_of(db), clock.zone(db, org))[s.id]
 
 
+def test_seed_gives_priya_two_files_due_together_at_one_contact(db: Session) -> None:
+    priya = next(user for user in underwriters(db) if user.name.startswith("Priya "))
+    files = db.scalars(
+        select(Submission).where(
+            Submission.organisation_id == priya.organisation_id,
+            Submission.assigned_underwriter_id == priya.id,
+        )
+    )
+    day = clock.today(db, priya.organisation_id) + timedelta(days=8)
+    due = [contacts.of(s) for s in files if _steps(db, s, day).due]
+    assert any(c is not None and due.count(c) == 2 for c in due)
+
+
 @pytest.mark.parametrize(
     ("days_after_asking", "due"),
     [(0, False), (6, False), (7, True), (8, True)],

@@ -24,6 +24,8 @@ from app.followups import contact as contacts
 from app.followups.job import STAGES, follow_up_job
 from app.models import Draft, Submission
 from app.risk import ask, drafts
+from app.routers.submissions import assign as assign_route
+from app.schemas import AssignRequest
 from app.seed.context import SeedContext
 from app.tick.brief import write_briefs
 from app.tick.standing import standing_job
@@ -66,6 +68,23 @@ def _pair(context: SeedContext) -> list[Submission]:
     for files in at.values():
         if len(files) >= 2:
             return files[:2]
+    # The assignment rules can leave the second file at every contact unassigned.
+    # Have the seeded manager assign one, without taking it from another underwriter.
+    available = db.scalars(
+        select(Submission)
+        .where(
+            Submission.organisation_id == org.id,
+            Submission.assigned_underwriter_id.is_(None),
+            Submission.stage.in_(STAGES),
+        )
+        .order_by(Submission.reference)
+    )
+    for other in available:
+        contact = contacts.of(other)
+        if contact is not None and contact in at and ask.missing(db, other):
+            manager = context.holder(RoleKey.UNDERWRITING_MANAGER)
+            assign_route(db, manager, other.id, AssignRequest(underwriter_id=underwriter.id))
+            return [at[contact][0], other]
     return []
 
 

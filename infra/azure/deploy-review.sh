@@ -637,11 +637,18 @@ TICK_JOB="uw-workbench-${LINK}-tick"
 TICK_URI="https://management.azure.com/subscriptions/$SUBSCRIPTION_ID/resourceGroups/$RG/providers/Microsoft.App/jobs/$TICK_JOB?$API_VERSION"
 if [ "$TWIN" = false ]; then
   step "The daily brief: a job every hour, writing each brief once its hour has come"
-  jq -n \
+  # Only the model settings already granted to this link go to the scheduled reader.
+  jq -n --slurpfile app "$WORK/app.json" \
     --arg location "$LOCATION" --arg envId "$ENV_ID" --arg identity "$IDENTITY_ID" \
     --arg identityClientId "$IDENTITY_CLIENT_ID" --arg registry "$REGISTRY" \
     --arg apiImage "$API_IMAGE" --arg databaseUrl "$DATABASE_URL" \
     --arg storageUrl "$STORAGE_URL" --arg documents "$DOCUMENTS" '
+  $app[0].properties as $api |
+  [ $api.template.containers[] | select(.name == "api") | .env[] |
+    select(.name == "MODEL_MODE" or .name == "MODEL_ROUTE" or .name == "MODEL_NAME" or
+           .name == "ANTHROPIC_API_KEY" or .name == "FOUNDRY_API_KEY" or
+           .name == "FOUNDRY_OPENAI_BASE_URL" or .name == "FOUNDRY_ANTHROPIC_BASE_URL")
+  ] as $model |
   {
     location: $location,
     identity: { type: "UserAssigned", userAssignedIdentities: { ($identity): {} } },
@@ -653,21 +660,23 @@ if [ "$TWIN" = false ]; then
         replicaTimeout: 1800,
         replicaRetryLimit: 0,
         registries: [ { server: $registry, identity: $identity } ],
-        secrets: [ { name: "database-url", value: $databaseUrl } ]
+        secrets: ([ { name: "database-url", value: $databaseUrl } ] +
+          [ $api.configuration.secrets[] |
+            select(.name == "anthropic-api-key" or .name == "foundry-api-key") ])
       },
       template: {
         containers: [ {
           name: "tick", image: $apiImage,
           command: [ "python", "-m", "app.tick", "--if-due" ],
           resources: { cpu: 0.25, memory: "0.5Gi" },
-          env: [
+          env: ([
             { name: "DATABASE_URL", secretRef: "database-url" },
             { name: "AZURE_STORAGE_ACCOUNT_URL", value: $storageUrl },
             { name: "AZURE_STORAGE_CONTAINER", value: $documents },
             { name: "AZURE_CLIENT_ID", value: $identityClientId },
             { name: "ALLOW_SET_DATE", value: "true" },
             { name: "TICK_ON_SCHEDULE", value: "true" }
-          ]
+          ] + $model)
         } ]
       }
     }

@@ -180,7 +180,8 @@ Clearance  [Waiting on a person 8] [Not qualifying 0] [Too early 1] [Escalated 0
 
 Clearance topic
  Cleared until Jan 13, 2027: any reply from the broker moves the date on.          ▸ Escalate: kept alive without substance
- ⚠ Clearance lapsed: no reply from the broker since it was cleared until Nov 11, 2026. It no longer holds the insured; a reply clears it again.
+ ⚠ Clearance lapsed. A reply clears it again if another broker does not hold the risk.
+ ⚠ Clearance revoked. Reason (required) [                  ] [Restore the clearance]
  ⚠ Incumbent protected: Lodestar holds the expiring policy … needs a broker of record letter
    [Incumbent keeps the account] [The new broker proceeds (disabled)] [Carry on]     reason: [        ]
    ⚠ The new broker proceeds: a broker of record letter for Birchline is pending: it takes effect on Nov 27, 2026 unless rescinded
@@ -251,7 +252,7 @@ Approvals     waiting 2
                         Comment [                          ]      [Return]  [Approve]
 ```
 
-The person who submitted sees the list without the two buttons.
+The person who submitted sees the list without the two buttons. Each decision applies only to the round displayed. An earlier round cannot approve or return a resubmission.
 
 ## 10. Portfolio (m2g)
 
