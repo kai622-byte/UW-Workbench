@@ -535,6 +535,7 @@ After Step 4, at most two at a time:
 |---|---|
 | Second model route (`bg-foundry-route`, work order `docs/lanes/bg-foundry-route.md`) | `app/llm.py` gains Claude and a GPT model through Microsoft Foundry, chosen by configuration. Its dependency (`openai`) is declared in the work order, which stands for a contract step here: added after rebasing, the lockfile regenerated, never merged by hand |
 | Review pack for IT | Data-flow diagram, threat model, software bill of materials in CI, secret scanning, model inventory, decision log (`docs/lanes/bg-review-pack.md`; the pack lives in `docs/review-pack/`) |
+| Security reviews | Dependabot watches the default branch continuously. Every pull request, the weekly run and each review-link publication check both lockfiles, the source, workflows and application controls. Publication requires both security jobs to pass. The local command is `make cso` (`docs/review-pack/supply-chain.md`). |
 | First-day-at-work runbook (`port-runbook`, work order `docs/lanes/port-runbook.md`) | Loading the real appetite guide, tables and sets; choosing the ingestion product; running the accuracy report on real documents; switching the model route to the company's Foundry; continuing with the coding tools allowed at work. Part of the preparation for the move (section 12) |
 
 ### How a lane runs

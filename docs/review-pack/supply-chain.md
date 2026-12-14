@@ -1,6 +1,16 @@
 # What the software depends on, and keeping secrets out of the repository
 
-Two checks run in CI on every push and pull request (`.github/workflows/ci.yml`): a bill of materials is written for everything the two lockfiles lock, and the history is scanned for secrets. Both are steps inside the two jobs CI already had, so they add seconds and no job: a job is billed by the whole minute.
+CI writes a bill of materials for both lockfiles and scans the history for secrets (`.github/workflows/ci.yml`). The separate Workbench security workflow checks the versions against current advisories and tests application controls (`.github/workflows/security.yml`).
+
+## Three security checks
+
+1. **Continuous monitoring.** GitHub Dependabot watches the default branch for newly published advisories. Check Security → Dependabot alerts in the repository. When moving to a new repository, enable the dependency graph and alerts there too. Confirm remediation on the default branch and let GitHub close fixed alerts.
+2. **Every pull request.** `make audit` runs `scripts/ci/dependency-audit.sh`. It checks the Python workspace with `uv audit --locked` and the frozen web lockfile with `pnpm audit`, including development tools and low-severity findings. Both package managers need network access to check public package metadata. An advisory or a failed check makes the job fail.
+3. **Weekly and before release.** Every Monday at 11:17 UTC, on pull requests and before publishing a review link, the workflow runs the dependency audit and the application security review. The publication job in `.github/workflows/review-link.yml` requires both to succeed before Azure sign-in. Removing a link can still proceed. For a release outside that workflow, run Workbench security on the candidate ref in Actions and verify both jobs passed for its commit before publishing.
+
+Run `make cso` locally with Docker, uv, the repository's pnpm version and the PostgreSQL test database. The project command `/cso` in Claude Code also asks for a review against the threat model. Scheduled runs execute the automated checks and use no model. The scanners in `scripts/ci/cso.sh` read an isolated copy of the tracked working files, including staged additions. They run without network access after their images are downloaded by digest. Gitleaks checks the snapshot, Ruff checks selected Python security rules and actionlint checks the workflows. The security tests exercise sign-in, route permissions, ownership, organisation boundaries, the activity log, model boundaries and the agent contract.
+
+Treat a missing check as incomplete. Resolve any prerequisite or advisory service failure and rerun on the same commit. Only a successful run covers both jobs. The security workflow has read access to the repository and receives no deployment secrets.
 
 ## The bill of materials
 
@@ -25,7 +35,7 @@ A list of every package the workbench depends on, with its exact version, where 
 
 **What the files do not hold.** Licences: neither tool writes them, so a licence review needs another source. The base images and the system packages in them (`api/Dockerfile`, `web/Dockerfile.static`). The actions the workflows use. The Azure services. The model.
 
-**Watching it against published vulnerabilities.** The bill of materials is a list, and nothing in CI compares it with advisories. GitHub's Dependabot alerts do that from the same lockfiles, at no cost in Actions minutes; the owner switched them on for the repository on 23 November 2026. At work, the files can be loaded into whatever the company uses to track dependencies.
+The audit and Dependabot check the dependencies in the lockfiles directly. At work, the files above can also be loaded into the company's dependency inventory.
 
 ## The secret scan
 
