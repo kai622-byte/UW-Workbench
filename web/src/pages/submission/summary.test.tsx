@@ -99,20 +99,22 @@ describe("the summary card", () => {
     await user.click(screen.getAllByRole("button", { name: "1 source" })[0]!);
     expect(screen.getByRole("link", { name: "Lines requested" })).toHaveAttribute("href", "/submissions/s1/review");
     expect(screen.getByRole("button", { name: "Write it again" })).toBeInTheDocument();
-    expect(screen.getByText(/only up to each part's limit; 1 sentence was dropped/)).toBeInTheDocument();
+    await user.click(screen.getByText(/About this summary/));
+    expect(screen.getByText(/Each section has a length limit/)).toBeVisible();
   });
 
   it("does not say a summary kept before the limits was kept within them (K12)", async () => {
     answer = { ...written, summary: { ...written.summary!, sections: { ...written.summary!.sections, limited: false } } };
     renderCard(["write_summary"]);
-    expect(await screen.findByText(/its figures equal theirs; 1 sentence was dropped\. It recommends nothing\./)).toBeInTheDocument();
-    expect(screen.queryByText(/each part's limit/)).not.toBeInTheDocument();
+    await userEvent.click(await screen.findByText(/1 sentence was dropped/));
+    expect(screen.getByText(/figures match the source/)).toBeVisible();
+    expect(screen.queryByText(/Each section has a length limit/)).not.toBeInTheDocument();
   });
 
   it("with no model configured says so and shows nothing else", async () => {
     answer = { model_configured: false, summary: null, requested_by: null, my_feedback: null, earlier: 0 };
     renderCard(["write_summary"]);
-    expect(await screen.findByText("No language model is configured, so no summary is written.")).toBeInTheDocument();
+    expect(await screen.findByText("AI summary unavailable here. See Key figures and Findings.")).toBeInTheDocument();
     expect(screen.queryByRole("button", { name: /Write/ })).not.toBeInTheDocument();
     expect(screen.queryByRole("region", { name: "Written by AI" })).not.toBeInTheDocument();
   });

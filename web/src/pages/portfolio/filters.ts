@@ -4,10 +4,11 @@
  * as they are; the API says which extra filters open what a count counted.
  */
 
-import type { PortfolioQuery, QueueParams } from "@/lib/api";
-import type { useUrlState } from "@/lib/url-state";
+import { useQuery } from "@tanstack/react-query";
+import { useLocation } from "react-router";
 
-type UrlState = ReturnType<typeof useUrlState>;
+import { api, type PortfolioQuery, type QueueParams } from "@/lib/api";
+import type { UrlState } from "@/lib/url-state";
 
 /** The address keys the filter bar owns ("period" with "from" and "to" for the dates). */
 export const BAR_KEYS = [
@@ -99,6 +100,14 @@ export function barQuery(url: UrlState, today?: Date): PortfolioQuery {
   };
 }
 
+/** The filter bar as the API reads it, its periods counted from the organisation's
+ * today (`app.clock`), which the filter options carry. */
+export function useBar(url: UrlState): { bar: PortfolioQuery; ready: boolean } {
+  const options = useQuery({ queryKey: ["portfolio", "filters"], queryFn: api.portfolioFilters });
+  const today = options.data ? new Date(`${options.data.today}T12:00:00Z`) : undefined;
+  return { bar: barQuery(url, today), ready: !options.isPending };
+}
+
 /** The API's names for the queue's filters, as the queue's address names them. */
 const QUEUE_KEY: Record<string, string> = {
   broker_id: "broker",
@@ -108,20 +117,17 @@ const QUEUE_KEY: Record<string, string> = {
 };
 
 /** The work queue's address for what `bar` and `extra` select, on the queue's "All" tab. */
-export function queueLink(bar: PortfolioQuery, extra: QueueParams = {}): string {
+export function queueLink(bar: PortfolioQuery, extra: QueueParams = {}, returnTo?: string): string {
   const params = new URLSearchParams({ tab: "all" });
   const merged: Record<string, unknown> = { ...bar, ...extra };
   // A count's own underwriter replaces the bar's, and the other way round.
   if ("underwriter_id" in extra) delete merged.unassigned;
   if ("unassigned" in extra) delete merged.underwriter_id;
-  if ("tier" in extra || "triaged" in extra) {
-    if (!("tier" in extra)) delete merged.tier;
-    if (!("triaged" in extra)) delete merged.triaged;
-  }
-  if ("stage" in extra || "open" in extra) {
-    if (!("stage" in extra)) delete merged.stage;
-    if (!("open" in extra)) delete merged.open;
-  }
+  // A recorded-tier count can be limited to a particular tier. Likewise, the open
+  // count can be limited to one open stage. Preserve the narrower filters.
+  if ("tier" in extra) delete merged.triaged;
+  if (extra.triaged === "false") delete merged.tier;
+  if ("stage" in extra) delete merged.open;
   for (const [key, value] of Object.entries(merged)) {
     if (value === undefined || value === "" || value === false) continue;
     if (key === "unassigned") params.set("underwriter", "unassigned");
@@ -130,7 +136,14 @@ export function queueLink(bar: PortfolioQuery, extra: QueueParams = {}): string 
   // A count opens on what it counted: everyone's work unless it names whose. (An
   // underwriter's queue otherwise opens on their own.)
   if (!params.has("underwriter")) params.set("underwriter", "anyone");
+  if (returnTo) params.set("returnTo", returnTo);
   return `/queue?${params.toString()}`;
+}
+
+/** Include the view and its controls even for links inside a cached table cell. */
+export function useQueueLink(bar: PortfolioQuery) {
+  const { pathname, search } = useLocation();
+  return (extra: QueueParams) => queueLink(bar, extra, pathname + search);
 }
 
 export function percent(value: string | null | undefined): string {

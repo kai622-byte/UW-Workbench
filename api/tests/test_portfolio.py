@@ -187,6 +187,11 @@ def test_the_flow_counts_quotes_and_binds_from_outcomes(db: Session, book: Book)
     }  # fmt: skip
     tiers = {c.key: c.count for c in o.by_tier}
     assert tiers["not_triaged"] == 7 and sum(tiers.values()) == 7
+    assert next(c.label for c in o.by_tier if c.key == "not_triaged") == "No tier recorded"
+    assert (
+        next(c.label for c in o.by_score_state if c.key == "not_triaged")
+        == "No score status recorded"
+    )
 
 
 def test_the_mix_counts_unknown_and_matches_the_totals(db: Session, book: Book) -> None:

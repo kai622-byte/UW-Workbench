@@ -5,7 +5,7 @@ import { StrictMode } from "react";
 import { MemoryRouter, Route, Routes, useLocation } from "react-router";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
-import { openFile, session, type SubmissionDetail } from "@/lib/api";
+import { openFile, session, type Findings, type SubmissionDetail } from "@/lib/api";
 import { SubmissionPage } from "@/pages/submission";
 
 import { byKey } from "./shared";
@@ -91,6 +91,19 @@ const submission: SubmissionDetail = {
 
 /** What the API answers for the file; a test may change it. */
 let shown: SubmissionDetail;
+const findings: Findings = {
+  triaged: true,
+  state: "scored",
+  appetite_version: 1,
+  rules: [],
+  comments: [],
+  unevaluated: [],
+  notes: [],
+  missing: [{ kind: "proposed_value", label: "Check SIC code", line: null, field: "insured.sic_code" }],
+  documents: [{ kind: "document", label: "Application", line: null, field: null }],
+  proposed_total: 12,
+  needs_attention: 2,
+};
 
 // The Key figures card's answer: the API's, drawn as it comes.
 const amount = (value: string | null, known = value, unknown = 0) => ({ value, known, unknown, rows: 1 });
@@ -162,6 +175,8 @@ beforeEach(() => {
               ? keyFigures
               : url.pathname.endsWith("/named-insureds")
               ? namedInsureds
+              : url.pathname.endsWith("/findings")
+              ? findings
               : [];
       return new Response(JSON.stringify(body), { status: 200 });
     }),
@@ -206,7 +221,7 @@ describe("the submission file", () => {
     const waits = await screen.findAllByText(/Waiting on the broker for/);
     expect(waits[0]).toHaveTextContent("Asked for loss runs");
     expect(screen.getByRole("region", { name: "Overview" })).toBeInTheDocument();
-    expect(screen.getByText("1 thing to check across the documents")).toBeInTheDocument();
+    expect(screen.getByText("1 conflict to check across the documents")).toBeInTheDocument();
     // Property is not requested, so there is no insured-values card.
     expect(screen.queryByRole("heading", { name: "Insured values" })).not.toBeInTheDocument();
     // The Key figures card holds what was asked for and the revenue (depth contract 19, K8):
@@ -292,10 +307,28 @@ describe("the submission file", () => {
     expect(dropped.querySelector("[data-tier]")).toBeNull();
   });
 
+  it("distinguishes internal checks from missing information and keeps the same Findings count", async () => {
+    shown = { ...submission, waiting_on_broker_since: null, waiting_reason: null };
+    renderFile();
+    const review = await screen.findByRole("region", { name: "Review items" });
+    expect(review).toHaveTextContent("2 items to review");
+    expect(review).toHaveTextContent("Check in the file (1)Check SIC code");
+    expect(review).toHaveTextContent("Missing information (1)Application");
+    expect(within(review).queryByRole("button", { name: "Review broker requests" })).not.toBeInTheDocument();
+    const topics = within(screen.getByRole("navigation", { name: "Topics" }));
+    expect(topics.getByRole("button", { name: /^Findings/ })).toHaveTextContent("2 items to review");
+  });
+
   it("greys out topics with nothing in them and marks one that needs attention", async () => {
     renderFile();
     await screen.findByRole("heading", { name: "Larchmere Kitchen LLC" });
     const topics = screen.getByRole("navigation", { name: "Topics" });
+    const user = userEvent.setup();
+    expect(within(topics).getByRole("button", { name: /^Files/ })).toHaveTextContent("1 thing to check");
+    expect(within(topics).queryByRole("button", { name: "Property exposures" })).not.toBeInTheDocument();
+    expect(within(topics).queryByRole("button", { name: "Loss runs" })).not.toBeInTheDocument();
+    await user.click(within(topics).getByRole("button", { name: /^More topics/ }));
+    await user.click(within(topics).getByRole("button", { name: /^Unavailable/ }));
     // Premises stays open on general liability, to add the first one (depth contract
     // 4.4), so Property exposures can be chosen though Insured values needs a property line.
     expect(screen.getByRole("button", { name: "Property exposures" })).toBeEnabled();
@@ -307,8 +340,6 @@ describe("the submission file", () => {
     expect(within(topics).queryByRole("button", { name: "Vehicles" })).not.toBeInTheDocument();
     // In the header, among the topics and as an overview card.
     expect(screen.getAllByText("Renewal").length).toBeGreaterThan(0);
-    expect(screen.getByRole("button", { name: /^Files/ })).toHaveTextContent("1 thing to check");
-    expect(topics).toBeInTheDocument();
   });
 
   it("keeps the room of a name's chosen form only for a name that can be chosen", async () => {
@@ -316,6 +347,7 @@ describe("the submission file", () => {
     await screen.findByRole("heading", { name: "Larchmere Kitchen LLC" });
     const topics = within(screen.getByRole("navigation", { name: "Topics" }));
     const room = (name: string) => topics.getByRole("button", { name }).querySelector("[data-room]");
+    await userEvent.setup().click(topics.getByRole("button", { name: /^Unavailable/ }));
     // Greyed: nothing for this submission, so never chosen and never heavier.
     expect(topics.getByRole("button", { name: "Casualty exposures" })).toBeDisabled();
     expect(room("Casualty exposures")).toBeNull();
@@ -324,37 +356,54 @@ describe("the submission file", () => {
     expect(room("Coverages")).toHaveClass("invisible", "font-semibold");
   });
 
-  it("lists the topics in their order, Clearance and Renewal last", async () => {
+  it("keeps attention visible and groups the remaining topics by availability", async () => {
+    const user = userEvent.setup();
     renderFile();
-    await screen.findByRole("heading", { name: "Larchmere Kitchen LLC" });
-    const keys = [...screen.getByRole("navigation", { name: "Topics" }).querySelectorAll("button[data-topic]")].map(
-      (button) => button.getAttribute("data-topic"),
-    );
-    expect(keys).toEqual([
-      "overview",
-      "named_insureds",
-      "coverages",
-      "triage",
-      "casualty_exposures",
-      "property_exposures",
-      "loss_runs",
-      "findings",
-      "workplace_safety",
-      "drafts",
-      "agent",
-      "endorsements",
-      "outcomes",
-      "files",
-      "activity",
-      "clearance",
-      "renewal",
-    ]);
+    const topics = within(await screen.findByRole("navigation", { name: "Topics" }));
+    const keys = () => topics.getAllByRole("button").map((b) => b.dataset.topic).filter(Boolean);
+    const main = ["overview", "findings", "coverages", "drafts", "files"];
+    expect(keys()).toEqual(main);
+    const more = topics.getByRole("button", { name: "More topics (6)" });
+    await user.click(more);
+    expect(keys()).toEqual([...main, "named_insureds", "property_exposures", "agent", "activity", "clearance", "renewal"]);
+    await user.click(more);
+    await user.click(topics.getByRole("button", { name: "Unavailable (6)" }));
+    expect(keys()).toEqual([...main, "triage", "casualty_exposures", "loss_runs", "workplace_safety", "endorsements", "outcomes"]);
+  });
+
+  it.each([
+    ["extracted", "Clearance"],
+    ["in_review", "Endorsements, hand-off"],
+    ["ready_for_rating", "Outcomes"],
+    ["bound", "Outcomes"],
+  ] as const)("brings the relevant topic forward at %s", async (stage, name) => {
+    shown = { ...submission, stage };
+    renderFile("/submissions/s1?topic=coverages");
+    const topics = within(await screen.findByRole("navigation", { name: "Topics" }));
+    expect(topics.getByRole("button", { name })).toBeEnabled();
+    expect(topics.getByRole("button", { name: /^More topics/ })).toHaveAttribute("aria-expanded", "false");
+  });
+
+  it("keeps the selected topic visible after Escape and restores keyboard focus", async () => {
+    const user = userEvent.setup();
+    renderFile();
+    const topics = within(await screen.findByRole("navigation", { name: "Topics" }));
+    const more = topics.getByRole("button", { name: /^More topics/ });
+    more.focus();
+    await user.keyboard("{Enter}{Tab}{Enter}");
+    expect(topicInAddress()).toBe("named_insureds");
+    await user.keyboard("{Escape}");
+    expect(more).toHaveFocus();
+    expect(more).toHaveAttribute("aria-expanded", "false");
+    expect(topics.getByRole("button", { name: "Named insureds" })).toHaveAttribute("aria-current", "location");
+    expect(topics.queryByRole("button", { name: "Activity" })).not.toBeInTheDocument();
   });
 
   it("opens a topic and keeps it in the address", async () => {
     const user = userEvent.setup();
     renderFile();
     await screen.findByRole("heading", { name: "Larchmere Kitchen LLC" });
+    await user.click(screen.getByRole("button", { name: /^More topics/ }));
     await user.click(screen.getByRole("button", { name: "Named insureds" }));
     const region = screen.getByRole("region", { name: "Named insureds" });
     expect(region).toHaveTextContent("00-1234567");
@@ -380,6 +429,7 @@ describe("the submission file", () => {
       renderFile();
       await screen.findByRole("heading", { name: "Larchmere Kitchen LLC" });
       const topics = within(screen.getByRole("navigation", { name: "Topics" }));
+      await user.click(screen.getByRole("button", { name: /^More topics/ }));
       await user.click(topics.getByRole("button", { name: "Named insureds" }));
       const insured = screen.getByRole("region", { name: "Named insureds" });
       expect(visible()).toEqual([insured]);
@@ -433,6 +483,7 @@ describe("the submission file", () => {
       renderFile();
       await screen.findByRole("heading", { name: "Larchmere Kitchen LLC" });
       const topics = within(screen.getByRole("navigation", { name: "Topics" }));
+      await user.click(screen.getByRole("button", { name: /^More topics/ }));
       await user.click(topics.getByRole("button", { name: "Activity" }));
       await user.type(await screen.findByRole("textbox", { name: "Note" }), "Called the broker");
       const activity = screen.getByRole("region", { name: "Activity" });
@@ -452,6 +503,7 @@ describe("the submission file", () => {
       expect(asked()).not.toContain("/api/submissions/s1/activity");
       // Findings' count of things for a person to look at, beside its name in the list.
       await waitFor(() => expect(asked()).toContain("/api/submissions/s1/findings"));
+      await user.click(screen.getByRole("button", { name: /^More topics/ }));
       await user.click(within(screen.getByRole("navigation", { name: "Topics" })).getByRole("button", { name: "Activity" }));
       await waitFor(() => expect(asked()).toContain("/api/submissions/s1/activity"));
     });
@@ -474,7 +526,7 @@ describe("the submission file", () => {
       const coverages = topics.getByRole("button", { name: "Coverages" });
       await waitFor(() => expect(coverages).toHaveAttribute("data-joined"));
       expect(coverages).toHaveClass("md:rounded-r-none", "md:mr-0");
-      expect(topics.getByRole("button", { name: "Named insureds" })).not.toHaveAttribute("data-joined");
+      expect(topics.getByRole("button", { name: "Overview" })).not.toHaveAttribute("data-joined");
 
       bandBottom = 220;
       window.dispatchEvent(new Event("scroll"));

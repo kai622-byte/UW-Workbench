@@ -77,7 +77,7 @@ describe("the premium by state beside a measure", () => {
   it("says nothing of it when none were", async () => {
     answer = premium(0);
     show();
-    expect(await screen.findByText(/else the state of the insured's address\./)).toBeInTheDocument();
+    expect(await screen.findByText(/we use the premises’ state and then the insured’s address\./)).toBeInTheDocument();
     expect(screen.queryByText(/placed by the insured's address/)).toBeNull();
   });
 });

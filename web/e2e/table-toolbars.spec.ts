@@ -23,6 +23,21 @@ async function boxOf(locator: Locator) {
   return box!;
 }
 
+test("the underwriter can identify a submission without scrolling sideways", async ({ page }) => {
+  await signIn(page, "Priya Venkataraman");
+  await page.goto("/queue?tab=to_work");
+  const table = page.getByRole("table", { name: "Work queue: To work" });
+  await expect(table.getByRole("columnheader")).toHaveCount(7);
+  const first = table.getByRole("link").first();
+  await expect(first).toBeInViewport();
+  await page.setViewportSize({ width: 390, height: 844 });
+  await expect(table.getByRole("columnheader").first()).toHaveText("Insured");
+  await expect(first).toBeInViewport({ ratio: 1 });
+  await page.setViewportSize({ width: 1280, height: 800 });
+  await expect(table.getByRole("columnheader").first()).toHaveText("Score");
+  await expect(first).toBeInViewport({ ratio: 1 });
+});
+
 test("Work queue retires Layout/Board and stacks filters and view controls cleanly across widths", async ({ page }) => {
   await signIn(page, "Priya Venkataraman");
 
@@ -34,18 +49,26 @@ test("Work queue retires Layout/Board and stacks filters and view controls clean
   await expect(page.getByText("Board by stage")).toHaveCount(0);
 
   const search = page.getByRole("textbox", { name: "Search insured or reference" });
+  const options = page.getByRole("button", { name: "View options" });
   const savedViews = page.getByRole("combobox", { name: "Saved views" });
   const exportBtn = page.getByRole("button", { name: "Export" });
   const main = page.locator("main");
+  await expect(options).toHaveAttribute("aria-expanded", "false");
+  await expect(exportBtn).toBeHidden();
+  const folded = await boxOf(options);
+  await options.click();
 
-  const [mainWide, searchWide, viewsWide, exportWide] = await Promise.all([
+  const [mainWide, searchWide, optionsWide, viewsWide] = await Promise.all([
     boxOf(main),
     boxOf(search),
+    boxOf(options),
     boxOf(savedViews),
-    boxOf(exportBtn),
   ]);
-  expect(Math.abs(viewsWide.y - searchWide.y)).toBeLessThanOrEqual(8);
-  expect(mainWide.x + mainWide.width - (exportWide.x + exportWide.width)).toBeLessThanOrEqual(4);
+  expect(optionsWide).toEqual(folded);
+  expect(Math.abs(optionsWide.y - searchWide.y)).toBeLessThanOrEqual(8);
+  expect(mainWide.x + mainWide.width - (optionsWide.x + optionsWide.width)).toBeLessThanOrEqual(4);
+  expect(viewsWide.y).toBeGreaterThan(searchWide.y + 10);
+  await expect(exportBtn).toBeVisible();
   await expectNoHorizontalOverflow(page);
 
   // Wrapped desktop widths: view controls drop to a flush-left row below the filters.
@@ -68,6 +91,16 @@ test("Work queue retires Layout/Board and stacks filters and view controls clean
   await expectNoHorizontalOverflow(page);
   await page.getByRole("button", { name: "Cancel" }).click();
   await page.getByRole("button", { name: "More filters" }).click();
+  await page.locator("details > summary", { hasText: "Columns" }).click();
+  const columns = page.getByRole("group", { name: "Columns to show" });
+  await expect(columns).toBeVisible();
+  await columns.getByRole("checkbox", { name: "Office" }).focus();
+  await page.keyboard.press("Escape");
+  await expect(columns).toBeHidden();
+  await expect(exportBtn).toBeVisible();
+  await page.keyboard.press("Escape");
+  await expect(exportBtn).toBeHidden();
+  await expect(options).toBeFocused();
 
   // Legacy ?layout=board URL renders the table with no Layout switcher and no Clear filters.
   await page.goto("/queue?tab=to_work&layout=board");
@@ -197,6 +230,12 @@ test("Narrow 768px panes and 375px mobile viewports keep toolbars and forms insi
     const [mainBox, searchBox] = await Promise.all([boxOf(page.locator("main")), boxOf(search)]);
     expect(mainBox.width - searchBox.width, `search input should span toolbar width on ${path}`).toBeLessThanOrEqual(4);
 
+    if (path.startsWith("/queue")) {
+      await expect(page.getByRole("columnheader").nth(1)).toHaveText("Insured");
+      const insured = await boxOf(page.locator("tbody tr a").first());
+      expect(insured.x + insured.width).toBeLessThanOrEqual(375);
+      await page.getByRole("button", { name: "View options" }).click();
+    }
     await page.getByRole("button", { name: "Save this view" }).click();
     await expect(page.getByRole("textbox", { name: "Name of the view" })).toBeVisible();
     await expectNoHorizontalOverflow(page);

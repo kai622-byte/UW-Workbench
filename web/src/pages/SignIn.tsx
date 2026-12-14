@@ -16,10 +16,7 @@ export function SignInPage() {
   async function choose(user: DevUser) {
     setError(null);
     setPending(user.email);
-    // Whoever signs in starts on their home page (the work queue, or the brief for a role
-    // that reads no submissions), never on the page the last person left open: signing
-    // out keeps the address. Moved now, while this screen still shows, so the old page
-    // never renders for the new person.
+    // Leave the previous person's page before the new session can render.
     navigate("/", { replace: true });
     try {
       await signIn(user.email);

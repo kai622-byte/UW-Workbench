@@ -4,7 +4,7 @@
  * outcomes recorded, never added up.
  */
 
-import { keepPreviousData, useQuery } from "@tanstack/react-query";
+import { useQuery } from "@tanstack/react-query";
 import { ChevronRight } from "lucide-react";
 import { Link } from "react-router";
 
@@ -23,7 +23,6 @@ export function OverviewView({ bar }: { bar: PortfolioQuery }) {
   const overview = useQuery({
     queryKey: ["portfolio", "overview", bar],
     queryFn: () => api.portfolioOverview(bar),
-    placeholderData: keepPreviousData,
   });
   if (overview.isError)
     return (
@@ -33,121 +32,121 @@ export function OverviewView({ bar }: { bar: PortfolioQuery }) {
     );
   const o = overview.data;
   if (!o) return <Working>Loading the overview</Working>;
-  const received = o.flow[0];
+  const received = o.flow.find((s) => s.key === "received");
   const quoted = o.flow.find((s) => s.key === "quoted");
   const bound = o.flow.find((s) => s.key === "bound");
-  const stages = o.flow.filter((s) => !["received", "quoted", "bound"].includes(s.key));
   return (
-    <div className="space-y-8">
+    <div className="space-y-4">
       <SyntheticNote count={o.synthetic} total={o.total} />
       {o.without_effective_date > 0 && (
         <p className="text-sm text-muted-foreground">
           {formatNumber(o.without_effective_date)} submission
-          {o.without_effective_date === 1 ? " has" : "s have"} no effective date, so{" "}
-          {o.without_effective_date === 1 ? "it is" : "they are"} in no period and not counted
-          here.
+          {o.without_effective_date === 1 ? " is" : "s are"} excluded because the effective date is unknown.
         </p>
       )}
 
-      <Section title="From submissions to bound">
-        <div className="flex flex-wrap items-center gap-x-3 gap-y-2 type-metric">
-          {[received, quoted, bound].map((step, index) =>
-            step ? (
-              <span key={step.key} className="inline-flex items-center gap-3">
-                {index > 0 && <ChevronRight aria-hidden className="size-4 text-faint" />}
-                <span>
-                  <span className="font-medium text-muted-foreground">{index === 0 ? "Submissions" : step.label}</span>{" "}
-                  <CountLink bar={bar} queue={step.queue} count={step.count} label={`${step.label.toLowerCase()}`} />
-                  {index > 0 && (index === 1 ? o.quote_rate : o.bind_rate) !== null && (
-                    <span className="ml-1 text-sm font-normal text-faint">
-                      ({percent(index === 1 ? o.quote_rate : o.bind_rate)}
-                      {index === 1 ? " of submissions" : " of quoted"})
-                    </span>
-                  )}
-                </span>
-              </span>
-            ) : null,
-          )}
-        </div>
-        <p className="text-sm text-muted-foreground">
-          Quoted counts submissions with a quoted outcome; a withdrawal before a quote is not
-          a quote. Bound of quoted is the hit ratio for these submissions.
-        </p>
-        <div>
-          <h3 className="mb-1 type-subheading">On the way to ready for rating</h3>
-          <ol className="flex flex-wrap items-center gap-x-3 gap-y-1">
-            {stages.map((step, index) => (
-              <li key={step.key} className="inline-flex items-center gap-3">
-                {index > 0 && <ChevronRight aria-hidden className="size-3.5 text-faint" />}
-                <span>
-                  <span className="text-muted-foreground">{step.label}</span>{" "}
-                  <CountLink bar={bar} queue={step.queue} count={step.count} label={`reached ${step.label.toLowerCase()}`} />
-                  {step.carried !== null && (
-                    <span className="ml-1 text-xs text-faint">{percent(step.carried)}</span>
-                  )}
-                </span>
-              </li>
-            ))}
-          </ol>
-          {o.synthetic > 0 && (
-            <p className="mt-1 text-xs text-faint">
-              The synthetic history records only how each submission ended, so one that ended
-              without a quote counts here as received only.
-            </p>
-          )}
-        </div>
-      </Section>
+      <section aria-label="From submissions to bound" className="grid grid-cols-[repeat(auto-fit,minmax(min(100%,200px),1fr))] gap-4">
+        {[received, quoted, bound].map((step, index) => {
+          if (!step) return null;
+          const rate = index === 1 ? o.quote_rate : o.bind_rate;
+          const base = index === 1 ? received : quoted;
+          const unit = index === 1 ? "submissions" : "quotes";
+          return (
+            <div key={step.key} className="flex flex-wrap items-center gap-x-3 rounded-lg border bg-card p-4 sm:block">
+              <h2 className="type-section-header">{index === 0 ? "Submissions" : step.label}</h2>
+              <CountLink bar={bar} queue={step.queue} count={step.count} label={step.label.toLowerCase()} className="type-metric" />
+              {index === 0 && (
+                <p className="type-meta">
+                  {bar.effective_to
+                    ? bar.effective_from
+                      ? `${formatDate(bar.effective_from)} – ${formatDate(bar.effective_to)}`
+                      : `Through ${formatDate(bar.effective_to)}`
+                    : "Includes future effective dates"}
+                </p>
+              )}
+              {index > 0 && base && (
+                <p className="type-meta">
+                  {rate === null ? `No ${unit}` : `${percent(rate)} of ${formatNumber(base.count)} ${unit}`}
+                </p>
+              )}
+            </div>
+          );
+        })}
+      </section>
 
-      <div className="grid grid-cols-[repeat(auto-fit,minmax(min(100%,320px),1fr))] items-start gap-6">
-        <CountList title="Where they stand now" counts={o.now} bar={bar} />
-        <CountList title="By tier" counts={o.by_tier} bar={bar} />
-        <CountList title="By state of the score" counts={o.by_score_state} bar={bar} />
+      <div className="grid grid-cols-[repeat(auto-fit,minmax(min(100%,320px),1fr))] items-start gap-4">
+        <CountList title="Current status" counts={o.now} bar={bar} />
+        <CountList title="Appetite tier" counts={o.by_tier} bar={bar} />
+        <CountList title="Score status" counts={o.by_score_state} bar={bar} />
       </div>
 
-      <Section title="Premiums reported">
+      <details className="space-y-2">
+        <summary className="link cursor-pointer">Stages reached</summary>
+        <ol className="flex flex-wrap items-center gap-x-3 gap-y-1">
+          {o.flow.map((step, index) => (
+            <li key={step.key} className="inline-flex items-center gap-3">
+              {index > 0 && <ChevronRight aria-hidden className="size-3.5 text-faint" />}
+              <span>
+                <span className="text-muted-foreground">{step.label}</span>{" "}
+                <CountLink bar={bar} queue={step.queue} count={step.count} label={`reached ${step.label.toLowerCase()}`} />
+                {step.carried !== null && (
+                  <span className="ml-1 text-xs text-faint">{percent(step.carried)}</span>
+                )}
+              </span>
+            </li>
+          ))}
+        </ol>
+        <p className="measure text-muted-foreground">
+          Each percentage shows the share that advanced from the previous stage.
+          A later outcome can show that a file reached triage even when its tier and score are missing.
+          {o.synthetic > 0 && " Synthetic history includes final outcomes only."}
+        </p>
+      </details>
+
+      <details className="space-y-2">
+        <summary className="link cursor-pointer">Reported premiums ({formatNumber(o.premiums.length)})</summary>
         {o.premiums.length === 0 ? (
-          <p className="text-muted-foreground">
-            No outcome here recorded a premium. Premiums appear only as reported on an
-            outcome, and are never added up or estimated.
-          </p>
+          <p className="text-muted-foreground">No premiums recorded.</p>
         ) : (
-          <>
-            <p className="text-sm text-muted-foreground">
-              As reported on each outcome. Not added up, not estimated.
-            </p>
-            <div className="-mx-4">
-              <Table aria-label="Premiums reported">
-                <TableHeader>
-                  <TableRow className="hover:bg-transparent">
-                    <TableHead>Submission</TableHead>
-                    <TableHead>Outcome</TableHead>
-                    <TableHead>On</TableHead>
-                    <TableHead>Premium as reported</TableHead>
-                    <TableHead>Recorded by</TableHead>
+          <div className="overflow-hidden rounded-lg border bg-card">
+            <Table aria-label="Premiums reported">
+              <TableHeader>
+                <TableRow className="hover:bg-transparent">
+                  <TableHead>Submission</TableHead>
+                  <TableHead>Outcome</TableHead>
+                  <TableHead>Date</TableHead>
+                  <TableHead className="text-right">Premium as reported</TableHead>
+                  <TableHead>Recorded by</TableHead>
+                </TableRow>
+              </TableHeader>
+              <TableBody>
+                {o.premiums.map((p) => (
+                  <TableRow key={`${p.submission_id}-${p.kind}`}>
+                    <TableCell>
+                      <Link to={`/submissions/${p.submission_id}`} className="link">
+                        {p.reference}
+                      </Link>
+                    </TableCell>
+                    <TableCell>{sentence(label(p.kind))}</TableCell>
+                    <TableCell>{formatDate(p.occurred_on)}</TableCell>
+                    <TableCell className="text-right tabular-nums">{formatAsReported(p.premium)}</TableCell>
+                    <TableCell>
+                      {p.recorded_by ?? (p.source === "synthetic_history" ? "Synthetic history" : label(p.source))}
+                    </TableCell>
                   </TableRow>
-                </TableHeader>
-                <TableBody>
-                  {o.premiums.map((p) => (
-                    <TableRow key={`${p.submission_id}-${p.kind}`}>
-                      <TableCell>
-                        <Link to={`/submissions/${p.submission_id}`} className="link">
-                          {p.reference}
-                        </Link>
-                      </TableCell>
-                      <TableCell>{sentence(label(p.kind))}</TableCell>
-                      <TableCell>{formatDate(p.occurred_on)}</TableCell>
-                      <TableCell className="tabular-nums">{formatAsReported(p.premium)}</TableCell>
-                      <TableCell>
-                        {p.recorded_by ?? (p.source === "synthetic_history" ? "Synthetic history" : label(p.source))}
-                      </TableCell>
-                    </TableRow>
-                  ))}
-                </TableBody>
-              </Table>
-            </div>
-          </>
+                ))}
+              </TableBody>
+            </Table>
+          </div>
         )}
-      </Section>
+      </details>
+      <details className="space-y-2">
+        <summary className="link cursor-pointer">How we count quotes and binds</summary>
+        <p className="measure text-muted-foreground">
+          Quote rate is the share of submissions quoted. Bind rate is the share of quotes bound.
+          Indications alone and withdrawals before a quote do not count as quotes.
+        </p>
+      </details>
     </div>
   );
 }

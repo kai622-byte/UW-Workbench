@@ -8,7 +8,7 @@
  * submissions.
  */
 
-import { keepPreviousData, useQuery } from "@tanstack/react-query";
+import { useQuery } from "@tanstack/react-query";
 import { useCallback, useMemo, useState } from "react";
 import { Link } from "react-router";
 
@@ -31,7 +31,7 @@ import {
 import { formatNumber, label as words } from "@/lib/format";
 import type { useUrlState } from "@/lib/url-state";
 
-import { percent, placedByInsuredWords, queueLink } from "./filters";
+import { percent, placedByInsuredWords, useQueueLink } from "./filters";
 import { CountLink, Section, SyntheticNote } from "./parts";
 import { CountyMap, StateMap, type CountyFigure, type StateFigure } from "./state-map";
 
@@ -70,10 +70,10 @@ function AmountWords({ amount, kind }: { amount: Amount; kind: MeasureKind }) {
 }
 
 const KIND_WORDS: Record<MeasureKind, string> = {
-  money: "A money measure: it rises with prices, so read its growth apart from a count's.",
-  area: "An area: it does not rise with prices.",
-  count: "A count: it does not rise with prices.",
-  distance: "A distance: it does not rise with prices.",
+  money: "Dollar amounts can rise with prices, even if counts stay flat.",
+  area: "Area excludes price changes.",
+  count: "Counts exclude price changes.",
+  distance: "Distance excludes price changes.",
 };
 
 function optionKey(o: { line: string; measure: string; unit: string }): string {
@@ -90,7 +90,6 @@ export function ExposureBookView({ bar, url }: { bar: PortfolioQuery; url: UrlSt
   const book = useQuery({
     queryKey: ["portfolio", "exposure", bar, choice],
     queryFn: () => api.portfolioExposureBook(bar, choice),
-    placeholderData: keepPreviousData,
   });
   const b = book.data;
   if (book.isError)
@@ -129,7 +128,7 @@ export function ExposureBookView({ bar, url }: { bar: PortfolioQuery; url: UrlSt
             ))}
           </NativeSelect>
         </label>
-        <p className="text-sm text-muted-foreground">One measure of one line at a time: unlike measures are never added.</p>
+        <p className="text-sm text-muted-foreground">Choose one exposure measure for one line.</p>
       </div>
       <SyntheticNote count={b.synthetic} />
       <ul className="space-y-0.5 text-sm text-muted-foreground">
@@ -138,7 +137,7 @@ export function ExposureBookView({ bar, url }: { bar: PortfolioQuery; url: UrlSt
           .map((l) => (
             <li key={l.line}>
               <CountLink bar={bar} queue={l.nothing_held.queue} count={l.nothing_held.count} label={`requesting ${words(l.line)} with nothing held`} />{" "}
-              of {formatNumber(l.requesting)} submissions requesting {words(l.line).toLowerCase()} hold nothing that measures it.
+              of {formatNumber(l.requesting)} submissions requesting {words(l.line).toLowerCase()} have no exposure data for that line.
             </li>
           ))}
       </ul>
@@ -218,8 +217,7 @@ function MeasureView({ m, bar, url }: { m: MeasureBook; bar: PortfolioQuery; url
                 />
               ) : states.parts.every((p) => p.key === "unknown" || p.risks === 0) ? (
                 <p className="text-muted-foreground">
-                  No state is known for any of these rows, so the map has nothing to place. They are under
-                  "unknown" beside it.
+                  State unknown for every row. These exposures appear under “unknown”.
                 </p>
               ) : (
                 <StateMap
@@ -331,7 +329,7 @@ function PartBars({
   /** Say under the bars how many rows the insured's address placed (no map says it). */
   placed?: boolean;
 }) {
-  const unknown = chart.parts.find((p) => p.key === "unknown");
+  const linkToQueue = useQueueLink(bar);
   return (
     <div className="space-y-2">
       <BarChart
@@ -352,7 +350,7 @@ function PartBars({
                   : "none",
           slot: p.key === "unknown" ? null : 1,
           unknown: p.key === "unknown",
-          href: p.risks > 0 ? queueLink(bar, { cut: p.cut }) : undefined,
+          href: p.risks > 0 ? linkToQueue({ cut: p.cut }) : undefined,
           linkable: p.risks > 0,
           detail: [
             `${formatNumber(p.risks)} ${p.risks === 1 ? "risk" : "risks"}`,
@@ -362,9 +360,8 @@ function PartBars({
         }))}
       />
       <p className="text-xs text-faint">
-        {unknown && unknown.risks === 0 ? "None unknown. " : ""}
         {chart.folded > 0 ? `${formatNumber(chart.folded)} smaller parts are not shown. ` : ""}
-        A risk with rows in several parts is counted in each.
+        A risk can count in several groups.
         {placed && placedWords(chart) ? ` ${placedWords(chart)}` : ""}
       </p>
     </div>

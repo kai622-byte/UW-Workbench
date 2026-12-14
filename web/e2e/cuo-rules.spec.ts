@@ -68,6 +68,7 @@ test("load, confirm and submit as the owner; approve as the approver", async ({ 
   await expect(page.getByText("Waiting for approval", { exact: true })).toBeVisible();
 
   // The approver sees it waiting and approves it.
+  await page.getByRole("button", { name: /Account settings/ }).click();
   await page.getByRole("button", { name: "Sign out" }).click();
   await signIn(page, "Silas Thorvaldsen");
   await page.getByRole("navigation", { name: "Main" }).getByRole("link", { name: /^Approvals/ }).click();

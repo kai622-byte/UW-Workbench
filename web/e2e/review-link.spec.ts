@@ -64,8 +64,10 @@ test("an underwriter sees the seeded work queue and a submission", async ({
 test("a value is confirmed on the review screen", async ({ page }) => {
   await signIn(page, "Dexter Lindgren");
   await page.getByRole("link", { name: "Work queue" }).click();
-  // Newly arrived submissions still have values waiting to be confirmed.
-  await page.getByRole("button", { name: /^Arriving \d+$/ }).click();
+  // Start with the seeded documents. Other tests deliver new files without
+  // document evidence, which can take the top spot under the usual ordering.
+  await page.goto(everyonesQueue("tab=arriving&sort=reference&order=asc"));
+  await expect(page.getByRole("button", { name: /^Arriving \d+$/ })).toHaveAttribute("aria-current", "page");
   await page.getByRole("row").nth(1).getByRole("link").first().click();
   await page
     .getByRole("link", { name: "Review values against their source" })
@@ -122,7 +124,7 @@ test("an uploaded email is stored and, with no model, waits for a person", async
   await signIn(page, "Dexter Lindgren");
   await page.getByRole("link", { name: "Intake" }).click();
   await expect(page.getByRole("status")).toContainText(
-    "No language model is configured",
+    "Automatic reading is unavailable",
   );
 
   await page.getByLabel("Email files to upload").setInputFiles(EMAIL);
@@ -217,6 +219,8 @@ test("light or dark is saved on the account and kept for the sign-in page", asyn
     page.evaluate(() => document.documentElement.dataset.theme);
   await page.emulateMedia({ colorScheme: "light" });
   await signIn(page, "Halima Osei");
+  const account = page.getByRole("button", { name: /Account settings/ });
+  await account.click();
   const choice = page.getByLabel("Theme");
   await choice.selectOption({ label: "Light" });
   await expect.poll(theme).toBe("light");
@@ -235,6 +239,7 @@ test("light or dark is saved on the account and kept for the sign-in page", asyn
   // It is on the account, not only in this browser.
   await page.evaluate(() => localStorage.removeItem("uw-theme"));
   await page.reload();
+  await account.click();
   await expect(page.getByLabel("Theme")).toHaveValue("dark");
   await expect.poll(theme).toBe("dark");
 
@@ -245,6 +250,7 @@ test("light or dark is saved on the account and kept for the sign-in page", asyn
 
   // Leave the account as it was.
   await page.getByText("Halima Osei", { exact: true }).click();
+  await account.click();
   await page.getByLabel("Theme").selectOption({ label: "Match my device" });
   await expect(page.getByLabel("Theme")).toHaveValue("device");
   await expect.poll(theme).toBe("light");

@@ -1,5 +1,5 @@
 /**
- * Who the file waits on, for what and by when (depth contract 4.2): one control
+ * Record a wait, for what and by when (depth contract 4.2): one control
  * that sets it or clears it, and the line the file's header shows. "Waiting on broker"
  * stays the queue's tab for party broker. The workbench sends nothing: the person asks in
  * their own mail.
@@ -67,7 +67,7 @@ export function WaitingControl({ submission: s, can, onChanged }: PanelProps) {
           </Marked>
           {allowed && (
             <Button variant="outline" size="sm" onClick={() => clear.mutate()} disabled={clear.isPending}>
-              It came: clear
+              Clear wait
             </Button>
           )}
         </p>
@@ -76,13 +76,13 @@ export function WaitingControl({ submission: s, can, onChanged }: PanelProps) {
       )}
       {allowed && !open && (
         <Button variant="outline" size="sm" onClick={() => setOpen(true)}>
-          {w ? "Wait on someone else" : "Say who the file waits on"}
+          {w ? "Wait on someone else" : "Record who you’re waiting for"}
         </Button>
       )}
       {open && (
-        <form onSubmit={submit} aria-label="Who the file waits on" className="flex flex-wrap items-end gap-2 animate-enter">
+        <form onSubmit={submit} aria-label="Record a wait" className="flex flex-wrap items-end gap-2 animate-enter">
           <label className="block text-xs">
-            <span className="mb-1 block text-faint">Waits on</span>
+            <span className="mb-1 block text-faint">Waiting for</span>
             <NativeSelect value={party} onChange={(event) => setParty(event.target.value)}>
               {(view.data?.parties ?? [{ value: "broker", label: "the broker" }]).map((p) => (
                 <option key={p.value} value={p.value}>
@@ -92,12 +92,12 @@ export function WaitingControl({ submission: s, can, onChanged }: PanelProps) {
             </NativeSelect>
           </label>
           <label className="block min-w-64 flex-1 text-xs">
-            <span className="mb-1 block text-faint">For what (required)</span>
+            <span className="mb-1 block text-faint">What do you need? (required)</span>
             <Input autoFocus value={thing} onChange={(event) => setThing(event.target.value)} maxLength={500}
               placeholder="For example: loss runs for 2026" />
           </label>
           <label className="block text-xs">
-            <span className="mb-1 block text-faint">By</span>
+            <span className="mb-1 block text-faint">Due date</span>
             <Input type="date" value={due} onChange={(event) => setDue(event.target.value)} />
           </label>
           <Button type="submit" variant="outline" disabled={!thing.trim() || set.isPending}>
@@ -110,8 +110,7 @@ export function WaitingControl({ submission: s, can, onChanged }: PanelProps) {
         </form>
       )}
       <p className="text-xs text-faint">
-        A follow-up email from the broker ends a wait on the broker by itself. Ask in your own mail; the workbench
-        sends nothing.
+        Send requests from your own email. A broker’s reply automatically clears a wait on that broker.
       </p>
       {error && (
         <Notice kind="failed" role="alert">

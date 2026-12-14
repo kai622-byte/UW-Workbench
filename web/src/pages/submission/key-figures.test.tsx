@@ -1,5 +1,6 @@
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { act, render, screen, within } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
 import { MemoryRouter } from "react-router";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
@@ -127,6 +128,21 @@ describe("the key figures card", () => {
     );
     // The losses are said as reported.
     expect(screen.getByText(/losses as reported: undeveloped, untrended/)).toBeInTheDocument();
+  });
+
+  it("keeps losses visible when the reader unfolds and collapses complete limits and exposures", async () => {
+    const gl = answer.lines[0]!;
+    const clean = { ...answer, lines: [{ ...gl, exposure: [figure("payroll", "payroll", [one("200000")])] }] };
+    vi.mocked(fetch).mockResolvedValueOnce(new Response(JSON.stringify(clean)));
+    renderCard();
+    const toggle = await screen.findByRole("button", { name: "Show limits and exposures" });
+    expect(screen.queryByText("payroll")).not.toBeInTheDocument();
+    expect(cell("general_liability.losses")).toBeVisible();
+    await userEvent.click(toggle);
+    expect(screen.getByText("payroll")).toBeVisible();
+    await userEvent.click(toggle);
+    expect(screen.queryByText("payroll")).not.toBeInTheDocument();
+    expect(cell("general_liability.losses")).toBeVisible();
   });
 
   it("says unknown in place, never blank or zero, and counts it in the head", async () => {
@@ -279,6 +295,7 @@ describe("where a figure leads", () => {
     vi.stubGlobal("fetch", vi.fn(async () => new Response(JSON.stringify(withProperty), { status: 200 })));
     renderCard(undefined, { ...submission, lines: ["property"] } as SubmissionDetail);
     await screen.findByText("41 days");
+    await userEvent.setup().click(screen.getByRole("button", { name: "Show limits and exposures" }));
     expect(within(cell("property.insured_value")).getByRole("link")).toHaveAttribute(
       "href",
       "/submissions/s1?topic=insured_values",
@@ -291,6 +308,7 @@ describe("where a figure leads", () => {
     vi.stubGlobal("fetch", vi.fn(async () => new Response(JSON.stringify(withProperty), { status: 200 })));
     renderCard();
     await screen.findByText("41 days");
+    await userEvent.setup().click(screen.getByRole("button", { name: "Show limits and exposures" }));
     expect(within(cell("property.insured_value")).queryByRole("link")).toBeNull();
   });
 });

@@ -6,7 +6,7 @@
  * that measure. Indicated figures are never in it, and there is no loss ratio.
  */
 
-import { keepPreviousData, useQuery } from "@tanstack/react-query";
+import { useQuery } from "@tanstack/react-query";
 
 import { Notice, Working } from "@/components/ui/marks";
 import { NativeSelect } from "@/components/ui/native-select";
@@ -48,12 +48,10 @@ export function PremiumView({ bar, url }: { bar: PortfolioQuery; url: UrlState }
   const book = useQuery({
     queryKey: ["portfolio", "exposure", bar, {}],
     queryFn: () => api.portfolioExposureBook(bar, {}),
-    placeholderData: keepPreviousData,
   });
   const result = useQuery({
     queryKey: ["portfolio", "premium", bar, choice],
     queryFn: () => api.portfolioPremium(bar, choice),
-    placeholderData: keepPreviousData,
   });
   const p = result.data;
   return (
@@ -85,12 +83,14 @@ export function PremiumView({ bar, url }: { bar: PortfolioQuery; url: UrlState }
             ))}
         </NativeSelect>
       </div>
-      <p className="text-sm text-muted-foreground">
-        Every figure is a premium as reported: by a person, an outcome import or the system of record, on
-        a {of} outcome. Indicated figures are never in it, nothing is estimated or split, and a line
-        without a reported premium is counted as lacking it, never as zero. No loss ratio: that needs
-        premium earned and losses from the system of record.
-      </p>
+      <details>
+        <summary className="link cursor-pointer">Which premiums are included?</summary>
+        <p className="measure py-2 text-muted-foreground">
+          Only {of} premiums reported by a person, an import or the system of record count.
+          Indications are excluded. We count lines with missing premiums separately.
+          A loss ratio would require earned premium and losses from the system of record.
+        </p>
+      </details>
       {result.isError ? (
         <Notice kind="failed" role="alert">
           Could not load the premium: {result.error.message}
@@ -104,7 +104,7 @@ export function PremiumView({ bar, url }: { bar: PortfolioQuery; url: UrlState }
             {p.premium === null ? "No premium reported" : <>Premium as reported: <span className="tabular-nums">{formatMoney(p.premium)}</span></>}
             <span className="ml-2 text-sm text-muted-foreground">
               {formatNumber(p.reported)} of {formatNumber(p.reported + p.lacking)} lines on {formatNumber(p.outcomes)} {of}{" "}
-              outcomes have their premium; {formatNumber(p.lacking)} lack it
+              outcomes have a reported premium · {formatNumber(p.lacking)} missing
             </span>
           </p>
           <Section title={BY.find((b) => b.value === by)!.label}>
@@ -117,7 +117,7 @@ export function PremiumView({ bar, url }: { bar: PortfolioQuery; url: UrlState }
                     <TableHead className="text-right">Premium as reported</TableHead>
                     <TableHead className="text-right">Share of premium</TableHead>
                     {p.measure && by !== "line" && <TableHead className="text-right">Share of {p.measure.toLowerCase()}</TableHead>}
-                    <TableHead className="text-right">Lacking the line's premium</TableHead>
+                    <TableHead className="text-right">Missing premium</TableHead>
                   </TableRow>
                 </TableHeader>
                 <TableBody>
@@ -152,8 +152,8 @@ export function PremiumView({ bar, url }: { bar: PortfolioQuery; url: UrlState }
             </div>
             {by === "state" && (
               <p className="text-xs text-faint">
-                A line's premium is under its governing state; the share of exposure places each exposure row
-                under its own state, else its premises' state, else the state of the insured's address.
+                Premium follows the line’s governing state. Exposure follows the state on each row.
+                If missing, we use the premises’ state and then the insured’s address.
                 {p.measure && placedByInsuredWords(p.exposure_placed_by_insured, p.exposure_rows)
                   ? ` ${placedByInsuredWords(p.exposure_placed_by_insured, p.exposure_rows)}`
                   : ""}
@@ -164,7 +164,7 @@ export function PremiumView({ bar, url }: { bar: PortfolioQuery; url: UrlState }
             <Section title={`Premium for a unit of ${p.per_unit.measure.toLowerCase()}`}>
               <p className="type-body">
                 {p.per_unit.per_unit === null ? (
-                  <span className="text-faint">Not known: no {words(p.per_unit.line).toLowerCase()} outcome has both its premium and the measure</span>
+                  <span className="text-faint">Unknown. No {words(p.per_unit.line).toLowerCase()} outcome has both a premium and this measure</span>
                 ) : (
                   <>
                     <span className="type-value tabular-nums">{perUnitWords(p.per_unit.per_unit)}</span> of premium as
@@ -173,10 +173,10 @@ export function PremiumView({ bar, url }: { bar: PortfolioQuery; url: UrlState }
                     {words(p.per_unit.line).toLowerCase()} outcomes with both
                   </>
                 )}
-                ; {formatNumber(p.per_unit.left_out)} left out for lacking one or the other.
+                 · {formatNumber(p.per_unit.left_out)} excluded for missing information.
               </p>
               <p className="text-xs text-faint">
-                Observed from what was reported; not a rate, and read by no rule or score.
+                For comparison only. This figure does not set a rate or affect a rule or score.
               </p>
             </Section>
           )}

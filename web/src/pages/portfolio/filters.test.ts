@@ -16,6 +16,15 @@ describe("queueLink", () => {
     expect(unassigned.get("underwriter")).toBe("unassigned");
   });
 
+  it("keeps the selected tier or stage when a count covers a wider group", () => {
+    const tier = new URL(queueLink({ tier: "preferred" }, { triaged: "true" }), "http://x").searchParams;
+    expect(tier.get("tier")).toBe("preferred");
+    expect(tier.get("triaged")).toBe("true");
+    const open = new URL(queueLink({ stage: "triaged" }, { open: "true" }), "http://x").searchParams;
+    expect(open.get("stage")).toBe("triaged");
+    expect(open.get("open")).toBe("true");
+  });
+
   it("opens the office's queue under the queue's own name for it", () => {
     const office = new URL(queueLink({ office_id: "o1" }, { cut: "x:a" }), "http://x").searchParams;
     expect(office.get("office")).toBe("o1");

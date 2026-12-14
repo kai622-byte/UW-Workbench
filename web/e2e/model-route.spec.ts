@@ -21,9 +21,10 @@ test("the Intake page names the model's route, as the API reports it", async ({
   await expect(page.getByRole("heading", { name: "Intake" })).toBeVisible();
   if (health.model === "not_configured") {
     await expect(page.getByRole("status").first()).toContainText(
-      "No language model is configured",
+      "Automatic reading is unavailable",
     );
   } else {
+    await page.getByText("How documents are read").click();
     const line = new RegExp(`^Model .+, route ${health.model_route}`);
     await expect(page.getByText(line)).toBeVisible();
   }

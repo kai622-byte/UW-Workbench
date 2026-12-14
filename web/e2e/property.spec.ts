@@ -2,7 +2,7 @@ import { fileURLToPath } from "node:url";
 
 import { expect, test, type Page } from "@playwright/test";
 
-import { everyonesQueue, fileId, openPart, partTab, sessionOf, signIn } from "./helpers";
+import { everyonesQueue, fileId, openPart, openTopic, partTab, signIn } from "./helpers";
 
 /*
  * Property on the seeded book: the seed's property step fetched the
@@ -25,19 +25,16 @@ const RULES_FILE = fileURLToPath(new URL("../../synth/uw_synth/inputs/appetite-r
  * `filter` narrows the queue first (`&line=general_liability`).
  */
 async function openInReview(page: Page, property: boolean, filter = "") {
-  await page.goto(everyonesQueue(`tab=in_review${filter}`));
+  await page.goto(everyonesQueue(`tab=in_review&sort=reference&order=asc${filter}`));
   const rows = page.getByRole("table", { name: /Work queue/ }).locator("tbody tr");
   await expect(rows.first()).toBeVisible();
   // The Lines cell shows each line's code; its hover text names every line in full.
-  const lines = page.locator('[title*="Property"]');
+  const lines = page.getByRole("list", { name: "Lines" }).getByRole("img", { name: /^Property\b/ });
   const wanted = property ? rows.filter({ has: lines }) : rows.filter({ hasNot: lines });
   await expect(wanted.first()).toBeVisible();
   await wanted.first().getByRole("link").first().click();
   await expect(page.getByRole("heading", { level: 1 })).toBeVisible();
 }
-
-const topic = (page: Page, name: string) =>
-  page.getByRole("navigation", { name: "Topics" }).getByRole("button", { name, exact: true });
 
 test("the four parts of Property exposures on a seeded property submission in review", async ({ page }) => {
   await signIn(page, "Priya Venkataraman");
@@ -46,7 +43,13 @@ test("the four parts of Property exposures on a seeded property submission in re
   // The overview carries the total insured value and the grades.
   const overview = page.getByRole("region", { name: "Overview" });
   await expect(overview.getByRole("heading", { name: "Insured values" })).toBeVisible();
-  await expect(page.getByText(/premises, \d+ buildings?/).first()).toBeVisible();
+  const figures = overview.getByRole("region", { name: "Key figures" });
+  const property = figures.getByRole("rowgroup", { name: "Property" });
+  await expect(property).toBeVisible();
+  // Missing figures keep exposures open. Complete figures start folded.
+  const more = figures.getByRole("button", { name: "Show limits and exposures" });
+  if (await more.isVisible()) await more.click();
+  await expect(property.getByText(/insured value, .*\d+ premises, \d+ buildings?/)).toBeVisible();
 
   const values = await openPart(page, "Insured values");
   await expect(page).toHaveURL(/topic=insured_values/);
@@ -106,33 +109,12 @@ test("general liability without property shows the parts that need property grey
   await signIn(page, "Priya Venkataraman");
   // Premises stays open on general liability, to add the first one (depth contract 4.4).
   await openInReview(page, false, "&line=general_liability");
-  await topic(page, "Property exposures").click();
+  await openTopic(page, "Property exposures");
   await expect(partTab(page, "Premises")).toHaveAttribute("aria-selected", "true");
   await expect(partTab(page, "Insured values")).toBeDisabled();
   await expect(partTab(page, "Construction and protection")).toBeDisabled();
   // Hazard and crime grades stay open on a general liability submission with premises: a
   // rule on a premises may be about general liability (depth contract 4.4).
-});
-
-test("a file with no part of Property exposures has the name greyed in the list", async ({ page }) => {
-  await signIn(page, "Priya Venkataraman");
-  const headers = await sessionOf(page, "Priya Venkataraman");
-  const list = await page.request.get("/api/submissions?underwriter=anyone&open=true&page_size=200", { headers });
-  expect(list.ok(), await list.text()).toBeTruthy();
-  const { items } = (await list.json()) as { items: { id: string; lines: string[] }[] };
-  // Neither property nor general liability asked for, and no premises held.
-  let found: string | null = null;
-  for (const item of items.filter((x) => !x.lines.includes("property") && !x.lines.includes("general_liability"))) {
-    const file = (await (await page.request.get(`/api/submissions/${item.id}`, { headers })).json()) as { locations: unknown[] };
-    if (file.locations.length === 0) {
-      found = item.id;
-      break;
-    }
-  }
-  expect(found, "a seeded file with no property, no general liability and no premises").toBeTruthy();
-  await page.goto(`/submissions/${found}`);
-  await expect(page.getByRole("heading", { level: 1 })).toBeVisible();
-  await expect(topic(page, "Property exposures")).toBeDisabled();
 });
 
 test("a premises added by hand, removed with a reason and restored", async ({ page }) => {

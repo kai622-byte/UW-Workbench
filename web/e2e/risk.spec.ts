@@ -1,6 +1,6 @@
 import { expect, test, type Page } from "@playwright/test";
 
-import { everyonesQueue, signIn } from "./helpers";
+import { everyonesQueue, openTopic, signIn } from "./helpers";
 
 /*
  * Risk analysis on the seeded book: the seed's triage step moved part of
@@ -12,13 +12,18 @@ import { everyonesQueue, signIn } from "./helpers";
 
 /** A submission in review with at least one claim, opened at its Loss runs topic. */
 async function openLossRuns(page: Page) {
-  await page.goto(everyonesQueue("tab=in_review"));
-  const links = page.getByRole("table", { name: /Work queue/ }).getByRole("link");
+  // Other tests edit single-line liability and property files. Take the links
+  // once so deliveries arriving during the test cannot change the row order.
+  await page.goto(everyonesQueue("tab=in_review&sort=reference&order=asc"));
+  const lines = page.getByRole("list", { name: "Lines" });
+  const links = page.getByRole("table", { name: /Work queue/ }).locator("tbody tr")
+    .filter({ has: lines.getByRole("listitem").nth(1) })
+    .filter({ hasNot: lines.getByRole("img", { name: /^Property\b/ }) })
+    .getByRole("link");
   await expect(links.first()).toBeVisible();
-  const count = await links.count();
-  for (let index = 0; index < count; index++) {
-    await page.goto(everyonesQueue("tab=in_review"));
-    await page.getByRole("table", { name: /Work queue/ }).getByRole("link").nth(index).click();
+  const hrefs = await links.evaluateAll((all) => all.map((a) => (a as HTMLAnchorElement).href));
+  for (const href of hrefs) {
+    await page.goto(href);
     await expect(page.getByRole("heading", { level: 1 })).toBeVisible();
     const topic = page.getByRole("navigation", { name: "Topics" }).getByRole("button", { name: "Loss runs" });
     await topic.click();
@@ -91,7 +96,7 @@ test("workplace safety is labelled synthetic with when it was fetched", async ({
   await signIn(page, "Priya Venkataraman");
   await page.goto(everyonesQueue("tab=in_review"));
   await page.getByRole("table", { name: /Work queue/ }).getByRole("link").first().click();
-  await page.getByRole("navigation", { name: "Topics" }).getByRole("button", { name: "Workplace safety" }).click();
+  await openTopic(page, "Workplace safety");
   const region = page.getByRole("region", { name: "Workplace safety" });
   await expect(region.getByText("Synthetic", { exact: true })).toBeVisible();
   await expect(region.getByText(/^Fetched /)).toBeVisible();
@@ -112,12 +117,12 @@ test("with no model configured the summary card says so and shows nothing else",
     await expect(overview.getByRole("heading", { name: "Summary" })).toBeVisible();
     // Loaded: either a summary written, or the card's word on why there is none.
     const written = overview.getByText("Written by AI").first();
-    await expect(written.or(overview.getByText(/no summary/i).first())).toBeVisible();
+    await expect(written.or(overview.getByText(/no summary|AI summary unavailable/i).first())).toBeVisible();
     if (!(await written.isVisible())) break;
   }
   const health = await page.request.get("/api/health");
   if ((await health.json()).model === "not_configured") {
-    await expect(overview.getByText("No language model is configured, so no summary is written.")).toBeVisible();
+    await expect(overview.getByText("AI summary unavailable here. See Key figures and Findings.")).toBeVisible();
     await expect(overview.getByRole("button", { name: /Write/ })).toHaveCount(0);
   }
 });

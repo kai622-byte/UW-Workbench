@@ -40,34 +40,37 @@ The navy theme (the owner, 20 November 2026). A navy top bar with the product an
 
 The configuration owner's entry is named from that role's title. "Approvals" shows a count when something waits. Since 7 December 2026, for whoever reads submissions, the foot of the menu holds the key to a line's colour (section 12, "The owner's changes of 7 December 2026").
 
-The top bar also holds the person's Theme and, beside it, "File status and follow-ups" (depth contract 18): a switch for a person who may change it, for the whole organisation, and the plain words "on" or "off" for everyone else. Switching off asks once, in place: "Switch off for everyone at (the organisation)? Follow-ups prepared and not yet copied are withdrawn, and the brief stops saying where files stand." No signal colour: on and off are routine states.
+Select your name in the top bar for Theme, Start page on this browser and Sign out (plan section 14, point 76). The start page defaults to Work queue for readers of submissions and Brief for everyone else. Offer only permitted pages, including Portfolio for those who can read it. Remember the choice separately for each person and organisation in the browser. Theme stays on the account. The top bar keeps Suggest where permitted and shows “File status and follow-ups” (depth contract 18). People who can change it see the organisation-wide switch. Everyone else sees “on” or “off”. Switching off asks once, in place: "Switch off for everyone at (the organisation)? Follow-ups prepared and not yet copied are withdrawn, and the brief stops saying where files stand." No signal colour: on and off are routine states.
 
 ## 2. Work queue
 
 ```
-Queue
-[Arriving 12] [To work 31] [In review 9] [Waiting on broker 4] [Ready for rating 6] [Quoted 5] [Bound 3] [Closed 48]   contract
+Work queue                                                                    7 submissions
+[Arriving] [To work] [In review] [Waiting on broker] [Ready for rating] [History and all files ▾]
 
-[ Search insured… ]  [Line ▾] [Tier ▾] [Assigned to me ▾] [More filters 2]   [Views ▾] [Columns ▾] [Export]   contract
-  More filters: [Industry type ▾] [Score ▾] [Renewal ▾] [Broker ▾] [Office ▾] [SIC code]
+[Search insured or reference] [All lines ▾] [Any tier ▾] [Assigned to me ▾] [More filters]   [View options ▾]
 
- Score            Tier          Insured                 Broker            Lines                 Industry type   SIC code  Effective  Stage
- ─────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
- 82               Attractive    Larchmere Hotels LLC    Aldergate Ri…     General liability +2  Hospitality     7011      01 Jan     Triaged     m2c
- 61               (◆ Adverse)   Ironvale HVAC Inc.      Birchline Ins…    General liability +1  HVAC            1711      15 Dec     Triaged
- (● Needs info)   No tier       Mossbank Rentals Co.    Aldergate Ri…     Property              unknown         unknown   01 Feb     Triaged
- (◆ Decline?)     …
+Score                   Tier           Likelihood to bind    Insured                      Broker              Lines       Effective
+50  Playbook unchecked  Considered     Not enough history    Ironvale Builders Group LLC   Hollowell Com…     GL XS Prop  Jan 1, 2027
 ```
 
+- The personal To work view starts with these seven columns. Other personal tabs also show Stage. Show Office by default for people who can assign submissions. On a narrow screen, show Insured first. Preserve explicit column choices and saved views.
+- “History and all files” holds Bound, Closed and All. “View options” holds saved views, Columns and Export. Keep the active saved view named when folded. A link from Portfolio or Operations also shows a return link with the original filters. Leave it out of saved queue views.
 - Hovering on a score shows its reasons in two short lists (appetite and book fit; likelihood to bind). m2c
 - Hovering on a cut-off list of lines shows all of them. contract
 - Each row is one line (the owner, 21 November 2026). The insured, broker and industry type are cut short to fit, with the whole value on hover; the reference is shown under the insured's name on hover, not as a second line. "Needs information" reads "Needs info" and "Decline suggested" reads "Decline?" in the queue, with the full words on hover and for screen readers, so the Score column stays narrow. When the window narrows, the space beside the score and tier goes first: those columns take only what their words need, and the insured, broker and industry type share the rest (broker names run long, so the broker keeps more), each down to a readable floor before the table scrolls in its card. Assigned to and Time in stage are hidden at first and can be shown from Columns; Office is hidden at first too, except for an underwriter, who sees it. An underwriter's queue opens on their own work ("Assigned to me"); "Anyone" shows everyone's (the owner, 21 November 2026). Search, lines, tier and Assigned to are always in view; the other filters sit behind "More filters", which counts those in use.
 - "To work" is ordered by priority; every other tab by time in stage.
 - A renewal carries the word "Renewal" after the insured's name. m2a
 - Bulk assigning is built for roles with `submission:assign`. The board layout was retired on 10 December 2026 (plan section 14, point 75): the queue shows only the table, and legacy `layout=board` links and saved views open as the table. Across every table toolbar, filters sit on the left and view controls (`Saved views`, `Columns`, `Export`) sit on the right when both fit on one row; when the window narrows enough to wrap, the view controls drop cleanly to a left-aligned row below the filters, and `Columns` opens inside the viewport without overlapping the side navigation. Later: a menu on each row.
-- Later (section 12): a column for the SIC code behind the industry type, in the column chooser.
+- Industry type and SIC code remain available in Columns and More filters.
 
 ## 3. Submission file
+
+The current grouping (plan section 14, point 76) takes precedence over the earlier drawings. A triaged file opens with Overview, Findings, Triage, Coverages, Loss runs and Drafts for the broker when available. Surface Clearance after extraction, Endorsements in review and Outcomes when available. Keep every alert and the topic being read in view. Hover briefly over More topics to preview the list. Click, tap or press Enter to keep it open. Escape closes it. Unavailable lists the disabled topics.
+
+The overview starts with the Findings count when there is work to review at clearance, triage or review. “Check in the file” includes unconfirmed values used by rules, guide notes and checks that need information. “Missing information” covers missing values, years and documents. Show the first item in each group and disclose the rest. Link to existing broker requests where allowed. The number of new requests can differ from the number of gaps. The separate document review shows how many values were flagged.
+
+Keep Score and Key figures together, followed by the remaining cards in balanced columns. Keep the three readings, suggested declines, playbook status, flags, broker counts and losses as reported visible. Open “Why this tier and score?” for the calculation and links to Triage. “Show limits and exposures” reveals the rest of the figures. If a limit or exposure is unknown or out of line, leave those figures open. Keep the rule wording, source passage, cell reference, version and assignment available with their respective details. Never reword a saved decision in place.
 
 ```
 ‹ Queue
@@ -255,11 +258,13 @@ The person who submitted sees the list without the two buttons.
 
 ## 10. Portfolio (m2g)
 
+Effective date, Underwriter and Line of business stay visible. More filters holds the other eight selectors. Show every additional active filter with a way to remove it. Overview leads with counts and rates, followed by current status, appetite tier and score status. Keep synthetic history, future dates and unknowns visible. A submission without a recorded tier reads “No tier recorded”. Expand Stages reached, Reported premiums or How we count quotes and binds when needed.
+
 ```
 Portfolio      Synthetic history
-[Effective: last 365 days ▾] [Assigned to ▾] [Broker ▾] [Line ▾] [Industry type ▾] [State ▾] [Tier ▾]      [Views ▾] [Reset]
+[Effective date ▾] [Underwriter ▾] [Line of business ▾] [More filters]      [Saved views ▾] [Reset]
 
-[Overview] [Exposures] [Targets] [Team] [Producers]
+[Overview] [Exposures] [Targets] [Team] [Producers] [Over time]
 
 Overview      Submissions 742 ──▸ Quoted 148 (20%) ──▸ Bound 61 (41%)            By tier      Attractive 212 · Caution 40 · Adverse 131 · none 359
                               └─▸ Declined 402        └─▸ Lost 70 · open 17      By state     Scored 610 · Needs information 22 · Decline suggested 38
@@ -267,14 +272,14 @@ Overview      Submissions 742 ──▸ Quoted 148 (20%) ──▸ Bound 61 (41%
 Exposures     Measure [Total insured value ▾]     by state ▂▅▇▃▂     by industry type ▂▇▅▃        31% of submissions have no insured value
 Targets       Line / industry type / state:   actual ▇▇▇▇▇░░ target          in counts
 Team          Underwriter   Submissions   Quoted   Quote rate   Bound   Bind rate      ▸ monthly counts by tier
-Producers     [Brokers] [Producers]     Submissions · Quoted · Bound · Quote rate · Bind rate · Bound of submissions
+Producers     [Brokers] [Offices] [Producers]   [Quote and bind rates ▾] [Columns] [Export]
 ```
 
 Every count opens the queue with the same filters. Premium appears only as a list of what outcomes recorded. Later: premium totals, a forecast, a map. Decided on 18 November 2026 for the depth pass (section 12): more periods, targets set against the part of the year gone, rates over time, and the broker's office.
 
 ## 11. Intake, email and review screens
 
-Built in milestone 1 and unchanged, except that the review screen now shows the new fields (SIC code, each line's governing state, vehicles, loss periods) and that the loss-run topic reuses its document view.
+Intake shows whether automatic reading is available. Expand “How documents are read” to see the reader for each document type and model details. The review screen shows the SIC code, each line's governing state, vehicles and loss periods. The Loss runs topic reuses its document view.
 
 ### Deciding an email, and adding a broker (27 November 2026; plan section 14, points 56 to 58)
 
@@ -370,7 +375,7 @@ Larchmere Hotels LLC   Renewal   ·   Effective 01 Jan 2027   ·   …   ·   In
 - The chosen topic has a fill of its own, darker than the selected surface: on its name in the list and behind its boxes. The boxes keep the panel colour. Where the fill behind the boxes is beside the name, the name reaches across to it, so the two are one shape.
 - A topic keeps what a person typed in it while the file is open: going to another topic and back loses nothing.
 - A topic's data is fetched when it is first chosen, so a long file opens as fast as a short one. The count of items to review is read when the file opens so the topic list can mark Findings before a topic is chosen.
-- A topic with nothing for this submission stays greyed in the list and cannot be opened. A topic that needs attention keeps its refer triangle in the list and says why at the top of its part.
+- A topic with nothing for this submission stays greyed under Unavailable and cannot be opened. A topic that needs attention keeps its refer triangle in the list and says why at the top of its part.
 - Each open file is a tab above the header; the open files are part of the address, so a reload keeps them. Closing the last one returns to the queue.
 - The owner's name for this view is "UW analysis". Where the view needs a name on screen (the page title, the menu), that is the name; the documents go on calling it the submission file.
 
@@ -675,6 +680,10 @@ Premises   …   [Add a premises]
 
 ### Portfolio
 
+- On Targets replace Effective date with Target year. Preserve the chosen period for other views. Show the calendar year of effective dates, the company totals, annual targets and expected company progress. With filters, add the selected contribution alongside the company counts. A company count opens the whole company's matching submissions. A contribution opens only the selected subset.
+- Over time uses the shared Underwriter selector. Returning from a count restores the grouping and filters, including the quarter or person selected.
+- Brokers starts with Broker, Submissions, Quoted, Bound, Quote rate, Bind rate for the selected period and Hit ratio for the last 24 months. Keep the counts behind each rate in reach. Choose Indications for the other measures and expand “How these rates work” for definitions.
+
 ```
 [Effective: last month ▾]     last month · last quarter · this year · last year · last 365 days and later · any · between…
 [Overview] [Exposures] [Targets] [Team] [Producers] [Over time]
@@ -682,7 +691,7 @@ Premises   …   [Add a premises]
 Targets      as of 18 Nov: 88% of the year gone
              Line / industry type / state:   actual ▇▇▇▇▇░░ target for the year · ▏expected by today      in counts
 
-Over time    [By month | By quarter]    [Underwriter ▾]
+Over time    [By month | By quarter]
              Quote rate  ▂▃▅▅▆      Bind rate  ▃▃▂▄▅      Share Attractive  ▅▅▆▆▇      Submissions  ▂▅▇▅▃
              by effective date; each point opens its submissions in the queue
 
@@ -699,7 +708,7 @@ Exposures    by state: a map beside the bars
 ### Operations (`m5g-portfolio`; the owner, 22 November 2026)
 
 ```
-Operations   [Effective: last quarter ▾] [Assigned to ▾] [Broker ▾] [Office ▾] [Line ▾] [Tier ▾] …   (the portfolio's bar)
+Operations   [Effective date ▾] [Underwriter ▾] [Line of business ▾] [More filters]
              Nothing on this page changes a rule, a weight or a score.
 From received        To extracted · cleared · triaged · in review · completed · quoted · closed
                      median (middle half) ▕━━┿━━▏   on n · unknown m          Waited on the broker: k, median d days

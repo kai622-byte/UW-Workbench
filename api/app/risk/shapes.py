@@ -92,7 +92,7 @@ def findings_out(db: Session, submission: Submission) -> FindingsOut:
     """What the appetite rules found, the notes, what is missing and the documents that
     have not arrived, with the labels of the fields a rule lacked."""
     score = current_score(db, submission)
-    found = risk_findings.findings(db, submission, score, loss_grid(submission))
+    found = risk_findings.findings(db, submission, score, loss_grid(submission), for_display=True)
     labels = {
         m["field"]: m["label"] for m in ((score.factors or {}) if score else {}).get("missing", [])
     }

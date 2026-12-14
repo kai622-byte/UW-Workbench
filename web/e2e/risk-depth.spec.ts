@@ -9,15 +9,18 @@ import { everyonesQueue, partTab, sessionOf, signIn, topic } from "./helpers";
  * is sent. Runs on the twin with no model key: nothing here asks a model.
  */
 
-/** The last submission in review, opened: other files' tests take the first, and the
- * version guard would refuse one of two changes made at once to the same file. `filter`
- * narrows the queue first, for a topic only some lines have: which file is last depends
- * on the day the book was seeded and on what other specs moved. */
-async function openInReview(page: Page, topicKey: string, filter = "") {
-  await page.goto(everyonesQueue(`tab=in_review${filter}`));
-  const links = page.getByRole("table", { name: /Work queue/ }).getByRole("link");
-  await expect(links.first()).toBeVisible();
-  const href = await links.last().getAttribute("href");
+/** The seed puts one in-review file on the waiting tab. It stays out of the
+ * concurrent hand-off and delivery tests, which change files on the In review tab. */
+async function openInReview(page: Page, topicKey: string, fixture: "waiting" | "liability" = "liability") {
+  const queue = fixture === "waiting" ? "tab=waiting" : "tab=in_review&line=general_liability";
+  await page.goto(everyonesQueue(`${queue}&stage=in_review&sort=reference&order=asc`));
+  const rows = page.getByRole("table", { name: /Work queue/ }).locator("tbody tr");
+  // Exposure edits use a single-line liability file. The claim test edits a
+  // multi-line file, and grade refreshes take place on property files.
+  const secondLine = page.getByRole("list", { name: "Lines" }).getByRole("listitem").nth(1);
+  const file = (fixture === "waiting" ? rows : rows.filter({ hasNot: secondLine })).first().getByRole("link");
+  await expect(file).toBeVisible();
+  const href = await file.getAttribute("href");
   // Straight to the topic through the address, as a link to it would.
   await page.goto(`${href?.split("?")[0]}?topic=${topicKey}`);
   await expect(page.getByRole("heading", { level: 1 })).toBeVisible();
@@ -28,7 +31,7 @@ const stamp = () => Date.now().toString(36);
 test("the Casualty exposures topic removes a row with a reason and restores it", async ({ page }) => {
   await signIn(page, "Priya Venkataraman");
   // A property-only file has no exposure rows to remove: take one with general liability.
-  await openInReview(page, "liability_classes", "&line=general_liability");
+  await openInReview(page, "liability_classes");
   const region = page.getByRole("region", { name: "Casualty exposures" });
   await expect(region.getByRole("heading", { name: "Exposure summary", exact: true })).toBeVisible();
   await expect(region.getByText(/each measure apart/)).toBeVisible();
@@ -97,7 +100,7 @@ test("Vehicles is a part of Casualty exposures, opened by the old address and by
 
 test("a named insured is added under the first named insured, then removed", async ({ page }) => {
   await signIn(page, "Priya Venkataraman");
-  await openInReview(page, "named_insureds");
+  await openInReview(page, "named_insureds", "waiting");
   const region = page.getByRole("region", { name: "Named insureds" });
   // The first named insured has its own card, first; the others are listed under it.
   await expect(region.getByRole("heading").first()).toHaveText("First named insured");

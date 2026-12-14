@@ -11,7 +11,7 @@ export function scoreExportText(r: SubmissionListItem): string {
   if (r.score_state === null) return "";
   const shown =
     r.score_state === "scored"
-      ? `${wholeScore(r.score)}${r.flags_read === false ? " (not read yet)" : ""}`
+      ? `${wholeScore(r.score)}${r.flags_read === false ? " (Playbook unchecked)" : ""}`
       : label(r.score_state);
   return r.structure === 1 ? `${shown} (${EARLIER})` : shown;
 }

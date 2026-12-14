@@ -4,7 +4,7 @@
  * by tier and a link to their submissions.
  */
 
-import { keepPreviousData, useQuery } from "@tanstack/react-query";
+import { useQuery } from "@tanstack/react-query";
 import { ChevronDown, ChevronRight } from "lucide-react";
 import { Fragment, useState } from "react";
 import { Link } from "react-router";
@@ -13,14 +13,13 @@ import { Notice, Working } from "@/components/ui/marks";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { api, type PortfolioQuery, type TeamRow } from "@/lib/api";
 
-import { percent, queueLink } from "./filters";
+import { percent, useQueueLink } from "./filters";
 import { CountLink, Rate, SyntheticNote } from "./parts";
 
 export function TeamView({ bar }: { bar: PortfolioQuery }) {
   const team = useQuery({
     queryKey: ["portfolio", "team", bar],
     queryFn: () => api.portfolioTeam(bar),
-    placeholderData: keepPreviousData,
   });
   const [open, setOpen] = useState<string | null>(null);
   if (team.isError)
@@ -34,10 +33,13 @@ export function TeamView({ bar }: { bar: PortfolioQuery }) {
   return (
     <div className="space-y-4">
       <SyntheticNote count={t.synthetic} />
-      <p className="text-sm text-muted-foreground">
-        Quote rate: quoted of submissions. Bind rate: bound of quoted. The average is the
-        whole view&apos;s rate, and submissions per named underwriter.
-      </p>
+      <details>
+        <summary className="link cursor-pointer">How rates and averages work</summary>
+        <p className="measure py-2 text-muted-foreground">
+          Quote rate is the share of submissions quoted. Bind rate is the share of quotes bound.
+          Compare each underwriter with the rates for this view and the average number of submissions per named underwriter.
+        </p>
+      </details>
       <div className="rounded-lg border bg-card">
         <Table aria-label="Underwriters">
           <TableHeader>
@@ -120,6 +122,7 @@ function Beside({ value, rate = false }: { value: string | null; rate?: boolean 
 }
 
 function Months({ bar, row, name }: { bar: PortfolioQuery; row: TeamRow; name: string }) {
+  const linkToQueue = useQueueLink(bar);
   const own: PortfolioQuery = row.underwriter
     ? { ...bar, unassigned: undefined, underwriter_id: row.underwriter.id }
     : { ...bar, underwriter_id: undefined, unassigned: true };
@@ -138,7 +141,7 @@ function Months({ bar, row, name }: { bar: PortfolioQuery; row: TeamRow; name: s
   return (
     <div className="space-y-2 py-1 animate-enter">
       <p>
-        <Link to={queueLink(bar, row.queue)} className="link">
+        <Link to={linkToQueue(row.queue)} className="link">
           Open {name === "Unassigned" ? "the unassigned submissions" : `${name}'s submissions`} in the work queue
         </Link>
       </p>

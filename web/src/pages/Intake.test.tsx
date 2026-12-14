@@ -175,7 +175,7 @@ describe("IntakePage", () => {
     config = { ...config, model: "not_configured" };
     renderIntake();
     expect(await screen.findByRole("status")).toHaveTextContent(
-      "No language model is configured",
+      "Automatic reading is unavailable",
     );
   });
 

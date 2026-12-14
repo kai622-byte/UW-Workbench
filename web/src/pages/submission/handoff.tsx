@@ -128,9 +128,10 @@ function SelectionRow({
         )}
       </div>
       {view.rule && (
-        <span className="block text-xs text-muted-foreground">
-          {view.rule.wording} <span className="whitespace-nowrap">(endorsement rules v{view.rule.version_number})</span>
-        </span>
+        <details className="type-meta">
+          <summary className="link w-fit cursor-pointer">Why this endorsement?</summary>
+          <p>{view.rule.wording} (endorsement rules v{view.rule.version_number})</p>
+        </details>
       )}
       <Who view={view} />
       {open && (
@@ -392,7 +393,7 @@ function EndorsementsPanel({ submission: s, can, onChanged }: PanelProps) {
           <Notice kind="waiting">No recommendations have run on this submission yet.</Notice>
         ))}
       <p className="text-xs text-muted-foreground">
-        A recommendation is advice. Endorsements are known by number until their titles are loaded.
+        Review the recommended endorsements by number.{canAdjust && " You can add or remove one with a reason."}
       </p>
       <div className="grid grid-cols-[repeat(auto-fit,minmax(min(100%,420px),1fr))] items-start gap-4">
         {h.lines.map((line) => (

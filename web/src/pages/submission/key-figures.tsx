@@ -14,7 +14,7 @@
  */
 
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { Fragment, useEffect, type ReactNode } from "react";
+import { Fragment, useEffect, useState, type ReactNode } from "react";
 import { Link } from "react-router";
 
 import { Card, CardBleed, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
@@ -209,38 +209,63 @@ function Figures({ figures, submission }: { figures: KeyFigure[]; submission: Su
 }
 
 function LinesTable({ data, submission }: { data: KeyFigures; submission: SubmissionDetail }) {
+  const [expanded, setExpanded] = useState(false);
+  const exceptions = data.lines.some((line) =>
+    [...line.asked_for, ...line.exposure].some((f) =>
+      f.out_of_line || f.amounts.some((amount) => amount.value === null || amount.unknown > 0),
+    ),
+  );
+  // An exception must never disappear behind the disclosure, including after a refresh.
+  const show = expanded || exceptions;
   return (
-    <CardBleed>
-      <Table aria-label="Key figures by line">
-        <TableHeader>
-          <TableRow className="hover:bg-transparent">
-            <TableHead className="whitespace-normal">Asked for</TableHead>
-            <TableHead className="whitespace-normal">Exposure</TableHead>
-            <TableHead className="whitespace-normal">Losses, 5 policy years</TableHead>
-          </TableRow>
-        </TableHeader>
-        {data.lines.map((line) => (
-          <TableBody key={line.line} aria-label={line.label}>
-            <TableRow className="border-0 hover:bg-transparent">
-              <th colSpan={3} scope="rowgroup" className="px-4 pt-3 text-left type-value">
-                {line.label}
-              </th>
-            </TableRow>
+    <>
+      {!exceptions && (
+        <button type="button" className="link" aria-expanded={expanded} onClick={() => setExpanded(!expanded)}>
+          {expanded ? "Hide" : "Show"} limits and exposures
+        </button>
+      )}
+      <CardBleed>
+        <Table aria-label="Key figures by line">
+          <TableHeader>
             <TableRow className="hover:bg-transparent">
-              <TableCell className="pt-1">
-                <Figures figures={line.asked_for} submission={submission} />
-              </TableCell>
-              <TableCell className="pt-1">
-                <Figures figures={line.exposure} submission={submission} />
-              </TableCell>
-              <TableCell className="pt-1">
-                <Figure figure={line.losses} submission={submission} meta={line.losses.note ?? ""} />
-              </TableCell>
+              {show ? (
+                <>
+                  <TableHead className="whitespace-normal">Asked for</TableHead>
+                  <TableHead className="whitespace-normal">Exposure</TableHead>
+                </>
+              ) : <TableHead>Line</TableHead>}
+              <TableHead className="whitespace-normal">Losses, 5 policy years</TableHead>
             </TableRow>
-          </TableBody>
-        ))}
-      </Table>
-    </CardBleed>
+          </TableHeader>
+          {data.lines.map((line) => (
+            <TableBody key={line.line} aria-label={line.label}>
+              {show && (
+                <TableRow className="border-0 hover:bg-transparent">
+                  <th colSpan={3} scope="rowgroup" className="px-4 pt-3 text-left type-value">
+                    {line.label}
+                  </th>
+                </TableRow>
+              )}
+              <TableRow className="hover:bg-transparent">
+                {show ? (
+                  <>
+                    <TableCell className="pt-1">
+                      <Figures figures={line.asked_for} submission={submission} />
+                    </TableCell>
+                    <TableCell className="pt-1">
+                      <Figures figures={line.exposure} submission={submission} />
+                    </TableCell>
+                  </>
+                ) : <th scope="row" className="px-4 text-left type-value">{line.label}</th>}
+                <TableCell className={show ? "pt-1" : undefined}>
+                  <Figure figure={line.losses} submission={submission} meta={line.losses.note ?? ""} />
+                </TableCell>
+              </TableRow>
+            </TableBody>
+          ))}
+        </Table>
+      </CardBleed>
+    </>
   );
 }
 

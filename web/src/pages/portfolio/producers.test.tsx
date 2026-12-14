@@ -11,8 +11,11 @@ import { PortfolioPage } from "./index";
 const options: PortfolioFilterOptions = {
   today: "2026-11-25",
   underwriters: [],
-  brokers: [],
-  offices: [],
+  brokers: [
+    { id: "a", name: "Aldergate Brokers" },
+    { id: "b", name: "Birchline" },
+  ],
+  offices: [{ id: "office", broker_id: "a", name: "Toledo" }],
   producers: [],
   lines: ["property"],
   industry_types: [],
@@ -116,5 +119,38 @@ describe("ProducersView search", () => {
     expect(address().get("page")).toBeNull();
     expect(address().get("line")).toBe("property");
     expect(box()).toHaveValue(" alder ");
+  });
+});
+
+describe("Portfolio controls", () => {
+  it("keeps a filter visible while closed and clears dependent fields when the broker changes", async () => {
+    const user = userEvent.setup();
+    await renderProducers("?broker=a&office=office&page=3");
+    expect(screen.getByRole("button", { name: "Remove Office filter, Toledo" })).toBeVisible();
+    await user.click(screen.getByRole("button", { name: "More filters (2)" }));
+    await user.selectOptions(screen.getByRole("combobox", { name: "Broker" }), "b");
+    await waitFor(() => expect(lastRequest().get("broker_id")).toBe("b"));
+    expect(lastRequest().has("office_id")).toBe(false);
+    expect(address().has("office")).toBe(false);
+    expect(address().has("page")).toBe(false);
+    await user.click(screen.getByRole("button", { name: "More filters (1)" }));
+    await user.click(screen.getByRole("button", { name: "Remove Broker filter, Birchline" }));
+    await waitFor(() => expect(lastRequest().has("broker_id")).toBe(false));
+  });
+
+  it("uses seven columns until a user switches to indications", async () => {
+    await renderProducers();
+    expect(screen.getAllByRole("columnheader")).toHaveLength(7);
+    const measures = screen.getByRole("combobox", { name: "Measures" });
+    await userEvent.selectOptions(measures, "indications");
+    expect(screen.getByRole("columnheader", { name: "Indicated" })).toBeVisible();
+    expect(address().get("metrics")).toBe("indications");
+    await userEvent.selectOptions(measures, "");
+    expect(screen.queryByRole("columnheader", { name: "Indicated" })).toBeNull();
+  });
+
+  it("respects a bookmark that explicitly shows every producer column", async () => {
+    await renderProducers("?hide=none");
+    expect(screen.getAllByRole("columnheader")).toHaveLength(12);
   });
 });

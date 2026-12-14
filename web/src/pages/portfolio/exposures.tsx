@@ -6,7 +6,7 @@
  * is counted under "Unknown".
  */
 
-import { keepPreviousData, useQuery } from "@tanstack/react-query";
+import { useQuery } from "@tanstack/react-query";
 import type { ReactNode } from "react";
 
 import { BarChart, ShareBar, slotOf, Swatch, type ChartSlot } from "@/components/ui/chart";
@@ -24,7 +24,7 @@ import { formatMoney, formatNumber, label } from "@/lib/format";
 import type { useUrlState } from "@/lib/url-state";
 
 import { ExposureBookView } from "./exposure-book";
-import { queueLink } from "./filters";
+import { useQueueLink } from "./filters";
 import { CountLink, Section, SyntheticNote } from "./parts";
 import { PremiumView } from "./premium";
 
@@ -62,7 +62,7 @@ export function ExposuresView({
   const part = older ? "insured" : (PARTS.find((p) => p.value === url.get("x"))?.value ?? "");
   return (
     <div className="space-y-6">
-      <nav aria-label="Exposures" className="inline-flex gap-1 rounded-md border p-0.5">
+      <nav aria-label="Exposures" className="inline-flex flex-wrap gap-1 rounded-md border p-0.5">
         {PARTS.map((p) => (
           <button
             key={p.value}
@@ -104,7 +104,6 @@ function InsuredFigures({
   const exposures = useQuery({
     queryKey: ["portfolio", "exposures", bar, measure],
     queryFn: () => api.portfolioExposures(bar, measure),
-    placeholderData: keepPreviousData,
   });
   const e = exposures.data;
   return (
@@ -226,6 +225,7 @@ function Breakdown({
   bar: PortfolioQuery;
   bySegment?: boolean;
 }) {
+  const linkToQueue = useQueueLink(bar);
   const counted = e.measure !== "submissions" && e.measure !== "bound";
   const name = title.replace("By ", "");
   const shares = bySegment
@@ -259,7 +259,7 @@ function Breakdown({
                 display: compact(e, r.value),
                 slot: slotFor(e, r, bySegment),
                 unknown: r.key === "unknown",
-                href: queueLink(bar, e.measure === "bound" ? { ...r.queue, outcome: "bound" } : r.queue),
+                href: linkToQueue(e.measure === "bound" ? { ...r.queue, outcome: "bound" } : r.queue),
                 detail: [
                   `${formatNumber(r.submissions)} submission${r.submissions === 1 ? "" : "s"}`,
                   ...(bySegment && r.segment ? [r.segment] : []),

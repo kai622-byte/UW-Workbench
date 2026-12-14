@@ -28,6 +28,7 @@ test("an assignment rule assigned a triaged submission, and the file says which"
   await expect(row).toBeVisible();
   await row.getByRole("link").first().click();
   await topic(page, "Triage").click();
+  await page.getByText("Versions and assignment").click();
   await expect(
     page.getByRole("region", { name: "Triage" }).getByText(/Assigned to .* by assignment rule \d/),
   ).toBeVisible();

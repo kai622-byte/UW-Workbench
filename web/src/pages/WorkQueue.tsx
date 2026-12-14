@@ -1,6 +1,6 @@
 import { keepPreviousData, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { Search, SlidersHorizontal, X } from "lucide-react";
-import { useRef, useState } from "react";
+import { ChevronDown, Search, SlidersHorizontal, X } from "lucide-react";
+import { useRef, useState, useSyncExternalStore, type ReactNode } from "react";
 import { createPortal } from "react-dom";
 import { Link } from "react-router";
 
@@ -14,6 +14,7 @@ import {
   SavedViews,
   TableToolbar,
   useDataTable,
+  type DataTableInstance,
   type StatedKey,
 } from "@/components/DataTable";
 import { StageBadge } from "@/components/StageBadge";
@@ -26,9 +27,10 @@ import { TabNav } from "@/components/ui/tab-nav";
 import { api, type QueueQuery, type QueueTab, type SubmissionListItem } from "@/lib/api";
 import { useAuth } from "@/lib/auth";
 import { formatDate, formatDuration, label, plural } from "@/lib/format";
-import { useUrlSearch, useUrlState } from "@/lib/url-state";
+import { useUrlSearch, useUrlState, type UrlState } from "@/lib/url-state";
 import { cn } from "@/lib/utils";
 
+import { PortfolioReturn } from "./PortfolioReturn";
 import { cutWords } from "./portfolio/cuts";
 import { EARLIER, linesExportText, scoreExportText } from "./queue-score";
 import { RequestedLines } from "./submission/lines";
@@ -54,7 +56,7 @@ function portfolioWords(key: (typeof PORTFOLIO_KEYS)[number], value: string): st
     case "state":
       return value === "unknown" ? "Governing state unknown" : `Governing state ${value}`;
     case "triaged":
-      return value === "false" ? "Not yet triaged" : "Triaged";
+      return value === "false" ? "No triage result recorded" : "Triage result recorded";
     case "open":
       return "Open";
     case "outcome":
@@ -91,17 +93,20 @@ function EarlierStructure() {
 }
 
 /**
- * The score, or the state in its place, with "not read yet" beside a score no reading of
- * the documents stands behind; hovering or focusing it shows its reasons, every line's for
- * a suggested decline. The panel is drawn over the page (a portal), since the table scrolls.
+ * The portal lets the reasons extend past the scrollable table. Beside the score on
+ * a wide screen, they leave the other rows' scores readable.
  */
 function ScoreCell({ row }: { row: SubmissionListItem }) {
   const anchor = useRef<HTMLSpanElement>(null);
-  const [at, setAt] = useState<{ top: number; left: number } | null>(null);
+  const [at, setAt] = useState<{ top?: number; bottom?: number; left: number } | null>(null);
   if (row.score_state === null) return <span className="text-faint">Not scored</span>;
   const show = () => {
     const box = anchor.current?.getBoundingClientRect();
-    if (box) setAt({ top: box.bottom + 6, left: Math.min(box.left, window.innerWidth - 400) });
+    if (!box) return;
+    const left = Math.max(16, Math.min(box.right + 12, window.innerWidth - 400));
+    setAt(box.top < window.innerHeight / 2
+      ? { top: box.bottom + 6, left }
+      : { bottom: window.innerHeight - box.top + 6, left });
   };
   const hasReasons = row.reasons.length > 0;
   return (
@@ -114,12 +119,15 @@ function ScoreCell({ row }: { row: SubmissionListItem }) {
         onMouseLeave={() => setAt(null)}
         onFocus={hasReasons ? show : undefined}
         onBlur={() => setAt(null)}
+        onKeyDown={(event) => {
+          if (event.key === "Escape") setAt(null);
+        }}
         className="cursor-default rounded-sm"
       >
         {/* Short words in the column; the reasons panel, or the hover, gives the full ones. */}
         <ScoreWords state={row.score_state} value={row.score} figure="type-value" short hint={!hasReasons} />
       </span>
-      {row.score_state === "scored" && row.flags_read === false && <NotReadYet className="ml-1.5 whitespace-nowrap" />}
+      {row.score_state === "scored" && row.flags_read === false && <NotReadYet short className="ml-1.5 whitespace-nowrap" />}
       {row.structure === 1 && <EarlierStructure />}
       {hasReasons && (
         <span id={`reasons-${row.id}`} className="sr-only">
@@ -130,8 +138,8 @@ function ScoreCell({ row }: { row: SubmissionListItem }) {
         createPortal(
           <div
             role="tooltip"
-            style={{ top: at.top, left: at.left }}
-            className="pointer-events-none fixed z-50 w-96 space-y-2 rounded-md border bg-card p-3 text-xs animate-enter"
+            style={at}
+            className="pointer-events-none fixed z-50 w-96 max-w-[calc(100vw-2rem)] space-y-2 rounded-md border bg-card p-3 text-xs animate-enter"
           >
             {row.score_state !== "scored" && <p className="type-value">{STATE_WORDS[row.score_state]}</p>}
             {row.score_state === "decline_suggested" && row.reasons.some((r) => r.decline) ? (
@@ -192,7 +200,7 @@ const columns = helper.columns([
     // The fixed columns (score, tier, every line's code, dates) take only what their words need; the
     // three cut-short columns share the rest, weighted by how long their values run
     // (broker names run long), each keeping a readable floor before the table scrolls.
-    meta: { className: "max-w-0 min-w-36 w-[30%]" },
+    meta: { className: "max-w-0 min-w-60 w-[40%] md:min-w-36" },
     // One line: the name cut short if it must be, the whole name and the reference under
     // it on hover. Screen readers hear the reference after the link, whose name stays
     // the insured's.
@@ -295,10 +303,18 @@ const columns = helper.columns([
   }),
 ]);
 
-/** Columns the queue opens without; each is still in the column chooser. An underwriter
- * also sees the office the work came from. */
-const HIDDEN_BY_DEFAULT = ["office", "underwriter", "time_in_stage"];
-const HIDDEN_FOR_UNDERWRITERS = ["underwriter", "time_in_stage"];
+const narrowScreen = window.matchMedia?.("(width < 48rem)");
+function watchWidth(refresh: () => void) {
+  narrowScreen?.addEventListener("change", refresh);
+  return () => narrowScreen?.removeEventListener("change", refresh);
+}
+const narrowColumns = columns.toSorted((a, b) => Number(b.id === "insured") - Number(a.id === "insured"));
+
+/** Keep the stage in mixed queues such as Waiting on broker or All. */
+const HIDDEN_FOR_ASSIGNMENT = ["underwriter", "time_in_stage"];
+const HIDDEN_BY_DEFAULT = ["office", ...HIDDEN_FOR_ASSIGNMENT];
+const HIDDEN_FOR_UNDERWRITERS = [...HIDDEN_BY_DEFAULT, "industry_type", "sic_code"];
+const HIDDEN_TO_WORK = [...HIDDEN_FOR_UNDERWRITERS, "stage"];
 /** `underwriter` in the address when an underwriter chooses everyone's work over their own. */
 const ANYONE = "anyone";
 /**
@@ -306,7 +322,81 @@ const ANYONE = "anyone";
  * view saved before it without `hide` showed every column; one saved after, the three.
  */
 const HIDE_DEFAULTS_FROM = "2026-11-21T12:47:23Z";
-const RETIRED_VIEW_KEYS = ["layout"] as const;
+const OMIT_FROM_VIEWS = ["layout", "returnTo"] as const;
+
+function QueueToolbar({
+  url,
+  statedKeys,
+  table,
+  exportRows,
+  children,
+}: {
+  url: UrlState;
+  statedKeys: StatedKey[];
+  table: DataTableInstance<SubmissionListItem>;
+  exportRows: () => Promise<string[][]>;
+  children: ReactNode;
+}) {
+  const [open, setOpen] = useState(false);
+  const trigger = useRef<HTMLButtonElement>(null);
+  return (
+    <SavedViews
+      screen="queue"
+      url={url}
+      statedKeys={statedKeys}
+      retiredKeys={OMIT_FROM_VIEWS}
+      renderControls={(controls, activeName) => (
+        <>
+          <TableToolbar
+            className="mt-4"
+            actions={
+              <Button
+                ref={trigger}
+                variant="outline"
+                size="sm"
+                className="min-w-0 max-w-full"
+                aria-expanded={open}
+                aria-controls="queue-view-options"
+                onClick={() => setOpen(!open)}
+                onKeyDown={(event) => {
+                  if (event.key === "Escape") setOpen(false);
+                }}
+              >
+                View options
+                {activeName && (
+                  <span className="max-w-40 truncate text-muted-foreground" title={activeName}>
+                    {activeName}
+                  </span>
+                )}
+                <ChevronDown aria-hidden className={open ? "rotate-180" : undefined} />
+              </Button>
+            }
+          >
+            {children}
+          </TableToolbar>
+          <div
+            id="queue-view-options"
+            role="group"
+            aria-label="View options"
+            hidden={!open}
+            className="mt-2 flex flex-wrap items-center gap-2 animate-enter"
+            onKeyDown={(event) => {
+              // The column chooser handles its own Escape before the outer panel closes.
+              if (event.key === "Escape" && !event.currentTarget.querySelector("details[open]")) {
+                setOpen(false);
+                trigger.current?.focus();
+              }
+            }}
+          >
+            {controls}
+            <ColumnChooser table={table} />
+            <ExportButton filename="work-queue.csv" load={exportRows} />
+          </div>
+        </>
+      )}
+    />
+  );
+}
 
 /** A value on one line, cut short if the column is narrow, the whole of it on hover. */
 function OneLine({ value, className }: { value: string; className?: string }) {
@@ -478,8 +568,10 @@ export function WorkQueuePage() {
   const canAssign = user?.permissions.includes("submission:assign") ?? false;
   const [chosen, setChosen] = useState<string[]>([]);
   const rows = queue.data?.items ?? NO_ROWS;
+  const narrow = useSyncExternalStore(watchWidth, () => narrowScreen?.matches ?? false);
+  const orderedColumns = narrow ? narrowColumns : columns;
   const withChoice = !canAssign
-    ? columns
+    ? orderedColumns
     : [
         helper.display({
       id: "choose",
@@ -505,10 +597,11 @@ export function WorkQueuePage() {
         />
       ),
         }),
-        ...columns,
+        ...orderedColumns,
       ];
 
-  const defaultHidden = isUnderwriter ? HIDDEN_FOR_UNDERWRITERS : HIDDEN_BY_DEFAULT;
+  const personalColumns = tab === "to_work" ? HIDDEN_TO_WORK : HIDDEN_FOR_UNDERWRITERS;
+  const defaultHidden = canAssign ? HIDDEN_FOR_ASSIGNMENT : isUnderwriter ? personalColumns : HIDDEN_BY_DEFAULT;
   const table = useDataTable({
     columns: withChoice,
     data: rows,
@@ -543,6 +636,8 @@ export function WorkQueuePage() {
   const tabLabel =
     tab === "all" ? "All" : (tabs.data?.find((t) => t.key === tab)?.label ?? "");
   const allCount = tabs.data?.reduce((sum, t) => sum + t.count, 0);
+  const history = tab === "bound" || tab === "closed" || tab === "all";
+  const selectTab = (key: string) => update({ tab: key, page: "" });
   const portfolioFilters = PORTFOLIO_KEYS.filter((key) => get(key));
 
   const exportRows = () =>
@@ -584,18 +679,31 @@ export function WorkQueuePage() {
             : `${plural(total, "submission")}${filtered ? " match" : ""}`}
         </p>
       </header>
+      <PortfolioReturn />
 
       {tabs.data && (
-        <TabNav
-          label="Queue tabs"
-          className="mt-4"
-          current={tab}
-          onSelect={(key) => update({ tab: key, page: "" })}
-          items={[
-            ...tabs.data.map((t) => ({ ...t, waiting: WAITING_TABS.includes(t.key) })),
-            { key: "all", label: "All", count: allCount },
-          ]}
-        />
+        <div className="mt-4 flex flex-wrap items-center gap-2">
+          <TabNav
+            label="Queue tabs"
+            current={tab}
+            onSelect={selectTab}
+            items={tabs.data
+              .filter((t) => t.key !== "bound" && t.key !== "closed")
+              .map((t) => ({ ...t, waiting: WAITING_TABS.includes(t.key) }))}
+          />
+          <NativeSelect
+            aria-label="History and all files"
+            value={history ? tab : ""}
+            className={history ? "[&_select]:bg-accent [&_select]:font-semibold" : undefined}
+            onChange={(event) => selectTab(event.target.value)}
+          >
+            <option value="" disabled>History and all files</option>
+            {tabs.data.filter((t) => t.key === "bound" || t.key === "closed").map((t) => (
+              <option key={t.key} value={t.key}>{t.label} {t.count}</option>
+            ))}
+            <option value="all">All {allCount}</option>
+          </NativeSelect>
+        </div>
       )}
       {portfolioFilters.length > 0 && (
         <p className="mt-3 flex flex-wrap items-center gap-2 text-sm text-muted-foreground">
@@ -613,21 +721,7 @@ export function WorkQueuePage() {
         </Notice>
       )}
 
-      <TableToolbar
-        className="mt-4"
-        actions={
-          <>
-            <SavedViews
-              screen="queue"
-              url={url}
-              statedKeys={statedKeys}
-              retiredKeys={RETIRED_VIEW_KEYS}
-            />
-            <ColumnChooser table={table} />
-            <ExportButton filename="work-queue.csv" load={exportRows} />
-          </>
-        }
-      >
+      <QueueToolbar url={url} table={table} statedKeys={statedKeys} exportRows={exportRows}>
         <div className="relative w-full sm:w-64">
           <Search
             aria-hidden
@@ -717,7 +811,7 @@ export function WorkQueuePage() {
             Clear filters
           </Button>
         )}
-      </TableToolbar>
+      </QueueToolbar>
       {/* Always rendered, so the button's aria-controls names a real element. */}
       <div
         id="more-filters"
@@ -794,7 +888,7 @@ export function WorkQueuePage() {
         />
       </div>
 
-      <div className="mt-4 space-y-3">
+      <div className="mt-4 space-y-3 max-[1400px]:[&_td]:px-2 max-[1400px]:[&_th]:px-2">
         {canAssign && (
           <BulkAssign
             chosen={rows.filter((r) => chosen.includes(r.id))}

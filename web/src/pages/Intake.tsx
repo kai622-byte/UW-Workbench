@@ -121,23 +121,28 @@ export function IntakePage() {
       {config.data && (
         <Card>
           <CardContent className="flex flex-wrap items-center gap-x-6 gap-y-2 text-xs">
-            {config.data.slots.map((slot) => (
-              <span key={slot.slot}>
-                <span className="text-muted-foreground">{label(slot.slot)} read by </span>
-                <span>{PROVIDER_WORDS[slot.provider] ?? slot.provider}</span>
-              </span>
-            ))}
-            {config.data.model === "not_configured" ? (
+            {config.data.model === "not_configured" && (
               <Marked kind="held" role="status">
-                No language model is configured. Emails are stored, then wait here until a
-                model key is configured.
+                Automatic reading is unavailable. Uploaded emails stay here for review.
               </Marked>
-            ) : (
-              <span className="text-muted-foreground">
-                Model {config.data.model_name}, route {config.data.model_route}
-                {config.data.model === "replay" && " (recorded responses only)"}
-              </span>
             )}
+            <details>
+              <summary className="link w-fit cursor-pointer">How documents are read</summary>
+              <div className="mt-2 space-y-1">
+                {config.data.slots.map((slot) => (
+                  <p key={slot.slot}>
+                    <span className="text-muted-foreground">{label(slot.slot)} read by </span>
+                    {PROVIDER_WORDS[slot.provider] ?? slot.provider}
+                  </p>
+                ))}
+                <p className="text-muted-foreground">
+                  {config.data.model === "not_configured"
+                    ? "No language model is configured."
+                    : `Model ${config.data.model_name}, route ${config.data.model_route}`}
+                  {config.data.model === "replay" && " (recorded responses only)"}
+                </p>
+              </div>
+            </details>
             {config.data.mailbox && <MailboxLine mailbox={config.data.mailbox} />}
           </CardContent>
         </Card>

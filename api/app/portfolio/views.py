@@ -50,12 +50,12 @@ from app.triage import tiers
 from app.workflow import OPEN_STAGES, STAGE_LABELS
 
 UNKNOWN = filters.UNKNOWN
-TIER_LABELS: dict[str, str] = {**tiers.WORDS, "not_triaged": "Not yet triaged"}
+TIER_LABELS: dict[str, str] = {**tiers.WORDS, "not_triaged": "No tier recorded"}
 SCORE_STATE_LABELS: dict[str, str] = {
     ScoreState.SCORED: "Scored",
     ScoreState.NEEDS_INFORMATION: "Needs information",
     ScoreState.DECLINE_SUGGESTED: "Decline suggested",
-    "not_triaged": "Not yet triaged",
+    "not_triaged": "No score status recorded",
 }
 NOT_TRIAGED: Queue = {"triaged": "false"}
 _EARLIER_TIERS = (Tier.ATTRACTIVE, Tier.CAUTION, Tier.ADVERSE)

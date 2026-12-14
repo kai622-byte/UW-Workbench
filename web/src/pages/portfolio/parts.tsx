@@ -9,7 +9,7 @@ import type { Indications, PortfolioQuery, QueueParams, Ratio } from "@/lib/api"
 import { formatNumber } from "@/lib/format";
 import { cn } from "@/lib/utils";
 
-import { percent, queueLink } from "./filters";
+import { percent, useQueueLink } from "./filters";
 
 /** A count, as a link to the work queue showing the submissions behind it. */
 export function CountLink({
@@ -26,12 +26,13 @@ export function CountLink({
   label: string;
   className?: string;
 }) {
+  const linkToQueue = useQueueLink(bar);
   // Nothing to open. (Under a bar filter that excludes the row, the row's own filter
   // could otherwise open submissions the bar left out.)
   if (count === 0) return <span className={cn("tabular-nums text-faint", className)}>0</span>;
   return (
     <Link
-      to={queueLink(bar, queue)}
+      to={linkToQueue(queue)}
       className={cn("link tabular-nums", className)}
       aria-label={`${formatNumber(count)} ${label}: open in the work queue`}
     >
@@ -106,8 +107,8 @@ export function SyntheticNote({ count, total }: { count: number; total?: number 
     <p className="flex flex-wrap items-center gap-2 text-sm text-muted-foreground">
       <Tag>Synthetic history</Tag>
       {total !== undefined && count === total
-        ? "Every submission here is from the synthetic closed history, standing in for an outcome import."
-        : `${formatNumber(count)} of these submissions are from the synthetic closed history, standing in for an outcome import.`}
+        ? count === 1 ? "This submission is synthetic." : `All ${formatNumber(count)} submissions are synthetic.`
+        : `Includes ${formatNumber(count)} synthetic historical ${count === 1 ? "submission" : "submissions"}.`}
     </p>
   );
 }
