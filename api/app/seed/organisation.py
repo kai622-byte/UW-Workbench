@@ -53,6 +53,10 @@ def _email(name: str) -> str:
     return f"{name.lower().replace(' ', '.')}@{EMAIL_DOMAIN}"
 
 
+# The first active person with each set of roles represents it in the demo.
+DEMO_LOGIN_ORDER = {_email(name): index for index, (name, *_) in enumerate(USERS)}
+
+
 def seed_organisation(db: Session) -> tuple[Organisation, dict[str, User]]:
     organisation = Organisation(name=ORGANISATION[0], slug=ORGANISATION[1])
     db.add(organisation)

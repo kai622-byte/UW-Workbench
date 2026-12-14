@@ -1,5 +1,6 @@
-import { expect, test, type Browser, type Page } from "@playwright/test";
-import { everyonesQueue, openTopic } from "./helpers";
+import { expect, test } from "@playwright/test";
+
+import { asPerson, everyonesQueue, openTopic } from "./helpers";
 
 /*
  * The depth contract's machinery (Part 1): the brief after the administrator moves
@@ -8,19 +9,7 @@ import { everyonesQueue, openTopic } from "./helpers";
  * a file that changed since it was opened, refused and reloaded.
  */
 
-async function signIn(page: Page, name: string) {
-  await page.goto("/");
-  await page.getByText(name, { exact: true }).click();
-  await expect(page.getByRole("navigation", { name: "Main" })).toBeVisible();
-}
-
 const UUID = /[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}/;
-
-async function asPerson(browser: Browser, name: string): Promise<Page> {
-  const page = await (await browser.newContext()).newPage();
-  await signIn(page, name);
-  return page;
-}
 
 test("the brief is written for the day after today moves forward", async ({ browser }) => {
   const admin = await asPerson(browser, "Rowan Castellane");
@@ -148,7 +137,7 @@ test("an action on a file that changed since it was opened is refused and reload
 
   // Someone else adds a note to the same file after it was opened. Wait for the API to
   // have saved it: the words typed in the note box would match on screen before then.
-  const second = await asPerson(browser, "Halima Osei");
+  const second = await asPerson(browser, "Dexter Lindgren");
   await second.goto(file);
   await openTopic(second, "Activity");
   await second.getByLabel("Note").fill("Called the broker");

@@ -2,7 +2,7 @@ import { fileURLToPath } from "node:url";
 
 import { expect, test } from "@playwright/test";
 
-import { everyonesQueue, signIn } from "./helpers";
+import { everyonesQueue, openRolePicker, signIn } from "./helpers";
 
 /*
  * Runs against a freshly deployed app with the seeded synthetic book and no language
@@ -26,6 +26,28 @@ test("the API answers with its database and document storage", async ({
   expect(health).toMatchObject({ status: "ok", database: "ok" });
   // "ok" is Blob Storage on Azure; "local" is a folder, when rehearsing on a laptop.
   expect(["ok", "local"]).toContain(health.storage);
+});
+
+test("sign-in offers four main roles and one choice per role when expanded", async ({ page }) => {
+  const { choices, more } = await openRolePicker(page);
+  await expect(page.getByRole("heading", { name: "Choose a role", level: 1 })).toBeVisible();
+  await expect(more).toHaveAttribute("aria-expanded", "false");
+  await expect(page.getByRole("button")).toHaveCount(5);
+  const visible = [];
+  for (const { name, button } of choices) {
+    if (await button.isVisible()) visible.push(name);
+  }
+  expect(visible.sort()).toEqual(["Constance Achterberg", "Margarethe Oyelaran", "Priya Venkataraman", "Silas Thorvaldsen"]);
+
+  await more.press("Enter");
+  await expect(more).toHaveAttribute("aria-expanded", "true");
+  expect(choices).toHaveLength(8);
+  await expect(page.getByRole("button")).toHaveCount(choices.length + 1);
+  for (const { name, email, button } of choices) {
+    await expect(button).toBeVisible();
+    await expect(page.getByText(name)).toHaveCount(0);
+    await expect(page.getByText(email)).toHaveCount(0);
+  }
 });
 
 test("an underwriter sees the seeded work queue and a submission", async ({
@@ -218,7 +240,7 @@ test("light or dark is saved on the account and kept for the sign-in page", asyn
   const theme = () =>
     page.evaluate(() => document.documentElement.dataset.theme);
   await page.emulateMedia({ colorScheme: "light" });
-  await signIn(page, "Halima Osei");
+  await signIn(page, "Wendeline Marchetti");
   const account = page.getByRole("button", { name: /Account settings/ });
   await account.click();
   const choice = page.getByLabel("Theme");
@@ -245,11 +267,11 @@ test("light or dark is saved on the account and kept for the sign-in page", asyn
 
   // Signed out, the sign-in page keeps the last choice made in this browser.
   await page.getByRole("button", { name: "Sign out" }).click();
-  await expect(page.getByText(/Development sign-in/)).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Choose a role" })).toBeVisible();
   await expect.poll(theme).toBe("dark");
 
   // Leave the account as it was.
-  await page.getByText("Halima Osei", { exact: true }).click();
+  await signIn(page, "Wendeline Marchetti");
   await account.click();
   await page.getByLabel("Theme").selectOption({ label: "Match my device" });
   await expect(page.getByLabel("Theme")).toHaveValue("device");

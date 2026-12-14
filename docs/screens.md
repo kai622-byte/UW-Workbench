@@ -31,6 +31,14 @@ The navy theme (the owner, 20 November 2026). A navy top bar with the product an
 
 ## 1. The shell
 
+### Demo sign-in
+
+“Choose a role” offers one button per access category. Show the underwriter, underwriting manager, configuration approver and configuration owner in that order. Each button has the organisation's current role title, a short description of the work and a right arrow. “More roles” expands to show the remaining choices. Leave personal names and email addresses off the picker.
+
+Choosing a role signs in immediately as its demo account. The top bar shows the signed-in person's name. Signing out returns to the four choices with “More roles” closed. See plan section 14, point 77.
+
+### Signed in
+
 ```
 ┌──────────────────────────────────────────────────────────────────────────────────────┐
 │ Workbench   Queue  Intake  Clearance  Portfolio  <owner title> view  Approvals        │  each entry appears

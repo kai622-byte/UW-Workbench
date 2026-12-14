@@ -24,7 +24,7 @@ You need Docker.
 docker compose up --build
 ```
 
-Then open <http://localhost:5173> and pick a user to sign in as. The first start creates the database, applies the migrations and seeds 50 submissions. Later starts keep the data.
+Then open <http://localhost:5173> and choose a role. The first start creates the database, applies the migrations and seeds 50 submissions. Later starts keep the data.
 
 To read emails and documents the API needs a language model. Put your own Anthropic API key in a file named `.env` in the repository root (it is git-ignored; never commit a key):
 
@@ -47,19 +47,22 @@ To stop: `docker compose down`. To delete the data as well: `docker compose down
 
 If a port is taken, set `WEB_PORT`, `API_PORT`, `DB_PORT` or `BLOB_PORT` before starting.
 
-### Who you can sign in as
+### Choose a demo role
 
-Sign-in is a development login with no password. It is replaced by Microsoft Entra ID sign-in (OpenID Connect) in production readiness (plan section 12).
+Choose one of the first four roles below, or open **More roles** for the other four. Selecting a role signs you in immediately. To switch roles, open your name in the top bar and sign out.
 
-| User | Role | Can |
+| Role | Demo account | Examples of work |
 |---|---|---|
-| Priya Venkataraman, Tobias Ferreira, Halima Osei | Underwriter | Read, assign work to themselves, add notes, upload and resolve emails, confirm or correct extracted values |
-| Dexter Lindgren | Underwriting assistant | Read, add notes, upload and resolve emails, confirm or correct extracted values |
-| Constance Achterberg | Underwriting manager | All of the assistant's, plus assign to any underwriter, delete anyone's uploaded email, and list users |
-| Ignatius Bello | Pricing actuary | Read |
-| Rowan Castellane | Administrator | Read, list users |
+| Underwriter | Priya Venkataraman | Review submissions and decide whether to hand them off for rating |
+| Underwriting manager | Constance Achterberg | Assign submissions and track the team's work |
+| Head of the profit centre | Silas Thorvaldsen | Review the portfolio and approve or return proposed changes |
+| Chief underwriting officer | Margarethe Oyelaran | Set portfolio targets and submit changes to the appetite guide |
+| Underwriting assistant | Dexter Lindgren | Resolve intake and clearance issues and check extracted values |
+| Pricing actuary | Ignatius Bello | Review losses and load development and trend factors |
+| Administrator | Rowan Castellane | Manage outside senders and their connections |
+| Technical lead | Wendeline Marchetti | Review suggestions and feedback |
 
-The API enforces these, not the screens. The organisation, people, brokers and insureds are all invented.
+Each role opens one existing demo account. Other underwriters still have their own assignments and activity history. The API enforces permissions. Production sign-in is planned through Microsoft Entra ID (plan section 12).
 
 ## Intake: from a broker's email to a reviewed submission
 
@@ -138,7 +141,7 @@ The test set is 72 documents from 24 synthetic submissions (2,710 labelled value
 
 `main` has a standing link on Azure, to open on a phone or laptop with nothing to install. A lane in progress is reviewed on the stack in its own Conductor workspace (the Run button), which starts in seconds; it gets an Azure link only when you ask for one, since a build takes about half an hour. Every link is behind a gate: you sign in with your Microsoft account first, and only the accounts named in `infra/azure/setup-review-gate.sh` get through.
 
-- **What you see.** After the gate, the workbench with the 50 seeded synthetic submissions. The `main` link also takes in the sample broker emails on its first start and reads them with Claude, so the review screen has real extracted documents to look at. Then pick any of the synthetic users above; there is no second password. Never real data.
+- **What you see.** After the gate, choose a demo role without a second password. The workbench has 50 seeded synthetic submissions. The `main` link also takes in the sample broker emails on its first start and reads them with Claude, so the review screen has extracted documents to look at. Use synthetic data only.
 - **It sleeps when nobody uses it.** The first visit after a quiet spell takes up to a minute while it wakes; after that it is quick.
 - **Where the link appears.** Every push to `main` updates `uw-workbench-main`; a lane's branch (`m2a-clearance`, or `kai622-byte/m2a-clearance` with the owner's prefix) gets `uw-workbench-m2a` only when the workflow is run by hand on it (`gh workflow run review-link.yml --ref <branch>`, or "Run workflow" on the Actions tab). Deleting the branch removes its link, if it has one, database, document folder and any mailbox job. The link is shown in the GitHub Actions run summary ("Review link").
 - **The model key** goes only to the links named in the `REVIEW_MODEL_KEY_LINKS` repository variable (`main` when unset; a lane is added when its work order says it calls the model). Test copies never get it.

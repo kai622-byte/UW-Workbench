@@ -700,7 +700,7 @@ if [ -n "${GITHUB_STEP_SUMMARY:-}" ] && [ "$TWIN" = false ]; then
     echo
     echo "$URL"
     echo
-    echo "Built from commit \`$SHA\`. Sign in with your Microsoft account at the gate, then pick any of the synthetic demo users (no password); the README lists what each role can do. It sleeps when unused and wakes on the next visit, which takes up to a minute."
+    echo "Built from commit \`$SHA\`. Sign in with your Microsoft account, then choose a demo role. Open **More roles** for the other choices. No second password is needed. The workbench sleeps when unused and can take up to a minute to wake."
     echo
     echo "$READING"
     echo
