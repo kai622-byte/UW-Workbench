@@ -212,8 +212,11 @@ function renderQueue(path = "/queue") {
 const lastQueueRequest = () =>
   requests.filter((url) => url.pathname === "/api/submissions").at(-1)!.searchParams;
 
+const optionsButton = () => screen.getByRole("button", { name: /^View options/ });
+const compactHidden = "office,underwriter,time_in_stage,industry_type,sic_code,stage";
+
 describe("WorkQueuePage", () => {
-  it("opens on the To work tab and lists its submissions, two columns hidden", async () => {
+  it("opens To work with seven columns and the optional controls folded", async () => {
     renderQueue();
     expect(await screen.findByText("Insured 1 LLC")).toBeInTheDocument();
     expect(screen.getByText("2 submissions")).toBeInTheDocument();
@@ -223,13 +226,10 @@ describe("WorkQueuePage", () => {
     expect(screen.getByRole("button", { name: "Arriving 1" }).querySelector('[data-mark="waiting"]')).not.toBeNull();
     expect(screen.getByRole("button", { name: "To work 2" }).querySelector("[data-mark]")).toBeNull();
 
-    // Assigned to and Time in stage open hidden, so a row fits on one line; an underwriter
-    // sees the office the work came from.
     const headers = screen.getAllByRole("columnheader").map((h) => h.textContent);
-    expect(headers).toEqual([
-      "Score", "Tier", "Likelihood to bind", "Insured", "Broker", "Office", "Lines", "Industry type", "SIC code",
-      "Effective", "Stage",
-    ]); // prettier-ignore
+    expect(headers).toEqual(["Score", "Tier", "Likelihood to bind", "Insured", "Broker", "Lines", "Effective"]);
+    expect(optionsButton()).toHaveAttribute("aria-expanded", "false");
+    expect(screen.queryByRole("button", { name: "Export" })).not.toBeInTheDocument();
 
     const first = within(screen.getAllByRole("row")[1]!);
     // The reference is not a second line under the name: it is heard after the link, and
@@ -240,7 +240,7 @@ describe("WorkQueuePage", () => {
     expect(first.getByText("SUB-2026-00001")).toHaveClass("sr-only");
     expect(first.getByText("Aldergate Risk Partners")).toHaveAttribute("title", "Aldergate Risk Partners");
     expect(first.getByText("Dec 1, 2026")).toBeInTheDocument();
-    expect(first.getByText("Triaged")).toBeInTheDocument();
+    expect(first.queryByText("Triaged")).not.toBeInTheDocument();
     expect(first.queryByText("Priya Venkataraman")).not.toBeInTheDocument();
   });
 
@@ -268,17 +268,16 @@ describe("WorkQueuePage", () => {
     const user = userEvent.setup();
     renderQueue();
     await screen.findByText("Insured 1 LLC");
+    await user.click(optionsButton());
     await user.click(screen.getByText("Columns"));
     await user.click(screen.getByRole("checkbox", { name: "Assigned to" }));
     expect(screen.getByRole("columnheader", { name: "Assigned to" })).toBeInTheDocument();
     expect(within(screen.getAllByRole("row")[1]!).getByText("Priya Venkataraman")).toBeInTheDocument();
     expect(screen.queryByRole("columnheader", { name: "Time in stage" })).not.toBeInTheDocument();
-    // The address keeps the choice: the one still hidden, then nothing once back to the
-    // default, then "none" once every column shows.
-    expect(address().get("hide")).toBe("time_in_stage");
+    expect(address().get("hide")).toBe("office,time_in_stage,industry_type,sic_code,stage");
     await user.click(screen.getByRole("checkbox", { name: "Assigned to" }));
     expect(address().get("hide")).toBeNull();
-    for (const name of ["Assigned to", "Time in stage"]) {
+    for (const name of ["Assigned to", "Time in stage", "Office", "Industry type", "SIC code", "Stage"]) {
       await user.click(screen.getByRole("checkbox", { name }));
     }
     expect(address().get("hide")).toBe("none");
@@ -313,6 +312,7 @@ describe("WorkQueuePage", () => {
     ];
     renderQueue();
     await screen.findByText("Insured 1 LLC");
+    await user.click(optionsButton());
     await user.selectOptions(screen.getByRole("combobox", { name: "Saved views" }), "v1");
     await waitFor(() => expect(lastQueueRequest().get("underwriter_id")).toBeNull());
     expect(address().get("underwriter")).toBe("anyone");
@@ -320,6 +320,8 @@ describe("WorkQueuePage", () => {
     expect(screen.getByRole("columnheader", { name: "Assigned to" })).toBeInTheDocument();
     // Applied, it is the view in use.
     expect(screen.getByRole("combobox", { name: "Saved views" })).toHaveValue("v1");
+    await user.click(optionsButton());
+    expect(optionsButton()).toHaveTextContent("Old view");
   });
 
   it("reads a view saved under the first column defaults with those three columns hidden", async () => {
@@ -329,6 +331,7 @@ describe("WorkQueuePage", () => {
     ];
     renderQueue();
     await screen.findByText("Insured 1 LLC");
+    await user.click(optionsButton());
     await user.selectOptions(screen.getByRole("combobox", { name: "Saved views" }), "v2");
     await waitFor(() => expect(address().get("hide")).toBe("office,underwriter,time_in_stage"));
     expect(screen.queryByRole("columnheader", { name: "Office" })).not.toBeInTheDocument();
@@ -338,11 +341,12 @@ describe("WorkQueuePage", () => {
     const user = userEvent.setup();
     renderQueue();
     await screen.findByText("Insured 1 LLC");
+    await user.click(optionsButton());
     await user.click(screen.getByRole("button", { name: "Save this view" }));
     await user.type(screen.getByRole("textbox", { name: "Name of the view" }), "Mine");
     await user.click(screen.getByRole("button", { name: "Save" }));
     await waitFor(() => expect(saved).toHaveLength(1));
-    expect(saved[0]!.state).toMatchObject({ underwriter: "u1", hide: "underwriter,time_in_stage" });
+    expect(saved[0]!.state).toMatchObject({ underwriter: "u1", hide: compactHidden });
   });
 
   it("shows the queue, everyone's, when the filters cannot be loaded", async () => {
@@ -372,6 +376,8 @@ describe("WorkQueuePage", () => {
       expect(screen.getByRole("combobox", { name: "Assigned to" })).toHaveValue("anyone");
       expect(screen.queryByRole("option", { name: "Assigned to me" })).not.toBeInTheDocument();
       expect(screen.queryByRole("columnheader", { name: "Office" })).not.toBeInTheDocument();
+      expect(screen.getByRole("columnheader", { name: "Industry type" })).toBeInTheDocument();
+      expect(screen.getByRole("columnheader", { name: "Stage" })).toBeInTheDocument();
     } finally {
       filters.underwriters = before;
     }
@@ -393,6 +399,8 @@ describe("WorkQueuePage", () => {
       "Effective", "Stage", "Assigned to", "Time in stage",
     ]); // prettier-ignore
     const first = within(screen.getAllByRole("row")[1]!);
+    expect(first.getByText("HVAC")).toBeInTheDocument();
+    expect(within(screen.getAllByRole("row")[2]!).getByText("unknown: no SIC code")).toBeInTheDocument();
     expect(first.getByText("Priya Venkataraman")).toBeInTheDocument();
     expect(first.getByText("3h")).toBeInTheDocument();
     expect(screen.getAllByText("Unassigned").length).toBeGreaterThan(0);
@@ -416,7 +424,7 @@ describe("WorkQueuePage", () => {
     const first = within(screen.getAllByRole("row")[1]!);
     expect(first.getByText("50")).toBeInTheDocument();
     // A 50 no reading of the documents stands behind says so.
-    expect(first.getByText("not read yet")).toBeInTheDocument();
+    expect(first.getByText("Playbook unchecked")).toBeInTheDocument();
     // The submission's tier in its own fill, with its word.
     expect(first.getByText("Considered")).toHaveAttribute("data-tier", "considered");
     expect(first.getByText("Considered")).toHaveClass("bg-tier-considered", "text-tier-ink");
@@ -435,7 +443,6 @@ describe("WorkQueuePage", () => {
     expect(lines).toHaveAttribute("title", "Property: Undesirable, General liability: Preferred");
     expect(linesExportText(rows[0]!)).toBe("Property (Undesirable); General liability (Preferred)");
     expect(first.getByText("Above average")).toHaveAttribute("title", expect.stringContaining("bound 7 of 31"));
-    expect(first.getByText("HVAC")).toBeInTheDocument();
     // Hovering the score shows its reasons, one list for each reading.
     await userEvent.setup().hover(first.getByText("50"));
     const tooltip = await screen.findByRole("tooltip");
@@ -449,8 +456,9 @@ describe("WorkQueuePage", () => {
     expect(second.getByText("Needs info")).toHaveAttribute("aria-hidden");
     expect(second.getByText("Needs information")).toHaveClass("sr-only");
     expect(second.getByText("Unknown")).toHaveAttribute("data-tier", "none");
-    expect(second.getByText("unknown: no SIC code")).toBeInTheDocument();
-    expect(second.queryByText("not read yet")).not.toBeInTheDocument();
+    expect(second.queryByText("Playbook unchecked")).not.toBeInTheDocument();
+    fireEvent.keyDown(first.getByText("50"), { key: "Escape" });
+    expect(screen.queryByRole("tooltip")).not.toBeInTheDocument();
   });
 
   it("draws a line whose tier is unknown as its code in plain words, and says so", async () => {
@@ -497,7 +505,7 @@ describe("WorkQueuePage", () => {
       rows.pop();
     }
     expect(scoreExportText(kept)).toBe("72 (earlier structure)");
-    expect(scoreExportText(rows[0]!)).toBe("50 (not read yet)");
+    expect(scoreExportText(rows[0]!)).toBe("50 (Playbook unchecked)");
   });
 
   it("lists every line's decline reason on hovering \"decline suggested\"", async () => {
@@ -598,6 +606,43 @@ describe("WorkQueuePage", () => {
     expect(screen.getByText("Waiting on broker", { selector: "span" })).toBeInTheDocument();
   });
 
+  it("keeps the count and selection when switching between history and active work", async () => {
+    const user = userEvent.setup();
+    const before = tabs;
+    tabs = [...before, { key: "bound", label: "Bound", count: 3 }, { key: "closed", label: "Closed", count: 5 }];
+    try {
+      renderQueue("/queue?tab=closed");
+      const select = await screen.findByRole("combobox", { name: "History and all files" });
+      expect(select).toHaveDisplayValue("Closed 5");
+      await user.selectOptions(select, "bound");
+      expect(lastQueueRequest().get("tab")).toBe("bound");
+      expect(select).toHaveDisplayValue("Bound 3");
+      await user.selectOptions(select, "all");
+      expect(lastQueueRequest().has("tab")).toBe(false);
+      expect(address().get("tab")).toBe("all");
+      expect(select).toHaveDisplayValue("All 12");
+      await user.click(screen.getByRole("button", { name: "To work 2" }));
+      expect(select).toHaveValue("");
+      expect(await screen.findByText("Insured 1 LLC")).toBeInTheDocument();
+    } finally {
+      tabs = before;
+    }
+  });
+
+  it("preserves a portfolio return link while refining and clearing a queue", async () => {
+    const user = userEvent.setup();
+    currentMe = { ...me, permissions: [...me.permissions, "portfolio:read"] };
+    const source = "/portfolio/over-time?by=quarter";
+    renderQueue(`/queue?returnTo=${encodeURIComponent(source)}&triaged=false`);
+    await screen.findByText("Insured 1 LLC");
+    expect(screen.getByText("No triage result recorded")).toBeVisible();
+    await user.selectOptions(screen.getByRole("combobox", { name: "Line of business" }), "property");
+    expect(screen.getByRole("link", { name: "Back to Portfolio" })).toHaveAttribute("href", source);
+    await user.click(screen.getByRole("button", { name: "Clear filters" }));
+    expect(screen.getByRole("link", { name: "Back to Portfolio" })).toHaveAttribute("href", source);
+    expect(screen.queryByText("No triage result recorded")).not.toBeInTheDocument();
+  });
+
   it("filters through the API and can clear the filters", async () => {
     const user = userEvent.setup();
     renderQueue();
@@ -639,6 +684,7 @@ describe("WorkQueuePage", () => {
     ];
     renderQueue();
     await screen.findByText("Insured 1 LLC");
+    await userEvent.setup().click(optionsButton());
     await screen.findByRole("option", { name: "No search" });
     const box = screen.getByLabelText("Search insured or reference");
     const savedViews = screen.getByRole("combobox", { name: "Saved views" });
@@ -719,6 +765,7 @@ describe("WorkQueuePage", () => {
     expect(document.getElementById("more-filters")).toHaveAttribute("hidden");
 
     expect(screen.getByRole("checkbox", { name: "Choose every row on this page" })).toBeInTheDocument();
+    expect(screen.getByRole("columnheader", { name: "Office" })).toBeInTheDocument();
     const chooseFirst = screen.getByRole("checkbox", { name: "Choose SUB-2026-00001" });
     expect(chooseFirst).toBeInTheDocument();
     await user.click(chooseFirst);
@@ -737,6 +784,7 @@ describe("WorkQueuePage", () => {
     ];
     renderQueue();
     await screen.findByText("Insured 1 LLC");
+    await userEvent.setup().click(optionsButton());
     await screen.findByRole("option", { name: "Old board view" });
 
     const box = screen.getByLabelText("Search insured or reference");
@@ -765,15 +813,16 @@ describe("WorkQueuePage", () => {
 
   it("omits layout when saving a view from a URL that carries layout=board", async () => {
     const user = userEvent.setup();
-    renderQueue("/queue?layout=board");
+    renderQueue("/queue?layout=board&returnTo=%2Fportfolio%2Foverview");
     await screen.findByText("Insured 1 LLC");
 
+    await user.click(optionsButton());
     await user.click(screen.getByRole("button", { name: "Save this view" }));
     await user.type(screen.getByRole("textbox", { name: "Name of the view" }), "Table view");
     await user.click(screen.getByRole("button", { name: "Save" }));
 
     await waitFor(() => expect(saved).toHaveLength(1));
-    expect(saved[0]!.state).toEqual({ underwriter: "u1", hide: "underwriter,time_in_stage" });
+    expect(saved[0]!.state).toEqual({ underwriter: "u1", hide: compactHidden });
     expect(saved[0]!.state).not.toHaveProperty("layout");
   });
 
@@ -797,6 +846,7 @@ describe("WorkQueuePage", () => {
     ];
     renderQueue();
     await screen.findByText("Insured 1 LLC");
+    await user.click(optionsButton());
     await screen.findByRole("option", { name: "My queue (board)" });
 
     const savedViews = screen.getByRole("combobox", { name: "Saved views" });

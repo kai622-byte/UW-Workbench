@@ -24,16 +24,15 @@ function RuleItem({ rule }: { rule: FiredRule }) {
         <span>{rule.name}</span>
         {rule.lines.length > 0 && <span className="text-xs text-faint">{rule.lines.join(", ")}</span>}
       </p>
-      {rule.message && <p className="text-muted-foreground">{rule.message}</p>}
-      {rule.wording && <p className="text-xs text-faint">{rule.wording}</p>}
-      {rule.passage && (
-        <p className="text-xs text-faint">
-          {/* A rules file names a cell and has no text of its own: the text is the cell's
-              name, so it is said once. */}
-          {rule.passage.locator && rule.passage.locator !== rule.passage.text
-            ? `${rule.passage.locator}: “${rule.passage.text}”`
-            : `Passage ${rule.passage.locator ?? `“${rule.passage.text}”`}`}
-        </p>
+      {rule.message && rule.message !== rule.word && <p className="text-muted-foreground">{rule.message}</p>}
+      {(rule.wording || rule.passage) && (
+        <details className="type-meta">
+          <summary className="link w-fit cursor-pointer">Rule and source</summary>
+          {rule.wording && <p>{rule.wording}</p>}
+          {rule.passage && <p>{rule.passage.locator && rule.passage.locator !== rule.passage.text
+            ? `${rule.passage.locator} · “${rule.passage.text}”`
+            : rule.passage.locator ?? rule.passage.text}</p>}
+        </details>
       )}
     </li>
   );
@@ -70,9 +69,9 @@ export function FindingsPanel(props: PanelProps) {
         </CardHeader>
         <CardContent>
           {!f.triaged ? (
-            <p className="text-muted-foreground">Not triaged yet: no rule has been run.</p>
+            <p className="text-muted-foreground">No triage result recorded.</p>
           ) : f.rules.length === 0 ? (
-            <p className="text-muted-foreground">No appetite rule fired.</p>
+            <p className="text-muted-foreground">No appetite rule matched.</p>
           ) : (
             <ul>
               {f.rules.map((rule) => (
@@ -143,17 +142,16 @@ export function FindingsPanel(props: PanelProps) {
         <CardContent className="space-y-2">
           {f.missing.length === 0 ? (
             <Marked kind="done" className="text-muted-foreground">
-              Nothing the rules or the loss history need is missing.
+              The guide has the information it needs. No gaps in loss history.
             </Marked>
           ) : (
             <NoticeList items={f.missing.map((m) => ({ kind: "waiting" as const, text: m.label }))} />
           )}
           {f.proposed_total > 0 && (
             <p className="text-xs text-muted-foreground">
-              {f.proposed_total} value{f.proposed_total === 1 ? " is" : "s are"} proposed and not yet
-              confirmed.{" "}
+              {f.proposed_total} unconfirmed value{f.proposed_total === 1 ? "" : "s"} ·{" "}
               <Link to={`/submissions/${s.id}/review`} className="link">
-                Review them
+                View values and sources
               </Link>
             </p>
           )}
@@ -167,15 +165,11 @@ export function FindingsPanel(props: PanelProps) {
         <CardContent>
           {f.documents.length === 0 ? (
             <Marked kind="done" className="text-muted-foreground">
-              Every document a submission normally carries for its lines has arrived.
+              All expected documents received.
             </Marked>
           ) : (
             <NoticeList items={f.documents.map((d) => ({ kind: "waiting" as const, text: d.label }))} />
           )}
-          <p className="mt-2 text-xs text-faint">
-            Expected: an application, loss runs for each line, and for property a statement of
-            values.
-          </p>
         </CardContent>
       </Card>
       <WebFindingsCard {...props} />

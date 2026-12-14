@@ -1,6 +1,6 @@
 import { expect, test } from "@playwright/test";
 
-import { everyonesQueue, signIn } from "./helpers";
+import { everyonesQueue, openTopic, signIn } from "./helpers";
 
 /*
  * The submission file (docs/screens.md section 12): one topic at a time, Overview first,
@@ -21,7 +21,7 @@ test("one topic at a time, Overview first; the list goes to one and back keeps w
   await expect(page.getByRole("region", { name: "Activity" })).not.toBeAttached();
 
   const topics = page.getByRole("navigation", { name: "Topics" });
-  await topics.getByRole("button", { name: "Activity" }).click();
+  await openTopic(page, "Activity");
   await expect(page.getByRole("region", { name: "Activity" }).getByRole("heading", { name: "Activity" })).toBeInViewport();
   await expect(page).toHaveURL(/topic=activity/);
   await expect(shown).toHaveCount(1);
@@ -34,7 +34,7 @@ test("one topic at a time, Overview first; the list goes to one and back keeps w
   await note.fill("Asked the broker for the loss runs");
   await topics.getByRole("button", { name: "Overview" }).click();
   await expect(note).toBeHidden();
-  await topics.getByRole("button", { name: "Activity" }).click();
+  await openTopic(page, "Activity");
   await expect(note).toHaveValue("Asked the broker for the loss runs");
 
   // Where the band of the chosen topic lies beside its name, the name reaches across to it.
@@ -62,6 +62,7 @@ test("the names stay where they are; a chosen topic's boxes sit beside its name"
   const topics = page.getByRole("navigation", { name: "Topics" });
   await expect(page.getByRole("region", { name: "Overview" })).toBeVisible();
   await findings;
+  await topics.getByRole("button", { name: /^More topics/ }).click();
 
   const namesAt = () =>
     page.evaluate(() => {
@@ -69,7 +70,7 @@ test("the names stay where they are; a chosen topic's boxes sit beside its name"
       const tops = [...nav.querySelectorAll("button")].map((b) => b.getBoundingClientRect().top);
       return { tops, scrolled: nav.scrollTop };
     });
-  let before = (await namesAt()).tops;
+  let before: number[] = [];
   await expect
     .poll(
       async () => {
@@ -158,21 +159,67 @@ test("the names stay where they are; a chosen topic's boxes sit beside its name"
   expect(Math.abs(triage.top - triage.start)).toBeLessThanOrEqual(1);
 });
 
-test("Clearance and Renewal come last in the list; Vehicles is a part of Casualty exposures", async ({ page }) => {
+test("More topics previews on hover, pins on click and keeps the chosen topic visible", async ({ page }) => {
   await signIn(page, "Priya Venkataraman");
   await page.goto(everyonesQueue("tab=in_review"));
   await page.getByRole("table").getByRole("link").first().click();
   await expect(page.getByRole("region", { name: "Overview" })).toBeVisible();
 
   const topics = page.getByRole("navigation", { name: "Topics" });
-  const keys = await topics.locator("button[data-topic]").evaluateAll((buttons) => buttons.map((b) => b.getAttribute("data-topic")));
+  const more = topics.getByRole("button", { name: /^More topics/ });
+  const clearance = topics.locator('[data-topic="clearance"]');
+  const area = page.getByRole("region", { name: "Overview" });
+  const box = await area.boundingBox();
+  await expect(clearance).toBeHidden();
+  await expect(topics.locator('[data-topic="endorsements"]')).toBeVisible();
+  await more.hover();
+  await expect(clearance).toBeVisible();
+  await expect(more).toHaveAttribute("aria-expanded", "true");
+  expect((await area.boundingBox())?.x).toBe(box?.x);
+  await page.mouse.move(0, 0);
+  await expect(clearance).toBeHidden();
+  await more.hover();
+  await expect(clearance).toBeVisible();
+  await more.click();
+  await page.mouse.move(0, 0);
+  await expect(clearance).toBeVisible();
+  const keys = await topics.locator("button[data-topic]:enabled").evaluateAll((buttons) => buttons.map((b) => b.getAttribute("data-topic")));
   expect(keys.slice(-3)).toEqual(["activity", "clearance", "renewal"]);
   expect(keys).not.toContain("vehicles");
-  expect(keys.indexOf("casualty_exposures")).toBe(keys.indexOf("triage") + 1);
+  expect(keys).toContain("casualty_exposures");
 
   await topics.locator('[data-topic="clearance"]').click();
   await expect(page.getByRole("region", { name: "Clearance" })).toBeVisible();
   await expect(page).toHaveURL(/topic=clearance/);
+  await more.click();
+  await expect(more).toHaveAttribute("aria-expanded", "false");
+  await expect(clearance).toBeVisible();
+  await expect(clearance).toHaveAttribute("aria-current", "location");
+  await page.reload();
+  await expect(clearance).toBeVisible();
+  await expect(more).toHaveAttribute("aria-expanded", "false");
+});
+
+test.describe("Topics on a phone", () => {
+  test.use({ hasTouch: true, viewport: { width: 390, height: 844 } });
+
+  test("touch opens More topics without hover and keeps the selected topic when folded", async ({ page }) => {
+    await signIn(page, "Priya Venkataraman");
+    await page.goto(everyonesQueue("tab=in_review"));
+    await page.getByRole("table").getByRole("link").first().tap();
+
+    const topics = page.getByRole("navigation", { name: "Topics" });
+    const more = topics.getByRole("button", { name: /^More topics/ });
+    const activity = topics.getByRole("button", { name: "Activity" });
+    await more.tap();
+    await expect(more).toHaveAttribute("aria-expanded", "true");
+    await activity.tap();
+    await expect(page.getByRole("region", { name: "Activity" })).toBeVisible();
+    await more.tap();
+    await expect(more).toHaveAttribute("aria-expanded", "false");
+    await expect(activity).toHaveAttribute("aria-current", "location");
+    expect(await topics.evaluate((nav) => nav.scrollWidth <= nav.clientWidth)).toBe(true);
+  });
 });
 
 test("files open as tabs, kept on reload; closing the last returns to the queue", async ({ page }) => {

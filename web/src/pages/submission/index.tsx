@@ -16,6 +16,7 @@ import { address, CoveragesTopic, FILE_CARDS } from "./file";
 import { HANDOFF_TOPICS } from "./handoff";
 import { DocumentsPanel } from "./intake";
 import { FileTabs, TopicList, TopicSection, useBoxesBesideName, useFileTabs, useHeight, useShownTopic } from "./layout";
+import { OverviewAttention } from "./overview-attention";
 import { RequestedLines } from "./lines";
 import { BackLink, byKey, hasDataFor, type OverviewCard, type PanelProps, type Topic, type TopicPart } from "./shared";
 import { PROPERTY_CARD, PROPERTY_EXPOSURES_TOPIC } from "./property";
@@ -38,25 +39,30 @@ const OVERVIEW_CARDS: OverviewCard[] = byKey([SCORE_CARD, KEY_FIGURES_CARD, SUMM
 
 function Overview(props: PanelProps) {
   const cards = OVERVIEW_CARDS.filter((c) => !c.shows || c.shows(props.submission));
+  const leading = (c: OverviewCard) => c.key === SCORE_CARD.key || c.key === KEY_FIGURES_CARD.key;
+  const firstCards = cards.filter(leading);
+  const rest = cards.filter((c) => !leading(c));
+  const card = ({ key, card: CardView }: OverviewCard) => (
+    <div key={key} className="mb-4 min-w-0 break-inside-avoid">
+      <CardView {...props} />
+    </div>
+  );
   return (
-    <div className="space-y-6">
-      {/* The cards packed into balanced columns (at least 340px each, three at most, so they always fill the width), so
-          shorter cards stack under each other beside a tall one with no holes. The DOM,
-          and so the reading and focus order, stays the registry's: down, then across. */}
-      <div className="columns-[340px_3] gap-4">
-        {cards.map(({ key, card: CardView }) => (
-          <div key={key} className="mb-4 min-w-0 break-inside-avoid">
-            <CardView {...props} />
-          </div>
-        ))}
+    <div className="space-y-4">
+      <OverviewAttention {...props} />
+      {/* Keep the two readings side by side when they fit. Expanding a summary
+          below them must not shift the figures into a different column. */}
+      <div className={firstCards.length > 1 ? "columns-[340px_2] gap-4" : undefined}>
+        {firstCards.map(card)}
       </div>
+      {rest.length > 0 && <div className="columns-[340px_3] gap-4">{rest.map(card)}</div>}
     </div>
   );
 }
 Overview.queries = (id: string) => OVERVIEW_CARDS.flatMap((c) => c.card.queries?.(id) ?? []);
 
 /**
- * The submission file's topics, down the side in this order. A lane adds its stage's
+ * The file's topics, in the order used within each disclosure. A lane adds its stage's
  * topic with one line here (and its import); the topic lives in the stage's own file.
  * A topic with the same key as an earlier one replaces it in its place (`byKey`).
  * Clearance and Renewal come last: a file read here has most likely been cleared.
@@ -224,6 +230,8 @@ export function SubmissionPage() {
 
       <div className="mt-4 flex flex-col gap-6 md:flex-row md:items-start md:gap-3">
         <TopicList
+          key={id}
+          stage={s.stage}
           topics={TOPICS}
           available={available}
           attention={attention}

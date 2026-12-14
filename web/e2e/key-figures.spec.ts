@@ -61,6 +61,8 @@ test("the key figures stand after the score, each opening its topic with the sam
   // The amount alone: the AI mark's words for a screen reader follow it in the link.
   const amountOf = async (key: string) =>
     (await figure(page, key).getByRole("link").first().innerText()).split("\n")[0]!.trim();
+  const more = card.getByRole("button", { name: "Show limits and exposures" });
+  if (await more.isVisible()) await more.click();
   const asked = await amountOf("general_liability.asked_for");
   const [occurrence] = asked.split(" / ");
   await figure(page, "general_liability.asked_for").getByRole("link").first().click();
@@ -80,6 +82,7 @@ test("the key figures stand after the score, each opening its topic with the sam
 
   // The Score card's days say what they count from (K3a).
   await topic(page, "Overview").click();
+  await overview.getByText("Why this tier and score?").click();
   await expect(overview.getByText(/days from receipt to the effective date/)).toBeVisible();
   expect(fileId(page)).toBeTruthy();
 });

@@ -4,6 +4,7 @@ import { Link, Navigate, Route, Routes } from "react-router";
 import { AppShell } from "@/components/AppShell";
 import { ClearancePage } from "@/pages/Clearance";
 import { Notice } from "@/components/ui/marks";
+import { startPage } from "@/lib/start-page";
 import { useAuth } from "@/lib/auth";
 import { ApprovalsPage } from "@/pages/Approvals";
 import { BriefPage } from "@/pages/Brief";
@@ -30,8 +31,7 @@ export function App() {
   if (!user) {
     return <SignInPage />;
   }
-  // A role that reads no submissions (the technical lead's) starts on its brief.
-  const home = user.permissions.includes("submission:read") ? "/queue" : "/brief";
+  const home = startPage(user);
   return (
     <Routes>
       <Route element={<AppShell />}>

@@ -151,6 +151,6 @@ describe("the map by state or by county", () => {
   it("keeps saying no state is known when nothing places a row", async () => {
     answer = book([chart("state", [{ ...unknown, risks: 3 }])]);
     show();
-    expect(await screen.findByText(/No state is known for any of these rows/)).toBeInTheDocument();
+    expect(await screen.findByText(/State unknown for every row/)).toBeInTheDocument();
   });
 });

@@ -8,7 +8,7 @@
  * Analysis for people: nothing here changes a rule, a weight or a score.
  */
 
-import { keepPreviousData, useQuery } from "@tanstack/react-query";
+import { useQuery } from "@tanstack/react-query";
 
 import { SpreadBar } from "@/components/ui/chart";
 import { Notice, Working } from "@/components/ui/marks";
@@ -18,7 +18,8 @@ import { api, type OperationsBy, type OperationsRow, type PortfolioQuery, type S
 import { formatNumber } from "@/lib/format";
 import { useUrlState } from "@/lib/url-state";
 
-import { FilterBar, useBar } from "./portfolio";
+import { FilterBar } from "./portfolio";
+import { useBar } from "./portfolio/filters";
 import { CountLink, PerIndication, RatioWords, Section, SyntheticNote } from "./portfolio/parts";
 
 const BY: { value: OperationsBy; label: string }[] = [
@@ -53,11 +54,11 @@ function SpreadWords({ spread }: { spread: Spread }) {
 function RestsOn({ spread, bar, what }: { spread: Spread; bar: PortfolioQuery; what: string }) {
   return (
     <span className="whitespace-nowrap text-sm">
-      on <CountLink bar={bar} queue={spread.known.queue} count={spread.known.count} label={`with a time ${what}`} />
+      <CountLink bar={bar} queue={spread.known.queue} count={spread.known.count} label={`with a time ${what}`} /> recorded
       {spread.unknown.count > 0 && (
         <>
           {" "}
-          · unknown <CountLink bar={bar} queue={spread.unknown.queue} count={spread.unknown.count} label={`unknown ${what}`} />
+          · <CountLink bar={bar} queue={spread.unknown.queue} count={spread.unknown.count} label={`unknown ${what}`} /> unknown
         </>
       )}
     </span>
@@ -94,7 +95,6 @@ export function OperationsPage() {
   const result = useQuery({
     queryKey: ["operations", bar, by],
     queryFn: () => api.operations(bar, by),
-    placeholderData: keepPreviousData,
     enabled: ready,
   });
   const o = result.data;
@@ -105,9 +105,8 @@ export function OperationsPage() {
     <div className="space-y-4">
       <h1 className="type-page-title">Operations</h1>
       <p className="measure text-muted-foreground">
-        How long submissions take, from the event record. Days are calendar days, weekends as they fall,
-        with time waiting on the broker taken out and shown apart. A time not recorded is unknown and
-        counted, never nought. Nothing on this page changes a rule, a weight or a score.
+        Times include weekends. We show time waiting for the broker separately.
+        Nothing on this page changes a rule, a weight or a score.
       </p>
       <FilterBar url={url} screen={null} />
       {result.isError ? (
@@ -120,7 +119,7 @@ export function OperationsPage() {
         <div className="space-y-6 animate-enter">
           <SyntheticNote count={o.synthetic} />
           <Section
-            title="From received"
+            title="Time since receipt"
             aside={
               <span className="text-sm text-muted-foreground">
                 <CountLink bar={bar} queue={o.whole.submissions.queue} count={o.whole.submissions.count} label="submissions" />{" "}
@@ -145,7 +144,7 @@ export function OperationsPage() {
                     <TableHead>From</TableHead>
                     <TableHead>To</TableHead>
                     <TableHead className="text-right">Median (middle half)</TableHead>
-                    <TableHead>Rests on</TableHead>
+                    <TableHead>Files with recorded times</TableHead>
                   </TableRow>
                 </TableHeader>
                 <TableBody>
@@ -216,7 +215,7 @@ function MilestoneTable({
             <TableHead className="w-1/4">
               <span className="sr-only">The median and the middle half</span>
             </TableHead>
-            <TableHead>Rests on</TableHead>
+            <TableHead>Files with recorded times</TableHead>
           </TableRow>
         </TableHeader>
         <TableBody>
@@ -272,7 +271,7 @@ function Breakdown({
             <TableHead className="w-40">
               <span className="sr-only">The median and the middle half</span>
             </TableHead>
-            <TableHead>Rests on</TableHead>
+            <TableHead>Files with recorded times</TableHead>
             <TableHead className="text-right">Waited on the broker</TableHead>
             <TableHead className="text-right">Quote rate</TableHead>
             <TableHead className="text-right">Bind rate</TableHead>

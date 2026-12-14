@@ -135,8 +135,13 @@ export function ScoreWords({
 }
 
 /** Beside a 50 that no reading of the file's documents stands behind yet. */
-export function NotReadYet({ className }: { className?: string }) {
-  return <span className={cn("text-xs text-muted-foreground", className)}>not read yet</span>;
+export function NotReadYet({ className, short = false }: { className?: string; short?: boolean }) {
+  const explanation = "Documents haven’t been checked against the playbook.";
+  return (
+    <span className={cn("text-xs text-muted-foreground", className)} title={short ? explanation : undefined}>
+      {short ? "Playbook unchecked" : explanation}
+    </span>
+  );
 }
 
 /** The flag score rests on no reading of the documents under the playbook in force. */
@@ -266,7 +271,7 @@ export function ReasonLists({
                     {submissionId && anchor ? (
                       <Link
                         to={{ pathname: `/submissions/${submissionId}`, search: "?topic=triage", hash: anchor }}
-                        className="hover:underline"
+                        className="link"
                       >
                         {marked ? <ReasonText reason={reason} /> : reason.text}
                       </Link>
@@ -337,6 +342,8 @@ function Decisions({ submission: s, can, onChanged }: PanelProps) {
   const done = (updated?: SubmissionDetail) => {
     setOpen(null);
     void queryClient.invalidateQueries({ queryKey: ["triage", s.id] });
+    void queryClient.invalidateQueries({ queryKey: ["findings", s.id] });
+    void queryClient.invalidateQueries({ queryKey: ["ask", s.id] });
     // A new score can change what may be done next (send on, or move on): ask again.
     if (!updated) void queryClient.invalidateQueries({ queryKey: ["submission", s.id] });
     onChanged(updated);
@@ -413,6 +420,8 @@ function DroppedLines({ submission: s, can, onChanged, triage: t }: PanelProps &
     setOpen(false);
     setLine("");
     void queryClient.invalidateQueries({ queryKey: ["triage", s.id] });
+    void queryClient.invalidateQueries({ queryKey: ["findings", s.id] });
+    void queryClient.invalidateQueries({ queryKey: ["ask", s.id] });
     void queryClient.invalidateQueries({ queryKey: ["submission", s.id] });
     onChanged();
   };
@@ -613,11 +622,8 @@ function fieldWords(field: string): string {
  */
 function RuleSource({ rule }: { rule: RuleApplied }) {
   const { passage, facts } = rule;
-  if (!passage && facts.length === 0) return null;
   const where = passage ? `Passage ${passage.locator ?? passage.text}` : null;
-  const short = [where, facts.length > 0 && `Read: ${facts.map((f) => fieldWords(f.field)).join(", ")}`]
-    .filter(Boolean)
-    .join(" · ");
+  const short = facts.length ? `Based on ${facts.map((f) => fieldWords(f.field)).join(", ")}` : "Rule and source";
   return (
     <details className="group type-meta">
       {/* The summary is the toggle: one line, cut short (the table sizes its cell from
@@ -627,12 +633,14 @@ function RuleSource({ rule }: { rule: RuleApplied }) {
         <span className="min-w-0 truncate">{short}</span>
       </summary>
       <div className="space-y-0.5 pl-4">
+        <p>{rule.wording}</p>
         {where && (
           <p>
             {where}
             {passage?.context ? ` (${passage.context})` : ""}
           </p>
         )}
+        {passage?.locator && passage.text !== passage.locator && <p>{passage.text}</p>}
         {facts.length > 0 && (
           <p>Read: {facts.map((f) => `${fieldWords(f.field)} (${f.status ?? "proposed"})`).join(", ")}</p>
         )}
@@ -651,12 +659,11 @@ function RuleLine({ rule }: { rule: RuleApplied }) {
         ) : (
           <>
             <RuleMark rule={rule} />
-            <span>{declinesLine ? "Suggested: decline this line" : rule.message}</span>
+            {declinesLine ? <span>Suggested: decline this line</span> : rule.message !== rule.word && <span>{rule.message}</span>}
           </>
         )}
         <span className="text-muted-foreground">· {rule.name}</span>
       </p>
-      <p className="text-xs text-muted-foreground">{rule.wording}</p>
       <RuleSource rule={rule} />
     </li>
   );
@@ -724,11 +731,12 @@ function LineRow({ line, weighted, entry, submission, can }: {
 /** Whether the average is weighted by the lines' premiums, and how many are estimates. */
 function weightWords(tier: TierReading): string {
   if (tier.weighted) {
-    return tier.estimates > 0
-      ? `Weighted by each line's expiring premium; ${tier.estimates} of the weights ${tier.estimates === 1 ? "is an estimate" : "are estimates"}.`
-      : "Weighted by each line's expiring premium.";
+    const estimates = tier.estimates === 1 ? "One premium is estimated." : `${tier.estimates} premiums are estimated.`;
+    return "Each line is weighted by its expiring premium." + (tier.estimates > 0 ? ` ${estimates}` : "");
   }
-  return tier.why_not_weighted ? `Each line weighs the same: ${tier.why_not_weighted}.` : "Each line weighs the same.";
+  return tier.why_not_weighted
+    ? `The lines have equal weight because ${tier.why_not_weighted}.`
+    : "The lines have equal weight.";
 }
 
 function EnterValue({ submission, item, can }: { submission: SubmissionDetail; item: Enterable; can: PanelProps["can"] }) {
@@ -742,6 +750,8 @@ function EnterValue({ submission, item, can }: { submission: SubmissionDetail; i
       queryClient.setQueryData(["triage", submission.id], triage);
       void queryClient.invalidateQueries({ queryKey: ["submission", submission.id] });
       void queryClient.invalidateQueries({ queryKey: ["facts", submission.id] });
+      void queryClient.invalidateQueries({ queryKey: ["findings", submission.id] });
+      void queryClient.invalidateQueries({ queryKey: ["ask", submission.id] });
       void queryClient.invalidateQueries({ queryKey: ["submissions"] });
       void queryClient.invalidateQueries({ queryKey: ["activity", submission.id] });
       setValue("");
@@ -837,8 +847,7 @@ export function PremiumEntries({
   return (
     <section className={cn("space-y-2", className)} aria-label="Expiring premiums not given">
       <p className="text-xs text-muted-foreground">
-        Not given yet: a line&apos;s expiring premium, which weighs the line in the appetite tier and is used for
-        nothing else. It may be your own estimate.
+        Enter the expiring premium if known. Mark an estimate as estimated. This only affects the line’s weight in the appetite tier.
       </p>
       {entries.map((item) => (
         <EnterValue key={item.path} submission={submission} item={item} can={can} />
@@ -859,12 +868,19 @@ function TierSection(props: PanelProps & { triage: Triage }) {
         <TierWords tier={tier?.tier ?? "none"} />
         {tier && <p className="measure">{tier.words}</p>}
       </div>
-      {tier && <p className="text-muted-foreground">{weightWords(tier)}</p>}
+      {tier && (
+        <details className="type-body">
+          <summary className="link w-fit cursor-pointer">How the lines are weighted</summary>
+          <p>{weightWords(tier)}</p>
+          <p>Expiring premiums only affect the weight of each line in the appetite tier.</p>
+        </details>
+      )}
       <p className="text-muted-foreground">
         Industry type{" "}
         {t.industry ? (
           <span className="text-foreground">
-            {t.industry.name} <span className="text-faint">· {t.industry.segment}</span>
+            {t.industry.name}
+            {t.industry.name !== t.industry.segment && <span className="text-faint"> · {t.industry.segment}</span>}
           </span>
         ) : (
           <span className="text-foreground">unknown: {firstLower(t.industry_missing ?? "")}</span>
@@ -901,7 +917,6 @@ function TierSection(props: PanelProps & { triage: Triage }) {
           Left out of the average: {tier.left_out.map((x) => `${x.label.toLowerCase()} (${x.why})`).join(", ")}
         </p>
       )}
-      <p className="text-xs text-faint">The expiring premium weighs a line in the average and is used for nothing else.</p>
       <DroppedLines {...props} triage={t} />
       {t.submission_rules.length > 0 && (
         <div className="space-y-1">
@@ -1065,8 +1080,8 @@ function LikelihoodToBindSection({ likelihood: w }: { likelihood: LikelihoodToBi
             <p>{w.words}</p>
             <p className="text-muted-foreground">
               {w.in_score
-                ? "Part of the score: the hit ratio is ticked in the score settings."
-                : "Shown beside the score; not part of it."}
+                ? "The score includes a hit ratio component."
+                : "The broker’s hit ratio does not affect this score."}
             </p>
             <p className="text-xs text-faint">
               Quotes from {formatDate(w.since)} to {formatDate(w.until)}, from recorded outcomes.
@@ -1075,19 +1090,16 @@ function LikelihoodToBindSection({ likelihood: w }: { likelihood: LikelihoodToBi
               {w.days_to_effective_date === null
                 ? "Days to the effective date: unknown"
                 : `${w.days_to_effective_date} days from receipt to the effective date`}
-              <span className="block text-xs text-faint">
-                {w.model?.evaluated && w.model.inputs.some((i) => i.name === "days_to_effective_date")
-                  ? "Read by the likelihood model."
-                  : "Shown as context."}
-              </span>
+              {w.model?.evaluated && w.model.inputs.some((i) => i.name === "days_to_effective_date") && (
+                <span className="block text-xs text-faint">Used to estimate likelihood to bind.</span>
+              )}
             </p>
             {w.model && <ModelInputs model={w.model} />}
           </div>
           {w.records.length > 0 && (
             <div className="min-w-0 flex-[3_1_420px] space-y-1">
               <p className="text-xs text-faint">
-                Hit ratio by broker, office and industry type.{" "}
-                {w.model?.evaluated ? "The likelihood model reads its own inputs, listed beside." : "The likelihood to bind reads the broker's."}
+                {w.model?.evaluated ? "Hit ratios for comparison" : "Likelihood to bind uses the broker’s record."}
               </p>
               <RecordsTable records={w.records} caption="Hit ratio by broker, office and industry type" />
             </div>
@@ -1134,7 +1146,10 @@ export function TriagePanel(props: PanelProps) {
   // A reason's link leads here with the evidence's place in the address.
   useEffect(() => {
     if (!triage.data || !location.hash) return;
-    document.getElementById(location.hash.slice(1))?.scrollIntoView({ block: "start" });
+    const evidence = document.getElementById(location.hash.slice(1));
+    const source = evidence?.querySelector("details");
+    if (location.hash.startsWith("#rule-") && source) source.open = true;
+    evidence?.scrollIntoView({ block: "start" });
   }, [triage.data, location.hash]);
 
   if (triage.isPending) return <Working>Loading the score…</Working>;
@@ -1175,30 +1190,33 @@ export function TriagePanel(props: PanelProps) {
             </div>
             <ScoreFeedback scoreId={score.id} given={t.my_feedback} />
           </div>
-          <p className="type-meta">
-            {score.state === "scored" ? "scored" : "triaged"} under appetite guide v{t.appetite_version} and score
+          <details className="type-meta">
+            <summary className="link w-fit cursor-pointer">Versions and assignment</summary>
+            <p>{score.state === "scored" ? "scored" : "triaged"} under appetite guide v{t.appetite_version} and score
             settings v{t.settings_version}
             {t.playbook_version !== null && `, playbook v${t.playbook_version}`}
             {t.likelihood_to_bind?.model?.evaluated && `, likelihood model v${t.likelihood_to_bind.model.number}`}
-            {(!t.appetite_is_current || !t.settings_is_current) && " (newer versions are approved: re-score to use them)"}
-          </p>
+            </p>
+            {t.assigned_by && s.assigned_underwriter && (
+              <p>
+                Assigned to {s.assigned_underwriter.name} by assignment rule {t.assigned_by.rule_ordinal}
+                {t.assigned_by.rule && <span> ({t.assigned_by.rule})</span>}
+              </p>
+            )}
+          </details>
+          {(!t.appetite_is_current || !t.settings_is_current) && (
+            <p className="type-body">Newer versions are available. This score uses the previous settings or guide.</p>
+          )}
           {score.state === "decline_suggested" && (
             <p className="text-muted-foreground">
-              Every requested line that is not N/A is Undesirable for this class, or a rule suggests declining the
-              submission. Nothing is declined until a person decides.
+              The appetite guide suggests declining this submission. You can review the reasons below before deciding.
             </p>
           )}
           {score.state === "needs_information" && (
             <p className="text-muted-foreground">
-              A rule that could suggest a decline cannot be evaluated until{" "}
-              {t.missing.map((m) => firstLower(m.label)).join(", ") || "the missing values"} arrive. It is not ranked
-              until then, or until a manager sends it on with a reason.
-            </p>
-          )}
-          {t.assigned_by && s.assigned_underwriter && (
-            <p className="text-muted-foreground">
-              Assigned to {s.assigned_underwriter.name} by assignment rule {t.assigned_by.rule_ordinal}
-              {t.assigned_by.rule && <span className="text-faint"> ({t.assigned_by.rule})</span>}
+              Ranking is on hold. To check for a suggested decline, we need{" "}
+              {t.missing.filter((m) => m.blocks_decline).map((m) => firstLower(m.label)).join(", ") || "more information"}.
+              {" "}The file can still go to review with an authorized override and a recorded reason.
             </p>
           )}
           <Decisions {...props} />
@@ -1267,6 +1285,41 @@ export function TriagePanel(props: PanelProps) {
 }
 TriagePanel.queries = (id: string) => [{ queryKey: ["triage", id], queryFn: () => api.triage(id) }];
 
+/** Keep exceptions and the broker counts visible. The tier calculation and timing
+ * explain the readings but do not call for a decision. Older scores had different reasons. */
+function ScoreReasons({ triage: t, submissionId }: { triage: Triage; submissionId: string }) {
+  const reasons = t.score?.reasons ?? [];
+  if (t.structure === 1) return <ReasonLists reasons={reasons} submissionId={submissionId} marked />;
+  const detail = (r: Reason) => r.link === "tier" && !r.decline;
+  const likelihood = t.likelihood_to_bind;
+  const days = likelihood?.days_to_effective_date;
+  const visible = reasons.filter((r) => !detail(r) && !(likelihood && r.factor === "likelihood_to_bind"));
+  return (
+    <>
+      <ReasonLists reasons={visible} submissionId={submissionId} marked />
+      <div className="space-y-1">
+        <p className="text-muted-foreground">
+          <Link className="link" to={`/submissions/${submissionId}?topic=triage#likelihood_to_bind`}>Likelihood to bind</Link>
+          {" "}<span className="type-value">{likelihood?.level_words.toLowerCase() ?? "unknown"}</span>
+        </p>
+        {likelihood && <p className="text-body">{likelihood.words}</p>}
+      </div>
+      <details className="space-y-2">
+        <summary className="link w-fit cursor-pointer">Why this tier and score?</summary>
+        <ReasonLists reasons={reasons.filter(detail)} submissionId={submissionId} marked />
+        {t.likelihood_to_bind && (
+          <p className="text-muted-foreground">
+            {days == null ? "Days from receipt to the effective date unknown" : `${days} days from receipt to the effective date`}
+          </p>
+        )}
+        <Link to={`/submissions/${submissionId}?topic=triage#score`} className="link block text-xs">
+          See score components
+        </Link>
+      </details>
+    </>
+  );
+}
+
 /** The three readings on the overview, briefly, with the reasons and the feedback control. */
 function ScoreCard({ submission: s }: PanelProps) {
   const triage = useQuery({ queryKey: ["triage", s.id], queryFn: () => api.triage(s.id) });
@@ -1292,25 +1345,10 @@ function ScoreCard({ submission: s }: PanelProps) {
               <TierWords tier={kept ? t.score.tier : (t.tier?.tier ?? t.score.tier)} />
               <ScoreFeedback scoreId={t.score.id} given={t.my_feedback} />
             </div>
-            {kept ? (
-              <p className="text-muted-foreground">{t.earlier_structure ?? "Worked out under the earlier structure."}</p>
-            ) : (
-              <p className="text-muted-foreground">
-                Likelihood to bind <span className="type-value">{t.likelihood_to_bind?.level_words.toLowerCase() ?? "unknown"}</span>
-              </p>
+            {kept && (
+              <p className="text-muted-foreground">{t.earlier_structure ?? "This score uses earlier scoring rules."}</p>
             )}
-            <ReasonLists reasons={t.score.reasons} submissionId={s.id} marked />
-            {t.likelihood_to_bind && (
-              <p className="text-muted-foreground">
-                {/* From receipt, so it does not move as days pass; the Key figures card counts from today (K3a). */}
-                {t.likelihood_to_bind.days_to_effective_date === null
-                  ? "Days from receipt to the effective date unknown"
-                  : `${t.likelihood_to_bind.days_to_effective_date} days from receipt to the effective date`}
-              </p>
-            )}
-            <Link to={`/submissions/${s.id}?topic=triage`} className="link block text-xs">
-              How the score is worked out
-            </Link>
+            <ScoreReasons triage={t} submissionId={s.id} />
           </>
         )}
       </CardContent>

@@ -43,11 +43,15 @@ test("the views, and a count followed through to the queue", async ({ page }) =>
   await page.getByRole("button", { name: "Producers" }).click();
   await expect(page.getByRole("table", { name: "Producers" })).toBeVisible();
 
-  // One count through to the queue: the bound count on the overview.
+  // The hand-off test can record a new bound outcome between reading the count
+  // and opening the queue. Use the previous quarter's closed history for this comparison.
   await page.getByRole("link", { name: "Overview" }).click();
+  await expect(flow).toBeVisible();
+  await page.getByLabel("Effective date").selectOption("last_quarter");
   const bound = page
     .getByRole("region", { name: "From submissions to bound" })
     .getByRole("link", { name: /^\d+ bound: open in the work queue$/ });
+  await expect(bound).toHaveAttribute("href", /effective_to=/);
   const count = Number((await bound.textContent())!.replace(/,/g, ""));
   expect(count).toBeGreaterThan(0);
   await bound.click();

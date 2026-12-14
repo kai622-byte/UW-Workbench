@@ -320,7 +320,7 @@ describe("ReviewPage", () => {
     expect(row(/Annual revenue/)).toHaveTextContent("$1,250,000");
     expect(row(/Federal tax ID/)).toHaveTextContent("Source not found");
     expect(screen.getByLabelText("Review progress")).toHaveTextContent(
-      "5 values · 1 need attention · 0 confirmed by a person",
+      "5 values · 1 flagged · 0 confirmed by a person",
     );
     expect(screen.getByLabelText("Extraction confidence")).toHaveTextContent(
       "Submission documents: 91% confidence · 4 values, 1 value under 70%" +

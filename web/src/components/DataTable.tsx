@@ -407,12 +407,15 @@ export function SavedViews({
   url,
   statedKeys = NO_STATED_KEYS,
   retiredKeys = NO_RETIRED_KEYS,
+  renderControls,
 }: {
   screen: ViewScreen;
   url: UrlState;
   statedKeys?: StatedKey[];
   /** Query keys removed from the screen, dropped on save, apply and view matching. */
   retiredKeys?: readonly string[];
+  /** A compact toolbar can keep the active view named even when the controls are folded. */
+  renderControls?: (controls: ReactNode, activeName?: string) => ReactNode;
 }) {
   const queryClient = useQueryClient();
   const views = useQuery({ queryKey: ["views", screen], queryFn: () => api.views(screen) });
@@ -446,7 +449,7 @@ export function SavedViews({
     if (name.trim()) save.mutate();
   }
 
-  return (
+  const controls = (
     <div className="inline-flex min-w-0 max-w-full flex-wrap items-center gap-2">
       <NativeSelect
         aria-label="Saved views"
@@ -511,6 +514,7 @@ export function SavedViews({
       )}
     </div>
   );
+  return renderControls ? renderControls(controls, current?.name) : controls;
 }
 
 function viewState(state: Record<string, string>, dropped: ReadonlySet<string>): Record<string, string> {

@@ -647,8 +647,8 @@ def test_one_undesirable_line_stays_scored_and_suggests_declining_that_line(book
     assert lines["commercial_auto"]["tier"] == "preferred"
     texts = [r["text"] for r in worked.factors["reasons"]]
     assert (
-        "General liability: Undesirable, suggested: decline this line (hvac: general_liability 1)"
-        in texts
+        "General liability: Undesirable. The guide suggests declining this line "
+        "(hvac: general_liability 1)" in texts
     )
 
 
@@ -1010,7 +1010,7 @@ def test_a_lines_decline_marks_the_line_and_its_tier_as_one(db: Session, book: B
     worked = book.score(book.submission([GL, AUTO]))
     decline = next(r for r in worked.factors["reasons"] if r.get("decline"))
     assert decline["text"] == (
-        "General liability: Undesirable, suggested: decline this line "
+        "General liability: Undesirable. The guide suggests declining this line "
         "(Considered risks: Undesirable)"
     )
     assert marked(decline) == [

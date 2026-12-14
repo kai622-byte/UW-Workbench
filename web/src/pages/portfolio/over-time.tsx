@@ -6,24 +6,23 @@
  * its submissions in the work queue; a period with nothing to divide by is a gap.
  */
 
-import { keepPreviousData, useQuery } from "@tanstack/react-query";
+import { useQuery } from "@tanstack/react-query";
 
 import { LineChart, type LinePoint } from "@/components/ui/chart";
 import { Notice, Working } from "@/components/ui/marks";
-import { NativeSelect } from "@/components/ui/native-select";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { api, type PortfolioCount, type PortfolioQuery, type Ratio, type SeriesPoint } from "@/lib/api";
 import { formatNumber } from "@/lib/format";
 import type { useUrlState } from "@/lib/url-state";
 
-import { percent, queueLink } from "./filters";
+import { percent, useQueueLink } from "./filters";
 import { CountLink, PerIndication, RatioWords, Section, SyntheticNote } from "./parts";
 
 type UrlState = ReturnType<typeof useUrlState>;
 
 /** A rate's points, each opening the submissions the rate rests on (its denominator). */
 function ratePoints(
-  bar: PortfolioQuery,
+  linkToQueue: ReturnType<typeof useQueueLink>,
   points: SeriesPoint[],
   ratio: (p: SeriesPoint) => Ratio,
   opens: (p: SeriesPoint) => PortfolioCount,
@@ -38,18 +37,17 @@ function ratePoints(
       value: r.value === null ? null : Number(r.value),
       display: r.value === null ? `no ${of}` : percent(r.value),
       detail: `${formatNumber(r.part)} of ${formatNumber(r.whole)} ${of}`,
-      href: count.count > 0 ? queueLink(bar, count.queue) : undefined,
+      href: count.count > 0 ? linkToQueue(count.queue) : undefined,
     };
   });
 }
 
 export function OverTimeView({ bar, url }: { bar: PortfolioQuery; url: UrlState }) {
+  const linkToQueue = useQueueLink(bar);
   const by = url.get("by") === "quarter" ? "quarter" : "month";
-  const options = useQuery({ queryKey: ["portfolio", "filters"], queryFn: api.portfolioFilters });
   const series = useQuery({
     queryKey: ["portfolio", "over-time", bar, by],
     queryFn: () => api.portfolioOverTime(bar, by),
-    placeholderData: keepPreviousData,
   });
   const s = series.data;
   const pct = (v: number) => `${Math.round(v * 100)}%`;
@@ -73,25 +71,7 @@ export function OverTimeView({ bar, url }: { bar: PortfolioQuery; url: UrlState 
             </button>
           ))}
         </div>
-        <label className="flex items-center gap-2">
-          <span className="text-muted-foreground">Underwriter</span>
-          <NativeSelect
-            aria-label="Underwriter"
-            value={url.get("underwriter")}
-            onChange={(event) => url.update({ underwriter: event.target.value })}
-          >
-            <option value="">Everyone</option>
-            <option value="unassigned">Unassigned</option>
-            {options.data?.underwriters.map((u) => (
-              <option key={u.id} value={u.id}>
-                {u.name}
-              </option>
-            ))}
-          </NativeSelect>
-        </label>
-        <p className="text-sm text-muted-foreground">
-          By the effective date. The same as "Assigned to" above; the other filters apply.
-        </p>
+        <p className="text-sm text-muted-foreground">By effective date</p>
       </div>
       {series.isError ? (
         <Notice kind="failed" role="alert">
@@ -107,30 +87,30 @@ export function OverTimeView({ bar, url }: { bar: PortfolioQuery; url: UrlState 
       ) : (
         <>
           <SyntheticNote count={s.synthetic} />
-          <div className="grid gap-4 [grid-template-columns:repeat(auto-fit,minmax(420px,1fr))]">
+          <div className="grid gap-4 [grid-template-columns:repeat(auto-fit,minmax(min(100%,420px),1fr))]">
             <Section title="Quote rate">
-              <p className="text-xs text-faint">Quoted of submissions</p>
+              <p className="text-xs text-faint">Share of submissions quoted</p>
               <LineChart
                 label="Quote rate by period"
-                points={ratePoints(bar, s.points, (p) => p.quote_rate, (p) => p.submissions, "submissions")}
+                points={ratePoints(linkToQueue, s.points, (p) => p.quote_rate, (p) => p.submissions, "submissions")}
                 max={1}
                 format={pct}
               />
             </Section>
             <Section title="Bind rate">
-              <p className="text-xs text-faint">Bound of quoted</p>
+              <p className="text-xs text-faint">Share of quotes bound</p>
               <LineChart
                 label="Bind rate by period"
-                points={ratePoints(bar, s.points, (p) => p.bind_rate, (p) => p.quoted, "quoted")}
+                points={ratePoints(linkToQueue, s.points, (p) => p.bind_rate, (p) => p.quoted, "quoted")}
                 max={1}
                 format={pct}
               />
             </Section>
             <Section title="Share Preferred">
-              <p className="text-xs text-faint">Preferred of triaged</p>
+              <p className="text-xs text-faint">Share of submissions with a recorded tier that are Preferred</p>
               <LineChart
                 label="Share Preferred by period"
-                points={ratePoints(bar, s.points, (p) => p.share_preferred, (p) => p.triaged, "triaged")}
+                points={ratePoints(linkToQueue, s.points, (p) => p.share_preferred, (p) => p.triaged, "with a recorded tier")}
                 max={1}
                 format={pct}
               />
@@ -144,7 +124,7 @@ export function OverTimeView({ bar, url }: { bar: PortfolioQuery; url: UrlState 
                   label: p.label,
                   value: p.submissions.count,
                   display: formatNumber(p.submissions.count),
-                  href: p.submissions.count > 0 ? queueLink(bar, p.submissions.queue) : undefined,
+                  href: p.submissions.count > 0 ? linkToQueue(p.submissions.queue) : undefined,
                 }))}
                 format={(v) => formatNumber(Math.round(v))}
               />
@@ -157,7 +137,7 @@ export function OverTimeView({ bar, url }: { bar: PortfolioQuery; url: UrlState 
                   <TableRow className="hover:bg-transparent">
                     <TableHead>{by === "month" ? "Month" : "Quarter"}</TableHead>
                     <TableHead className="text-right">Submissions</TableHead>
-                    <TableHead className="text-right">Triaged</TableHead>
+                    <TableHead className="text-right">Tier recorded</TableHead>
                     <TableHead className="text-right">Preferred</TableHead>
                     <TableHead className="text-right">Indicated</TableHead>
                     <TableHead className="text-right">Quoted</TableHead>
@@ -199,8 +179,7 @@ export function OverTimeView({ bar, url }: { bar: PortfolioQuery; url: UrlState 
               </Table>
             </div>
             <p className="text-xs text-faint">
-              An indication is counted on its own and never as a quote: the quote and bind rates rest
-              on quoted outcomes. A submission lost after an indication, with no quote, is not a quote.
+              Only recorded quotes count toward quote and bind rates. We count indications separately.
             </p>
             <Undated bar={bar} count={s.without_effective_date} />
           </Section>

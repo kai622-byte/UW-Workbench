@@ -19,6 +19,15 @@ export function topic(page: Page, name: string) {
   return page.getByRole("navigation", { name: "Topics" }).getByRole("button", { name });
 }
 
+/** A topic can be a shortcut for this file or under More topics. */
+export async function openTopic(page: Page, name: string) {
+  const nav = page.getByRole("navigation", { name: "Topics" });
+  await expect(nav).toBeVisible();
+  const item = topic(page, name);
+  if (!(await item.isVisible())) await nav.getByRole("button", { name: /^More topics/ }).click();
+  await item.click();
+}
+
 /** The tab of a part of a topic drawn in parts (Property exposures, by default). */
 export function partTab(page: Page, name: string, of = "Property exposures") {
   return page.getByRole("tablist", { name: of }).getByRole("tab", { name, exact: true });
@@ -26,7 +35,7 @@ export function partTab(page: Page, name: string, of = "Property exposures") {
 
 /** Open a part of a topic drawn in parts: its topic in the list, then its tab. */
 export async function openPart(page: Page, name: string, of = "Property exposures") {
-  await topic(page, of).click();
+  await openTopic(page, of);
   await partTab(page, name, of).click();
   await expect(partTab(page, name, of)).toHaveAttribute("aria-selected", "true");
   return page.getByRole("tabpanel", { name });

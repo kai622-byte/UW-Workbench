@@ -9,6 +9,7 @@ from datetime import UTC, date, datetime, timedelta
 from decimal import Decimal
 from typing import Any
 
+import pytest
 from app import clock
 from app.enums import (
     ActorType,
@@ -42,8 +43,8 @@ from app.models import (
 )
 from app.outside import sources
 from app.outside.workplace_safety import SOURCE, _answer
+from app.risk import ask, outside
 from app.risk import findings as risk_findings
-from app.risk import outside
 from app.risk.grid import loss_grid, policy_years
 from app.rules.values import Reader, Subject
 from app.triage.score import current_score
@@ -340,6 +341,7 @@ def test_what_is_missing_names_states_years_and_documents_for_each_line(db: Sess
     submission = _in_review(db)
     _history(db, submission)
     submission.lines = [Line.GENERAL_LIABILITY.value, Line.PROPERTY.value]
+    submission.dropped_lines = []
     coverage = {k: dict(v) for k, v in (submission.requested_coverage or {}).items()}
     coverage.setdefault("general_liability", {})["governing_state"] = "GA"
     coverage.setdefault("property", {}).pop("governing_state", None)
@@ -386,7 +388,47 @@ def test_what_is_missing_names_states_years_and_documents_for_each_line(db: Sess
         db, submission, current_score(db, submission), loss_grid(submission)
     )
     assert found.documents[0].label == "Application, for every line asked for"
+    displayed = risk_findings.findings(
+        db, submission, current_score(db, submission), loss_grid(submission), for_display=True
+    )
+    assert displayed.documents[0].label == "Application for all requested lines"
+    assert displayed.needs_attention == found.needs_attention
     assert len([m for m in found.documents if m.field == "application"]) == 1
+
+
+def test_dropped_line_leaves_the_missing_list_until_restored(
+    db: Session, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    submission = _in_review(db)
+    _history(db, submission)
+    submission.lines = [Line.GENERAL_LIABILITY.value, Line.PROPERTY.value]
+    submission.dropped_lines = []
+    submission.requested_coverage = {}
+    proposed = [
+        Fact(subject_type="submission", field="requested_coverage.property.deductible"),
+        Fact(subject_type="insured", field="sic_code"),
+    ]
+    monkeypatch.setattr(risk_findings, "_proposed_read", lambda db, submission: proposed)
+    grid = loss_grid(submission)
+    assert grid is not None and Line.PROPERTY in grid.out.lines
+    before = risk_findings.findings(db, submission, None, grid)
+    assert {m.kind for m in before.missing if m.line == Line.PROPERTY} == {
+        "governing_state",
+        "loss_run_year",
+    }
+    assert any(m.line == Line.PROPERTY for m in before.documents)
+    assert any(m.field == proposed[0].field for m in before.missing)
+
+    submission.dropped_lines = [{"line": Line.PROPERTY.value, "reason": "Placed elsewhere"}]
+    after = risk_findings.findings(db, submission, None, grid)
+    assert all(m.line != Line.PROPERTY for m in after.missing + after.documents)
+    assert all(m.line != Line.PROPERTY for m in ask.missing(db, submission))
+    assert any(m.line == Line.GENERAL_LIABILITY for m in after.missing)
+    assert [m.field for m in after.missing if m.kind == "proposed_value"] == ["sic_code"]
+    assert after.proposed_total == before.proposed_total
+
+    submission.dropped_lines = []
+    assert risk_findings.findings(db, submission, None, grid) == before
 
 
 def test_the_findings_topic_reads_what_triage_found(

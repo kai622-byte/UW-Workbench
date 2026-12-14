@@ -87,7 +87,7 @@ test("the queue shows the tier, each line in its tier's colour, the score and th
   }
   // The score, with "not read yet" when no reading stands behind it, and the likelihood to bind.
   await expect(row.locator("td").first()).toContainText(/\d+/);
-  if (file.flags_read === false) await expect(row.getByText("not read yet")).toBeVisible();
+  if (file.flags_read === false) await expect(row.getByText("Playbook unchecked")).toBeVisible();
   await expect(row.getByText(file.likelihood_to_bind ?? "unknown", { exact: true })).toBeVisible();
 });
 
@@ -235,6 +235,7 @@ test("the overview's Score card draws a line and its tier in a reason as one mar
     .getByRole("region", { name: "Overview" })
     .locator("section")
     .filter({ has: page.getByRole("heading", { name: "Score", exact: true, level: 2 }) });
+  await card.getByText("Why this tier and score?").click();
   // Inside the reason's link to its evidence: the line's short name and the tier's word in
   // the tier's colour, with no fill, the words it stands for its hover text and its name.
   const mark = card.getByRole("listitem").getByRole("link").getByRole("img", { name: found.words, exact: true }).first();
@@ -297,7 +298,9 @@ async function twoLineFileWithoutAPremium(page: Page): Promise<Row> {
   );
   expect(list.ok(), await list.text()).toBeTruthy();
   const { items } = (await list.json()) as { items: Row[] };
-  for (const row of items.filter((r) => r.structure === 2 && (r.line_tiers?.length ?? 0) >= 2)) {
+  // The drop-and-restore test edits the first multi-line row in priority order.
+  // Start at the other end so the two people do not change the same file at once.
+  for (const row of items.toReversed().filter((r) => r.structure === 2 && (r.line_tiers?.length ?? 0) >= 2)) {
     const detail = await page.request.get(`/api/submissions/${row.id}`, { headers });
     const { requested_coverage: coverage } = (await detail.json()) as {
       requested_coverage: Record<string, { expiring_premium?: string | null } | undefined>;
@@ -334,7 +337,7 @@ test("a file with two lines shows the three readings apart, and takes an estimat
   // The likelihood to bind with the broker's record.
   const likelihood = triage.locator("#likelihood_to_bind");
   await expect(likelihood.getByRole("heading", { name: "Likelihood to bind" })).toBeVisible();
-  await expect(likelihood.getByText(/Shown beside the score|Part of the score/)).toBeVisible();
+  await expect(likelihood.getByText(/The broker’s hit ratio does not affect this score|The score includes a hit ratio component/)).toBeVisible();
   // No profitability tier on a submission.
   await expect(triage.getByText(/Profitability tier|synthetic table/)).toHaveCount(0);
 

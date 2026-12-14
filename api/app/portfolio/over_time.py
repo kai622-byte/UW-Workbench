@@ -118,7 +118,9 @@ def over_time(
                     start=first,
                     end=last,
                     submissions=_count("submissions", "Submissions", members, queue),
-                    triaged=_count("triaged", "Triaged", triaged, {**queue, "triaged": "true"}),
+                    triaged=_count(
+                        "triaged", "Tier recorded", triaged, {**queue, "triaged": "true"}
+                    ),
                     preferred=_count(
                         "preferred", "Preferred", preferred, {**queue, "tier": "preferred"}
                     ),

@@ -4,7 +4,7 @@ import { fileURLToPath } from "node:url";
 
 import { expect, test, type Locator, type Page } from "@playwright/test";
 
-import { signIn, topic } from "./helpers";
+import { openTopic, signIn } from "./helpers";
 
 /* Runs on the test twin without a model key. Each upload creates a version, so
  * the test opens the version returned by that upload. */
@@ -200,7 +200,7 @@ test("the agent's topic offers the run, and with no model it is refused in words
   await page.goto(`/submissions/${id}`);
   await expect(page.getByRole("heading", { level: 1 })).toBeVisible();
 
-  await topic(page, "Underwriter agent").click();
+  await openTopic(page, "Underwriter agent");
   const panel = page.getByRole("region", { name: "Underwriter agent" });
   await expect(panel.getByText("Not run yet.").first()).toBeVisible();
 

@@ -1223,7 +1223,7 @@ def _reasons(
                         Tier.UNDESIRABLE,
                         row["line"],
                     )
-                    .add(f", suggested: decline this line ({entry['name']})")
+                    .add(f". The guide suggests declining this line ({entry['name']})")
                     .done()
                 )
                 declines.append(

@@ -1,5 +1,5 @@
 import { expect, test, type Browser, type Page } from "@playwright/test";
-import { everyonesQueue } from "./helpers";
+import { everyonesQueue, openTopic } from "./helpers";
 
 /*
  * The depth contract's machinery (Part 1): the brief after the administrator moves
@@ -15,10 +15,6 @@ async function signIn(page: Page, name: string) {
 }
 
 const UUID = /[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}/;
-
-function activity(page: Page) {
-  return page.getByRole("navigation", { name: "Topics" }).getByRole("button", { name: "Activity" });
-}
 
 async function asPerson(browser: Browser, name: string): Promise<Page> {
   const page = await (await browser.newContext()).newPage();
@@ -148,13 +144,13 @@ test("an action on a file that changed since it was opened is refused and reload
   expect(picked, "a file to work outside the clearance pair").toBe(true);
   await expect(first.getByRole("heading", { level: 1 })).toBeVisible();
   const file = first.url();
-  await activity(first).click();
+  await openTopic(first, "Activity");
 
   // Someone else adds a note to the same file after it was opened. Wait for the API to
   // have saved it: the words typed in the note box would match on screen before then.
   const second = await asPerson(browser, "Halima Osei");
   await second.goto(file);
-  await activity(second).click();
+  await openTopic(second, "Activity");
   await second.getByLabel("Note").fill("Called the broker");
   const saved = second.waitForResponse(
     (r) => r.request().method() === "POST" && r.url().endsWith("/notes"),

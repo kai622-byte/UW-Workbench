@@ -1,6 +1,6 @@
 import { expect, test } from "@playwright/test";
 
-import { assignTo, everyonesQueue, fileId, signIn } from "./helpers";
+import { assignTo, everyonesQueue, fileId, openTopic, signIn } from "./helpers";
 
 /*
  * Triage on the seeded book: the seed's triage step scored every
@@ -49,6 +49,7 @@ test("a submission's Triage topic shows the three readings apart", async ({ page
 
   await page.getByRole("navigation", { name: "Topics" }).getByRole("button", { name: "Triage" }).click();
   const topic = page.getByRole("region", { name: "Triage" });
+  await topic.getByText("Versions and assignment").click();
   await expect(topic.getByText(/scored under appetite guide v\d+ and score settings v\d+/)).toBeVisible();
   await expect(topic.getByRole("heading", { name: "Appetite tier" })).toBeVisible();
   await expect(topic.getByRole("heading", { name: "Score", exact: true })).toBeVisible();
@@ -77,6 +78,6 @@ test("a person declines a submission whose decline is suggested, with a reason",
   await confirm.click();
   await expect(page.locator("header").getByText("Declined", { exact: true })).toBeVisible();
 
-  await page.getByRole("navigation", { name: "Topics" }).getByRole("button", { name: "Activity" }).click();
+  await openTopic(page, "Activity");
   await expect(page.getByText(/Every requested line is outside our appetite/)).toBeVisible();
 });

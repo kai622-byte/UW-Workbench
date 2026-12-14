@@ -59,6 +59,7 @@ test("adjust the endorsements, hand off, record quoted then bound", async ({ pag
   await expect(panel.getByText(/Recommended under endorsement rules v\d+/)).toBeVisible();
   const line = panel.getByRole("group").first();
   await expect(line.getByText("Recommended").first()).toBeVisible();
+  await line.getByText("Why this endorsement?").first().click();
   await expect(line.getByText(/^On .+: recommend Endorsement \d+/).first()).toBeVisible();
 
   // Remove the first recommendation, with a reason.

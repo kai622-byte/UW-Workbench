@@ -86,11 +86,15 @@ export function ReviewPage() {
     if (!finished) return;
     void queryClient.invalidateQueries({ queryKey: ["facts", id] });
     void queryClient.invalidateQueries({ queryKey: ["submission", id] });
+    void queryClient.invalidateQueries({ queryKey: ["findings", id] });
+    void queryClient.invalidateQueries({ queryKey: ["ask", id] });
   }, [finished, id, queryClient]);
 
   function reviewed(updated: FactList) {
     queryClient.setQueryData(["facts", id], updated);
     void queryClient.invalidateQueries({ queryKey: ["submission", id] });
+    void queryClient.invalidateQueries({ queryKey: ["findings", id] });
+    void queryClient.invalidateQueries({ queryKey: ["ask", id] });
     void queryClient.invalidateQueries({ queryKey: ["activity", id] });
   }
   const confirmAll = useMutation({
@@ -206,7 +210,7 @@ export function ReviewPage() {
         </div>
         <div className="text-xs text-muted-foreground lg:text-right">
           <p aria-label="Review progress">
-            {all.length} values · {facts.data.needs_attention} need attention ·{" "}
+            {all.length} values · {facts.data.needs_attention} flagged ·{" "}
             {facts.data.counts.confirmed + facts.data.counts.overridden} confirmed by a person
           </p>
           {facts.data.confidence.length > 0 && (

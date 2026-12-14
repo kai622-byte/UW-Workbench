@@ -38,7 +38,7 @@ function IndustryWords({ submission: s }: { submission: SubmissionDetail }) {
     return (
       <>
         {s.industry_type.name}
-        <span className="text-faint"> · {s.industry_type.segment}</span>
+        {s.industry_type.name !== s.industry_type.segment && <span className="text-faint"> · {s.industry_type.segment}</span>}
       </>
     );
   }
@@ -211,16 +211,16 @@ function ConflictsCard({ submission: s }: PanelProps) {
         <CardTitle>Conflicts</CardTitle>
         <Link to={`/submissions/${s.id}/review`} className="link inline-flex items-center gap-1.5">
           <FileText className="size-4" aria-hidden />
-          Review them
+          {count ? "Review conflicts" : "View sources"}
         </Link>
       </CardHeader>
       <CardContent className="space-y-2">
         {count === 0 ? (
-          <Marked kind="done">No values disagree across the documents.</Marked>
+          <Marked kind="done">No conflicting values found.</Marked>
         ) : (
           <>
             <p>
-              {plural(count, "thing")} to check across the documents
+              {plural(count, "conflict")} to check across the documents
             </p>
             <NoticeList
               aria-label="Conflicts across documents"
@@ -232,7 +232,7 @@ function ConflictsCard({ submission: s }: PanelProps) {
           </>
         )}
         <p className="text-xs text-faint">
-          {s.fact_counts.proposed} proposed, {s.fact_counts.confirmed} confirmed,{" "}
+          {s.fact_counts.proposed} unconfirmed, {s.fact_counts.confirmed} confirmed,{" "}
           {s.fact_counts.overridden} corrected values
         </p>
       </CardContent>

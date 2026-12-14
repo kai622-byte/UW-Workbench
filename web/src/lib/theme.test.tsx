@@ -79,6 +79,7 @@ function renderShell() {
 describe("theme", () => {
   it("follows the account, and remembers it in the browser for the sign-in page", async () => {
     renderShell();
+    await userEvent.setup().click(await screen.findByRole("button", { name: /Account settings/ }));
     expect(await screen.findByLabelText("Theme")).toHaveValue("dark");
     await waitFor(() => expect(document.documentElement.dataset.theme).toBe("dark"));
     expect(localStorage.getItem(THEME_KEY)).toBe("dark");
@@ -87,6 +88,7 @@ describe("theme", () => {
   it("saves a new choice on the account", async () => {
     const user = userEvent.setup();
     renderShell();
+    await userEvent.setup().click(await screen.findByRole("button", { name: /Account settings/ }));
     await user.selectOptions(await screen.findByLabelText("Theme"), "Light");
     await waitFor(() => expect(saved).toEqual(["light"]));
     expect(document.documentElement.dataset.theme).toBe("light");
@@ -95,6 +97,7 @@ describe("theme", () => {
 
   it("offers no palette or signal setting, and sets no signal mode on the page", async () => {
     renderShell();
+    await userEvent.setup().click(await screen.findByRole("button", { name: /Account settings/ }));
     await screen.findByLabelText("Theme");
     expect(screen.queryByLabelText("Palette")).not.toBeInTheDocument();
     expect(screen.queryByLabelText("Color-vision-safe exception signals")).not.toBeInTheDocument();

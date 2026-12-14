@@ -6,7 +6,7 @@
  * below the minimum number of quotes.
  */
 
-import { keepPreviousData, useQuery } from "@tanstack/react-query";
+import { useQuery } from "@tanstack/react-query";
 import { Search } from "lucide-react";
 
 import {
@@ -20,6 +20,7 @@ import {
 } from "@/components/DataTable";
 import { matchingRows } from "@/components/table-export";
 import { Input } from "@/components/ui/input";
+import { NativeSelect } from "@/components/ui/native-select";
 import { Unknown } from "@/components/ui/states";
 import { api, type PortfolioQuery, type ProducerQuery, type ProducerRow } from "@/lib/api";
 import { useUrlSearch, type UrlState } from "@/lib/url-state";
@@ -34,15 +35,17 @@ type Of = "brokers" | "offices" | "producers";
 const OF_WORDS: Record<Of, string> = { brokers: "Brokers", offices: "Offices", producers: "Producers" };
 const ONE_WORD: Record<Of, string> = { brokers: "Broker", offices: "Office", producers: "Producer" };
 
+const INDICATION_COLUMNS = ["indicated", "indicated_to_quoted", "indicated_to_bound", "quoted_per_indication"];
 const DEFINITIONS = [
-  ["Quote rate", "quoted of submissions"],
-  ["Bind rate", "bound of quoted, which is the hit ratio for the submissions here"],
-  ["Bound of submissions", "bound of all submissions"],
-  ["Hit ratio (24 months)", "triage's figure for the broker: bound of quoted over the 24 months to today, whatever the period here"],
-  ["Indicated", "submissions with a recorded indication; an indication is never a quote"],
-  ["Indicated to quoted", "of the indications, those that became a quote (indicated to bound likewise)"],
-  ["Quoted per indication", "every quote, for each indication"],
-] as const; // prettier-ignore
+  ["Quote rate", "Share of submissions quoted."],
+  ["Bind rate", "Share of quotes bound in the selected period."],
+  ["Bound of submissions", "Share of all submissions bound."],
+  ["Hit ratio", "Share of the broker’s quotes bound in the last 24 months, regardless of the selected period."],
+  ["Indicated", "Submissions with a recorded indication. An indication alone doesn’t count as a quote."],
+  ["Indicated to quoted", "Share of indications that led to quotes."],
+  ["Indicated to bound", "Share of indications that led to binds."],
+  ["Quoted per indication", "Total quotes divided by total indications."],
+] as const;
 
 function columnsFor(bar: PortfolioQuery, of: Of) {
   const brokers = of === "brokers";
@@ -63,6 +66,7 @@ function columnsFor(bar: PortfolioQuery, of: Of) {
         ]),
     helper.accessor("submissions", {
       header: "Submissions",
+      meta: { numeric: true },
       sortDescFirst: true,
       cell: ({ row }) => (
         <CountLink bar={bar} queue={row.original.queue} count={row.original.submissions} label={`submissions from ${row.original.name}`} />
@@ -70,6 +74,7 @@ function columnsFor(bar: PortfolioQuery, of: Of) {
     }),
     helper.accessor("quoted", {
       header: "Quoted",
+      meta: { numeric: true },
       sortDescFirst: true,
       cell: ({ row }) => (
         <CountLink bar={bar} queue={row.original.quoted_queue} count={row.original.quoted} label={`quoted from ${row.original.name}`} />
@@ -77,6 +82,7 @@ function columnsFor(bar: PortfolioQuery, of: Of) {
     }),
     helper.accessor("bound", {
       header: "Bound",
+      meta: { numeric: true },
       sortDescFirst: true,
       cell: ({ row }) => (
         <CountLink bar={bar} queue={row.original.bound_queue} count={row.original.bound} label={`bound from ${row.original.name}`} />
@@ -84,33 +90,38 @@ function columnsFor(bar: PortfolioQuery, of: Of) {
     }),
     helper.accessor("quote_rate", {
       header: "Quote rate",
+      meta: { numeric: true },
       sortDescFirst: true,
       cell: ({ getValue }) => <Rate value={getValue()} none="no submissions" />,
     }),
     helper.accessor("bind_rate", {
-      header: "Bind rate",
+      header: "Bind rate · selected period",
+      meta: { numeric: true, className: "whitespace-normal" },
       sortDescFirst: true,
       cell: ({ getValue }) => <Rate value={getValue()} />,
     }),
     helper.accessor("bound_of_submissions", {
       header: "Bound of submissions",
+      meta: { numeric: true },
       sortDescFirst: true,
       cell: ({ getValue }) => <Rate value={getValue()} none="no submissions" />,
     }),
-    helper.accessor((row) => row.indications?.indicated.count ?? 0, {
+    helper.accessor((row) => row.indications?.indicated.count ?? null, {
       id: "indicated",
       header: "Indicated",
+      meta: { numeric: true },
       enableSorting: false,
       cell: ({ row }) => {
         const i = row.original.indications;
         return i ? (
           <CountLink bar={bar} queue={i.indicated.queue} count={i.indicated.count} label={`indicated from ${row.original.name}`} />
-        ) : null;
+        ) : <Unknown />;
       },
     }),
     helper.accessor((row) => row.indications?.to_quoted.value ?? null, {
       id: "indicated_to_quoted",
       header: "Indicated to quoted",
+      meta: { numeric: true },
       enableSorting: false,
       cell: ({ row }) =>
         row.original.indications ? (
@@ -119,11 +130,12 @@ function columnsFor(bar: PortfolioQuery, of: Of) {
             none="no indications"
             opens={{ bar, part: row.original.indications.indicated_quoted.queue, whole: row.original.indications.indicated.queue, label: `indicated to quoted from ${row.original.name}` }}
           />
-        ) : null,
+        ) : <Unknown />,
     }),
     helper.accessor((row) => row.indications?.to_bound.value ?? null, {
       id: "indicated_to_bound",
       header: "Indicated to bound",
+      meta: { numeric: true },
       enableSorting: false,
       cell: ({ row }) =>
         row.original.indications ? (
@@ -132,20 +144,22 @@ function columnsFor(bar: PortfolioQuery, of: Of) {
             none="no indications"
             opens={{ bar, part: row.original.indications.indicated_bound.queue, whole: row.original.indications.indicated.queue, label: `indicated to bound from ${row.original.name}` }}
           />
-        ) : null,
+        ) : <Unknown />,
     }),
     helper.accessor((row) => row.indications?.quoted_per_indication.value ?? null, {
       id: "quoted_per_indication",
       header: "Quoted per indication",
+      meta: { numeric: true },
       enableSorting: false,
       cell: ({ row }) =>
-        row.original.indications ? <PerIndication bar={bar} indications={row.original.indications} label={`quoted per indication from ${row.original.name}`} /> : null,
+        row.original.indications ? <PerIndication bar={bar} indications={row.original.indications} label={`quoted per indication from ${row.original.name}`} /> : <Unknown />,
     }),
     ...(brokers
       ? [
           helper.accessor((row) => row.hit_ratio?.ratio ?? null, {
             id: "hit_ratio",
-            header: "Hit ratio (24 months)",
+            header: "Hit ratio · last 24 months",
+            meta: { numeric: true, className: "whitespace-normal" },
             enableSorting: false,
             cell: ({ row }) => {
               const h = row.original.hit_ratio;
@@ -184,13 +198,16 @@ export function ProducersView({ bar, url }: { bar: PortfolioQuery; url: UrlState
   const result = useQuery({
     queryKey: ["portfolio", of, bar, query],
     queryFn: () => load(bar, query),
-    placeholderData: keepPreviousData,
   });
+  const indications = url.get("metrics") === "indications";
   const table = useDataTable({
     columns: columnsFor(bar, of),
     data: result.data?.items ?? NO_ROWS,
     url,
     defaultSort: "submissions",
+    defaultHidden: indications
+      ? ["quote_rate", "bind_rate", "bound_of_submissions", "hit_ratio"]
+      : ["bound_of_submissions", ...INDICATION_COLUMNS],
   });
 
   const rate = (v: string | null) => (v === null ? "" : percent(v));
@@ -223,6 +240,14 @@ export function ProducersView({ bar, url }: { bar: PortfolioQuery; url: UrlState
       <TableToolbar
         actions={
           <>
+            <NativeSelect
+              aria-label="Measures"
+              value={indications ? "indications" : ""}
+              onChange={(event) => url.update({ metrics: event.target.value, hide: "", sort: "", order: "", page: "" })}
+            >
+              <option value="">Quote and bind rates</option>
+              <option value="indications">Indications</option>
+            </NativeSelect>
             <ColumnChooser table={table} />
             <ExportButton filename={`portfolio-${of}.csv`} load={exportRows} />
           </>
@@ -257,14 +282,17 @@ export function ProducersView({ bar, url }: { bar: PortfolioQuery; url: UrlState
         </div>
       </TableToolbar>
       {result.data && <SyntheticNote count={result.data.synthetic} />}
-      <dl className="grid grid-cols-[repeat(auto-fit,minmax(min(100%,260px),1fr))] gap-x-6 gap-y-1 text-sm">
-        {DEFINITIONS.filter(([name]) => brokers || !name.startsWith("Hit ratio")).map(([name, words]) => (
-          <div key={name}>
-            <dt className="inline text-foreground">{name}: </dt>
-            <dd className="inline text-muted-foreground">{words}.</dd>
-          </div>
-        ))}
-      </dl>
+      <details>
+        <summary className="link cursor-pointer">How these rates work</summary>
+        <dl className="mt-2 grid grid-cols-[repeat(auto-fit,minmax(min(100%,260px),1fr))] gap-x-6 gap-y-2 text-sm">
+          {DEFINITIONS.filter(([name]) => brokers || name !== "Hit ratio").map(([name, words]) => (
+            <div key={name}>
+              <dt className="type-subheading">{name}</dt>
+              <dd className="text-muted-foreground">{words}</dd>
+            </div>
+          ))}
+        </dl>
+      </details>
       <DataTable
         table={table}
         label={OF_WORDS[of]}

@@ -133,7 +133,9 @@ def _proposed_read(db: Session, submission: Submission) -> list[Fact]:
     )
 
 
-def _missing_documents(db: Session, submission: Submission) -> list[MissingItemOut]:
+def _missing_documents(
+    db: Session, submission: Submission, lines: list[Line], *, for_display: bool
+) -> list[MissingItemOut]:
     arrived = set(
         db.scalars(
             select(Document.type).where(
@@ -160,13 +162,14 @@ def _missing_documents(db: Session, submission: Submission) -> list[MissingItemO
         c.line for c in submission.losses if c.line is not None and c.id not in by_hand
     }
     found: list[MissingItemOut] = []
-    lines = sorted((Line(x) for x in submission.lines), key=list(Line).index)
     # One application serves every line: say so once.
     if lines and DocumentType.APPLICATION not in arrived:
         found.append(
             MissingItemOut(
                 kind="document",
-                label="Application, for every line asked for",
+                label="Application for all requested lines"
+                if for_display
+                else "Application, for every line asked for",
                 field=DocumentType.APPLICATION.value,
             )
         )
@@ -194,15 +197,26 @@ def _missing_documents(db: Session, submission: Submission) -> list[MissingItemO
         found.append(
             MissingItemOut(
                 kind="document",
-                label="Schedule of named insureds, or the broker's list of them",
+                label="List of named insureds"
+                if for_display
+                else "Schedule of named insureds, or the broker's list of them",
                 field=DocumentType.NAMED_INSURED_SCHEDULE.value,
             )
         )
     return found
 
 
-def findings(db: Session, submission: Submission, score: Score | None,
-             grid: Grid | None) -> Findings:  # fmt: skip
+def findings(
+    db: Session,
+    submission: Submission,
+    score: Score | None,
+    grid: Grid | None,
+    *,
+    for_display: bool = False,
+) -> Findings:
+    """Keep source labels stable for summary citations and existing broker requests.
+    The screen can use shorter names for the same gaps without changing those sources.
+    """
     factors = (score.factors or {}) if score else {}
     result = Findings(triaged=score is not None)
     if score is not None:
@@ -221,9 +235,11 @@ def findings(db: Session, submission: Submission, score: Score | None,
         if item["field"] == "score":
             continue
         missing.append(MissingItemOut(kind="field", label=item["label"], field=item["field"]))
-    # Lines with no governing state.
+    # Dropped lines stay on the file and in the loss grid, but leave the missing list (DP10).
+    dropped = submission.dropped
+    lines = [line for line in Line if line.value in submission.lines and line.value not in dropped]
     coverage = submission.requested_coverage or {}
-    for line in sorted((Line(x) for x in submission.lines), key=list(Line).index):
+    for line in lines:
         state = (coverage.get(line.value) or {}).get("governing_state")
         if not state or not str(state).strip():
             missing.append(
@@ -242,7 +258,7 @@ def findings(db: Session, submission: Submission, score: Score | None,
             )
     else:
         for line in grid.out.lines:
-            if line.value not in submission.lines:
+            if line not in lines:
                 continue
             for year in grid.years:
                 if grid.out.cells[line.value][str(year.label)].state == "no_loss_run":
@@ -254,16 +270,20 @@ def findings(db: Session, submission: Submission, score: Score | None,
                         )
                     )
     # Values the rules read that are still proposed.
+    dropped_fields = tuple(f"requested_coverage.{line}." for line in dropped)
     for fact in _proposed_read(db, submission):
+        if fact.field.startswith(dropped_fields):
+            continue
+        status = "unconfirmed" if for_display else "proposed, not confirmed"
         missing.append(
             MissingItemOut(
                 kind="proposed_value",
-                label=f"{field_label(fact.subject_type, fact.field)} is proposed, not confirmed",
+                label=f"{field_label(fact.subject_type, fact.field)} is {status}",
                 field=fact.field,
             )
         )
     result.missing = missing
-    result.documents = _missing_documents(db, submission)
+    result.documents = _missing_documents(db, submission, lines, for_display=for_display)
     result.proposed_total = (
         db.scalar(
             select(func.count())

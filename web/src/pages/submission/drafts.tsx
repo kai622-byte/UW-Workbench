@@ -41,7 +41,7 @@ function AskCard({ ask, s, can }: { ask: Ask; s: SubmissionDetail; can: (action:
     <SectionCard
       level={3}
       title="What is missing"
-      meta={`${plural(ask.missing.length, "thing")} missing now · ${open.length} asked and open`}
+      meta={`${plural(notAsked.length, "item")} to request · ${open.length ? plural(open.length, "open request") : "No open requests"}`}
     >
       {ask.missing.length === 0 && open.length === 0 && (
         <Marked kind="done" className="text-muted-foreground">
@@ -49,7 +49,7 @@ function AskCard({ ask, s, can }: { ask: Ask; s: SubmissionDetail; can: (action:
         </Marked>
       )}
       {open.length > 0 && (
-        <ul className="space-y-1" aria-label="Asked and open">
+        <ul className="space-y-1" aria-label="Open requests">
           {open.map((item) => (
             <li key={item.id} className="flex flex-wrap items-baseline gap-x-3">
               <Marked kind="waiting">{item.label}</Marked>
@@ -62,7 +62,7 @@ function AskCard({ ask, s, can }: { ask: Ask; s: SubmissionDetail; can: (action:
                   disabled={received.isPending}
                   onClick={() => received.mutate(item.id)}
                 >
-                  It came another way: tick off
+                  Mark as received
                 </Button>
               )}
             </li>
@@ -71,7 +71,7 @@ function AskCard({ ask, s, can }: { ask: Ask; s: SubmissionDetail; can: (action:
       )}
       {notAsked.length > 0 && (
         <div className="space-y-1">
-          <p className="type-subheading">Missing, not yet asked</p>
+          <p className="type-subheading">Not yet requested</p>
           <ul className="space-y-0.5 text-body">
             {notAsked.map((m) => (
               <li key={`${m.kind}:${m.field}:${m.line}:${m.label}`}>{m.label}</li>
@@ -81,7 +81,7 @@ function AskCard({ ask, s, can }: { ask: Ask; s: SubmissionDetail; can: (action:
       )}
       {done.length > 0 && (
         <div className="space-y-1">
-          <p className="type-subheading">Ticked off</p>
+          <p className="type-subheading">Resolved</p>
           <ul className="space-y-0.5">
             {done.map((item) => (
               <li key={item.id}>
@@ -136,8 +136,8 @@ function DraftView({ draft, s, can }: { draft: DraftInfo; s: SubmissionDetail; c
       <p className="flex flex-wrap items-baseline gap-x-3">
         <span className="type-subheading">{draft.template_words}</span>
         <span className="type-meta">
-          {draft.created_by ? `by ${draft.created_by}` : "by the scheduled work"}, {formatDateTime(draft.created_at)}
-          {draft.items.length > 0 ? ` · names ${plural(draft.items.length, "thing")}` : ""}
+          {draft.created_by ? `by ${draft.created_by}` : "prepared automatically"}, {formatDateTime(draft.created_at)}
+          {draft.items.length > 0 ? ` · ${plural(draft.items.length, "item")}` : ""}
         </span>
         {draft.copied_at && (
           <Marked kind="done" className="text-muted-foreground">
@@ -149,7 +149,7 @@ function DraftView({ draft, s, can }: { draft: DraftInfo; s: SubmissionDetail; c
         <WrittenByAI model={draft.model} writtenAt={draft.created_at}>
           {text}
           <p className="mt-1 text-xs text-faint">
-            A model worded the opening and the closing; the list of what is missing is written by code.
+            AI wrote the greeting and closing. The requested items come from the file.
           </p>
         </WrittenByAI>
       ) : (
@@ -263,7 +263,7 @@ function DraftsTopic({ submission: s, can }: PanelProps) {
       <SectionCard
         level={3}
         title="Drafts for the broker"
-        meta="to copy into your own mail · the workbench sends nothing"
+        meta="Copy the draft into your email to send it. The workbench does not send email to brokers."
       >
         {user?.permissions.includes("submission:note") && <ContactFollowUp s={s} />}
         {can("copy_draft") && (
@@ -300,7 +300,7 @@ function DraftsTopic({ submission: s, can }: PanelProps) {
             {template === "follow_up" && d.model_configured && (
               <label className="inline-flex items-center gap-2 text-xs">
                 <input type="checkbox" checked={byModel} onChange={(event) => setByModel(event.target.checked)} />
-                Have a model word the opening and closing
+                Use AI for the greeting and closing
               </label>
             )}
             <Button type="submit" variant="outline" disabled={needsReason || write.isPending}>

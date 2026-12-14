@@ -5,8 +5,8 @@
  */
 
 import { useQuery } from "@tanstack/react-query";
-import { RotateCcw } from "lucide-react";
-import type { ReactNode } from "react";
+import { RotateCcw, SlidersHorizontal, X } from "lucide-react";
+import { useState, type ReactNode } from "react";
 import { Navigate, NavLink, useParams } from "react-router";
 
 import { SavedViews, TableToolbar } from "@/components/DataTable";
@@ -15,20 +15,18 @@ import { Input } from "@/components/ui/input";
 import { Notice, Working } from "@/components/ui/marks";
 import { NativeSelect } from "@/components/ui/native-select";
 import { api, type PortfolioQuery } from "@/lib/api";
-import { label } from "@/lib/format";
-import { useUrlState } from "@/lib/url-state";
+import { formatDate, label } from "@/lib/format";
+import { useUrlState, type UrlState } from "@/lib/url-state";
 import { cn } from "@/lib/utils";
 
 import { TIER_WORDS } from "../submission/triage";
-import { BAR_KEYS, barQuery, PERIODS } from "./filters";
+import { BAR_KEYS, PERIODS, periodRange, useBar } from "./filters";
 import { ExposuresView } from "./exposures";
 import { OverTimeView } from "./over-time";
 import { OverviewView } from "./overview";
 import { ProducersView } from "./producers";
-import { TargetsView } from "./targets";
+import { TargetYear, TargetsView } from "./targets";
 import { TeamView } from "./team";
-
-type UrlState = ReturnType<typeof useUrlState>;
 
 export interface PortfolioView {
   key: string;
@@ -45,30 +43,21 @@ const VIEWS: PortfolioView[] = [
   { key: "over-time", label: "Over time", render: (p) => <OverTimeView {...p} /> },
 ];
 
-/** The filter bar as the API reads it, its periods counted from the organisation's
- * today (`app.clock`), which the filter options carry. */
-export function useBar(url: UrlState): { bar: PortfolioQuery; ready: boolean } {
-  const options = useQuery({ queryKey: ["portfolio", "filters"], queryFn: api.portfolioFilters });
-  const today = options.data ? new Date(`${options.data.today}T12:00:00Z`) : undefined;
-  return { bar: barQuery(url, today), ready: !options.isPending };
-}
-
 export function PortfolioPage() {
   const { view } = useParams();
   const url = useUrlState();
   const current = VIEWS.find((v) => v.key === view);
   const { bar, ready } = useBar(url);
-  if (!current) return <Navigate to={`/portfolio/overview${window.location.search}`} replace />;
   const search = url.params.toString();
+  if (!current) return <Navigate to={{ pathname: "/portfolio/overview", search }} replace />;
   return (
     <div className="space-y-4">
       <h1 className="type-page-title">Portfolio</h1>
-      <FilterBar url={url} />
       <nav aria-label="Portfolio views" className="flex flex-wrap gap-0.5">
         {VIEWS.map((v) => (
           <NavLink
             key={v.key}
-            to={`/portfolio/${v.key}${search ? `?${search}` : ""}`}
+            to={{ pathname: `/portfolio/${v.key}`, search }}
             className={({ isActive }) =>
               cn(
                 "rounded-md px-3 py-2",
@@ -80,6 +69,7 @@ export function PortfolioPage() {
           </NavLink>
         ))}
       </nav>
+      <FilterBar url={url} targets={current.key === "targets"} />
       <div className="animate-enter" key={current.key}>
         {ready ? current.render({ bar, url }) : <Working>Loading the portfolio</Working>}
       </div>
@@ -89,30 +79,81 @@ export function PortfolioPage() {
 
 /** The portfolio's filter bar; the Operations page shares it (`screen` names whose saved
  * views it offers, none when the screen has none). */
-export function FilterBar({ url, screen = "portfolio" }: { url: UrlState; screen?: "portfolio" | null }) {
+export function FilterBar({
+  url,
+  screen = "portfolio",
+  targets = false,
+}: {
+  url: UrlState;
+  screen?: "portfolio" | null;
+  targets?: boolean;
+}) {
+  const [expanded, setExpanded] = useState(false);
   const { get, update } = url;
   const options = useQuery({ queryKey: ["portfolio", "filters"], queryFn: api.portfolioFilters });
   const o = options.data;
   const broker = get("broker");
-  const producers = o?.producers.filter((p) => !broker || p.broker_id === broker) ?? [];
-  const offices = o?.offices.filter((p) => !broker || p.broker_id === broker) ?? [];
-  const filtered = BAR_KEYS.some((key) => get(key));
+  const segment = get("segment");
+  const start = o && periodRange("", "", "", new Date(`${o.today}T12:00:00Z`)).effective_from;
+  const keys = targets ? BAR_KEYS.filter((key) => !["period", "from", "to"].includes(key)) : BAR_KEYS;
+  const filtered = keys.some((key) => get(key));
   const set = (changes: Record<string, string>) => update({ ...changes, page: "" });
+  const forBroker = (item: { broker_id: string }) => !broker || item.broker_id === broker;
+  const filters: {
+    key: string;
+    title: string;
+    all: string;
+    options: { id: string; name: string }[] | undefined;
+    clear?: Record<string, string>;
+  }[] = [
+    { key: "broker", title: "Broker", all: "All brokers", options: o?.brokers, clear: { producer: "", office: "" } },
+    { key: "office", title: "Office", all: "All offices", options: o?.offices.filter(forBroker) },
+    { key: "producer", title: "Producer", all: "All producers", options: o?.producers.filter(forBroker) },
+    {
+      key: "segment", title: "Segment", all: "All segments",
+      options: o?.segments.map((id) => ({ id, name: id })), clear: { industry_type: "" },
+    },
+    {
+      key: "industry_type", title: "Industry type", all: "All industry types",
+      options: [
+        ...(o?.industry_types.filter((i) => !segment || i.segment === segment).map((i) => ({ id: i.key, name: i.name })) ?? []),
+        { id: "unknown", name: "Unknown industry type" },
+      ],
+    },
+    {
+      key: "state", title: "Governing state", all: "All states",
+      options: [...(o?.states.map((id) => ({ id, name: id })) ?? []), { id: "unknown", name: "Unknown state" }],
+    },
+    {
+      key: "tier", title: "Tier", all: "Any tier",
+      options: [
+        ...(["preferred", "considered", "na", "undesirable", "none"] as const).map((id) => ({ id, name: TIER_WORDS[id] })),
+        { id: "not_triaged", name: "No tier recorded" },
+      ],
+    },
+    {
+      key: "stage", title: "Stage", all: "Any stage",
+      options: [{ id: "open", name: "Open" }, ...(o?.stages.map((id) => ({ id, name: label(id) })) ?? [])],
+    },
+  ];
+  const active = filters.filter((filter) => get(filter.key));
   return (
     <div className="space-y-2">
       <TableToolbar actions={screen ? <SavedViews screen={screen} url={url} /> : undefined}>
-        <NativeSelect
-          aria-label="Effective date"
-          value={get("period")}
-          onChange={(event) => set({ period: event.target.value })}
-        >
-          {PERIODS.map((p) => (
-            <option key={p.value} value={p.value}>
-              {p.label}
-            </option>
-          ))}
-        </NativeSelect>
-        {get("period") === "custom" && (
+        {targets ? <TargetYear url={url} today={o?.today} /> : (
+          <NativeSelect
+            aria-label="Effective date"
+            value={get("period")}
+            onChange={(event) => set({ period: event.target.value })}
+          >
+            {PERIODS.map((p) => (
+              <option key={p.value} value={p.value}>
+                {!p.value && start ? `Effective ${formatDate(start)} onward` : p.label}
+              </option>
+            ))}
+          </NativeSelect>
+        )}
+        {!targets && get("period") === "custom" && (
           <>
             <Input
               type="date"
@@ -131,51 +172,15 @@ export function FilterBar({ url, screen = "portfolio" }: { url: UrlState; screen
           </>
         )}
         <NativeSelect
-          aria-label="Assigned to"
+          aria-label="Underwriter"
           value={get("underwriter")}
           onChange={(event) => set({ underwriter: event.target.value })}
         >
-          <option value="">Anyone</option>
+          <option value="">All underwriters</option>
           <option value="unassigned">Unassigned</option>
           {o?.underwriters.map((u) => (
             <option key={u.id} value={u.id}>
               {u.name}
-            </option>
-          ))}
-        </NativeSelect>
-        <NativeSelect
-          aria-label="Broker"
-          value={broker}
-          onChange={(event) => set({ broker: event.target.value, producer: "", office: "" })}
-        >
-          <option value="">All brokers</option>
-          {o?.brokers.map((b) => (
-            <option key={b.id} value={b.id}>
-              {b.name}
-            </option>
-          ))}
-        </NativeSelect>
-        <NativeSelect
-          aria-label="Office"
-          value={get("office")}
-          onChange={(event) => set({ office: event.target.value })}
-        >
-          <option value="">All offices</option>
-          {offices.map((p) => (
-            <option key={p.id} value={p.id}>
-              {p.name}
-            </option>
-          ))}
-        </NativeSelect>
-        <NativeSelect
-          aria-label="Producer"
-          value={get("producer")}
-          onChange={(event) => set({ producer: event.target.value })}
-        >
-          <option value="">All producers</option>
-          {producers.map((p) => (
-            <option key={p.id} value={p.id}>
-              {p.name}
             </option>
           ))}
         </NativeSelect>
@@ -191,83 +196,56 @@ export function FilterBar({ url, screen = "portfolio" }: { url: UrlState; screen
             </option>
           ))}
         </NativeSelect>
-        <NativeSelect
-          aria-label="Segment"
-          value={get("segment")}
-          onChange={(event) => set({ segment: event.target.value, industry_type: "" })}
-        >
-          <option value="">All segments</option>
-          {o?.segments.map((s) => (
-            <option key={s} value={s}>
-              {s}
-            </option>
-          ))}
-        </NativeSelect>
-        <NativeSelect
-          aria-label="Industry type"
-          value={get("industry_type")}
-          onChange={(event) => set({ industry_type: event.target.value })}
-        >
-          <option value="">All industry types</option>
-          {o?.industry_types
-            .filter((i) => !get("segment") || i.segment === get("segment"))
-            .map((i) => (
-              <option key={i.key} value={i.key}>
-                {i.name}
-              </option>
-            ))}
-          <option value="unknown">Unknown industry type</option>
-        </NativeSelect>
-        <NativeSelect
-          aria-label="Governing state"
-          value={get("state")}
-          onChange={(event) => set({ state: event.target.value })}
-        >
-          <option value="">All states</option>
-          {o?.states.map((s) => (
-            <option key={s} value={s}>
-              {s}
-            </option>
-          ))}
-          <option value="unknown">Unknown state</option>
-        </NativeSelect>
-        <NativeSelect
-          aria-label="Tier"
-          value={get("tier")}
-          onChange={(event) => set({ tier: event.target.value })}
-        >
-          <option value="">Any tier</option>
-          {(["preferred", "considered", "na", "undesirable", "none"] as const).map((tier) => (
-            <option key={tier} value={tier}>
-              {TIER_WORDS[tier]}
-            </option>
-          ))}
-          <option value="not_triaged">Not yet triaged</option>
-        </NativeSelect>
-        <NativeSelect
-          aria-label="Stage"
-          value={get("stage")}
-          onChange={(event) => set({ stage: event.target.value })}
-        >
-          <option value="">Any stage</option>
-          <option value="open">Open</option>
-          {o?.stages.map((s) => (
-            <option key={s} value={s}>
-              {label(s)}
-            </option>
-          ))}
-        </NativeSelect>
+        <Button variant="outline" size="sm" aria-expanded={expanded} onClick={() => setExpanded(!expanded)}>
+          <SlidersHorizontal aria-hidden />
+          More filters{active.length > 0 && ` (${active.length})`}
+        </Button>
         {filtered && (
           <Button
             variant="ghost"
             size="sm"
-            onClick={() => set(Object.fromEntries(BAR_KEYS.map((key) => [key, ""])))}
+            onClick={() => set(Object.fromEntries(keys.map((key) => [key, ""])))}
           >
             <RotateCcw aria-hidden />
             Reset
           </Button>
         )}
       </TableToolbar>
+      {expanded ? (
+        <div role="group" aria-label="More filters" className="flex flex-wrap gap-2 animate-enter">
+          {filters.map((filter) => (
+            <NativeSelect
+              key={filter.key}
+              aria-label={filter.title}
+              value={get(filter.key)}
+              onChange={(event) => set({ ...filter.clear, [filter.key]: event.target.value })}
+            >
+              <option value="">{filter.all}</option>
+              {filter.options?.map((option) => (
+                <option key={option.id} value={option.id}>{option.name}</option>
+              ))}
+            </NativeSelect>
+          ))}
+        </div>
+      ) : active.length > 0 && (
+        <div role="group" aria-label="Active filters" className="flex flex-wrap gap-2">
+          {active.map((filter) => {
+            const value = filter.options?.find((x) => x.id === get(filter.key))?.name ?? "unknown";
+            return (
+              <Button
+                key={filter.key}
+                variant="outline"
+                size="sm"
+                aria-label={`Remove ${filter.title} filter, ${value}`}
+                onClick={() => set({ [filter.key]: "" })}
+                className="h-auto max-w-full whitespace-normal"
+              >
+                {filter.title} · {value}<X aria-hidden />
+              </Button>
+            );
+          })}
+        </div>
+      )}
       {options.isError && (
         <Notice kind="failed" role="alert">
           Could not load the filters: {options.error.message}

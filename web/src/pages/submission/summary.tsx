@@ -247,7 +247,7 @@ function SummaryCard({ submission: s, can }: PanelProps) {
           <p className="text-muted-foreground">
             {data.model_configured
               ? "No summary has been written yet."
-              : "No language model is configured, so no summary is written."}
+              : "AI summary unavailable here. See Key figures and Findings."}
           </p>
         ) : (
           <>
@@ -260,7 +260,7 @@ function SummaryCard({ submission: s, can }: PanelProps) {
             {sections.rewritten && (
               // written again by the scheduled work after a cited value changed; never silently.
               <p className="text-xs text-faint">
-                Written again by the scheduled work: a value it cited changed ({formatDateTime(sections.rewritten.after)}).
+                Updated automatically after a cited value changed ({formatDateTime(sections.rewritten.after)}).
               </p>
             )}
             <WrittenByAI model={summary.model} writtenAt={summary.written_at}>
@@ -268,15 +268,16 @@ function SummaryCard({ submission: s, can }: PanelProps) {
                 <SummaryBody sections={sections} submissionId={s.id} />
               </div>
             </WrittenByAI>
-            <p className="text-xs text-faint">
-              {data.requested_by ? `Asked for by ${data.requested_by}.` : "Written on entering review."} Each
-              sentence was kept only if its sources exist and its figures equal theirs
-              {sections.limited ? ", and only up to each part's limit" : ""}
-              {sections.dropped > 0
-                ? `; ${sections.dropped} sentence${sections.dropped === 1 ? " was" : "s were"} dropped`
-                : ""}
-              . It recommends nothing.
-            </p>
+            <details className="type-meta">
+              <summary className="link w-fit cursor-pointer">
+                About this summary
+                {sections.dropped > 0 && ` · ${sections.dropped} sentence${sections.dropped === 1 ? " was" : "s were"} dropped`}
+              </summary>
+              <p>{data.requested_by ? `Requested by ${data.requested_by}.` : "Written when review began."} Each
+                sentence cites a source and its figures match the source.
+                {sections.limited && " Each section has a length limit."}
+              </p>
+            </details>
             {user?.permissions.includes("feedback:give") && (
               <FeedbackControl subjectType="summary" subjectId={summary.id} given={data.my_feedback} key={summary.id} />
             )}

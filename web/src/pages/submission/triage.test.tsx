@@ -253,7 +253,7 @@ describe("the Triage topic", () => {
     const submissionTier = within(document.getElementById("tier")!).getByText("Considered");
     expect(submissionTier).toHaveAttribute("data-tier", "considered");
     expect(submissionTier).toHaveClass("bg-tier-considered", "text-tier-ink");
-    expect(screen.getByText("Each line weighs the same: excess has no expiring premium.")).toBeInTheDocument();
+    expect(screen.getByText("The lines have equal weight because excess has no expiring premium.")).toBeInTheDocument();
     // Each line is its code in its tier's colour, as in the queue, the governing state under it;
     // the Tier column beside it writes the word, and the full name is the mark's hover and name.
     const xsMark = screen.getByRole("img", { name: "Excess: Undesirable" });
@@ -298,16 +298,16 @@ describe("the Triage topic", () => {
     expect(gl.getByText("estimated")).toBeInTheDocument();
     expect(gl.getByText(/On general_liability, when the industry type is Restaurants/)).toBeInTheDocument();
     // Where the rule comes from is one line; opened, each value read says proposed or confirmed.
-    const source = gl.getByText(/Read: SIC code$/).closest("details")!;
+    const source = gl.getByText(/Based on SIC code$/).closest("details")!;
     expect(source).not.toHaveAttribute("open");
-    await userEvent.setup().click(within(source).getByText(/Read: SIC code$/));
+    await userEvent.setup().click(within(source).getByText(/Based on SIC code$/));
     expect(source).toHaveAttribute("open");
     expect(within(source).getByText(/Read: SIC code \(proposed\)/)).toBeInTheDocument();
 
     // The score: its components, one counting as 50 with why, two not available yet.
     const score = within(document.getElementById("score")!);
     expect(score.getByText("40")).toBeInTheDocument();
-    expect(score.getAllByText("not read yet").length).toBeGreaterThan(0);
+    expect(score.getAllByText("Documents haven’t been checked against the playbook.").length).toBeGreaterThan(0);
     const hit = within(score.getByText("Hit ratio").closest("tr")!);
     expect(hit.getByText(/not enough history: 3 of the 10 quotes needed/)).toBeInTheDocument();
     expect(within(score.getByText("Likelihood to bind").closest("tr")!).getByText("Not available yet")).toBeInTheDocument();
@@ -322,7 +322,7 @@ describe("the Triage topic", () => {
     // The likelihood to bind, with the broker's record; ticked into the score here.
     const likelihood = within(document.getElementById("likelihood_to_bind")!);
     expect(likelihood.getByText("Not enough history")).toBeInTheDocument();
-    expect(likelihood.getByText(/Part of the score: the hit ratio is ticked/)).toBeInTheDocument();
+    expect(likelihood.getByText(/The score includes a hit ratio component/)).toBeInTheDocument();
     expect(likelihood.getByText("45 days from receipt to the effective date")).toBeInTheDocument();
 
     expect(screen.queryByText(/Profitability tier|Tier 2|synthetic table/)).not.toBeInTheDocument();
@@ -432,6 +432,21 @@ describe("the Triage topic", () => {
     expect(at("extracted")).toBe(true);
     expect(at("cleared")).toBe(true);
     expect(at("triaged", "scored")).toBe(true);
+  });
+
+  it("only names missing values that block the decline check in the ranking message", async () => {
+    answer = {
+      ...triage,
+      score: { ...triage.score!, state: "needs_information" },
+      missing: [
+        { field: "annual_revenue", label: "Annual revenue", rules: 1, blocks_decline: false },
+        { field: "years_in_business", label: "Years in business", rules: 1, blocks_decline: true },
+      ],
+    };
+    renderPanel([]);
+    const message = await screen.findByText(/Ranking is on hold/);
+    expect(message).toHaveTextContent("we need years in business.");
+    expect(message).not.toHaveTextContent("annual revenue");
   });
 
   it("offers no estimated tick on a value that may not be an estimate", async () => {
@@ -566,6 +581,9 @@ describe("the Score card's reasons (plan section 14, point 72)", () => {
     expect(lineMark.className).not.toMatch(/\bbg-tier-|\brounded-chip\b|-my-px/);
     expect(decline).toHaveTextContent(/^GL Undesirable, suggested: decline this line \(Hospitality \(Non-Hotel\/Restaurant\): general liability\)$/);
 
+    const details = screen.getByText("Why this tier and score?");
+    expect(details.closest("details")).not.toHaveAttribute("open");
+    await userEvent.click(details);
     const tier = screen.getByRole("link", { name: TIER });
     expect(tier).toHaveAttribute("href", "/submissions/s1?topic=triage#tier");
     expect(marksIn(tier)).toEqual([
@@ -594,6 +612,7 @@ describe("the Score card's reasons (plan section 14, point 72)", () => {
   it("draws a reason with no marks as its plain sentence", async () => {
     renderScoreCard();
     const text = triage.score!.reasons[1]!.text;
+    await userEvent.click(await screen.findByText("Why this tier and score?"));
     const tier = await screen.findByRole("link", { name: text });
     expect(marksIn(tier)).toEqual([]);
     expect(tier.textContent).toBe(text);
@@ -611,6 +630,7 @@ describe("the Score card's reasons (plan section 14, point 72)", () => {
   ])("draws the whole reason as its plain sentence when a mark is unusable: %s", async (_, marks) => {
     answer = withReasons(reasons(marks));
     renderScoreCard();
+    await userEvent.click(await screen.findByText("Why this tier and score?"));
     const tier = await screen.findByRole("link", { name: TIER });
     expect(marksIn(tier)).toEqual([]);
     expect(tier.textContent).toBe(TIER);

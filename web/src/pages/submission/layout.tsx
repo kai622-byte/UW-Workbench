@@ -5,11 +5,12 @@
  */
 
 import { useQueries } from "@tanstack/react-query";
-import { X } from "lucide-react";
+import { ChevronDown, ChevronRight, X } from "lucide-react";
 import {
   useCallback,
   useEffect,
   useEffectEvent,
+  useId,
   useLayoutEffect,
   useRef,
   useState,
@@ -20,7 +21,7 @@ import {
 import { Link, useLocation, useNavigate, useSearchParams } from "react-router";
 
 import { Marked, Notice } from "@/components/ui/marks";
-import { api, ApiError } from "@/lib/api";
+import { api, ApiError, type Stage } from "@/lib/api";
 import { UrlScope } from "@/lib/url-state";
 import { cn } from "@/lib/utils";
 
@@ -358,6 +359,7 @@ function useBesideBand(reading: string, navRef: RefObject<HTMLElement | null>): 
     const wrapper = document.getElementById(sectionId(reading))?.parentElement;
     const observer = wrapper && typeof ResizeObserver !== "undefined" ? new ResizeObserver(schedule) : null;
     if (wrapper) observer?.observe(wrapper);
+    if (nav?.firstElementChild) observer?.observe(nav.firstElementChild);
     return () => {
       if (frame !== null) cancelAnimationFrame(frame);
       window.removeEventListener("scroll", schedule);
@@ -370,8 +372,90 @@ function useBesideBand(reading: string, navRef: RefObject<HTMLElement | null>): 
   return beside;
 }
 
-/** The list down the side: choosing a topic goes to it; the one being read is selected. */
+/** A brief pointer pause previews the list. Activating the disclosure pins it until closed. */
+function TopicGroup({
+  label,
+  topics,
+  reading,
+  choice,
+}: {
+  label: string;
+  topics: Topic[];
+  reading: string;
+  choice: (topic: Topic) => ReactNode;
+}) {
+  const id = useId();
+  const trigger = useRef<HTMLButtonElement>(null);
+  const timer = useRef<number | undefined>(undefined);
+  const [mode, setMode] = useState<"closed" | "preview" | "pinned">("closed");
+  const open = mode !== "closed";
+  const Chevron = open ? ChevronDown : ChevronRight;
+
+  useEffect(() => () => window.clearTimeout(timer.current), []);
+  useEffect(() => {
+    if (mode === "closed") return;
+    const escape = (event: globalThis.KeyboardEvent) => {
+      if (event.key !== "Escape") return;
+      const button = trigger.current;
+      const inside = button?.parentElement?.contains(document.activeElement);
+      if (inside) button?.focus();
+      if (inside || mode === "preview") setMode("closed");
+    };
+    document.addEventListener("keydown", escape);
+    return () => document.removeEventListener("keydown", escape);
+  }, [mode]);
+
+  // A deep link or a closed disclosure must still name the topic being read.
+  const current = !open && topics.find((topic) => topic.key === reading);
+  return (
+    <>
+      <li
+        className={open ? "max-md:w-full" : undefined}
+        onPointerEnter={(event) => {
+          if (event.pointerType === "mouse" && !open) {
+            timer.current = window.setTimeout(() => setMode("preview"), 280);
+          }
+        }}
+        onPointerLeave={() => {
+          window.clearTimeout(timer.current);
+          setMode((mode) => (mode === "preview" ? "closed" : mode));
+        }}
+      >
+        <button
+          type="button"
+          ref={trigger}
+          className="link flex items-center gap-1 px-3 py-2 md:mr-3"
+          aria-expanded={open}
+          aria-controls={id}
+          onClick={() => {
+            window.clearTimeout(timer.current);
+            setMode(mode === "pinned" ? "closed" : "pinned");
+          }}
+        >
+          {label} ({topics.length})
+          <Chevron className="size-4" aria-hidden />
+        </button>
+        <ul
+          id={id}
+          inert={!open}
+          aria-hidden={!open}
+          onFocus={() => setMode("pinned")}
+          // Reserve the text width even when folded, so the topic cards never shift sideways.
+          className={open
+            ? "animate-enter max-md:flex max-md:flex-wrap max-md:gap-0.5 md:space-y-0.5"
+            : "invisible h-0 overflow-hidden max-md:hidden"
+          }
+        >
+          {topics.filter((topic) => topic !== current).map(choice)}
+        </ul>
+      </li>
+      {current && choice(current)}
+    </>
+  );
+}
+
 export function TopicList(props: {
+  stage: Stage;
   topics: Topic[];
   available: (topic: Topic) => boolean;
   attention: (topic: Topic) => string | null;
@@ -381,57 +465,78 @@ export function TopicList(props: {
 }) {
   const navRef = useRef<HTMLElement>(null);
   const beside = useBesideBand(props.reading, navRef);
+  const priority = ["overview", "findings", "triage", "coverages", "loss_runs", "drafts", "outcomes"];
+  if (props.stage === "in_review") priority.push("endorsements");
+  if (props.stage === "extracted") priority.push("clearance");
+  const available = props.topics.filter(props.available);
+  const unavailable = props.topics.filter((topic) => !props.available(topic));
+  const main = priority.flatMap((key) => available.filter((topic) => topic.key === key));
+  const more: Topic[] = [];
+  for (const topic of available) {
+    if (main.includes(topic)) continue;
+    if (props.attention(topic)) main.push(topic);
+    else more.push(topic);
+  }
+
+  function choice(topic: Topic) {
+    const enabled = available.includes(topic);
+    const why = enabled ? props.attention(topic) : null;
+    const current = enabled && topic.key === props.reading;
+    const joined = current && beside;
+    return (
+      <li key={topic.key} className="flex flex-col">
+        <button
+          type="button"
+          disabled={!enabled}
+          aria-current={current ? "location" : undefined}
+          data-topic={topic.key}
+          data-joined={joined || undefined}
+          title={enabled ? (why ?? undefined) : "Nothing here for this submission"}
+          onClick={() => props.onChoose(topic.key)}
+          // Joined, the button trades its right margin for padding: its words keep the
+          // same width, so nothing re-wraps and no height changes.
+          className={cn(
+            "flex flex-col items-start gap-0.5 rounded-md px-3 py-2 text-left",
+            joined ? "md:mr-0 md:rounded-r-none md:pr-6" : "md:mr-3",
+            current ? "bg-reading font-semibold text-foreground" : "text-body",
+            "hover:text-foreground disabled:cursor-default disabled:text-disabled",
+          )}
+        >
+          {/* A name that can be chosen takes the room of its chosen, heavier form, so
+              choosing it re-wraps no name and moves none below it. */}
+          <span className="grid">
+            <span className="col-start-1 row-start-1">{topic.label}</span>
+            {enabled && (
+              <span aria-hidden data-room className="invisible col-start-1 row-start-1 font-semibold">
+                {topic.label}
+              </span>
+            )}
+          </span>
+          {why && (
+            <Marked kind="waiting" className="text-xs text-muted-foreground">
+              {why}
+            </Marked>
+          )}
+        </button>
+      </li>
+    );
+  }
+
   return (
     <nav
       ref={navRef}
       aria-label="Topics"
-      className="shrink-0 md:sticky md:w-max md:max-w-[212px] md:self-start md:overflow-y-auto"
-      style={{ top: props.top + 16, maxHeight: `calc(100vh - ${props.top + 32}px)` }}
+      className="shrink-0 overflow-y-auto md:sticky md:w-max md:max-w-[212px] md:self-start"
+      style={{ top: props.top + 16, maxHeight: `max(10rem, calc(100vh - ${props.top + 32}px))` }}
     >
-      <ul className="space-y-0.5">
-        {props.topics.map((topic) => {
-          const enabled = props.available(topic);
-          const why = enabled ? props.attention(topic) : null;
-          const current = enabled && topic.key === props.reading;
-          const joined = current && beside;
-          return (
-            <li key={topic.key} className="flex flex-col">
-              <button
-                type="button"
-                disabled={!enabled}
-                aria-current={current ? "location" : undefined}
-                data-topic={topic.key}
-                data-joined={joined || undefined}
-                title={enabled ? (why ?? undefined) : "Nothing here for this submission"}
-                onClick={() => props.onChoose(topic.key)}
-                // Joined, the button trades its right margin for padding: its words keep the
-                // same width, so nothing re-wraps and no height changes.
-                className={cn(
-                  "flex flex-col items-start gap-0.5 rounded-md px-3 py-2 text-left",
-                  joined ? "md:mr-0 md:rounded-r-none md:pr-6" : "md:mr-3",
-                  current ? "bg-reading font-semibold text-foreground" : "text-body",
-                  "hover:text-foreground disabled:cursor-default disabled:text-disabled",
-                )}
-              >
-                {/* A name that can be chosen takes the room of its chosen, heavier form, so
-                    choosing it re-wraps no name and moves none below it. */}
-                <span className="grid">
-                  <span className="col-start-1 row-start-1">{topic.label}</span>
-                  {enabled && (
-                    <span aria-hidden data-room className="invisible col-start-1 row-start-1 font-semibold">
-                      {topic.label}
-                    </span>
-                  )}
-                </span>
-                {why && (
-                  <Marked kind="waiting" className="text-xs text-muted-foreground">
-                    {why}
-                  </Marked>
-                )}
-              </button>
-            </li>
-          );
-        })}
+      <ul className="max-md:flex max-md:flex-wrap max-md:items-start max-md:gap-0.5 md:space-y-0.5">
+        {main.map(choice)}
+        {more.length > 0 && (
+          <TopicGroup label="More topics" topics={more} reading={props.reading} choice={choice} />
+        )}
+        {unavailable.length > 0 && (
+          <TopicGroup label="Unavailable" topics={unavailable} reading={props.reading} choice={choice} />
+        )}
       </ul>
     </nav>
   );

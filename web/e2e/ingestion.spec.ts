@@ -1,6 +1,6 @@
 import { expect, test, type APIRequestContext, type Page } from "@playwright/test";
 
-import { assignTo, fileStage, signIn, topic } from "./helpers";
+import { assignTo, fileStage, sessionOf, signIn, topic } from "./helpers";
 
 /*
  * Ingestion as one replaceable stage. The administrator creates a
@@ -150,6 +150,20 @@ for (const line of LINES) {
       await page.goto(url);
       await expect(fileStage(page, "Triaged")).toBeVisible({ timeout: 3_000 });
     }).toPass({ timeout: 90_000 });
+
+    // Seeded files all have a premises. This auto-only delivery has no property
+    // data and cannot add premises, so all parts of Property exposures are unavailable.
+    if (line === "commercial_auto") {
+      const file = await page.request.get(`/api/submissions/${landed.submission_id}`, {
+        headers: await sessionOf(page, "Priya Venkataraman"),
+      });
+      expect(file.ok(), await file.text()).toBeTruthy();
+      expect(await file.json()).toMatchObject({ lines: [line], locations: [] });
+      const nav = page.getByRole("navigation", { name: "Topics" });
+      await expect(topic(page, "Property exposures")).toBeHidden();
+      await nav.getByRole("button", { name: /^Unavailable/ }).click();
+      await expect(topic(page, "Property exposures")).toBeDisabled();
+    }
 
     // Its values name the product that delivered them, marked as sent without a source.
     await page.goto(`${url}/review`);
