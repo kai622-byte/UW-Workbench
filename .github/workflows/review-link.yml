@@ -80,9 +80,16 @@ jobs:
           echo "Branch $BRANCH: link '${link:-none}'."
           echo "link=$link" >>"$GITHUB_OUTPUT"
 
+  security:
+    needs: name
+    if: github.event_name != 'delete' && needs.name.outputs.link != ''
+    permissions:
+      contents: read
+    uses: ./.github/workflows/security.yml
+
   publish:
     name: Publish the review link
-    needs: name
+    needs: [name, security]
     if: github.event_name != 'delete' && needs.name.outputs.link != ''
     runs-on: ubuntu-latest
     # One build per link at a time; a newer push waits rather than cutting one short,

@@ -84,6 +84,19 @@ bombadil: ## Explore the running stack at random for TIME (default 5m), checking
 
 # -- checks (the same ones CI runs) ----------------------------------------------
 
+.PHONY: audit cso security-tests
+audit: ## Check both lockfiles against published advisories, including development tools
+	bash scripts/ci/dependency-audit.sh
+
+security-tests: ## Exercise the workbench's access and audit controls on the test database
+	uv run --frozen --all-packages pytest -n 4 api/tests/access api/tests/test_auth.py \
+		api/tests/test_ownership.py api/tests/test_schema.py api/tests/test_agent_contract.py \
+		api/tests/test_review_pack.py api/tests/test_submissions.py api/tests/test_security_checks.py
+
+cso: audit ## Run the security review before release (Docker and test PostgreSQL required)
+	bash scripts/ci/cso.sh
+	$(MAKE) security-tests
+
 lint: ## Lint Python and TypeScript
 	uv run python scripts/ci/comment-policy.py
 	uv run ruff check .

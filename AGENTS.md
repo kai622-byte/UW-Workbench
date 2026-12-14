@@ -26,6 +26,8 @@ make tick                   # run the scheduled work now for today (each person'
 make eval                   # accuracy per field from recorded model responses, for one route (CI runs this)
 make eval-record            # same, calling the model for anything not recorded (needs the route's key)
 make check                  # lint + typecheck + test for Python and web (what CI runs)
+make audit                  # check both lockfiles, including development tools, against advisories
+make cso                    # pre-release security checks (Docker and test PostgreSQL required)
 make fmt                    # ruff format and autofix
 cd web && E2E_BASE_URL=http://localhost:8080 pnpm test:e2e   # browser tests against a running stack
 cd web && E2E_BASE_URL=http://localhost:8080 pnpm test:recorded-summary  # stack seeded with --as-of 2026-11-16
