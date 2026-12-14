@@ -3,14 +3,16 @@
 from __future__ import annotations
 
 from fastapi import APIRouter, HTTPException, status
-from sqlalchemy import select
+from sqlalchemy import Select, select
 
 from app.auth.deps import CurrentUser, DbSession
 from app.auth.permissions import permissions_for
 from app.auth.tokens import issue_token
 from app.config import get_settings
+from app.enums import RoleKey
 from app.models import Organisation, User
 from app.schemas import AuthConfig, DevLoginRequest, DevUser, Me, MeUpdate, TokenResponse
+from app.seed.organisation import DEMO_LOGIN_ORDER, ORGANISATION
 
 router = APIRouter(tags=["auth"])
 
@@ -40,19 +42,32 @@ def auth_config() -> AuthConfig:
     return AuthConfig(mode=get_settings().auth_mode)
 
 
+def _demo_accounts() -> Select[User]:
+    """Email identifies a person only within the organisation shown in the picker."""
+    _require_dev_mode()
+    return (
+        select(User)
+        .join(Organisation, User.organisation_id == Organisation.id)
+        .where(User.is_active, Organisation.slug == ORGANISATION[1])
+    )
+
+
 @router.get("/auth/dev-users")
 def dev_users(db: DbSession) -> list[DevUser]:
-    """Seeded users to pick from on the sign-in screen. Development only."""
-    _require_dev_mode()
-    users = db.scalars(select(User).where(User.is_active).order_by(User.name)).all()
-    return [DevUser.model_validate(u) for u in users]
+    """One active demo account per distinct set of roles, in seed order."""
+    users = db.scalars(_demo_accounts().order_by(User.email))
+    # A person with additional roles must never stand in for a single role.
+    choices: dict[frozenset[RoleKey], User] = {}
+    for user in sorted(users, key=lambda u: DEMO_LOGIN_ORDER.get(u.email, len(DEMO_LOGIN_ORDER))):
+        if user.roles:
+            choices.setdefault(frozenset(user.role_keys), user)
+    return [DevUser.model_validate(user) for user in choices.values()]
 
 
 @router.post("/auth/dev-login")
 def dev_login(body: DevLoginRequest, db: DbSession) -> TokenResponse:
     """Sign in as a seeded user by email, with no password. Development only."""
-    _require_dev_mode()
-    user = db.scalar(select(User).where(User.email == body.email.strip().lower(), User.is_active))
+    user = db.scalar(_demo_accounts().where(User.email == body.email.strip().lower()))
     if user is None:
         raise HTTPException(status.HTTP_401_UNAUTHORIZED, "No active user with that email")
     token, expires_at = issue_token(user.id, user.organisation_id)

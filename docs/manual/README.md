@@ -1,5 +1,7 @@
 # User manual
 
+**Sign-in has changed since these screenshots.** Choose a role on the first screen or open **More roles**. The Underwriter button opens Priya Venkataraman's queue. The older walkthrough shows Halima Osei's queue.
+
 A walk-through of the workbench for a new user, as eight slide decks: one for each role. Each deck says what that role can do, how to sign in, and then goes step by step through the screens that role is offered, with a screenshot of each.
 
 | Role (as seeded) | Signed in as | Slides | Open in a browser | Published deck |

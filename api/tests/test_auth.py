@@ -7,7 +7,10 @@ from app.auth.deps import SESSION_HEADER
 from app.auth.tokens import issue_token
 from app.config import get_settings
 from app.enums import RoleKey
+from app.models import Organisation, Role, User, UserRole
 from fastapi.testclient import TestClient
+from sqlalchemy import select
+from sqlalchemy.orm import Session
 
 SignIn = Callable[[str], dict[str, str]]
 
@@ -24,9 +27,62 @@ def test_health(client: TestClient) -> None:
     }
 
 
-def test_seeded_users_cover_the_five_roles(client: TestClient) -> None:
+def test_demo_offers_one_account_for_each_role(client: TestClient) -> None:
     users = client.get("/api/auth/dev-users").json()
+    assert len(users) == len(RoleKey)
+    assert all(len(user["roles"]) == 1 for user in users)
     assert {role["key"] for user in users for role in user["roles"]} == set(RoleKey)
+    choice = next(user for user in users if user["roles"][0]["key"] == RoleKey.UNDERWRITER)
+    assert choice["name"] == "Priya Venkataraman"
+
+
+def test_demo_uses_the_next_active_account_and_current_role_title(
+    client: TestClient, db: Session
+) -> None:
+    priya = db.scalars(select(User).where(User.name == "Priya Venkataraman")).one()
+    priya.is_active = False
+    priya.roles[0].name = "Field specialist"
+    db.flush()
+
+    users = client.get("/api/auth/dev-users").json()
+    assert [u["name"] for u in users if u["roles"][0]["name"] == "Field specialist"] == [
+        "Tobias Ferreira"
+    ]
+    assert client.post("/api/auth/dev-login", json={"email": priya.email}).status_code == 401
+
+
+def test_combined_access_is_a_separate_choice(client: TestClient, db: Session) -> None:
+    priya = db.scalars(select(User).where(User.name == "Priya Venkataraman")).one()
+    role = db.scalars(select(Role).where(Role.key == RoleKey.UNDERWRITING_MANAGER)).one()
+    db.add(UserRole(organisation_id=priya.organisation_id, user_id=priya.id, role_id=role.id))
+    db.flush()
+    db.expire(priya, ["roles"])
+
+    users = client.get("/api/auth/dev-users").json()
+    access = {u["name"]: {r["key"] for r in u["roles"]} for u in users}
+    assert access["Priya Venkataraman"] == {RoleKey.UNDERWRITER, RoleKey.UNDERWRITING_MANAGER}
+    assert access["Tobias Ferreira"] == {RoleKey.UNDERWRITER}
+    assert access["Constance Achterberg"] == {RoleKey.UNDERWRITING_MANAGER}
+
+
+def test_sign_in_cannot_substitute_another_organisations_account(
+    client: TestClient, db: Session
+) -> None:
+    priya = db.scalars(select(User).where(User.name == "Priya Venkataraman")).one()
+    other = Organisation(name="Other Carrier", slug="other")
+    db.add(other)
+    db.flush()
+    duplicate = User(organisation_id=other.id, email=priya.email, name="Other reviewer")
+    role = Role(organisation_id=other.id, key=RoleKey.UNDERWRITER, name="Reviewer", description="")
+    db.add_all([duplicate, role])
+    db.flush()
+    db.add(UserRole(organisation_id=other.id, user_id=duplicate.id, role_id=role.id))
+    priya.is_active = False
+    db.flush()
+
+    users = client.get("/api/auth/dev-users").json()
+    assert all(user["email"] != priya.email for user in users)
+    assert client.post("/api/auth/dev-login", json={"email": priya.email}).status_code == 401
 
 
 def test_sign_in_returns_the_user_with_roles_and_permissions(

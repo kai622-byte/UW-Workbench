@@ -1,17 +1,39 @@
-import { expect, type Page } from "@playwright/test";
+import { expect, type Browser, type Page } from "@playwright/test";
 
-/**
- * Sign in as a seeded person, by name, from the sign-in screen. A test that signs in as
- * more than one person passes `signOutFirst`, which clears the session before.
- */
+import type { DevUser } from "../src/lib/api/account";
+
+/** Read the same role titles as the picker. An organisation may rename its roles. */
+export async function openRolePicker(page: Page) {
+  const [response] = await Promise.all([page.waitForResponse("**/api/auth/dev-users"), page.goto("/")]);
+  expect(response.ok()).toBeTruthy();
+  const users = (await response.json()) as DevUser[];
+  const more = page.getByRole("button", { name: "More roles" });
+  await expect(more).toBeVisible();
+  const choices = users.map(({ name, email, roles }) => {
+    const [role] = roles;
+    if (!role) throw new Error(`No sign-in role for ${name}`);
+    return { name, email, button: page.getByRole("button", { name: role.name, exact: true }) };
+  });
+  return { choices, more };
+}
+
 export async function signIn(page: Page, name: string, { signOutFirst = false } = {}) {
-  if (signOutFirst) {
-    await page.goto("/");
+  if (signOutFirst && page.url() !== "about:blank") {
     await page.evaluate(() => localStorage.removeItem("uw.session.token"));
   }
-  await page.goto("/");
-  await page.getByText(name, { exact: true }).click();
+  const { choices, more } = await openRolePicker(page);
+  const choice = choices.find((user) => user.name === name)?.button;
+  if (!choice) throw new Error(`No sign-in choice for ${name}`);
+  if (!(await choice.isVisible())) await more.click();
+  await choice.click();
+  await expect(page.getByRole("button", { name: `Account settings for ${name}`, exact: true })).toBeVisible();
   await expect(page.getByRole("navigation", { name: "Main" })).toBeVisible();
+}
+
+export async function asPerson(browser: Browser, name: string): Promise<Page> {
+  const page = await (await browser.newContext()).newPage();
+  await signIn(page, name);
+  return page;
 }
 
 /** A topic's button in the open submission file's side list. */

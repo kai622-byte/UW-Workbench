@@ -1,4 +1,6 @@
-import { expect, test, type Browser, type Page } from "@playwright/test";
+import { expect, test, type Page } from "@playwright/test";
+
+import { asPerson } from "./helpers";
 
 /*
  * File status and follow-ups (depth contract 18), the path the owner clicks. The
@@ -13,18 +15,6 @@ import { expect, test, type Browser, type Page } from "@playwright/test";
  */
 
 const LABEL = "File status and follow-ups";
-
-async function signIn(page: Page, name: string) {
-  await page.goto("/");
-  await page.getByText(name, { exact: true }).click();
-  await expect(page.getByRole("navigation", { name: "Main" })).toBeVisible();
-}
-
-async function asPerson(browser: Browser, name: string): Promise<Page> {
-  const page = await (await browser.newContext()).newPage();
-  await signIn(page, name);
-  return page;
-}
 
 async function api<T>(page: Page, path: string, method = "GET", body?: unknown): Promise<T> {
   return page.evaluate(
