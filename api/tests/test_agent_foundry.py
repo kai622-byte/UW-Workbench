@@ -545,3 +545,183 @@ def test_finding_must_name_a_line_in_this_agents_review(
     assert run.status == AgentRunStatus.FAILED
     assert not db.scalar(select(AgentFinding).where(AgentFinding.run_id == run.id))
     assert len(azure.sent) == 3
+
+
+@pytest.mark.parametrize("line", ["property", "commercial_auto"])
+def test_workspace_file_review(
+    db: Session,
+    person: Callable[[RoleKey], User],
+    monkeypatch: pytest.MonkeyPatch,
+    line: str,
+    tmp_path: Path,
+) -> None:
+    from uuid import uuid4
+
+    import httpx
+    from app.databricks import workspace
+    from app.databricks.config import Approval, Target
+    from app.storage import LocalStore
+
+    approved = Approval(
+        name="review",
+        endpoint_id="endpoint",
+        config_version=1,
+        model="gpt-5-2025-08-07",
+        azure_host=HOST,
+        deployment=DEPLOYMENT,
+        effort="high",
+        input_rate="2",
+        output_rate="5",
+    )
+    item = replay_submission(db, lines=(line,))
+    t = Target(
+        organisation=item.organisation_id,
+        workspace="123",
+        host="https://adb-123.1.azuredatabricks.net",
+        app="work",
+        origin="https://work-123.1.azure.databricksapps.com",
+        database="work",
+        endpoint="projects/demo/branches/main/endpoints/primary",
+        pg_host="ep-demo.database.azuredatabricks.net",
+        volume_id=uuid4(),
+        volume="/Volumes/main/demo/originals",
+        runtime=uuid4(),
+        migrator=uuid4(),
+        ai=approved,
+    )
+    sessions = Sessions(db)
+    owner = person(RoleKey.CONFIGURATION_OWNER)
+    user = person(RoleKey.UNDERWRITER)
+    settings.change(db, owner, web_enabled=False)
+    skill_files(db, number=2)
+    monkeypatch.setattr(get_settings(), "auth_mode", "databricks")
+    store = LocalStore(tmp_path)
+    monkeypatch.setattr(work, "get_store", lambda: store)
+    requests = []
+    turns: list[dict[str, Any]] = []
+    configuration = {
+        "config_version": 1,
+        "served_entities": [
+            {
+                "external_model": {
+                    "name": approved.model,
+                    "provider": "openai",
+                    "task": "llm/v1/chat",
+                    "openai_config": {
+                        "openai_api_type": "azure",
+                        "openai_api_base": "https://" + HOST,
+                        "openai_deployment_name": DEPLOYMENT,
+                    },
+                }
+            }
+        ],
+    }
+    interrupt = False
+
+    def respond(req: httpx.Request) -> httpx.Response:
+        sessions.closed()
+        if req.url.path == "/oidc/v1/token":
+            return httpx.Response(200, json={"access_token": "service", "expires_in": 3600})
+        assert req.headers["authorization"] == "Bearer service"
+        if req.method == "GET":
+            assert req.url.path == "/api/2.0/serving-endpoints/review"
+            return httpx.Response(
+                200,
+                json={
+                    "name": "review",
+                    "id": "endpoint",
+                    "config": configuration,
+                    "state": {"ready": "READY", "config_update": "NOT_UPDATING"},
+                },
+            )
+        assert req.url.path == "/ai-gateway/openai/v1/responses"
+        requests.append(json.loads(req.content))
+        if interrupt:
+            user.is_active = False
+            db.commit()
+        return httpx.Response(200, json={"model": approved.model, **turns.pop(0)})
+
+    ws = workspace.Workspace(t, t.runtime, "fake", httpx.MockTransport(respond))
+    monkeypatch.setattr(workspace, "_workspace", ws)
+
+    def run(*responses: dict[str, Any]) -> AgentRun:
+        requests.clear()
+        turns[:] = responses
+        [review] = work.start(db, item, user).runs
+        db.commit()
+        work.execute(review.id, work.get_runner(), sessions)
+        return review
+
+    good = [
+        *REVIEW[:2],
+        response(check(6, 19), check(7, 45), call("get_playbook_flags", 8)),
+        response(DONE),
+    ]
+    finished = run(*good)
+    assert finished.status == AgentRunStatus.FINISHED, finished.failure
+    assert finished.list_cost == Decimal("0.01") and finished.record_key
+    assert finished.steps["4"]["title"] == "Read existing playbook flags"
+    assert len(requests) == 4 and not turns
+    assert requests[1]["input"][1]["encrypted_content"] == "opaque"
+    for sent in requests:
+        assert sent["store"] is False and sent["model"] == "review"
+        assert sent["include"] == ["reasoning.encrypted_content"]
+        assert all(tool["type"] == "function" for tool in sent["tools"])
+        assert not {"start_playbook_reading", "record_web_finding", "get_earlier_submissions"} & {
+            tool["name"] for tool in sent["tools"]
+        }
+    audit = json.loads(store.get(finished.record_key))
+    assert "not_found" in audit["answers"]["c7"]["text"]
+    assert "verified" in audit["answers"]["c6"]["text"]
+    assert audit["events"][0]["snapshot"] == approved.model
+    incomplete = run(
+        good[0],
+        response(*good[1]["output"][:2]),
+        response(call("get_playbook_flags", 8)),
+        response(DONE),
+    )
+    assert incomplete.status == AgentRunStatus.FAILED and "page" in str(incomplete.failure)
+    configuration["config_version"] = 2
+    assert run(*good).status == AgentRunStatus.FAILED and not requests
+    configuration["config_version"] = 1
+    assert run(FIRST | {"usage": None}).list_cost is None and len(requests) == 1
+    for broken in (
+        SECOND,
+        response(call("not_a_tool", 4)),
+        response(DONE),
+        response(call("read_skill", 3, skill="unapproved")),
+    ):
+        failed = run(FIRST, broken)
+        assert failed.status == AgentRunStatus.FAILED and len(requests) == 2 and failed.record_key
+        if broken is SECOND:
+            assert "c3" not in json.loads(store.get(failed.record_key))["answers"]
+    settings.change(db, owner, run_cap="0.10")
+    assert run(*good).status == AgentRunStatus.STOPPED_AT_CAP and not requests
+    settings.change(db, owner, run_cap="3.00")
+    item.dropped_lines = [{"line": line}]
+    with pytest.raises(work.Refused):
+        work.start(db, item, user)
+    item.dropped_lines = []
+    interrupt = True
+    assert run(*good).status == AgentRunStatus.FAILED and len(requests) == 1
+    user.is_active = True
+    interrupt = False
+    monkeypatch.setattr(work, "STORE_ATTEMPTS", 1)
+
+    def refused(*args: Any) -> None:
+        raise OSError()
+
+    monkeypatch.setattr(store, "put", refused)
+    failure = run(*good)
+    assert failure.status == AgentRunStatus.FAILED and failure.record_key is None
+    assert (
+        db.scalar(
+            select(func.count())
+            .select_from(AgentFinding)
+            .where(AgentFinding.run_id == finished.id, AgentFinding.is_current)
+        )
+        == 2
+    )
+    mixed = replay_submission(db, lines=("property", "commercial_auto"))
+    with pytest.raises(work.Refused):
+        work.start(db, mixed, user)

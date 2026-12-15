@@ -36,7 +36,11 @@ from collections.abc import Iterator
 from dataclasses import dataclass, field
 from functools import lru_cache
 from pathlib import Path
-from typing import Any, Literal, Protocol
+from typing import TYPE_CHECKING, Any, Literal, Protocol
+
+if TYPE_CHECKING:
+    from app.databricks.config import Approval
+    from app.databricks.workspace import Workspace
 
 from app.config import Settings, get_settings
 
@@ -460,6 +464,50 @@ def _megabytes(size: int) -> str:
     return f"{size / (1024 * 1024):.1f} MB"
 
 
+@dataclass(frozen=True)
+class DatabricksResponses:
+    workspace: Workspace
+    approval: Approval
+
+    @property
+    def model(self) -> str:
+        return self.approval.name
+
+    def agent_turn(
+        self,
+        system: str,
+        tools: list[dict[str, Any]],
+        history: list[dict[str, Any]],
+        timeout: float,
+    ) -> dict[str, Any]:
+        from app.installation.base import Refused
+
+        try:
+            response = self.workspace.request(
+                "POST",
+                "/ai-gateway/openai/v1/responses",
+                timeout=timeout,
+                json={
+                    "model": self.model,
+                    "instructions": system,
+                    "input": history,
+                    "tools": tools,
+                    "reasoning": {"effort": self.approval.effort},
+                    "include": ["reasoning.encrypted_content"],
+                    "store": False,
+                    "max_output_tokens": 16000,
+                },
+            )
+            if response.status_code != 200:
+                raise ModelUnavailable("The approved endpoint refused the review")
+            body = response.json()
+        except (ValueError, RecursionError, Refused):
+            raise ModelError("The endpoint did not return a usable response") from None
+        if not isinstance(body, dict):
+            raise ModelError("Invalid endpoint response")
+        return body
+
+
 class FoundryGptClient:
     """A GPT deployment through Foundry's OpenAI v1 address, with the Responses API.
     `model` is the deployment's name."""
@@ -859,6 +907,8 @@ def missing_settings(settings: Settings) -> list[str]:
 def live_client(settings: Settings) -> ModelClient:
     """The chosen route's client, or one that says which setting it lacks. No route
     stands in for another."""
+    if settings.auth_mode == "databricks":
+        return NoModelClient("", "disabled", ())
     missing = missing_settings(settings)
     if missing:
         return NoModelClient(
@@ -906,7 +956,8 @@ def get_client() -> ModelClient:
 
 def route() -> str:
     """The route in use: anthropic, foundry-claude or foundry-gpt."""
-    return get_settings().model_route
+    settings = get_settings()
+    return "disabled" if settings.auth_mode == "databricks" else settings.model_route
 
 
 def status() -> str:

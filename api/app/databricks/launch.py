@@ -1,0 +1,82 @@
+"""Bind the process before importing any settings-dependent routers."""
+
+import logging
+import os
+import secrets
+import sys
+from collections.abc import Callable
+
+from app.config import activate
+from app.databricks.config import Target
+from app.databricks.workspace import Workspace, bind
+from app.installation.base import Installed, Refused
+
+
+def configure(*, maintenance: bool = False, job: bool = False) -> Workspace:
+    env = os.environ
+    target = Target.model_validate_json(env["UW_PROFILE"])
+    principal = target.migrator if maintenance else target.runtime
+    if job:
+        if (
+            maintenance
+            or not target.job
+            or env.get("UW_JOB") != "briefs-v1"
+            or env.get("DATABRICKS_WORKSPACE_ID") != target.workspace
+            or env.get("DATABRICKS_APP_NAME")
+        ):
+            raise Refused("The dedicated brief job is disabled or misconfigured.")
+        principal = target.job
+    if env.get("DATABRICKS_HOST") != target.host or env.get("DATABRICKS_CLIENT_ID") != str(
+        principal
+    ):
+        raise Refused("Check workspace host and service principal.")
+    ws = Workspace(target, principal, env["DATABRICKS_CLIENT_SECRET"])
+    activate(
+        Installed(
+            auth_mode="databricks",
+            installed_org=str(target.organisation),
+            session_secret=secrets.token_urlsafe(48),
+            session_ttl_minutes=30,
+            cors_origins=[],
+            database_url="",
+            model_name="",
+            model_route="foundry-gpt",
+            agent_runner="foundry-gpt",
+        )
+    )
+    bind(ws)
+    return ws
+
+
+def run(args: list[str]) -> str:
+    if args not in (["serve"], ["check"]):
+        raise Refused("Choose check or serve.")
+    ws = configure()
+    port = ws.target.check_app(os.environ)
+    from app.databricks.database import lease
+    from app.databricks.server import serve
+    from app.databricks.volume import Volume
+
+    with lease(ws):
+        if Volume(ws).state() != "complete":
+            raise Refused("An installed volume is required.")
+        if ws.target.ai:
+            from app.databricks.serving import runner, verify
+
+            runner(ws)
+            verify(ws, ws.target.ai)
+        if args == ["serve"]:
+            serve(ws, port)
+    return "App preflight passed."
+
+
+def main(command: Callable[[list[str]], str] = run) -> None:
+    logging.disable(logging.CRITICAL)
+    try:
+        print(command(sys.argv[1:]), flush=True)
+    except Refused as exc:
+        raise SystemExit(str(exc)) from None
+    except Exception:
+        raise SystemExit(
+            "Startup refused. Check the profile, bindings, service access and release."
+        ) from None

@@ -34,7 +34,7 @@ function InstalledSignIn() {
   const { signIn } = useAuth();
   const [pending, setPending] = useState(false);
   const [error, setError] = useState(false);
-  const rehearsal = installed === "rehearsal";
+  const rehearsal = import.meta.env.MODE !== "databricks" && installed === "rehearsal";
   return (
     <div className="flex min-h-dvh flex-col bg-background">
       <header className="flex min-h-[52px] items-center bg-chrome px-6 font-medium text-chrome-foreground">

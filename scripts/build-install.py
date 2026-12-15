@@ -56,7 +56,8 @@ def stage(tree: Path, release: Path, revision: str) -> None:
             name.startswith("api/migrations/versions/")
             or (
                 name.startswith("api/app/")
-                and not name.startswith("api/app/seed/")
+                and not name.startswith(("api/app/seed/", "api/app/databricks/"))
+                and name != "api/app/routers/auth_demo.py"
                 and name != "api/app/development.py"
             )
         ):
@@ -86,6 +87,10 @@ def stage(tree: Path, release: Path, revision: str) -> None:
         )
         + "\n"
     )
+    build_web(tree, release)
+
+
+def build_web(tree: Path, release: Path, *, workspace: bool = False) -> None:
     web = tree / "web"
     if (capture(web, "node", "--version"), capture(web, "pnpm", "--version")) != (
         "v24.22.3",
@@ -102,12 +107,23 @@ def stage(tree: Path, release: Path, revision: str) -> None:
         cwd=web,
         env=env,
     )
-    for folder, config in (("web", "vite.config.ts"), ("setup", "vite.setup.ts")):
+    targets = [("web", "vite.config.ts")]
+    if not workspace:
+        targets.append(("setup", "vite.setup.ts"))
+    for folder, config in targets:
         script = """import {build} from 'vite';
-          await build({configFile:process.argv[1], logLevel:"error",
+          await build({configFile:process.argv[1], logLevel:"error",mode:process.argv[3],
             build:{license:{fileName:"third-party.md"},outDir:process.argv[2]}});"""
         subprocess.run(
-            ["node", "--input-type=module", "-e", script, config, str(release / folder)],
+            [
+                "node",
+                "--input-type=module",
+                "-e",
+                script,
+                config,
+                str(release / folder),
+                "databricks" if workspace else "production",
+            ],
             check=True,
             cwd=web,
             env=env,

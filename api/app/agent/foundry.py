@@ -31,6 +31,29 @@ from app.agent.tools.base import Tool
 from app.config import Settings
 from app.enums import AgentKind
 
+FILE_TOOLS = frozenset(
+    {
+        "list_skills",
+        "read_skill",
+        "get_standing",
+        "list_documents",
+        "read_page",
+        "get_facts",
+        "get_losses",
+        "get_conflicts",
+        "record_finding",
+        "get_playbook_flags",
+    }
+)
+FILE_REQUIRED = {
+    "list_skills",
+    "read_skill",
+    "get_standing",
+    "list_documents",
+    "read_page",
+    "get_playbook_flags",
+}
+FILE_VERSION = f"dbx-{instructions.FILE_VERSION}-{DEFINITION_VERSION}"
 MAX_TURNS = 64
 MAX_CALLS = 256
 PREFIX = "foundry-"
@@ -153,11 +176,15 @@ def _remaining(deadline: float) -> float:
 
 @dataclass
 class FoundryRunner:
-    client: llm.FoundryGptClient
+    client: llm.FoundryGptClient | llm.DatabricksResponses
     host: str
     effort: str
     input_rate: Decimal
     output_rate: Decimal
+
+    @property
+    def file_only(self) -> bool:
+        return isinstance(self.client, llm.DatabricksResponses)
 
     @property
     def model(self) -> str:
@@ -166,11 +193,13 @@ class FoundryRunner:
     def definition(self, agent: AgentKind) -> Definition:
         return Definition(
             agent,
-            VERSION,
+            FILE_VERSION if self.file_only else VERSION,
             self.model,
             self.effort,
             False,
-            instructions.instructions(agent, False),
+            instructions.file_review(agent)
+            if self.file_only
+            else instructions.instructions(agent, False),
             [
                 {
                     "type": "function",
@@ -180,6 +209,7 @@ class FoundryRunner:
                     "strict": False,
                 }
                 for t in tools.given(False)
+                if not self.file_only or t.name in FILE_TOOLS
             ],
             resource_host=self.host,
         )
@@ -226,7 +256,14 @@ class FoundryRunner:
         take(
             Raw(
                 {
-                    "type": "foundry.configuration",
+                    "type": "databricks.configuration"
+                    if self.file_only
+                    else "foundry.configuration",
+                    **(
+                        {"endpoint": self.host, "snapshot": self.client.approval.model}
+                        if isinstance(self.client, llm.DatabricksResponses)
+                        else {}
+                    ),
                     "deployment": self.model,
                     "version": definition.version,
                     "input_usd_per_million": str(self.input_rate),
@@ -241,6 +278,14 @@ class FoundryRunner:
                 raise RunnerError("The Foundry deployment or definition changed")
             for _ in range(MAX_TURNS):
                 _remaining(deadline)
+                if isinstance(self.client, llm.DatabricksResponses):
+                    from app.databricks.serving import verify
+
+                    # Reserve the entire approved context plus the requested output.
+                    reserve = (400000 * self.input_rate + 16000 * self.output_rate) / 1000000
+                    if total + reserve > cap:
+                        return Ending("stopped_at_cap", cost=cost or Decimal(0))
+                    verify(self.client.workspace, self.client.approval)
                 take(CheckActive())
                 timeout = _remaining(deadline)
                 cost = None
@@ -248,6 +293,11 @@ class FoundryRunner:
                 body = self.client.agent_turn(definition.system, definition.tools, history, timeout)
                 take(Raw(body))
                 total += self._charge(body.get("usage"))
+                if self.file_only and (
+                    body["usage"]["input_tokens"] > 400000
+                    or type(body["usage"]["total_tokens"]) is not int
+                ):
+                    raise RunnerError("Unexpected model usage. The total cost is unknown.")
                 cost = total.quantize(CENT, rounding=ROUND_UP)
                 take(Cost(cost))
                 _remaining(deadline)
@@ -260,9 +310,19 @@ class FoundryRunner:
                     or body.get("incomplete_details")
                 ):
                     raise RunnerError("Foundry did not complete the response")
+                if (
+                    isinstance(self.client, llm.DatabricksResponses)
+                    and body.get("model") != self.client.approval.model
+                ):
+                    raise RunnerError("The response does not name the approved model")
                 calls = _calls(body.get("output"), seen)
+                if self.file_only and any(c.name not in FILE_TOOLS for c in calls):
+                    raise RunnerError("A tool was outside the approved file review")
                 if not calls:
-                    if not (
+                    if self.file_only:
+                        if not succeeded >= FILE_REQUIRED:
+                            raise RunnerError("The file review ended before the required reads")
+                    elif not (
                         {"list_skills", "get_standing", "start_playbook_reading"} <= succeeded
                         and any(
                             tools.REGISTRY[n].step == 2 and n != "record_finding" for n in succeeded
@@ -274,7 +334,16 @@ class FoundryRunner:
                 for call in calls:
                     _remaining(deadline)
                     result = answer(call)
-                    if not result.is_error or call.name == "start_playbook_reading":
+                    if self.file_only and result.is_error:
+                        raise RunnerError("A required file review tool was refused")
+                    if self.file_only and call.name == "read_skill":
+                        if (
+                            call.input.get("skill") == "recording-findings"
+                            and call.input.get("path", "SKILL.md") == "SKILL.md"
+                            and call.input.get("page", 1) == 1
+                        ):
+                            succeeded.add(call.name)
+                    elif not result.is_error or call.name == "start_playbook_reading":
                         succeeded.add(call.name)
                     history.append(
                         {
@@ -287,10 +356,13 @@ class FoundryRunner:
                     )
             raise RunnerError("The agent reached its turn limit")
         except (llm.ModelError, llm.ModelUnavailable, RunnerError) as exc:
-            return Ending("failed", str(exc), cost=cost)
+            message = str(exc)
+            if self.file_only:
+                message = message.replace("Foundry", "The model endpoint")
+            return Ending("failed", message, cost=cost)
 
 
-def _rate(value: str, name: str) -> Decimal:
+def rate(value: str, name: str) -> Decimal:
     if not re.fullmatch(r"[0-9]{1,6}(?:\.[0-9]{1,6})?", value) or Decimal(value) <= 0:
         raise llm.ModelUnavailable(f"Set {name} to a positive USD rate per million tokens")
     return Decimal(value)
@@ -318,8 +390,8 @@ def validate_settings(settings: Settings) -> tuple[str, Decimal, Decimal]:
         raise llm.ModelUnavailable("Check the deployment name in MODEL_NAME")
     if settings.model_effort == "max":
         raise llm.ModelUnavailable("The Foundry runner does not support MODEL_EFFORT=max")
-    sent = _rate(settings.agent_input_usd_per_million, "AGENT_INPUT_USD_PER_MILLION")
-    received = _rate(settings.agent_output_usd_per_million, "AGENT_OUTPUT_USD_PER_MILLION")
+    sent = rate(settings.agent_input_usd_per_million, "AGENT_INPUT_USD_PER_MILLION")
+    received = rate(settings.agent_output_usd_per_million, "AGENT_OUTPUT_USD_PER_MILLION")
     return match[1], sent, received
 
 

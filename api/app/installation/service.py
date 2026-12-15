@@ -8,44 +8,20 @@ from pathlib import Path
 from time import monotonic
 
 import uvicorn
-from fastapi import FastAPI, HTTPException
-from fastapi.responses import HTMLResponse
-from fastapi.staticfiles import StaticFiles
-from starlette.middleware.trustedhost import TrustedHostMiddleware
+from fastapi import Request
 
-from app.config import ROOT, get_settings
+from app.config import get_settings
 from app.installation.profile import Refused
+from app.installation.release import web_app
 from app.installation.wizard import TTL, bind_local, supervise, write_private
 
 
-def web_app() -> FastAPI:
-    from app.main import app
-
-    mode = get_settings().auth_mode
-    if mode == "rehearsal":
-        app.add_middleware(TrustedHostMiddleware, allowed_hosts=["127.0.0.1"])
-    assets = ROOT / "web"
-    html = (assets / "index.html").read_text()
-    if '<html lang="en">' not in html:
-        raise Refused("Wrong web assets. Check the release.")
-    page = html.replace('<html lang="en">', f'<html lang="en" data-workbench="{mode}">')
-    app.mount("/assets", StaticFiles(directory=assets / "assets"))
-
-    @app.get("/{path:path}", include_in_schema=False)
-    def index(path: str) -> HTMLResponse:
-        if path == "api" or path.startswith("api/"):
-            raise HTTPException(404)
-        return HTMLResponse(
-            page,
-            headers={
-                "Cache-Control": "no-store",
-                "Referrer-Policy": "no-referrer",
-                "Content-Security-Policy": "frame-ancestors 'none'; base-uri 'none'; "
-                "object-src 'none'",
-            },
-        )
-
-    return app
+def redeem(request: Request) -> str | None:
+    codes = request.headers.getlist("X-Workbench-Login")
+    if len(codes) == 1 and monotonic() < request.app.state.login_deadline:
+        subject = request.app.state.logins.pop(sha256(codes[0].encode()).digest(), None)
+        return subject if isinstance(subject, str) else None
+    return None
 
 
 def serve(root: Path, port: int, *, windows: bool = False) -> None:

@@ -7,7 +7,6 @@ from typing import Literal
 from uuid import UUID
 
 from alembic import command
-from alembic.config import Config
 from alembic.script import ScriptDirectory
 from azure.storage.blob import ContainerClient
 from sqlalchemy import Connection, create_engine, select, text
@@ -16,11 +15,11 @@ from sqlalchemy.pool import NullPool
 
 from app import activity, storage
 from app.auth.roles import ROLES
-from app.config import ROOT
 from app.enums import ActorType, RoleKey
 from app.installation.profile import Email, Profile, Record, Refused
+from app.installation.release import add_account, config_for_release, schema_state
 from app.installation.wizard import write_private
-from app.models import AgentSettings, Base, Organisation, Role, TickSettings, User, UserRole
+from app.models import AgentSettings, Base, Organisation, Role, TickSettings, User
 
 IDENTITY = "installation.id"
 COMPLETE = "installation.complete"
@@ -93,19 +92,6 @@ class Mapping(Record):
     object_id: UUID
     email: Email
     role: RoleKey
-
-
-def add_account(db: Session, role: Role, email: str, subject: str) -> User:
-    user = User(
-        organisation_id=role.organisation_id,
-        email=email,
-        name=email[:200],
-        external_subject=subject,
-    )
-    db.add(user)
-    db.flush()
-    db.add(UserRole(organisation_id=role.organisation_id, user_id=user.id, role_id=role.id))
-    return user
 
 
 def enrol(db: Session, profile: Profile, person: Mapping) -> None:
@@ -207,46 +193,12 @@ def check_database(sql: Connection, profile: Profile, *, migrate: bool) -> None:
         raise Refused("The migration role needs CREATE on the public schema.")
 
 
-def schema_state(sql: Connection, profile: Profile, config: Config) -> str | None:
-    # Ignore PostGIS's own relations, never an unrelated customer table.
-    tables = set(
-        sql.scalars(
-            text("""
-        SELECT c.relname FROM pg_class c JOIN pg_namespace n ON n.oid=c.relnamespace
-        WHERE c.relkind IN ('r','p','v','m','f','S') AND n.nspname NOT LIKE 'pg_%'
-          AND n.nspname <> 'information_schema'
-          AND NOT EXISTS (SELECT 1 FROM pg_depend d WHERE d.classid='pg_class'::regclass
-                          AND d.objid=c.oid AND d.deptype='e')
-    """)
-        )
-    )
-    if not tables:
-        return None
-    if not {"organisation", "alembic_version"} <= tables:
-        raise Refused("Use a dedicated empty database or this installation's database.")
-    if list(sql.scalars(select(Organisation.id))) != [profile.organisation]:
-        raise Refused("The records belong to another installation.")
-    revision = sql.execute(text("SELECT version_num FROM public.alembic_version")).scalar_one()
-    scripts = ScriptDirectory.from_config(config)
-    if revision not in {r.revision for r in scripts.walk_revisions()}:
-        raise Refused("Unknown database revision. Check the version and paired backup.")
-    if revision == scripts.get_current_head() and tables != set(Base.metadata.tables) | {
-        "alembic_version"
-    }:
-        raise Refused("The database tables do not match the installed version.")
-    return str(revision)
-
-
 def grant_runtime(sql: Connection, profile: Profile) -> None:
     runtime = profile.customer.runtime if profile.customer else "workbench"
     quote = sql.dialect.identifier_preparer.quote_identifier
     names = ", ".join(f"public.{quote(name)}" for name in Base.metadata.tables)
     sql.exec_driver_sql(f"GRANT SELECT, INSERT, UPDATE, DELETE ON {names} TO {quote(runtime)}")
     sql.exec_driver_sql(f"GRANT SELECT ON public.alembic_version TO {quote(runtime)}")
-
-
-def config_for_release() -> Config:
-    return Config(str(ROOT / "api" / "alembic.ini"))
 
 
 def initialise(root: Path, profile: Profile, docs: Documents, *, apply: bool) -> str:
@@ -258,7 +210,7 @@ def initialise(root: Path, profile: Profile, docs: Documents, *, apply: bool) ->
         check_database(sql, profile, migrate=True)
         with create_engine(profile.database(root)).connect() as runtime:
             check_database(runtime, profile, migrate=False)
-        revision = schema_state(sql, profile, config)
+        revision = schema_state(sql, profile.organisation, config)
         status = docs.status()
         check_pair(status, populated=revision is not None)
         if not apply:
@@ -279,7 +231,7 @@ def initialise(root: Path, profile: Profile, docs: Documents, *, apply: bool) ->
             if not revision:
                 bootstrap(sql, profile)
             grant_runtime(sql, profile)
-        if schema_state(sql, profile, config) != head:
+        if schema_state(sql, profile.organisation, config) != head:
             raise Refused("Migration did not reach the packaged revision.")
     if status != "complete":
         docs.finish()
@@ -297,7 +249,7 @@ def verified(root: Path, profile: Profile, *, serving: bool = False) -> Iterator
         check_database(sql, profile, migrate=False)
         config = config_for_release()
         if (
-            schema_state(sql, profile, config)
+            schema_state(sql, profile.organisation, config)
             != ScriptDirectory.from_config(config).get_current_head()
         ):
             raise Refused("Run install with this release before starting.")

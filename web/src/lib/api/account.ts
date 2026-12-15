@@ -39,14 +39,16 @@ export interface Session {
   user: Me;
 }
 
+const workspace = import.meta.env.MODE === "databricks";
+
 export const accountApi = {
   installedLogin: (proof: string) =>
     request<Session>("/auth/session", {
       method: "POST",
-      headers: proof ? { "X-Workbench-Login": proof } : {},
+      headers: !workspace && proof ? { "X-Workbench-Login": proof } : {},
     }),
-  devUsers: () => request<DevUser[]>("/auth/dev-users"),
-  devLogin: (email: string) => post<Session>("/auth/dev-login", { email }),
+  devUsers: () => workspace ? Promise.reject(new Error("Unavailable")) : request<DevUser[]>("/auth/dev-users"),
+  devLogin: (email: string) => workspace ? Promise.reject(new Error("Unavailable")) : post<Session>("/auth/dev-login", { email }),
   me: () => request<Me>("/me"),
   updateMe: (changes: { theme?: ThemeChoice }) =>
     request<Me>("/me", { method: "PATCH", body: JSON.stringify(changes) }),

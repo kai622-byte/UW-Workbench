@@ -1,0 +1,8 @@
+command: ["uv", "run", "--frozen", "--offline", "python", "-I", "api/entry.py", "serve"]
+env:
+  - name: UW_PROFILE
+    valueFrom: workbench-profile
+  - name: UW_ENDPOINT
+    valueFrom: records
+  - name: UW_VOLUME
+    valueFrom: originals

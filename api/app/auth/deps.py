@@ -8,13 +8,14 @@ from uuid import UUID
 
 from fastapi import Depends, HTTPException, Request, status
 from fastapi.security import APIKeyHeader
+from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from app.auth.permissions import Permission, has_permission
 from app.auth.tokens import InvalidToken, read_token
 from app.config import get_settings
 from app.db import get_db
-from app.models import User
+from app.models import User, UserRole
 
 # The session token travels in the workbench's own header, not `Authorization`, which
 # belongs to Azure's sign-in layer in front of the review links (plan, Step 1).
@@ -46,6 +47,9 @@ DbSession = Annotated[
 
 def gateway_subject(request: Request) -> str | None:
     """Only the customer's authenticating gateway may reach the service socket."""
+    if get_settings().auth_mode == "databricks":
+        subject = request.scope.get("workbench.subject")
+        return subject if isinstance(subject, str) else None
     tenant = get_settings().installed_tenant
     objects = request.headers.getlist("X-Workbench-Object")
     if not tenant or request.headers.getlist("X-Workbench-Tenant") != [tenant] or len(objects) != 1:
@@ -54,6 +58,21 @@ def gateway_subject(request: Request) -> str | None:
         return f"{tenant}:{UUID(objects[0])}"
     except ValueError:
         return None
+
+
+def assigned(db: Session, user: User) -> bool:
+    if get_settings().auth_mode != "databricks":
+        return True
+    if len(user.roles) != 1 or user.roles[0].organisation_id != user.organisation_id:
+        return False
+    return (
+        db.scalar(
+            select(UserRole.organisation_id).where(
+                UserRole.user_id == user.id, UserRole.role_id == user.roles[0].id
+            )
+        )
+        == user.organisation_id
+    )
 
 
 def get_current_user(
@@ -78,9 +97,9 @@ def get_current_user(
     settings = get_settings()
     if settings.installed_org and str(organisation_id) != settings.installed_org:
         raise unauthorised
-    if settings.auth_mode == "gateway":
+    if settings.auth_mode in ("gateway", "databricks"):
         subject = gateway_subject(request)
-        if not subject or user.external_subject != subject:
+        if not subject or user.external_subject != subject or not assigned(db, user):
             raise unauthorised
     return user
 

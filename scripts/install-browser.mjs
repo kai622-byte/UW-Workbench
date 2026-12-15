@@ -5,12 +5,28 @@ import { createRequire } from "node:module";
 import { join } from "node:path";
 
 const { chromium } = createRequire(new URL("../web/package.json", import.meta.url))("@playwright/test");
-const [, , mode, origin, root, output] = process.argv;
+const [, , mode, origin, root, output, platform] = process.argv;
+const workspace = platform === "databricks";
+const forwarded = {
+  "x-forwarded-access-token": "456",
+  "x-forwarded-host": "uw-workbench-123.1.azure.databricksapps.com",
+};
 assert.match(origin, /^http:\/\/127\.0\.0\.1:\d+$/);
 const browser = await chromium.launch();
-const page = await browser.newPage({ viewport: { width: 1320, height: 860 } });
-page.setDefaultTimeout(6000);
+const page = await browser.newPage({ viewport: { width: 1320, height: 860 }, extraHTTPHeaders: workspace ? forwarded : {} });
+page.setDefaultTimeout(workspace ? 15000 : 6000);
+if (workspace) {
+  await page.route("**/*", async route => {
+    if (new URL(route.request().url()).origin !== origin) return route.abort();
+    if (route.request().method() === "GET") return route.continue();
+    const response = await route.fetch({maxRedirects:0,headers:{
+      ...route.request().headers(), origin:"https://" + forwarded["x-forwarded-host"]
+    }});
+    return route.fulfill({response});
+  });
+}
 const errors = [];
+if (workspace) page.on("response",r=>{if(r.status()>=400) console.error("Status",r.status(),new URL(r.url()).pathname);});
 page.on("pageerror", e => errors.push(e.name));
 page.on("request", request => {
   if (request.url().startsWith("http") && new URL(request.url()).origin !== origin)
@@ -121,14 +137,14 @@ async function installed() {
   };
   const health = await (await check("/api/health",200)).json();
   assert.equal(health.database, "ok");
-  assert.equal(health.storage,"local");
+  assert.equal(health.storage,workspace ? "ok" : "local");
   assert.equal(health.model,"not_configured");
   assert.equal(health.suggestion_mail,"not_configured");
   await check("/api/me",401);
   await check("/api/auth/dev-users",404);
   await check("/api/openapi.json",404);
   assert.equal((await page.request.post(origin+"/save", {data:{}})).status(),405);
-  const code = file("underwriter.code");
+  const code = workspace ? null : file("underwriter.code");
   assert(!await page.getByText("Choose a role").count());
   await shot("08-sign-in");
   if (mode === "first") {
@@ -136,15 +152,31 @@ async function installed() {
     await shot("08-mobile-sign-in");
     await page.setViewportSize({width: 1320, height: 860});
   }
-  await fill("Sign-in code","wrong");
+  if (workspace) {
+    assert.equal(await field("Sign-in code").count(), 0);
+    await page.route("**/api/auth/session", route => route.fallback({
+      headers:{...route.request().headers(), origin:"https://" + forwarded["x-forwarded-host"],
+        "x-forwarded-access-token":"789"}
+    }), {times:1});
+  } else {
+    await fill("Sign-in code","wrong");
+  }
   await click("Continue");
   await page.getByRole("alert").waitFor();
-  await fill("Sign-in code",code);
+  if (workspace) await shot("08-denied");
+  else await fill("Sign-in code",code);
   const issued = page.waitForResponse(r=>r.url().endsWith("/api/auth/session") && r.ok());
-  await page.keyboard.press("Enter");
+  if (workspace) await click("Continue");
+  else await page.keyboard.press("Enter");
   const session = await (await issued).json();
   assert.equal(session.user.roles[0].key,"underwriter");
-  assert.equal((await page.request.post(origin+"/api/auth/session", {headers:{"X-Workbench-Login":code}})).status(),401);
+  if (workspace) {
+    const substitution = await page.request.get(origin+"/api/me", {headers:{
+      "x-forwarded-access-token":"457","X-Workbench-Session":session.access_token}});
+    assert.equal(substitution.status(),401);
+  } else {
+    assert.equal((await page.request.post(origin+"/api/auth/session", {headers:{"X-Workbench-Login":code}})).status(),401);
+  }
   const intake = page.getByRole("link", { name: /^Intake\b/ });
   await intake.waitFor();
   await page.locator('[data-standing-switch="off"]').waitFor();
@@ -196,7 +228,7 @@ async function installed() {
   assert.equal(readFileSync(await (await download).path(),"utf8"),payload);
   await shot(mode==="first"?"10-upload":"11-restarted");
   const storage=await page.evaluate(()=>JSON.stringify([localStorage,sessionStorage,document.cookie,location.href]));
-  assert(!storage.includes(session.access_token) && !storage.includes(code));
+  assert(!storage.includes(session.access_token) && (!code || !storage.includes(code)));
   assert.equal(await page.evaluate(()=>localStorage.getItem("uw.session.token")),null);
 }
 

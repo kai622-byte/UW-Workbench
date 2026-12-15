@@ -1,0 +1,14 @@
+{
+  "organisation": "11111111-1111-4111-8111-111111111111",
+  "workspace": "123",
+  "host": "https://adb-123.1.azuredatabricks.net",
+  "app": "uw-workbench",
+  "origin": "https://uw-workbench-123.1.azure.databricksapps.com",
+  "runtime": "22222222-2222-4222-8222-222222222222",
+  "migrator": "33333333-3333-4333-8333-333333333333",
+  "endpoint": "projects/workbench/branches/main/endpoints/primary",
+  "pg_host": "ep-example.database.azuredatabricks.net",
+  "database": "workbench",
+  "volume": "/Volumes/workbench/private/originals",
+  "volume_id": "44444444-4444-4444-8444-444444444444"
+}

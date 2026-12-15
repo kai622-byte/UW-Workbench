@@ -567,6 +567,8 @@ The [installation plan](plans/2026-12-15-1053-feat-customer-installation-wizard-
 
 The [Windows plan](plans/2026-12-15-1504-feat-native-windows-installer-plan.md) and [Windows guide](windows.md) add a private, per-user synthetic rehearsal on Windows 11 x64. The desktop launcher runs the wizard, application and paired local stores on one PC. Identity gateways, live services, UW Intelligence and scheduled work remain outside this binary. Native acceptance, signing and distribution clearance are pending.
 
+The [Azure Databricks Apps plan](plans/2026-12-15-1650-feat-azure-databricks-apps-plan.md) and [operator guide](databricks.md) add a private installation option with a named workspace identity, dedicated Lakebase Postgres and a private Unity Catalog volume. A separate operator installs and enrols people. Optional single-line file reviews use an approved external endpoint to read existing flags. A separate Lakeflow job can prepare the daily brief. Both switches start off. Local synthetic proof leaves workspace qualification and release approval to IT.
+
 The MVP was presented on 24 November 2026, and the owner expects the move within one to two weeks. This is the preparation, all of it done at home. The owner's answers behind it are in section 14.
 
 **Home and work.** Home is the owner's private repository on GitHub: its `main` branch, its review links and the owner's Azure subscription. Work is a new repository at the employer. "Stays at home" means it stays in that private repository on GitHub, as today; nothing here is kept only on a laptop.

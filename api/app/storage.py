@@ -120,6 +120,11 @@ def get_container() -> ContainerClient | None:
 
 
 def get_store() -> Store:
+    if get_settings().auth_mode == "databricks":
+        from app.databricks.volume import Volume
+        from app.databricks.workspace import current
+
+        return Volume(current())
     container = get_container()
     if container is not None:
         return BlobStore(container)
@@ -146,6 +151,14 @@ def ensure_container() -> None:
 
 def status() -> str:
     """ "ok", "unavailable" or "local", for the health endpoint."""
+    if get_settings().auth_mode == "databricks":
+        from app.databricks.volume import Volume
+        from app.databricks.workspace import current
+
+        try:
+            return "ok" if Volume(current()).state() == "complete" else "unavailable"
+        except Exception:
+            return "unavailable"
     container = get_container()
     if container is None:
         return "local"

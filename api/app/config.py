@@ -56,7 +56,7 @@ class Settings(BaseSettings):
     agent_threads: Annotated[int, Field(ge=1)] = 4
 
     # "dev" enables the development login.
-    auth_mode: Literal["dev", "gateway", "rehearsal"] = "dev"
+    auth_mode: Literal["dev", "gateway", "rehearsal", "databricks"] = "dev"
     installed_org: str = ""
     installed_tenant: str = ""
     session_secret: str = DEV_SESSION

@@ -20,7 +20,9 @@ export class ApiError extends Error {
   }
 }
 
-export const installed = typeof document !== "undefined" && document.documentElement.dataset.workbench;
+export const installed = import.meta.env.MODE === "databricks"
+  ? "databricks"
+  : typeof document !== "undefined" && document.documentElement.dataset.workbench;
 let memoryToken: string | null = null;
 const TOKEN_KEY = "uw.session.token";
 let onUnauthorised: (() => void) | null = null;

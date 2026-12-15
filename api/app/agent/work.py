@@ -115,6 +115,11 @@ def get_runner() -> Runner:
     """The live implementation, or `ModelUnavailable` saying why there is none. Tests
     install the replay stand-in in its place; nothing else does."""
     settings = get_settings()
+    if settings.auth_mode == "databricks":
+        from app.databricks.serving import runner
+        from app.databricks.workspace import current
+
+        return runner(current())
     if settings.agent_runner == "foundry-gpt":
         return foundry.configured(settings)
     return ManagedRunner(llm.agent_platform())
@@ -153,6 +158,12 @@ def start(
         runner = get_runner()
     except llm.ModelUnavailable as exc:
         raise Refused(str(exc)) from None
+    if (
+        isinstance(runner, foundry.FoundryRunner)
+        and runner.file_only
+        and (len(submission.lines) != 1 or submission.dropped)
+    ):
+        raise Refused("File reviews require a single requested line and no dropped lines")
     wanted = [agent] if agent is not None else kinds.agents_for(submission.lines)
     if not wanted:
         raise Refused("The submission has no line an agent works on")
@@ -272,6 +283,7 @@ class _Run:
     model: str
     responses: bool
     lines: tuple[str, ...]
+    file_only: bool = False
     ledger: Ledger = field(default_factory=Ledger)
     raw: list[dict[str, Any]] = field(default_factory=list)
     answers: dict[str, dict[str, Any]] = field(default_factory=dict)
@@ -412,6 +424,7 @@ def _prepare(
             web_enabled=web_enabled,
             model=definition.model,
             responses=definition.resource_host is not None,
+            file_only=definition.version == foundry.FILE_VERSION,
             lines=tuple(kinds.lines_for(run.agent, submission.lines)),
         )
         return (
@@ -466,7 +479,8 @@ def _define(
             managed = [
                 row
                 for row in held
-                if not state.responses and not row.definition_version.startswith(foundry.PREFIX)
+                if not state.responses
+                and not row.definition_version.startswith((foundry.PREFIX, "dbx-"))
             ]
             known = _remote(mine) if mine is not None and mine in managed else None
             environment = next(
@@ -631,7 +645,31 @@ def _answer(sessions: Sessions, state: _Run, call: ToolCall) -> ToolAnswer:
     return ToolAnswer(answer.text, answer.is_error)
 
 
-def _still_working(db: Session, state: _Run) -> AgentRun:
+def _read_file(submission: Submission, ledger: Ledger) -> bool:
+    expected: dict[uuid.UUID | None, int] = {}
+    if submission.originating_email:
+        expected[None] = 1
+    for document in submission.documents:
+        if document.organisation_id != submission.organisation_id or not document.page_count:
+            return False
+        expected[document.id] = document.page_count
+    seen: dict[uuid.UUID | None, set[int]] = {}
+    for (ref, page), words in ledger.pages.items():
+        entry = ledger.get(ref)
+        if not entry or entry.kind != "document" or not words.strip():
+            return False
+        seen.setdefault(entry.record_id, set()).add(page)
+    return (
+        bool(expected)
+        and seen.keys() == expected.keys()
+        and all(
+            len(seen[key]) == count and min(seen[key]) == 1 and max(seen[key]) == count
+            for key, count in expected.items()
+        )
+    )
+
+
+def _still_working(db: Session, state: _Run, *, closing: bool = False) -> AgentRun:
     """The run's row, locked. A reaped or failed run writes nothing more, nor one whose
     submission was deleted, declined, withdrawn or handed off while it worked (run only
     while triaged or in review, section 3)."""
@@ -645,6 +683,21 @@ def _still_working(db: Session, state: _Run) -> AgentRun:
             submission = _context(db, state).active_submission(run)
         except ToolRefused as exc:
             raise _Ended(exc.words) from None
+        if state.file_only:
+            from app.auth.deps import assigned
+
+            version = approved_skills(db, state.organisation_id)
+            if (
+                len(submission.lines) != 1
+                or not assigned(db, db.get_one(User, state.user_id))
+                or submission.dropped
+                or version is None
+                or version.id != state.skill_version_id
+                or agent_settings.read(db, state.organisation_id).web_enabled
+            ):
+                raise _Ended("The file review scope or approved skills changed")
+            if closing and not _read_file(submission, state.ledger):
+                raise _Ended("The agent did not read every page of the submission")
         if tuple(kinds.lines_for(state.agent, submission.lines)) != state.lines:
             raise _Ended("The requested lines changed during the review")
         return run
@@ -710,6 +763,11 @@ ENDED = {
 def _end(db: Session, run: AgentRun, ending: Ending, state: _Run | None) -> None:
     """Close the run: its status, cost, steps and stored record; a finished run retires
     the same agent's earlier findings (kept)."""
+    if state and state.file_only and ending.status == "finished":
+        try:
+            _still_working(db, state, closing=True)
+        except _Ended as exc:
+            ending = Ending("failed", str(exc), cost=ending.cost)
     status, action = ENDED[ending.status]
     ended_here = run.status == AgentRunStatus.WORKING
     if ended_here:
@@ -726,17 +784,21 @@ def _end(db: Session, run: AgentRun, ending: Ending, state: _Run | None) -> None
     if state is not None:
         if state.ledger.searches or state.ledger.reads:
             web.ensure_result(db, run, state.ledger)
+        run.record_key = _store(run, state, ending)
+        if run.record_key is None:
+            if state.file_only and ended_here:
+                run.status, action = ENDED["failed"]
+            # Said on the run, never silent: its events could not be kept (A19).
+            said = (run.failure or "").rstrip(". ")
+            run.failure = (said + ". " if said else "") + RECORD_NOT_STORED
         run.steps = steps.steps(
             state.ledger.calls,
             working=False,
             finished=run.status == AgentRunStatus.FINISHED,
             counts=_counts(db, run, state.ledger),
         )
-        run.record_key = _store(run, state, ending)
-        if run.record_key is None:
-            # Said on the run, never silent: its events could not be kept (A19).
-            said = (run.failure or "").rstrip(". ")
-            run.failure = (said + ". " if said else "") + RECORD_NOT_STORED
+        if state.file_only:
+            run.steps["4"]["title"] = "Read existing playbook flags"
     else:
         run.steps = steps.steps([], working=False, finished=False)
     if not ended_here:

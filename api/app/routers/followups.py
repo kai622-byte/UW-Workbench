@@ -22,6 +22,7 @@ from sqlalchemy import select
 
 from app.auth.deps import CurrentUser, DbSession, require
 from app.auth.permissions import Permission, has_permission
+from app.config import get_settings
 from app.followups import contact as contacts
 from app.followups import copying, numbers, steps, switch
 from app.followups.shapes import (
@@ -168,7 +169,12 @@ def get_switch(db: DbSession, user: CurrentUser, response: Response) -> SwitchOu
     """Whether file status and follow-ups are on for the organisation, and whether this
     person may change it."""
     no_store(response)
-    return switch_out(db, user, has_permission(user.role_keys, Permission.CONFIG_EDIT))
+    return switch_out(
+        db,
+        user,
+        get_settings().auth_mode != "databricks"
+        and has_permission(user.role_keys, Permission.CONFIG_EDIT),
+    )
 
 
 @router.put("/tick/switch")
@@ -177,6 +183,10 @@ def put_switch(db: DbSession, user: ConfigEditor, body: SwitchIn) -> SwitchOut:
     logged, without approval. It acts at once: off withdraws the follow-ups not yet
     copied and takes the standing picture out of today's briefs; on prepares what is due
     and writes today's standing picture. To what it already is, it changes nothing."""
+    if get_settings().auth_mode == "databricks":
+        raise HTTPException(
+            409, "Only the scheduled daily brief is supported for this installation."
+        )
     switch.change(db, user, body.on)
     db.flush()
     return switch_out(db, user, True)
