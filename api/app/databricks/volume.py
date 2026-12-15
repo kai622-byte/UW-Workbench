@@ -94,6 +94,24 @@ class Volume:
             seen.add(token)
             params = {"page_token": token}
 
+    def files(self) -> set[str]:
+        """List every object before reopening a stopped pair, including unreferenced files."""
+        self._registered()
+        files = set()
+        todo = [""]
+        seen = set()
+        while todo:
+            folder = todo.pop()
+            for key, directory in self._list(folder):
+                if key in seen or key.count("/") > 16:
+                    raise Refused("Ambiguous directory inventory.")
+                seen.add(key)
+                if directory:
+                    todo.append(key)
+                elif key not in (CLAIM, COMPLETE):
+                    files.add(key)
+        return files
+
     def delete_prefix(self, prefix: str) -> None:
         parts = prefix.split("/")
         if (

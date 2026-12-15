@@ -445,6 +445,7 @@ def exercise(state, kit, python):
         assert request("/api/ingestion/senders", headers)[0] == 404
         command("preflight", refuse="Drain")
         command("check", refuse="Another server")
+        assert request("/ready", {}, method="GET")[0] == 200
         file_id = browser("first")
         audit = admin("select count(*) from activity_event")
         assert int(audit) > 1 and admin("select count(*) from tick_run") == "0"
@@ -458,6 +459,17 @@ def exercise(state, kit, python):
         )
         assert server.wait(timeout=30) == 70
         print("Server exited after loss of its original backend")
+    stored = next(p for p, v in files.items() if v == b"Rehearsal attachment: 27 invented rows.")
+    stored.write_bytes(b"changed")
+    command("check", refuse="failed verification")
+    stored.write_bytes(files[stored])
+    extra = stored.with_name("unpaired.txt")
+    extra.write_bytes(b"orphan")
+    command("check", refuse="Unmatched originals")
+    extra.unlink()
+    admin("CREATE FUNCTION unapproved() RETURNS int LANGUAGE SQL AS 'SELECT 1'")
+    command("check", refuse="Unexpected executable")
+    admin("DROP FUNCTION unapproved()")
     with serving():
         assert browser("restart") == file_id
         assert all(p.read_bytes() == data for p, data in files.items())
@@ -538,9 +550,7 @@ def exercise(state, kit, python):
         message.add_attachment("An extra row", filename="extra.txt")
         mail = (
             b'--part\r\nContent-Disposition: form-data; name="file"; filename="more.eml"'
-            b"\r\nContent-Type: message/rfc822\r\n\r\n"
-            + message.as_bytes()
-            + b"\r\n--part--\r\n"
+            b"\r\nContent-Type: message/rfc822\r\n\r\n" + message.as_bytes() + b"\r\n--part--\r\n"
         )
         code, reply = request(
             "/api/intake/emails",

@@ -1,7 +1,9 @@
 """Direct Lakebase sessions. The server lease must never reconnect."""
 
+import hashlib
 import os
 import threading
+import time
 from collections.abc import Iterator
 from contextlib import contextmanager
 from typing import Any
@@ -20,6 +22,63 @@ from app.models import AgentSettings, Base, InboundEmail, TickSettings
 
 MAINTENANCE = 582916345825
 SERVER = 582916345826
+DRAIN = 582916345828
+
+
+def fence(sql: Connection, ws: Workspace) -> None:
+    if ws.backend is None or ws.approval.get("expires", 0) <= time.time():
+        raise Refused("The serving authority has expired.")
+    if not sql.scalar(
+        text("""
+        SELECT pg_try_advisory_xact_lock_shared(:drain)
+        AND pg_try_advisory_xact_lock_shared(:maintenance)
+        AND EXISTS (SELECT FROM pg_locks WHERE locktype='advisory'
+          AND granted AND pid=:pid AND mode='ExclusiveLock' AND objsubid=1
+          AND database=(SELECT oid FROM pg_database WHERE datname=current_database())
+          AND ((classid::bigint<<32)+objid::bigint)=:server)
+    """),
+        {"drain": DRAIN, "maintenance": MAINTENANCE, "pid": ws.backend, "server": SERVER},
+    ):
+        raise Refused("Original lease lost. Drain the service.")
+
+
+def check_audit(sql: Connection, ws: Workspace) -> None:
+    expected = {
+        "activity_event_append_only": (
+            "26278728a1837db5acc68ddc371f23928a5de2986b533afc4737d53f9bc9252f"
+        ),
+        "check_email_redaction": "78ac0f5f0aeaaa13760c82d5df218eb851865581809a9e354ac78b1340f121ea",
+        "event_append_only": "286ebed58205c603118d52d6308172a12de3b97fa0363e2bdd97e0c5e00309c1",
+    }
+    rows = sql.execute(
+        text("""
+        SELECT proname,prosrc FROM pg_proc p WHERE pronamespace='public'::regnamespace
+          AND NOT EXISTS (SELECT FROM pg_depend d WHERE d.classid='pg_proc'::regclass
+                           AND d.objid=p.oid AND d.deptype='e')
+          AND NOT prosecdef AND pg_get_userbyid(proowner)=:owner
+    """),
+        {"owner": str(ws.target.migrator)},
+    ).all()
+    if len(rows) != len(expected) or any(
+        hashlib.sha256(body.encode()).hexdigest() != expected.get(name) for name, body in rows
+    ):
+        raise Refused("Unexpected audit function definitions.")
+    if sql.scalar(
+        text("""
+        SELECT EXISTS (SELECT FROM pg_proc p JOIN pg_namespace n ON p.pronamespace=n.oid
+          WHERE n.nspname NOT LIKE 'pg_%' AND n.nspname<>'information_schema'
+          AND NOT EXISTS (SELECT FROM pg_depend d WHERE d.classid='pg_proc'::regclass
+                           AND d.objid=p.oid AND d.deptype='e')
+          AND (p.prosecdef OR n.nspname<>'public' OR pg_get_userbyid(p.proowner)<>:owner))
+          OR EXISTS (SELECT FROM pg_policy)
+          OR EXISTS (SELECT FROM pg_default_acl a, aclexplode(a.defaclacl) g
+              WHERE g.grantee=0 OR pg_get_userbyid(g.grantee)=ANY(:roles))
+    """),
+        {"owner": str(ws.target.migrator), "roles": [str(ws.target.runtime), str(ws.target.job)]},
+    ):
+        raise Refused("Unexpected executable, policy or default privileges.")
+
+
 READ_ONLY = {
     "app_user",
     "user_role",
@@ -76,6 +135,9 @@ def limited(sql: Connection, role: UUID) -> None:
           OR EXISTS (SELECT FROM pg_class WHERE relowner=pg_roles.oid AND relpersistence!='t'))
           AND has_database_privilege(oid,current_database(),'CONNECT')
           AND has_schema_privilege(oid,'public','USAGE')
+          AND NOT EXISTS (SELECT FROM pg_proc WHERE proowner=pg_roles.oid)
+          AND NOT EXISTS (SELECT FROM pg_extension WHERE extowner=pg_roles.oid)
+          AND NOT EXISTS (SELECT FROM pg_database WHERE datdba=pg_roles.oid)
         FROM pg_roles WHERE rolname=:role
     """),
             {"role": str(role)},
@@ -136,6 +198,17 @@ def engine(ws: Workspace, *, dedicated: bool = False) -> Engine:
     def verify(sql: Connection) -> None:
         identity(sql, ws)
         sql.rollback()
+
+    if not dedicated:
+
+        @event.listens_for(db, "begin")
+        def begin(sql: Connection) -> None:
+            fence(sql, ws)
+
+        @event.listens_for(db, "commit")
+        def commit(sql: Connection) -> None:
+            fence(sql, ws)
+            limited(sql, ws.target.runtime)
 
     return db
 
@@ -244,12 +317,13 @@ def installed(sql: Connection, ws: Workspace) -> None:
         is not False
     ):
         raise Refused("Disable file status and follow-ups before startup.")
+    check_audit(sql, ws)
     check_grants(sql, ws.target.runtime)
     if ws.target.job and ws.principal != ws.target.runtime:
         check_grants(sql, ws.target.job, job=True)
 
 
-def _watch(sql: Connection, pid: int, stop: threading.Event) -> None:
+def _watch(sql: Connection, pid: int, stop: threading.Event, ws: Workspace) -> None:
     while not stop.wait(5):
         deadline = threading.Timer(20, os._exit, args=[70])
         deadline.daemon = True
@@ -258,6 +332,11 @@ def _watch(sql: Connection, pid: int, stop: threading.Event) -> None:
             # Leave a transaction open during the probe only. A failed connection
             # must terminate this process, even if a replacement login would work.
             with sql.begin():
+                identity(sql, ws)
+                check_grants(sql, ws.target.runtime)
+                check_audit(sql, ws)
+                if ws.approval["expires"] <= time.time():
+                    raise Refused("Approval expired")
                 if (
                     sql.scalar(
                         text("""
@@ -271,6 +350,7 @@ def _watch(sql: Connection, pid: int, stop: threading.Event) -> None:
                 ):
                     os._exit(70)
         except Exception:
+            print('{"event":"lease_or_grant_lost"}', flush=True)
             os._exit(70)
         finally:
             deadline.cancel()
@@ -284,13 +364,17 @@ def lease(ws: Workspace) -> Iterator[None]:
                 text("SELECT pg_try_advisory_lock_shared(:key)"), {"key": MAINTENANCE}
             ) or not sql.scalar(text("SELECT pg_try_advisory_lock(:key)"), {"key": SERVER}):
                 raise Refused("Another server or maintenance session is active.")
+            if not sql.scalar(text("SELECT pg_try_advisory_xact_lock(:key)"), {"key": DRAIN}):
+                raise Refused("Previous transactions have not drained.")
             installed(sql, ws)
             pid = sql.scalar(text("SELECT pg_backend_pid()"))
+        ws.backend = pid
         stop = threading.Event()
-        watch = threading.Thread(target=_watch, args=(sql, pid, stop), daemon=True)
+        watch = threading.Thread(target=_watch, args=(sql, pid, stop, ws), daemon=True)
         watch.start()
         try:
             yield
         finally:
+            ws.backend = None
             stop.set()
             watch.join()

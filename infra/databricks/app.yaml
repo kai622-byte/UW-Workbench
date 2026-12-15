@@ -1,4 +1,7 @@
 command: ["uv", "run", "--frozen", "--offline", "python", "-I", "api/entry.py", "serve"]
+health_check:
+  path: /ready
+  timeout_seconds: 60
 env:
   - name: WORKBENCH_TRUST
     valueFrom: release-trust

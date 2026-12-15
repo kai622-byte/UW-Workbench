@@ -37,7 +37,7 @@ def load_stored(document: Document) -> StoredDocument:
         filename=document.filename,
         content_type=document.content_type,
         sha256=document.sha256,
-        data=storage.get_store().get(document.storage_key),
+        data=storage.verified(storage.get_store(), document.storage_key, document.sha256),
         pages=[PageText(number=p.page_number, text=p.text) for p in document.pages],
     )
 

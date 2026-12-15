@@ -9,6 +9,7 @@ tests run without any storage service.
 from __future__ import annotations
 
 import contextlib
+import hashlib
 import logging
 import shutil
 import uuid
@@ -34,6 +35,13 @@ class Store(Protocol):
     def delete_prefix(self, prefix: str) -> None: ...
 
 
+def verified(store: Store, key: str, expected: str) -> bytes:
+    data = store.get(key)
+    if hashlib.sha256(data).hexdigest() != expected:
+        raise ValueError("Stored original failed integrity verification")
+    return data
+
+
 def email_prefix(organisation_id: uuid.UUID, email_id: uuid.UUID) -> str:
     """Where an email and every file taken from it are stored."""
     return f"{organisation_id}/emails/{email_id}/"
@@ -56,7 +64,7 @@ class BlobStore:
                 key, data, content_settings=ContentSettings(content_type=content_type)
             )
         except ResourceExistsError:
-            log.info("blob %s already stored", key)
+            verified(self, key, hashlib.sha256(data).hexdigest())
 
     def get(self, key: str) -> bytes:
         return self._container.download_blob(key).readall()
@@ -82,10 +90,12 @@ class LocalStore:
 
     def put(self, key: str, data: bytes, content_type: str) -> None:
         path = self._path(key)
-        if path.exists():
-            return
         path.parent.mkdir(parents=True, exist_ok=True)
-        path.write_bytes(data)
+        try:
+            with path.open("xb") as stream:
+                stream.write(data)
+        except FileExistsError:
+            verified(self, key, hashlib.sha256(data).hexdigest())
 
     def get(self, key: str) -> bytes:
         return self._path(key).read_bytes()

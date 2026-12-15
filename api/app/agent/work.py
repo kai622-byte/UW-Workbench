@@ -17,6 +17,7 @@ by itself.
 
 from __future__ import annotations
 
+import hashlib
 import json
 import logging
 import threading
@@ -845,6 +846,7 @@ def _store(run: AgentRun, state: _Run, ending: Ending) -> str | None:
     for attempt in range(STORE_ATTEMPTS):
         try:
             get_store().put(key, data, "application/json")
+            run.record_digest = hashlib.sha256(data).hexdigest()
             return key
         except Exception:
             log.exception("storing the record of run %s failed (try %d)", run.id, attempt + 1)

@@ -23,6 +23,7 @@ class Workspace:
         if not secret or not secret.strip():
             raise Refused("Missing service principal credential.")
         self.approval: dict[str, Any] = {}
+        self.backend: int | None = None
         self.target = target
         self.principal = principal
         self._secret = secret
@@ -67,6 +68,21 @@ class Workspace:
             "/ai-gateway/openai/v1/responses",
         ):
             raise Refused("Unexpected workspace path.")
+        try:
+            if self.backend is not None and (
+                method in ("PUT", "DELETE") or path.startswith("/ai-gateway/")
+            ):
+                from app.databricks.database import fence
+                from app.db import get_engine
+
+                with get_engine().begin() as sql:
+                    fence(sql, self)
+                    return self._send(method, path, **kwargs)
+            return self._send(method, path, **kwargs)
+        except httpx.HTTPError:
+            raise Refused("Workspace unavailable.") from None
+
+    def _send(self, method: str, path: str, **kwargs: Any) -> httpx.Response:
         try:
             return self._client.request(
                 method,

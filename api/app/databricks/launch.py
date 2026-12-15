@@ -72,6 +72,13 @@ def run(args: list[str]) -> str:
                 if failed:
                     raise Refused("Cleanup incomplete. Retry with the same installation.")
                 return "Cleanup batch processed."
+        from app.databricks.recovery import reconcile
+        from app.db import get_engine
+
+        with get_engine().connect() as sql:
+            snapshot = reconcile(sql, Volume(ws))
+        if args == ["check"]:
+            print("Verified snapshot", snapshot, flush=True)
         if ws.target.ai:
             from app.databricks.serving import runner, verify
 

@@ -8,6 +8,31 @@ from starlette.types import ASGIApp, Message, Receive, Scope, Send
 from app.databricks.workspace import Workspace
 
 
+def ready(ws: Workspace) -> bool:
+    from sqlalchemy import select
+
+    from app import storage
+    from app.databricks.database import installed
+    from app.db import get_engine
+    from app.models import Erasure
+
+    try:
+        with get_engine().connect() as sql:
+            installed(sql, ws)
+            if sql.scalar(
+                select(Erasure.id)
+                .where(
+                    Erasure.organisation_id == ws.target.organisation,
+                    Erasure.completed_at.is_(None),
+                )
+                .limit(1)
+            ):
+                return False
+        return storage.status() == "ok"
+    except Exception:
+        return False
+
+
 class Ingress:
     def __init__(self, app: ASGIApp, workspace: Workspace):
         self.app = app
@@ -20,12 +45,22 @@ class Ingress:
         headers = Headers(scope=scope)
         origin = self.workspace.target.origin
         path = scope["path"]
+        if path == "/ready" and scope["method"] == "GET":
+            healthy = await run_in_threadpool(ready, self.workspace)
+            if not healthy:
+                print('{"event":"readiness_failed"}', flush=True)
+            await JSONResponse(
+                {"ready": healthy}, 200 if healthy else 503, headers={"Cache-Control": "no-store"}
+            )(scope, receive, send)
+            return
         if path.startswith("/api/"):
             status = 401
             tokens = headers.getlist("x-forwarded-access-token")
-            if headers.getlist("x-forwarded-host") != [origin[8:]] or (
-                scope["method"] not in ("GET", "HEAD") and headers.getlist("origin") != [origin]
-            ):
+            if (
+                headers.getlist("origin") not in ([], [origin])
+                or headers.getlist("sec-fetch-site") not in ([], ["same-origin"], ["none"])
+                or headers.getlist("x-forwarded-host") != [origin[8:]]
+            ) or (scope["method"] not in ("GET", "HEAD") and headers.getlist("origin") != [origin]):
                 status = 403
             elif (
                 path.startswith(("/api/ingestion/deliveries", "/api/ingestion/senders"))
@@ -38,6 +73,7 @@ class Ingress:
                     scope["workbench.subject"] = subject
                     status = 0
             if status:
+                print('{"event":"access_denied"}', flush=True)
                 await JSONResponse(
                     {"detail": "Access refused"}, status, headers={"Cache-Control": "no-store"}
                 )(scope, receive, send)
@@ -45,7 +81,8 @@ class Ingress:
         scope["headers"] = [
             (k, v)
             for k, v in scope["headers"]
-            if k.lower()
+            if not k.lower().startswith(b"x-forwarded-")
+            and k.lower()
             not in {
                 b"x-forwarded-access-token",
                 b"authorization",

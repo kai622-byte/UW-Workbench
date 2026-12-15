@@ -213,7 +213,9 @@ def land(
     if delivery.submission_id is not None:
         return
     if payload is None:
-        payload = parse(storage.get_store().get(delivery.storage_key))
+        payload = parse(
+            storage.verified(storage.get_store(), delivery.storage_key, delivery.sha256)
+        )
     try:
         with db.begin_nested():
             _land(db, delivery, payload, broker)

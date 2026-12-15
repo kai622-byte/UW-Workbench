@@ -69,7 +69,9 @@ def document_out(document: Document) -> DocumentOut:
 
 def document_sheets(document: Document) -> list[SheetOut]:
     """A stored workbook's sheets as rows of text."""
-    workbook = sheets.open_workbook(storage.get_store().get(document.storage_key))
+    workbook = sheets.open_workbook(
+        storage.verified(storage.get_store(), document.storage_key, document.sha256)
+    )
     return [SheetOut(name=s.title, rows=sheets.grid(s)) for s in workbook.worksheets]
 
 

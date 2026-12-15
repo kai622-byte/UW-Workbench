@@ -135,10 +135,11 @@ def create_app() -> FastAPI:
 
     @api.get("/health", tags=["health"])
     def health(database: DatabaseStatus) -> Health:
+        store = storage.status()
         return Health(
-            status="ok" if database == "ok" else "degraded",
+            status="ok" if database == "ok" and store in ("local", "ok") else "degraded",
             database=database,
-            storage=storage.status(),
+            storage=store,
             model=llm.status(),
             model_route=llm.route(),
             suggestion_mail=suggestion_mail.status(),

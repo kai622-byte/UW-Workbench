@@ -346,7 +346,9 @@ def _open_attached_emails(
     for document in email.documents:
         if not is_attached_email(document):
             continue
-        found = _parse_attached(document, store.get(document.storage_key), attention)
+        found = _parse_attached(
+            document, storage.verified(store, document.storage_key, document.sha256), attention
+        )
         if found is not None:
             parsed[document.id] = found
     if not parsed:
@@ -739,10 +741,10 @@ def _is_simulated(email: InboundEmail) -> bool:
     if email.source != EmailSource.UPLOAD:
         return False
     store = storage.get_store()
-    if parse_eml(store.get(email.storage_key)).simulated:
+    if parse_eml(storage.verified(store, email.storage_key, email.sha256)).simulated:
         return True
     return any(
-        _parse_email_file(store.get(d.storage_key), d.filename).simulated
+        _parse_email_file(storage.verified(store, d.storage_key, d.sha256), d.filename).simulated
         for d in email.documents
         if was_opened(d)
     )

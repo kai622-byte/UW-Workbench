@@ -4,6 +4,12 @@ import os
 import subprocess
 from pathlib import Path
 
+from pyspark.sql import SparkSession
+
+session = SparkSession.getActiveSession() or SparkSession.builder.getOrCreate()
+if session.sql("SELECT current_user()").first()[0] != os.environ["DATABRICKS_CLIENT_ID"]:
+    raise SystemExit("Unexpected job execution identity")
+
 root = Path("/Workspace/Shared/restricted-workbench")
 environment = {
     key: os.environ[key]

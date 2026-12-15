@@ -2,7 +2,7 @@
 
 from datetime import UTC, datetime
 
-from sqlalchemy import select, text
+from sqlalchemy import func, select, text
 from sqlalchemy.orm import Session
 
 from app import clock
@@ -10,7 +10,7 @@ from app.databricks.database import MAINTENANCE, engine, installed
 from app.databricks.workspace import Workspace
 from app.enums import TickStatus
 from app.installation.base import Refused
-from app.models import Organisation, TickRun, TickSettings
+from app.models import Brief, Organisation, TickRun, TickSettings, User
 from app.tick.brief import write_briefs
 
 BRIEFS = 582916345827
@@ -33,13 +33,46 @@ def run(ws: Workspace) -> str:
             if settings.standing_and_follow_ups or not 0 <= settings.brief_hour <= 23:
                 raise Refused("Only the daily brief is supported. Check the scheduled settings.")
             local = datetime.now(clock.zone(db, org))
-            if local.hour < settings.brief_hour or db.scalar(
-                select(TickRun.id).where(
+            latest = db.scalar(
+                select(func.max(TickRun.as_of)).where(TickRun.organisation_id == org.id)
+            )
+            if latest and (local.date() - latest).days > 1:
+                print('{"event":"missed_brief_day"}', flush=True)
+            existing = db.scalars(
+                select(TickRun).where(
                     TickRun.organisation_id == org.id, TickRun.as_of == local.date()
                 )
-            ):
+            ).all()
+            if existing:
+                count = db.scalar(
+                    select(func.count())
+                    .select_from(Brief)
+                    .where(Brief.organisation_id == org.id, Brief.for_date == local.date())
+                )
+                if (
+                    len(existing) != 1
+                    or existing[0].status != TickStatus.DONE
+                    or existing[0].jobs.get("write_briefs", {}).get("briefs") != count
+                ):
+                    raise Refused("Reconcile inconsistent scheduled receipts.")
                 return "No brief due."
+            if local.hour < settings.brief_hour:
+                return "No brief due."
+            expected = (
+                db.scalar(
+                    select(func.count())
+                    .select_from(User)
+                    .where(User.organisation_id == org.id, User.is_active)
+                )
+                if local.weekday() < 5
+                else 0
+            )
             counts = write_briefs(db, org, local.date())
+            if (
+                counts.get("briefs") != expected
+                or datetime.now(clock.zone(db, org)).date() != local.date()
+            ):
+                raise Refused("The scheduled day or recipient count changed.")
             db.add(
                 TickRun(
                     organisation_id=org.id,

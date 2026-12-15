@@ -41,7 +41,11 @@ def check():
     }
     assert apps.AppResource.from_dict(optional).as_dict() == optional
     config = yaml.safe_load((ROOT / "app.yaml").read_text())
-    assert set(config) == {"command", "env"} and config["command"][-2:] == ["api/entry.py", "serve"]
+    assert config["health_check"] == {"path": "/ready", "timeout_seconds": 60}
+    assert set(config) == {"command", "env", "health_check"} and config["command"][-2:] == [
+        "api/entry.py",
+        "serve",
+    ]
     bindings = {r["name"]: r for r in app["resources"]}
     mapping = {v["name"]: bindings[v["valueFrom"]] for v in config["env"]}
     assert len(mapping) == len(bindings) == len(config["env"]) == 5
