@@ -87,7 +87,8 @@ def _scan_part(part: IO[bytes], name: str, count: _Count) -> None:
         if worksheet and tag == "c":
             ref = element.get("r")
             if ref:
-                letters, _ = coordinate_from_string(ref)
+                letters, coordinate_row = coordinate_from_string(ref)
+                max_row = max(max_row, coordinate_row)
                 column = column_index_from_string(letters)
             else:
                 column += 1
@@ -133,6 +134,16 @@ def check_size(data: bytes) -> None:
 
 
 def open_workbook(data: bytes) -> Workbook:
+    from app.config import get_settings
+    from app.intake import isolation
+
+    if get_settings().installed_org:
+        book: Workbook = isolation.workbook(data)
+        return book
+    return _load(data)
+
+
+def _load(data: bytes) -> Workbook:
     check_size(data)
     # data_only: the values a person sees, not the formulas behind them.
     return load_workbook(io.BytesIO(data), data_only=True)

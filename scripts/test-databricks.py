@@ -26,6 +26,30 @@ TOKEN = "synthetic-app-only"
 PROFILE = "UW_PROFILE"
 
 
+def sample(follow=False):
+    from email.message import EmailMessage
+
+    message = EmailMessage()
+    message["From"] = "Invented Broker <mail@broker.example>"
+    message["To"] = "reader@carrier.example"
+    message["Subject"] = (
+        "An additional document" if follow else "Synthetic submission for Alder Cove Studio"
+    )
+    if not follow:
+        message["Message-ID"] = "<installer-1@broker.example>"
+    message.set_content(
+        "Simulated follow-up." if follow else "Please review this simulated submission."
+    )
+    message.add_attachment(
+        b"An extra row" if follow else b"Rehearsal attachment: 27 invented rows.",
+        maintype="text",
+        subtype="plain",
+        filename="extra.txt" if follow else "schedule.txt",
+    )
+    message.set_boundary("example-boundary")
+    return message.as_bytes()
+
+
 def child(state, script, args):
     import httpx
     import psycopg
@@ -154,6 +178,22 @@ def child(state, script, args):
         {name: key.public_key().public_bytes_raw().hex() for name, key in keys.items()}
     )
     os.environ["WORKBENCH_APPROVAL"] = json.dumps(proof)
+    if action == "serve":
+        for follow in (False, True):
+            message = sample(follow)
+            ticket = {k: v for k, v in proof.items() if k not in ("signatures", "scope")}
+            ticket["scope"] = {
+                "operation": "clear-email",
+                "organisation": target["organisation"],
+                "sha256": hashlib.sha256(message).hexdigest(),
+            }
+            ticket["signatures"] = {
+                name: key.sign(canonical(ticket)).hex() for name, key in keys.items()
+            }
+            (state / ("follow.ticket" if follow else "sample.ticket")).write_text(
+                json.dumps(ticket)
+            )
+        (state / "sample.eml").write_bytes(sample())
     sys.argv = [str(script), *args]
     try:
         runpy.run_path(str(script), run_name="__main__")
@@ -527,7 +567,6 @@ def exercise(state, kit, python):
     command("enrol", body=manager)
     command("enrol", body=other)
     with serving():
-        from email.message import EmailMessage
 
         def session(subject):
             auth = {**headers, "X-Forwarded-Access-Token": subject}
@@ -560,19 +599,24 @@ def exercise(state, kit, python):
         print("Case separation, substituted identity and logout passed")
         linked = admin("select count(*) from activity_event where submission_id is not null")
         assert int(linked) > 0
-        message = EmailMessage()
-        message["From"] = "mail@broker.example"
-        message["To"] = "reader@carrier.example"
-        message["Subject"] = "An additional document"
-        message.set_content("Simulated follow-up.")
-        message.add_attachment("An extra row", filename="extra.txt")
         mail = (
             b'--part\r\nContent-Disposition: form-data; name="file"; filename="more.eml"'
-            b"\r\nContent-Type: message/rfc822\r\n\r\n" + message.as_bytes() + b"\r\n--part--\r\n"
+            b"\r\nContent-Type: message/rfc822\r\n\r\n" + sample(True) + b"\r\n--part--\r\n"
         )
+        upload = {**supervisor, "Content-Type": "multipart/form-data; boundary=part"}
+        assert request("/api/intake/emails", upload, mail)[0] == 403
+        assert (
+            request(
+                "/api/intake/emails",
+                {**upload, "X-Workbench-Clearance": (state / "sample.ticket").read_text()},
+                mail,
+            )[0]
+            == 403
+        )
+        assert admin("select count(*) from inbound_email") == "1"
         code, reply = request(
             "/api/intake/emails",
-            {**supervisor, "Content-Type": "multipart/form-data; boundary=part"},
+            {**upload, "X-Workbench-Clearance": (state / "follow.ticket").read_text()},
             mail,
         )
         assert code == 201, code

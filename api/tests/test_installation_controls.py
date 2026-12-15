@@ -60,3 +60,35 @@ def test_release_requires_two_distinct_signatures_and_exact_files(tmp_path: Path
             verify(inventory(tmp_path), trust=trust, approval=good)
         path.unlink()
         job.write_text("approved")
+
+
+def test_isolated_readers_are_bounded_and_recover(monkeypatch: pytest.MonkeyPatch) -> None:
+    from app.intake import isolation
+    from app.intake.emails import NotAnEmail
+
+    monkeypatch.setenv("DATABRICKS_CLIENT_SECRET", "synthetic-only")
+    raw = b"From: broker@carrier.example\nSubject: Fiction\n\nLines"
+    assert not isolation.cleared(raw, "unknown", "")
+    assert isolation.email(raw).subject == "Fiction"
+    assert isolation.pages(b"text", "file.pdf", "application/pdf") == []
+    assert isolation.pages(b"odd", "file.xlsx", "application/octet-stream") == []
+    with pytest.raises(NotAnEmail):
+        isolation.limits(129, 1)
+    with pytest.raises(NotAnEmail):
+        isolation.limits(1, isolation.MAX_EXPANDED + 1)
+    with monkeypatch.context() as patch:
+        patch.setattr(isolation, "TIMEOUT", 0.001)
+        with pytest.raises(NotAnEmail):
+            isolation.email(raw)
+    assert isolation.pages(b"text", "file.txt", "text/plain") == ["text"]
+    book = Workbook()
+    assert book.active
+    book.active["AA2001"] = "late"
+    data = io.BytesIO()
+    book.save(data)
+    assert isolation.workbook(data.getvalue()).active["AA2001"].value == "late"
+    assert "late" in isolation.pages(data.getvalue(), "file.xlsx", "application/octet-stream")[0]
+    book.active["A3"] = "=1+1"
+    data = io.BytesIO()
+    book.save(data)
+    assert isolation.pages(data.getvalue(), "file.xlsx", "application/octet-stream")[-1] == ""

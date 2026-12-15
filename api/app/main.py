@@ -11,6 +11,8 @@ from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse
 from sqlalchemy import text
 from sqlalchemy.exc import SQLAlchemyError
+from starlette.middleware.base import RequestResponseEndpoint
+from starlette.responses import Response
 
 from app import llm, storage
 from app.agent import work as agent_work
@@ -111,6 +113,20 @@ def create_app() -> FastAPI:
         lifespan=lifespan,
         dependencies=[Depends(version_guard.read_expected_version)],
     )
+
+    @app.middleware("http")
+    async def upload_bound(request: Request, call_next: RequestResponseEndpoint) -> Response:
+        if any("multipart/" in value.lower() for value in request.headers.getlist("content-type")):
+            lengths = request.headers.getlist("content-length")
+            if (
+                len(lengths) != 1
+                or len(lengths[0]) > 10
+                or not lengths[0].isdecimal()
+                or "transfer-encoding" in request.headers
+                or int(lengths[0]) > 41 * 1024**2
+            ):
+                return JSONResponse({"detail": "Upload requires a bounded length"}, 413)
+        return await call_next(request)
 
     @app.exception_handler(version_guard.FileChanged)
     def file_changed(request: Request, exc: version_guard.FileChanged) -> JSONResponse:

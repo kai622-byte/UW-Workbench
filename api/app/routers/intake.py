@@ -6,14 +6,15 @@ import logging
 import uuid
 from typing import Annotated
 
-from fastapi import APIRouter, Depends, HTTPException, Query, UploadFile, status
+from fastapi import APIRouter, Depends, HTTPException, Query, Request, UploadFile, status
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from app.auth.deps import DbSession, require
 from app.auth.permissions import Permission
+from app.config import get_settings
 from app.enums import EmailKind, EmailSource, EmailStatus
-from app.intake import brokers, deletion, erasure, pipeline, shapes
+from app.intake import brokers, deletion, erasure, isolation, pipeline, shapes
 from app.intake.emails import NotAnEmail
 from app.intake.jobs import IntakeScheduler
 from app.models import Broker, InboundEmail, Submission, User
@@ -58,13 +59,17 @@ def intake_config(db: DbSession, user: Reader) -> IntakeConfig:
 
 @router.post("/emails", status_code=status.HTTP_201_CREATED)
 async def upload_email(
-    db: DbSession, user: Manager, schedule: IntakeScheduler, file: UploadFile
+    db: DbSession, user: Manager, schedule: IntakeScheduler, file: UploadFile, request: Request
 ) -> EmailDetail:
     """Upload a broker's email as an .eml file. The email and its attachments are stored
     unchanged; reading, classifying and extracting carry on after this answers."""
     raw = await file.read(MAX_EMAIL_BYTES + 1)
     if len(raw) > MAX_EMAIL_BYTES:
         raise HTTPException(status.HTTP_413_CONTENT_TOO_LARGE, "The email is larger than 40 MB")
+    if get_settings().auth_mode in ("gateway", "databricks"):
+        receipts = request.headers.getlist("x-workbench-clearance")
+        if len(receipts) != 1 or not isolation.cleared(raw, str(user.organisation_id), receipts[0]):
+            raise HTTPException(403, "The email needs clearance before upload")
     try:
         email, created = pipeline.receive_email(
             db, user.organisation_id, raw, EmailSource.UPLOAD, user

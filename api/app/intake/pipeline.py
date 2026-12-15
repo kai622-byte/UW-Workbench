@@ -21,6 +21,7 @@ from sqlalchemy.orm import Session, object_session
 
 from app import activity, llm, storage, waiting, workflow
 from app.clearance import window as clearance_window
+from app.config import get_settings
 from app.enums import (
     ActorType,
     DocumentType,
@@ -35,7 +36,7 @@ from app.enums import (
     WaitingEndedBy,
 )
 from app.extraction import fields
-from app.intake import reading, text
+from app.intake import isolation, reading, text
 from app.intake.emails import ATTACHED_EMAIL_DEPTH as ATTACHED_EMAIL_DEPTH
 from app.intake.emails import Attachment, ParsedEmail, parse_eml
 from app.intake.extraction_runs import (
@@ -89,7 +90,8 @@ def receive_email(
     if existing is not None:
         return existing, False
 
-    parsed = parse_eml(raw)
+    parsed = isolation.email(raw) if get_settings().installed_org else parse_eml(raw)
+    isolation.limits(len(parsed.attachments), sum(len(a.data) for a in parsed.attachments))
     store = storage.get_store()
     email = InboundEmail(
         id=uuid.uuid4(),
@@ -221,6 +223,8 @@ def _parse_email_file(data: bytes, filename: str) -> ParsedEmail:
     """An attached email read by the parser its bytes call for: an Outlook message file
     is a compound file, whatever its name says, and anything else is read as an .eml.
     `filename` words what the file did not give up (`ParsedEmail.notes`)."""
+    if get_settings().installed_org:
+        return isolation.email(data, filename)
     return parse_msg(data, filename) if is_compound_file(data) else parse_eml(data)
 
 
@@ -357,6 +361,7 @@ def _open_attached_emails(
     queue = [(d, 1) for d in email.documents if d.id in parsed and d.sha256 not in held]
     seen = {d.id for d, _ in queue}
     number = len(email.documents)
+    total = sum(d.size_bytes for d in email.documents)
 
     while queue:
         document, depth = queue.pop(0)
@@ -366,7 +371,16 @@ def _open_attached_emails(
         for attachment in inner.attachments:
             child = by_sha.get(attachment.sha256)
             if child is None:
+                if (
+                    number >= isolation.MAX_ATTACHMENTS
+                    or total + len(attachment.data) > isolation.MAX_EXPANDED
+                ):
+                    attention.append(
+                        _note(PARTLY_READ, "The attachments exceed the combined reading limit")
+                    )
+                    return
                 number += 1
+                total += len(attachment.data)
                 child = _store_attachment(db, store, email, attachment, number)
                 by_sha[child.sha256] = child
                 added.append(child)
@@ -741,7 +755,8 @@ def _is_simulated(email: InboundEmail) -> bool:
     if email.source != EmailSource.UPLOAD:
         return False
     store = storage.get_store()
-    if parse_eml(storage.verified(store, email.storage_key, email.sha256)).simulated:
+    reader = isolation.email if get_settings().installed_org else parse_eml
+    if reader(storage.verified(store, email.storage_key, email.sha256)).simulated:
         return True
     return any(
         _parse_email_file(storage.verified(store, d.storage_key, d.sha256), d.filename).simulated

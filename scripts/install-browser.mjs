@@ -20,7 +20,10 @@ if (workspace) {
     if (new URL(route.request().url()).origin !== origin) return route.abort();
     if (route.request().method() === "GET") return route.continue();
     const response = await route.fetch({maxRedirects:0,headers:{
-      ...route.request().headers(), origin:"https://" + forwarded["x-forwarded-host"]
+      ...route.request().headers(),
+      ...(new URL(route.request().url()).pathname === "/api/intake/emails"
+        ? {"x-workbench-clearance": file("sample.ticket")} : {}),
+      origin:"https://" + forwarded["x-forwarded-host"]
     }});
     return route.fulfill({response});
   });
@@ -196,7 +199,7 @@ async function installed() {
       "--example-boundary--","",
     ].join("\r\n");
     const upload=page.waitForResponse(r=>r.url().endsWith("/api/intake/emails") && r.request().method()==="POST");
-    await field("Email files to upload").setInputFiles({name:"synthetic.eml",mimeType:"message/rfc822",buffer:Buffer.from(mail)});
+    await field("Email files to upload").setInputFiles({name:"synthetic.eml",mimeType:"message/rfc822",buffer:workspace ? readFileSync(join(root, "sample.eml")) : Buffer.from(mail)});
     assert((await upload).ok());
   }
   await page.getByRole("link",{name:subject,exact:true}).click({timeout:30000});

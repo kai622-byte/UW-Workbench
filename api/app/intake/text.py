@@ -21,13 +21,35 @@ def is_spreadsheet(filename: str) -> bool:
 
 
 def extract_pages(filename: str, content_type: str, data: bytes) -> list[str]:
+    from app.config import get_settings
+    from app.intake import isolation
+
+    if get_settings().installed_org:
+        return isolation.pages(data, filename, content_type)
+    return _extract(filename, content_type, data)
+
+
+def _extract(filename: str, content_type: str, data: bytes) -> list[str]:
     """The text of each page of a PDF, or of each sheet of a workbook, in order.
     An empty list when the file cannot be read as either."""
     try:
         if is_pdf(filename, content_type, data):
-            return [page.extract_text() or "" for page in PdfReader(io.BytesIO(data)).pages]
+            from app.intake.isolation import MAX_PAGES, MAX_TEXT
+
+            reader = PdfReader(io.BytesIO(data))
+            if len(reader.pages) > MAX_PAGES:
+                return []
+            result = []
+            available = MAX_TEXT
+            for page in reader.pages:
+                text = page.extract_text() or ""
+                available -= len(text)
+                if available < 0:
+                    return []
+                result.append(text)
+            return result
         if is_spreadsheet(filename):
-            book = sheets.open_workbook(data)
+            book = sheets._load(data)
             pages = [sheets.sheet_text(sheet) for sheet in book.worksheets]
             # A formula without a stored result is indistinguishable from a blank in
             # data-only mode. Keep a missing page so the review cannot claim coverage.
