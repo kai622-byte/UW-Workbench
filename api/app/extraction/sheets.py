@@ -193,10 +193,10 @@ def read_cell(workbook: Workbook, ref: str) -> Any:
         return None
 
 
-def grid(sheet: Worksheet, max_rows: int = 2000) -> list[list[str]]:
+def grid(sheet: Worksheet) -> list[list[str]]:
     """The sheet's used area as rows of text."""
     rows = []
-    for row in sheet.iter_rows(min_row=1, max_row=min(sheet.max_row, max_rows), values_only=True):
+    for row in sheet.iter_rows(values_only=True):
         rows.append([cell_text(value) for value in row])
     while rows and not any(rows[-1]):
         rows.pop()
