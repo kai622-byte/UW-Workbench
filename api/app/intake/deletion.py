@@ -31,11 +31,14 @@ from app.agent import forgetting as agent_forgetting
 from app.auth.permissions import Permission, has_permission
 from app.enums import EmailLinkRole, EmailStatus
 from app.followups import forgetting
+from app.intake import erasure
 from app.intake.extraction_runs import refresh_submission
 from app.models import (
     ActivityEvent,
+    AgentRun,
     Building,
     Document,
+    Draft,
     Exposure,
     ExposurePeriod,
     Fact,
@@ -45,11 +48,15 @@ from app.models import (
     Loss,
     LossPeriod,
     NamedInsured,
+    Outcome,
+    OutsideDataResult,
     Submission,
+    SubmissionSummary,
     UnderlyingPolicy,
     User,
     Vehicle,
 )
+from app.storage import email_prefix
 
 # A broker value read from a document, and the column its match was kept in.
 _BROKER_IDS = {"broker.office": "office_id", "broker.retailer": "retail_broker_id"}
@@ -87,6 +94,8 @@ class Plan:
 
 def refusal(user: User, email: InboundEmail) -> str | None:
     """Why `user` may not delete `email`, or None if they may."""
+    if email.retention_hold:
+        return "This email is on retention hold"
     if has_permission(user.role_keys, Permission.INTAKE_DELETE_ANY):
         return None
     uploader = email.uploaded_by_user_id == user.id
@@ -117,6 +126,7 @@ def plan(db: Session, email: InboundEmail) -> Plan:
         result.other_documents = list(
             db.scalars(
                 select(Document).where(
+                    Document.organisation_id == email.organisation_id,
                     Document.submission_id.in_(opened),
                     or_(
                         Document.inbound_email_id.is_(None),
@@ -138,12 +148,49 @@ def try_lock(db: Session, organisation_id: uuid.UUID) -> bool:
     )
 
 
+class Protected(ValueError):
+    pass
+
+
 def delete_email(db: Session, email: InboundEmail, user: User, reason: str) -> list[str]:
     """Delete `email` and what it brought. Returns the storage keys of the files to
     remove once the transaction has committed."""
+    db.refresh(email, with_for_update=True)
+    if email.organisation_id != user.organisation_id or email.retention_hold:
+        raise Protected("This email cannot be removed")
     removal = plan(db, email)
     opened = {s.id for s in removal.opened}
     kept = removal.followed_up
+    affected = opened | {s.id for s in kept}
+    org = email.organisation_id
+    if any(s.organisation_id != org for s in removal.opened + kept) or any(
+        d.organisation_id != org for d in removal.documents + removal.other_documents
+    ):
+        raise Protected("Inconsistent email ownership")
+    if affected:
+        list(
+            db.scalars(
+                select(Submission.id)
+                .where(Submission.organisation_id == org, Submission.id.in_(affected))
+                .order_by(Submission.id)
+                .with_for_update()
+            )
+        )
+        if db.scalar(
+            select(Outcome.id)
+            .where(Outcome.organisation_id == org, Outcome.submission_id.in_(opened))
+            .limit(1)
+        ) or db.scalar(
+            select(InboundEmail.id)
+            .where(
+                InboundEmail.organisation_id == org,
+                InboundEmail.id.in_(removal.other_email_ids),
+                InboundEmail.retention_hold,
+            )
+            .with_for_update()
+            .limit(1)
+        ):
+            raise Protected("This deletion would remove protected records")
     own_documents = {d.id for d in removal.documents}
     all_documents = own_documents | {d.id for d in removal.other_documents}
     keys = [email.storage_key] + [
@@ -152,7 +199,8 @@ def delete_email(db: Session, email: InboundEmail, user: User, reason: str) -> l
     removed_facts = set(
         db.scalars(
             select(Fact.id).where(
-                or_(Fact.submission_id.in_(opened), Fact.document_id.in_(own_documents))
+                Fact.organisation_id == org,
+                or_(Fact.submission_id.in_(opened), Fact.document_id.in_(own_documents)),
             )
         )
     )
@@ -194,6 +242,7 @@ def delete_email(db: Session, email: InboundEmail, user: User, reason: str) -> l
                 (ActivityEvent.subject_type == "fact")
                 & ActivityEvent.subject_id.in_(removed_facts),
                 ActivityEvent.submission_id.in_(opened),
+                ActivityEvent.submission_id.in_(affected) & ActivityEvent.action.like("agent.%"),
                 ActivityEvent.details["inbound_email_id"].astext == str(email.id),
             ),
         )
@@ -205,13 +254,35 @@ def delete_email(db: Session, email: InboundEmail, user: User, reason: str) -> l
         _remove_documents(db, submission, own_documents, filenames)
 
     # Follow-ups that name a deleted file lose it, before its rows go.
-    forgetting.forget(db, email.organisation_id, opened)
-    keys += agent_forgetting.forget(db, email.organisation_id, opened)  # depth contract A19
+    forgetting.forget(db, org, affected)
+    keys += agent_forgetting.forget(db, org, affected, email_id=email.id)
+    retained = affected - opened
+    web_ids = select(AgentRun.web_result_id).where(
+        AgentRun.organisation_id == org, AgentRun.submission_id.in_(retained)
+    )
+    db.execute(
+        delete(OutsideDataResult).where(
+            OutsideDataResult.organisation_id == org,
+            OutsideDataResult.submission_id.in_(retained),
+            OutsideDataResult.id.in_(web_ids),
+        )
+    )
+    for model in (AgentRun, Draft, SubmissionSummary):
+        db.execute(
+            delete(model).where(model.organisation_id == org, model.submission_id.in_(retained))
+        )
+    for key in set(keys):
+        erasure.enqueue(db, org, email.id, "object", key)
+    erasure.enqueue(db, org, email.id, "prefix", email_prefix(org, email.id))
     # Database cascades remove each submission's records, facts, documents and runs.
     insured_ids = {s.insured_id for s in removal.opened}
     db.execute(delete(Fact).where(Fact.document_id.in_(own_documents)))
-    db.execute(delete(Submission).where(Submission.id.in_(opened)))
-    db.execute(delete(Document).where(Document.id.in_(own_documents)))
+    db.execute(
+        delete(Submission).where(Submission.organisation_id == org, Submission.id.in_(opened))
+    )
+    db.execute(
+        delete(Document).where(Document.organisation_id == org, Document.id.in_(own_documents))
+    )
     for insured_id in insured_ids:
         in_use = db.scalar(
             select(func.count()).select_from(Submission).where(Submission.insured_id == insured_id)
@@ -231,7 +302,9 @@ def delete_email(db: Session, email: InboundEmail, user: User, reason: str) -> l
             ],
         )
     )
-    db.execute(delete(InboundEmail).where(InboundEmail.id == email.id))
+    db.execute(
+        delete(InboundEmail).where(InboundEmail.organisation_id == org, InboundEmail.id == email.id)
+    )
     db.expire_all()
 
     for submission in kept:

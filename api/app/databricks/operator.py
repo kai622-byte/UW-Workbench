@@ -94,6 +94,8 @@ def grant(sql: Connection, role: UUID, *, job: bool = False) -> None:
     for name, rights in sorted(grants(job=job).items()):
         if not rights:
             continue
+        if name == "inbound_email" and not job:
+            sql.exec_driver_sql(f"REVOKE UPDATE ON public.inbound_email FROM {quote(str(role))}")
         permissions = sorted(rights)
         if not job and name in COLUMNS:
             permissions.append("UPDATE (" + ", ".join(map(quote, sorted(COLUMNS[name]))) + ")")

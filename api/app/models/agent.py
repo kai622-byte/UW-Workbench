@@ -180,6 +180,10 @@ class AgentRun(Base, IdMixin, TenantMixin, TimestampMixin):
     failure: Mapped[str | None] = mapped_column(Text)
     # Where its events are stored, written once through `app.storage` (A19).
     record_key: Mapped[str | None] = mapped_column(String(500))
+    record_digest: Mapped[str | None] = mapped_column(String(64))
+    input_digest: Mapped[str | None] = mapped_column(String(64))
+    accepted_by: Mapped[uuid.UUID | None] = mapped_column(ForeignKey("app_user.id"))
+    accepted_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
 
 
 class AgentFinding(Base, IdMixin, TenantMixin, TimestampMixin):

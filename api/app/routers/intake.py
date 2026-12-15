@@ -10,11 +10,10 @@ from fastapi import APIRouter, Depends, HTTPException, Query, UploadFile, status
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
-from app import storage
 from app.auth.deps import DbSession, require
 from app.auth.permissions import Permission
 from app.enums import EmailKind, EmailSource, EmailStatus
-from app.intake import brokers, deletion, pipeline, shapes
+from app.intake import brokers, deletion, erasure, pipeline, shapes
 from app.intake.emails import NotAnEmail
 from app.intake.jobs import IntakeScheduler
 from app.models import Broker, InboundEmail, Submission, User
@@ -192,22 +191,14 @@ def delete_email(
         )
     removal = deletion.plan(db, email)
     result = shapes.email_deleted(removal)
-    prefix = storage.email_prefix(email.organisation_id, email.id)
-    keys = deletion.delete_email(db, email, user, body.reason.strip())
-    db.commit()
-    # Files go once the records are gone; one that fails to go is reported, not retried.
-    store = storage.get_store()
-    for key in keys:
-        try:
-            store.delete(key)
-        except Exception:
-            log.exception("could not delete stored file %s", key)
-    # Files a pass stored before it was rolled back, or before its process died, have no
-    # rows to name them; they are under the email's own folder.
+    org = user.organisation_id
     try:
-        store.delete_prefix(prefix)
-    except Exception:
-        log.exception("could not delete stored files under %s", prefix)
+        deletion.delete_email(db, email, user, body.reason.strip())
+    except deletion.Protected as exc:
+        raise HTTPException(409, str(exc)) from exc
+    db.commit()
+    if erasure.drain(db, org, email_id):
+        raise HTTPException(503, "Records removed. File cleanup is pending an operator retry.")
     return result
 
 

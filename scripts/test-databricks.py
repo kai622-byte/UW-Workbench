@@ -405,9 +405,9 @@ def exercise(state, kit, python):
                 server.terminate()
                 server.wait(timeout=20)
 
-    def request(path, headers):
+    def request(path, headers, data=None, method="POST"):
         c = http.client.HTTPConnection("127.0.0.1", port, timeout=10)
-        c.request("POST", path, headers=headers)
+        c.request(method, path, body=data, headers=headers)
         r = c.getresponse()
         body = r.read()
         c.close()
@@ -487,6 +487,84 @@ def exercise(state, kit, python):
     assert admin("select count(*) from brief") == admin(
         "select case when extract(isodow from as_of)<6 then 1 else 0 end from tick_run"
     )
+    manager = {"user": "457", "email": "manager@carrier.example", "role": "underwriting_manager"}
+    command("enrol", body=manager)
+    with serving():
+        from email.message import EmailMessage
+
+        def session(subject):
+            auth = {**headers, "X-Forwarded-Access-Token": subject}
+            code, reply = request(path, auth)
+            assert code == 200
+            return {
+                **auth,
+                "X-Workbench-Session": json.loads(reply)["access_token"],
+                "Content-Type": "application/json",
+            }
+
+        owner = session("456")
+        supervisor = session("457")
+        origin_id = admin("select id from inbound_email")
+        linked = admin("select count(*) from activity_event where submission_id is not null")
+        assert int(linked) > 0
+        message = EmailMessage()
+        message["From"] = "mail@broker.example"
+        message["To"] = "reader@carrier.example"
+        message["Subject"] = "An additional document"
+        message.set_content("Simulated follow-up.")
+        message.add_attachment("An extra row", filename="extra.txt")
+        mail = (
+            b'--part\\r\\nContent-Disposition: form-data; name="file"; filename="more.eml"'
+            b"\\r\\nContent-Type: message/rfc822\\r\\n\\r\\n"
+            + message.as_bytes()
+            + b"\\r\\n--part--\\r\\n"
+        )
+        code, reply = request(
+            "/api/intake/emails",
+            {**supervisor, "Content-Type": "multipart/form-data; boundary=part"},
+            mail,
+        )
+        assert code == 201, code
+        follow = "/api/intake/emails/" + json.loads(reply)["id"]
+
+        def settled():
+            for _ in range(100):
+                if not admin(
+                    "select id from inbound_email where status in ('received','processing')"
+                ):
+                    return
+                time.sleep(0.1)
+            raise RuntimeError("Intake did not settle")
+
+        settled()
+        code, _ = request(
+            follow + "/resolve",
+            supervisor,
+            json.dumps({"kind": "follow_up", "submission_id": file_id}),
+        )
+        assert code == 200, code
+        settled()
+        reason = json.dumps({"reason": "End of synthetic rehearsal"})
+        assert request(follow + "/delete", owner, reason)[0] in (403, 404)
+        assert request(follow + "/delete", supervisor, reason)[0] == 200
+        assert admin("select count(*) from submission") == "1"
+        route = "/api/intake/emails/" + origin_id + "/delete"
+        admin("UPDATE inbound_email SET retention_hold=true")
+        assert request(route, supervisor, reason)[0] == 403
+        admin("UPDATE inbound_email SET retention_hold=false")
+        assert request(route, supervisor, reason)[0] == 200
+        assert admin("select count(*) from submission") == "0"
+        assert admin("select count(*) from inbound_email") == "0"
+        assert admin("select count(*) from activity_event where submission_id is not null") == "0"
+        assert int(
+            admin("select count(*) from activity_event where details->>'redacted'='true'")
+        ) >= int(linked)
+        assert admin("select count(*) from erasure where completed_at is null") == "0"
+        assert not any(
+            p.is_file() for p in (state / "originals" / profile["organisation"]).rglob("*")
+        )
+        print("Restricted origin and follow-up deletion, hold and audit passed")
+    command("revoke", body=manager)
     command("revoke", body=account)
     with serving():
         assert request(path, headers)[0] == 401

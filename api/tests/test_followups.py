@@ -723,8 +723,8 @@ def test_the_email_deletion_calls_forget() -> None:
     from pathlib import Path
 
     source = (Path(__file__).resolve().parents[1] / "app/intake/deletion.py").read_text()
-    call = source.index("forgetting.forget(db, email.organisation_id, opened)")
-    assert call < source.index("db.execute(delete(Submission).where(Submission.id.in_(opened)))")
+    call = source.index("forgetting.forget(db, org, affected)")
+    assert call < source.index("delete(Submission).where(")
 
 
 # -- the tick's numbers --------------------------------------------------------------------

@@ -16,7 +16,7 @@ from app.config import get_settings
 from app.databricks.workspace import Workspace
 from app.installation.base import Refused
 from app.installation.release import config_for_release, schema_state
-from app.models import AgentSettings, Base, TickSettings
+from app.models import AgentSettings, Base, InboundEmail, TickSettings
 
 MAINTENANCE = 582916345825
 SERVER = 582916345826
@@ -29,7 +29,12 @@ READ_ONLY = {
     "alembic_version",
     "tick_run",
 }
-COLUMNS = {"app_user": {"theme", "updated_at"}, "activity_event": {"summary", "details"}}
+COLUMNS = {
+    "app_user": {"theme", "updated_at"},
+    "activity_event": {"summary", "details", "submission_id"},
+    "inbound_email": set(InboundEmail.__table__.columns.keys()) - {"retention_hold"},
+    "erasure": {"attempts", "target", "completed_at"},
+}
 
 
 def connection_options(ws: Workspace) -> dict[str, Any]:
@@ -169,8 +174,10 @@ def grants(*, job: bool = False) -> dict[str, set[str]]:
         allowed = {"SELECT"}
         if name not in READ_ONLY:
             allowed.add("INSERT")
-            if name not in {"activity_event", "event"}:
+            if name not in {"activity_event", "event", "erasure"}:
                 allowed.update(("UPDATE", "DELETE"))
+        if name == "inbound_email":
+            allowed.discard("UPDATE")
         rights[name] = allowed
     return rights
 
@@ -223,11 +230,11 @@ def installed(sql: Connection, ws: Workspace) -> None:
             text("""
         SELECT count(*) FROM pg_trigger WHERE tgenabled IN ('O','A') AND
         ((tgrelid='activity_event'::regclass AND tgname IN
-            ('activity_event_no_update_delete','activity_event_no_truncate'))
+            ('activity_event_no_update_delete','activity_event_no_truncate','check_email_redaction'))
         OR (tgrelid='event'::regclass AND tgname IN ('event_no_update_delete','event_no_truncate')))
     """)
         )
-        != 4
+        != 5
     ):
         raise Refused("Check audit protections.")
     if (

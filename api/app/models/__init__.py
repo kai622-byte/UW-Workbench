@@ -1,4 +1,4 @@
-from app.models.activity import ActivityEvent, Event
+from app.models.activity import ActivityEvent, Erasure, Event
 from app.models.agent import AgentDefinition, AgentFinding, AgentRun, AgentSettings, SkillFile
 from app.models.base import Base
 from app.models.config import (
@@ -118,6 +118,7 @@ __all__ = [
     "EmailSubmission",
     "Endorsement",
     "EndorsementSelection",
+    "Erasure",
     "Event",
     "Exposure",
     "ExposurePeriod",

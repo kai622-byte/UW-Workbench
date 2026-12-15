@@ -615,6 +615,9 @@ def test_deleting_the_email_takes_the_runs_and_asks_the_platform(
     assert runner.forgotten == []  # the platform is asked only once the deletion committed
     db.commit()
     assert key in keys
+    from app.intake.erasure import drain
+
+    drain(db, submission.organisation_id)
     assert runner.forgotten == [session_id]
     assert db.get(AgentRun, run_id) is None
     assert db.get(OutsideDataResult, result_id) is None

@@ -49,7 +49,7 @@ def configure(*, maintenance: bool = False, job: bool = False) -> Workspace:
 
 
 def run(args: list[str]) -> str:
-    if args not in (["serve"], ["check"]):
+    if args not in (["serve"], ["check"], ["cleanup"]):
         raise Refused("Choose check or serve.")
     ws = configure()
     port = ws.target.check_app(os.environ)
@@ -60,6 +60,16 @@ def run(args: list[str]) -> str:
     with lease(ws):
         if Volume(ws).state() != "complete":
             raise Refused("An installed volume is required.")
+        if args in (["serve"], ["cleanup"]):
+            from app.db import get_sessionmaker
+            from app.intake.erasure import drain
+
+            with get_sessionmaker()() as db:
+                failed = drain(db, ws.target.organisation)
+            if args == ["cleanup"]:
+                if failed:
+                    raise Refused("Cleanup incomplete. Retry with the same installation.")
+                return "Cleanup batch processed."
         if ws.target.ai:
             from app.databricks.serving import runner, verify
 

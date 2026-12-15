@@ -1,25 +1,22 @@
-"""Deleting an email that takes a submission with it takes its agents' runs too (depth
-contract 17, A19): their rows go with the submission by cascade, their stored records
-are given back to be deleted once the deletion has committed, and the platform is asked
-to delete each session. If the platform does not answer, or no model is configured, the
-deletion still completes and the failure is logged, never raised."""
+"""Collect session and transcript targets under the same locks as email deletion."""
 
 from __future__ import annotations
 
-import logging
 import uuid
 from collections.abc import Iterable
 
-from sqlalchemy import event, select
+from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from app.models import AgentRun
 
-log = logging.getLogger(__name__)
-
 
 def forget(
-    db: Session, organisation_id: uuid.UUID, submission_ids: Iterable[uuid.UUID]
+    db: Session,
+    organisation_id: uuid.UUID,
+    submission_ids: Iterable[uuid.UUID],
+    *,
+    email_id: uuid.UUID | None = None,
 ) -> list[str]:
     """The stored records' keys of the runs on these submissions, to delete after commit.
 
@@ -37,26 +34,12 @@ def forget(
         .where(AgentRun.organisation_id == organisation_id, AgentRun.submission_id.in_(ids))
         .with_for_update()
     ).all()
-    sessions = [session for _, _, session in runs if session]
-    if sessions:
-        # After the commit, holding no transaction: a rolled-back deletion deletes no
-        # session, and no lock waits on the platform.
-        event.listen(db, "after_commit", lambda _db: _delete_sessions(sessions), once=True)
+    if email_id:
+        from app.intake.erasure import enqueue
+
+        for _, _, session in runs:
+            if session:
+                enqueue(db, organisation_id, email_id, "session", session)
     keys = {record_key_for(organisation_id, run_id) for run_id, _, _ in runs}
     keys |= {key for _, key, _ in runs if key}
     return sorted(keys)
-
-
-def _delete_sessions(sessions: list[str]) -> None:
-    from app.agent import work  # the runner, found as a run finds it
-
-    try:
-        runner = work.get_runner()
-    except Exception as exc:
-        log.warning("the platform's %d session(s) were not deleted: %s", len(sessions), exc)
-        return
-    for session_id in sessions:
-        try:
-            runner.forget(session_id)
-        except Exception as exc:
-            log.warning("the platform did not delete session %s: %s", session_id, exc)

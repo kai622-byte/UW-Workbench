@@ -142,6 +142,46 @@ def test_the_uploader_deletes_an_email_and_its_files(
     assert received.details["deletion_event_id"] == str(deleted.id)
 
 
+def test_held_mail_and_interrupted_erasure(
+    upload: Upload,
+    unrelated: AnswerKeyModel,
+    inbox: Inbox,
+    db: Session,
+    client: TestClient,
+    sign_in: SignIn,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    from app.intake import erasure
+    from app.models import Erasure
+
+    email = upload(inbox.standard, who="dexter")
+    stored = db.get_one(InboundEmail, uuid.UUID(email["id"]))
+    org, key = stored.organisation_id, stored.storage_key
+    stored.retention_hold = True
+    db.commit()
+    headers = sign_in("dexter")
+    assert _delete(client, headers, email["id"]).status_code == 403
+    assert _stored(key)
+    stored.retention_hold = False
+    db.commit()
+
+    def outage(row: Erasure) -> None:
+        raise OSError("private storage exception")
+
+    with monkeypatch.context() as patch:
+        patch.setattr(erasure, "_remove", outage)
+        result = _delete(client, headers, email["id"])
+        assert result.status_code == 503 and "private storage" not in result.text
+    assert _stored(key)
+    assert client.get("/api/intake/emails/" + email["id"], headers=headers).status_code == 404
+    rows = db.scalars(select(Erasure).where(Erasure.organisation_id == org)).all()
+    assert len(rows) == 5 and all(r.attempts == 1 and r.target for r in rows)
+    storage.get_store().delete(key)
+    assert erasure.drain(db, org) == 0
+    assert erasure.drain(db, org) == 0
+    assert all(r.attempts == 2 and not r.target and r.completed_at for r in rows)
+
+
 def test_only_the_uploader_or_a_manager_may_delete(
     upload: Upload,
     unrelated: AnswerKeyModel,
@@ -287,7 +327,7 @@ def test_the_log_exception_is_only_redaction_during_a_deletion(db: Session) -> N
         with pytest.raises(DBAPIError, match="append-only"), db.begin_nested():
             db.execute(text("SELECT set_config('workbench.redacting', :s, true)"), {"s": switch})
             db.execute(text(statement), {"id": event_id})
-    with db.begin_nested():
+    with pytest.raises(DBAPIError, match="append-only"), db.begin_nested():
         db.execute(text("SELECT set_config('workbench.redacting', 'on', true)"))
         db.execute(
             text(

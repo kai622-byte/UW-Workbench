@@ -2,9 +2,8 @@
 
 import io
 
-from openpyxl import Workbook
-
 from app.intake.text import extract_pages
+from openpyxl import Workbook
 
 
 def test_full_sheet_including_hidden_and_wide_cells() -> None:

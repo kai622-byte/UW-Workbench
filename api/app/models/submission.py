@@ -215,6 +215,7 @@ class InboundEmail(Base, IdMixin, TenantMixin, TimestampMixin):
     """An email as it arrived. The .eml is kept unchanged in object storage."""
 
     __tablename__ = "inbound_email"
+    retention_hold: Mapped[bool] = mapped_column(Boolean, server_default="false", default=False)
     __table_args__ = (UniqueConstraint("organisation_id", "sha256"),)
 
     source: Mapped[EmailSource] = mapped_column(text_enum(EmailSource, "email_source"))
