@@ -62,7 +62,7 @@ function InstalledSignIn() {
           <h1 className="type-page-title">{rehearsal ? "Sign in to the rehearsal" : "Sign in to Workbench"}</h1>
           {rehearsal ? (
             <>
-              <p className="type-body">Use synthetic records only. Ask the installer for a one-use code for your account.</p>
+              <p className="type-body">Use synthetic records only. Get a one-use code for your account from the Windows launcher or the person who installed Workbench.</p>
               <label className="type-label block space-y-2">
                 Sign-in code
                 <Input name="proof" type="password" required autoComplete="one-time-code" />

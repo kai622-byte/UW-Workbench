@@ -2,6 +2,8 @@
 
 **Private, unsigned evaluation release. Use synthetic data until your organisation qualifies the installation.** One protected host serves the browser app and API. The temporary setup process is separate. Users need only a browser. This path needs no source repository, owner subscription or review link.
 
+For isolated synthetic evaluation on one Windows 11 x64 PC, use the separate native Windows preview and its guide. The instructions below cover the POSIX release.
+
 ## Choose where the data will go
 
 | Destination | Local rehearsal | Customer host |

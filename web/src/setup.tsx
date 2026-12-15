@@ -56,6 +56,7 @@ async function send(path: string, token: string, body: object) {
 
 export function Setup() {
   const [step, go] = useState(0);
+  const [windows, setWindows] = useState(false);
   const [customer, setCustomer] = useState(false);
   const [ai, setAI] = useState(false);
   const [tick, setTick] = useState(false);
@@ -104,6 +105,7 @@ export function Setup() {
         const unlocked = await send("unlock", code, {});
         token.current = unlocked.token;
         setOrganisation(unlocked.organisation);
+        setWindows(unlocked.windows);
       }
       if (step === 5) {
         const data = await send("review", token.current, {
@@ -154,13 +156,14 @@ export function Setup() {
           </div>
           <fieldset key={step} disabled={busy} className="type-body animate-enter min-w-0 space-y-5">
             {!step && <>
-              <p>Enter the one-use code from <code>setup.code</code> in your private state folder. Setup closes after 15 minutes.</p>
+              <p>Choose Setup code in the Windows launcher or read <code>setup.code</code> in the private state folder. Enter the code once within 15 minutes.</p>
               <label className="type-label grid gap-2">Setup code<Input required name="code" type="password" autoComplete="off" /></label>
               <p className="type-meta">Keep this tab open. Reloading requires a new code.</p>
             </>}
             {step === 1 && <>
-              <p>Choose a host for your team or practise on this computer with invented data.</p>
-              {[false, true].map(hosted => <label key={String(hosted)}
+              {windows ? <p>Use invented data only. This Windows preview runs on this PC. Customer hosting and Entra sign-in require a separate deployment.</p> :
+                <p>Choose a host for your team or practise on this computer with invented data.</p>}
+              {(windows ? [false] : [false, true]).map(hosted => <label key={String(hosted)}
                 className={"flex cursor-pointer items-start gap-3 rounded-lg border p-4 " + (hosted === customer ? "bg-accent" : "")}>
                 <input type="radio" name="target" checked={hosted === customer} className="mt-1" onChange={() => { setCustomer(hosted); setAI(false); }} />
                 <span className="grid gap-2">
@@ -175,7 +178,7 @@ export function Setup() {
               {inputs(records)}
               <p>Use lowercase names for roles and the database. Workbench checks the server certificate on port 5432.</p>
             </> : <>
-              <p>Workbench will create a PostgreSQL cluster in <code>database</code> inside the private state folder. A private socket keeps it off your network.</p>
+              <p>Workbench will create a PostgreSQL cluster in <code>database</code> inside the private state folder. {windows ? "Only this PC can connect on 127.0.0.1. Workbench generates private database passwords." : "A private socket keeps it off your network."}</p>
               <p>Records include people, submission details, decisions and the activity log. Leave existing databases untouched.</p>
             </>)}
             {step === 3 && (customer ? <>
@@ -199,17 +202,20 @@ export function Setup() {
                   </select>
                 </label>
               </>}
-              <label className="flex gap-2"><input type="checkbox" checked={tick} onChange={e=>setTick(e.target.checked)} />Allow the hourly job to prepare the daily brief when due</label>
-              <label className="flex gap-2"><input type="checkbox" checked={reference} onChange={e=>setReference(e.target.checked)} />Check an offline UW Intelligence package</label>
-              {reference && <>
-                <p>Place <code>reference.json</code> in the private state folder. The check verifies local bytes, scope and dates. No agent receives it.</p>
-                <p className="break-all">Organisation ID · {organisation}</p>
-                {inputs(["reference"])}
+              {windows ? <p>Scheduling, UW Intelligence and external services are unavailable in this preview.</p> : <>
+                <label className="flex gap-2"><input type="checkbox" checked={tick} onChange={e=>setTick(e.target.checked)} />Allow the hourly job to prepare the daily brief when due</label>
+                <label className="flex gap-2"><input type="checkbox" checked={reference} onChange={e=>setReference(e.target.checked)} />Check an offline UW Intelligence package</label>
+                {reference && <>
+                  <p>Place <code>reference.json</code> in the private state folder. The check verifies local bytes, scope and dates. No agent receives it.</p>
+                  <p className="break-all">Organisation ID · {organisation}</p>
+                  {inputs(["reference"])}
+                </>}
               </>}
-              <p>Public lookups, mailbox polling, suggestion email and web search stay off. Schedule the brief separately.</p>
+              <p>Public lookups, mailbox polling, suggestion email and web search stay off.{!windows && " Schedule the brief separately."}</p>
             </>}
             {step >= 6 && <>
-              {step === 6 ? <Notice kind="waiting">Settings checked locally. Connections and identity still need verification. Saving writes profile.json only.</Notice> :
+              {step === 6 ? <Notice kind="waiting">{windows ? "Saving starts the local checks. Workbench will then initialise the database and open sign-in." : "Settings checked locally. Connections and identity still need verification. Saving writes profile.json only."}</Notice> :
+                windows ? <p role="status">Setup is closed. Keep the launcher open while it prepares Workbench. Use a new sign-in code in the next tab.</p> :
                 <p role="status">Setup is closed. Run <code>preflight</code> on the host before installing. Use <code>summary</code> to see these choices again.</p>}
               <dl>{Object.entries(summary).map(([key,value]) => <div key={key} className="grid gap-1 border-b border-subtle py-3 sm:grid-cols-[160px_1fr]">
                 <dt className="type-label">{key}</dt><dd className="type-value wrap-anywhere">{value}</dd>
@@ -227,7 +233,7 @@ export function Setup() {
         </form>
         {step > 0 && step < 6 && <aside className="type-body space-y-4 rounded-lg border bg-card p-5">
           <h2 className="type-section-header flex items-center gap-2"><LockKeyhole size={17}/>Before you install</h2>
-          <p>{customer ? "This path needs a private host and a customer-managed sign-in gateway. Use synthetic data until IT clears the deployment." : "Rehearsal is for synthetic data only. It needs PostgreSQL with PostGIS on this host."}</p>
+          <p>{customer ? "This path needs a private host and a customer-managed sign-in gateway. Use synthetic data until IT clears the deployment." : windows ? "Keep the launcher open. Use only invented submissions and attachments." : "Rehearsal is for synthetic data only. It needs PostgreSQL with PostGIS on this host."}</p>
           <p>{customer ? "Keep passwords and keys out of this form. Provide them as protected files on the host after saving." : "No cloud account or model key is needed. No example book will be loaded."}</p>
           <p className="type-meta border-t pt-3">Review your choices before saving. Setup creates no cloud resources.</p>
         </aside>}

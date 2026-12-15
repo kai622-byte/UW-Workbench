@@ -39,6 +39,32 @@ async function setup() {
   await page.setViewportSize({width: 390, height: 844});
   await shot("03-mobile");
   await page.setViewportSize({width: 1320, height: 860});
+  if (mode === "windows") {
+    assert.equal(await page.getByText("Customer host", { exact: true }).count(), 0);
+    for (let i=0;i<4;i++) await click("Continue");
+    assert.equal(await page.getByRole("checkbox").count(), 0);
+    await click("Check settings");
+    await page.getByText(/Private PostgreSQL.*127.0.0.1/).waitFor();
+    await click("Back");
+    await click("Check settings");
+    await shot("07-windows-review");
+  } else {
+    await reviewCustomer();
+  }
+  await page.getByLabel(/I checked/).check();
+  await click("Save configuration");
+  await page.getByText("Configuration saved").waitFor();
+  await shot(mode + "-saved");
+  const profile = JSON.parse(file("profile.json"));
+  assert.equal(profile.tick, false);
+  assert.equal(Boolean(profile.customer),mode === "customer");
+  assert.equal(Boolean(profile.ai),mode === "customer");
+  assert(!JSON.stringify(profile).includes(code));
+  assert.equal(await page.evaluate(() => localStorage.length + sessionStorage.length),0);
+  assert.equal(page.url(),origin+"/");
+}
+
+async function reviewCustomer() {
   await page.getByText("Customer host", { exact: true }).click();
   await click("Continue");
   await click("Continue");
@@ -85,17 +111,6 @@ async function setup() {
     await page.getByText(/no document or agent requests/).waitFor();
     await shot("07-review");
   }
-  await page.getByLabel(/I checked/).check();
-  await click("Save configuration");
-  await page.getByText("Configuration saved").waitFor();
-  await shot(mode + "-saved");
-  const profile = JSON.parse(file("profile.json"));
-  assert.equal(profile.tick, false);
-  assert.equal(Boolean(profile.customer),mode === "customer");
-  assert.equal(Boolean(profile.ai),mode === "customer");
-  assert(!JSON.stringify(profile).includes(code));
-  assert.equal(await page.evaluate(() => localStorage.length + sessionStorage.length),0);
-  assert.equal(page.url(),origin+"/");
 }
 
 async function installed() {
@@ -116,6 +131,11 @@ async function installed() {
   const code = file("underwriter.code");
   assert(!await page.getByText("Choose a role").count());
   await shot("08-sign-in");
+  if (mode === "first") {
+    await page.setViewportSize({width: 390, height: 844});
+    await shot("08-mobile-sign-in");
+    await page.setViewportSize({width: 1320, height: 860});
+  }
   await fill("Sign-in code","wrong");
   await click("Continue");
   await page.getByRole("alert").waitFor();
@@ -149,7 +169,28 @@ async function installed() {
   }
   await page.getByRole("link",{name:subject,exact:true}).click({timeout:30000});
   await page.getByText("Please review this simulated submission.", {exact:true}).waitFor();
-  await page.getByText(/AI is off for this installation/).waitFor();
+  if (mode==="first") {
+    await page.getByText(/AI is off for this installation/).waitFor();
+    const decision = page.getByRole("form", { name: "Resolve email" });
+    await decision.getByRole("button", { name: "Add a broker" }).click();
+    const form = page.getByRole("form", { name: "Add a broker" });
+    await form.getByRole("textbox", { name: /^Broker name/ }).fill("Invented Bay Brokerage");
+    await form.getByRole("textbox", { name: /^Office name/ }).fill("Lake office");
+    await form.getByRole("textbox", { name: /^City/ }).fill("Toledo");
+    await form.getByRole("textbox", { name: /^State/ }).fill("OH");
+    await form.getByRole("button", { name: "Add to the list of brokers" }).click();
+    await page.getByText("Invented Bay Brokerage was added to the list of brokers.").waitFor();
+    await decision.getByRole("textbox", { name: /^Insured/ }).fill("Alder Cove Studio");
+    await decision.getByRole("button", { name: "Save decision" }).click();
+  }
+  const opened = page.getByRole("link", { name: "Alder Cove Studio: review documents and extracted values" });
+  await opened.waitFor({ timeout:30000 });
+  const path = (await opened.getAttribute("href")).replace(/\/review$/, "");
+  assert.match(path, /^\/submissions\/[a-f0-9-]+$/);
+  await check("/api"+path,401);
+  const submission = await page.request.get(origin+"/api"+path, {headers:{"X-Workbench-Session":session.access_token}});
+  assert.equal(submission.status(),200);
+  console.log("Verified synthetic submission", path.split("/").at(-1));
   const download = page.waitForEvent("download");
   await click("Download schedule.txt");
   assert.equal(readFileSync(await (await download).path(),"utf8"),payload);
@@ -161,7 +202,7 @@ async function installed() {
 
 try {
   await page.goto(origin);
-  if (["setup","customer"].includes(mode)) await setup();
+  if (["setup","customer","windows"].includes(mode)) await setup();
   else if (["first","restart"].includes(mode)) await installed();
   else assert.fail("Unknown test mode");
   assert.deepEqual(errors, []);

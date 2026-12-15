@@ -267,3 +267,28 @@ def test_temporary_authority_expires(tmp_path: Path, monkeypatch: pytest.MonkeyP
     monkeypatch.setattr(wizard, "monotonic", lambda: wizard.TTL)
     assert client.post("/save", json={"review": receipt}, headers=headers).status_code == 403
     assert not (tmp_path / "profile.json").exists()
+
+
+def test_windows_setup_only_accepts_an_offline_rehearsal(tmp_path: Path) -> None:
+    from app.installation.profile import WindowsProfile
+    from app.installation.wizard import wizard
+    from fastapi.testclient import TestClient
+
+    origin = "http://127.0.0.1:50999"
+    client = TestClient(wizard(tmp_path, origin, "unlock", windows=True), base_url=origin)
+    headers = {"origin": origin, "x-setup": "unlock"}
+    unlocked = client.post("/unlock", json={}, headers=headers).json()
+    assert unlocked["windows"] is True
+    headers["x-setup"] = unlocked["token"]
+    for forbidden in ({"tick": True}, {"reference": "a" * 64}, {"customer": managed()}):
+        old = client.post("/review", headers=headers, json={}).json()["review"]
+        result = client.post("/review", headers=headers, json=forbidden)
+        assert result.status_code == 422 and "Windows" in result.text
+        assert client.post("/save", headers=headers, json={"review": old}).status_code == 409
+        with pytest.raises(ValidationError):
+            WindowsProfile.model_validate_json(Profile.model_validate(forbidden).model_dump_json())
+    review = client.post("/review", headers=headers, json={}).json()
+    assert "127.0.0.1" in review["summary"]["Records"]
+    assert client.post("/save", headers=headers, json={"review": review["review"]}).is_success
+    saved = WindowsProfile.model_validate_json((tmp_path / "profile.json").read_bytes())
+    assert not any((saved.tick, saved.customer, saved.ai, saved.reference))

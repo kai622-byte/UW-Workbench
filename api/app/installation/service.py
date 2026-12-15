@@ -1,5 +1,6 @@
 """One process owns the service socket, short-lived login proofs and background pools."""
 
+import asyncio
 import secrets
 import socket
 from hashlib import sha256
@@ -14,7 +15,7 @@ from starlette.middleware.trustedhost import TrustedHostMiddleware
 
 from app.config import ROOT, get_settings
 from app.installation.profile import Refused
-from app.installation.wizard import TTL, write_private
+from app.installation.wizard import TTL, bind_local, supervise, write_private
 
 
 def web_app() -> FastAPI:
@@ -47,7 +48,7 @@ def web_app() -> FastAPI:
     return app
 
 
-def serve(root: Path, port: int) -> None:
+def serve(root: Path, port: int, *, windows: bool = False) -> None:
     app = web_app()
     customer = get_settings().auth_mode == "gateway"
     cleanup = []
@@ -62,7 +63,7 @@ def serve(root: Path, port: int) -> None:
                 path.chmod(0o600)
                 print(f"Connect the authenticating gateway to {path}.", flush=True)
             else:
-                sock.bind(("127.0.0.1", port))
+                bind_local(sock, port)
                 app.state.logins = {}
                 app.state.login_deadline = monotonic() + TTL
                 for role in ("administrator", "underwriter"):
@@ -84,7 +85,10 @@ def serve(root: Path, port: int) -> None:
                 timeout_graceful_shutdown=90,
             )
             server = uvicorn.Server(config)
-            server.run(sockets=[sock])
+            if windows:
+                asyncio.run(supervise(server, sock, root, windows=True))
+            else:
+                server.run(sockets=[sock])
             if not server.started:
                 raise Refused("Server failed to start. Check database access and release.")
         finally:

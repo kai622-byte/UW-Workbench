@@ -223,6 +223,19 @@ class Profile(Record):
         }
 
 
+class WindowsProfile(Profile):
+    @model_validator(mode="after")
+    def offline(self) -> Self:
+        if self.customer or self.ai or self.tick or self.reference:
+            raise ValueError("Windows supports only local rehearsal with all optional services off")
+        return self
+
+    def summary(self, root: Path) -> dict[str, str]:
+        return super().summary(root) | {
+            "Records": f"Private PostgreSQL · 127.0.0.1 · {root / 'database'}"
+        }
+
+
 def validate(profile: Profile, root: Path) -> str:
     if not profile.reference:
         return "Off"

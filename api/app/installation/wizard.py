@@ -17,7 +17,7 @@ from pydantic import ValidationError
 from starlette.middleware.base import RequestResponseEndpoint
 
 from app.config import ROOT
-from app.installation.profile import Customer, Foundry, Profile, Refused, validate
+from app.installation.profile import Customer, Foundry, Profile, Refused, WindowsProfile, validate
 
 TTL = 900
 
@@ -39,7 +39,7 @@ def error(status: int, detail: str) -> JSONResponse:
     return JSONResponse({"detail": detail}, status_code=status)
 
 
-def wizard(root: Path, origin: str, code: str) -> FastAPI:
+def wizard(root: Path, origin: str, code: str, *, windows: bool = False) -> FastAPI:
     app = FastAPI(openapi_url=None, docs_url=None, redoc_url=None)
     assets = ROOT / "setup"
     if assets.is_dir():
@@ -98,7 +98,9 @@ def wizard(root: Path, origin: str, code: str) -> FastAPI:
             return error(403, "Check your code. For an expired or used code, restart setup.")
         if action == "unlock":
             token = secrets.token_urlsafe()
-            return JSONResponse({"token": token, "organisation": str(organisation)})
+            return JSONResponse(
+                {"token": token, "organisation": str(organisation), "windows": windows}
+            )
         try:
             body = json.loads(raw)
             if not isinstance(body, dict):
@@ -107,7 +109,8 @@ def wizard(root: Path, origin: str, code: str) -> FastAPI:
                 reviewed = None
                 if "organisation" in body:
                     raise ValueError
-                draft = Profile.model_validate({**body, "organisation": organisation})
+                schema = WindowsProfile if windows else Profile
+                draft = schema.model_validate({**body, "organisation": organisation})
                 summary = draft.summary(root)
                 summary["UW Intelligence"] = validate(draft, root)
                 receipt = secrets.token_urlsafe()
@@ -149,15 +152,50 @@ def wizard(root: Path, origin: str, code: str) -> FastAPI:
     return app
 
 
-async def setup(root: Path, port: int) -> None:
+async def supervise(
+    server: uvicorn.Server,
+    sock: socket.socket,
+    root: Path,
+    *,
+    setup_app: FastAPI | None = None,
+    windows: bool = False,
+) -> None:
+    end = monotonic() + TTL
+    task = asyncio.create_task(server.serve(sockets=[sock]))
+    port = root / ("setup.port" if setup_app else "app.port")
+    published = False
+    try:
+        while not task.done():
+            if windows and (root / "stop").exists():
+                break
+            if setup_app and (setup_app.state.finished or monotonic() >= end):
+                break
+            if windows and server.started and not published:
+                write_private(port, str(sock.getsockname()[1]))
+                published = True
+            await asyncio.sleep(0.2)
+    finally:
+        if published:
+            port.unlink(missing_ok=True)
+        server.should_exit = True
+        await task
+
+
+def bind_local(sock: socket.socket, port: int) -> None:
+    if hasattr(socket, "SO_EXCLUSIVEADDRUSE"):
+        sock.setsockopt(socket.SOL_SOCKET, socket.SO_EXCLUSIVEADDRUSE, 1)
+    sock.bind(("127.0.0.1", port))
+
+
+async def setup(root: Path, port: int, *, windows: bool = False) -> None:
     if (root / "profile.json").exists():
         raise Refused("Already configured. Use summary or choose an empty directory.")
     path = root / "setup.code"
     with socket.socket() as sock:
-        sock.bind(("127.0.0.1", port))
+        bind_local(sock, port)
         origin = f"http://127.0.0.1:{sock.getsockname()[1]}"
         code = secrets.token_urlsafe()
-        app = wizard(root, origin, code)
+        app = wizard(root, origin, code, windows=windows)
         server = uvicorn.Server(
             uvicorn.Config(
                 app,
@@ -172,14 +210,11 @@ async def setup(root: Path, port: int) -> None:
             print(
                 f"Open {origin} within 15 minutes. Read the one-use code from {path}.", flush=True
             )
-            end = monotonic() + TTL
-            task = asyncio.create_task(server.serve(sockets=[sock]))
-            while not (app.state.finished or task.done() or monotonic() >= end):
-                await asyncio.sleep(0.2)
-            server.should_exit = True
-            await task
+            await supervise(server, sock, root, setup_app=app, windows=windows)
         finally:
             path.unlink(missing_ok=True)
+        if windows and (root / "stop").exists():
+            return
         if not app.state.finished:
             raise Refused("Setup closed without a profile. Run setup again.")
         print("Saved profile.json. Setup is closed.")
