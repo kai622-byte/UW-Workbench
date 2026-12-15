@@ -12,6 +12,8 @@ def brief(args: list[str]) -> str:
     if args:
         raise Refused("The scheduled job takes no arguments.")
     ws = configure(job=True)
+    from app.assurance import authorize
+    ws.approval = authorize("brief")
     from app.databricks.job import run
 
     return run(ws)

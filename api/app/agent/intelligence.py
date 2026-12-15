@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import os
 import re
 from dataclasses import dataclass
 from datetime import UTC, date, datetime
@@ -11,11 +12,13 @@ from uuid import UUID
 
 from sqlalchemy import select
 
+from app import assurance
 from app.agent import package
 from app.agent.kinds import lines_for
 from app.agent.tools.base import Refused, ToolContext
 from app.config import get_settings
 from app.enums import AgentKind, Line
+from app.installation.base import Refused as ApprovalRefused
 from app.models import AgentRun
 
 Kind = Literal["synthetic", "reviewed"]
@@ -109,7 +112,30 @@ def _read(scope: _Scope | None, kind: Kind) -> tuple[Pin, package.Bundle | None]
         kind == "reviewed" and bundle.organisation_id != scope.organisation_id
     ):
         return Pin(scope, kind, "denied"), None
+    if kind == "reviewed":
+        try:
+            assurance.verify(
+                entitlement(scope, digest),
+                trust=os.environ.get("REFERENCE_TRUST", ""),
+                approval=path.with_suffix(".approval").read_text(),
+            )
+        except (OSError, ApprovalRefused):
+            return Pin(scope, kind, "denied"), None
     return Pin(scope, kind, None, bundle.release, digest), bundle
+
+
+def entitlement(scope: _Scope, digest: str) -> dict[str, str]:
+    return {
+        "purpose": "offline-reference",
+        "release": digest,
+        "tenant": str(scope.organisation_id),
+        "person": str(scope.user_id),
+        "case": str(scope.submission_id),
+        "run": str(scope.run_id),
+        "skill": str(scope.skill_version_id),
+        "agent": str(scope.agent),
+        "lines": ",".join(map(str, scope.lines)),
+    }
 
 
 class Rehearsal:

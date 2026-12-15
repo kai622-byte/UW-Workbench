@@ -22,6 +22,7 @@ class Workspace:
     ):
         if not secret or not secret.strip():
             raise Refused("Missing service principal credential.")
+        self.approval: dict[str, Any] = {}
         self.target = target
         self.principal = principal
         self._secret = secret

@@ -62,7 +62,7 @@ def account(sql: Connection, ws: Workspace, person: Account, *, revoke: bool) ->
             actor_type=ActorType.SYSTEM,
             actor_label=str(ws.principal),
             summary="Disabled a workspace account." if revoke else "Enrolled a workspace account.",
-            details={"role": person.role.value},
+            details={"role": person.role.value, "approved_by": ws.approval["owners"]},
         )
         db.commit()
 

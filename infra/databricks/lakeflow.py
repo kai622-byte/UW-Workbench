@@ -12,6 +12,8 @@ environment = {
         "DATABRICKS_WORKSPACE_ID",
         "DATABRICKS_CLIENT_ID",
         "DATABRICKS_CLIENT_SECRET",
+        "WORKBENCH_TRUST",
+        "WORKBENCH_APPROVAL",
         "UW_PROFILE",
         "UW_JOB",
     )

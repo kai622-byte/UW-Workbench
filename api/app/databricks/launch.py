@@ -6,6 +6,7 @@ import secrets
 import sys
 from collections.abc import Callable
 
+from app.assurance import authorize
 from app.config import activate
 from app.databricks.config import Target
 from app.databricks.workspace import Workspace, bind
@@ -53,6 +54,7 @@ def run(args: list[str]) -> str:
         raise Refused("Choose check or serve.")
     ws = configure()
     port = ws.target.check_app(os.environ)
+    ws.approval = authorize(args[0])
     from app.databricks.database import lease
     from app.databricks.server import serve
     from app.databricks.volume import Volume

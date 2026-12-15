@@ -6,6 +6,14 @@
   "forward_user_access_token": true,
   "resources": [
     {
+      "name": "release-trust",
+      "secret": {"scope": "workbench-trust", "key": "public-keys", "permission": "READ"}
+    },
+    {
+      "name": "release-approval",
+      "secret": {"scope": "workbench-approval", "key": "attestation", "permission": "READ"}
+    },
+    {
       "name": "workbench-profile",
       "secret": {"scope": "workbench-profile", "key": "profile", "permission": "READ"}
     },

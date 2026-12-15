@@ -4,6 +4,7 @@ version = "0.1.0"
 description = "Underwriting workbench API"
 requires-python = ">=3.13"
 dependencies = [
+    "cryptography==50.0.2",
     "fastapi>=0.115",
     "uvicorn[standard]>=0.32",
     "pydantic>=2.10",

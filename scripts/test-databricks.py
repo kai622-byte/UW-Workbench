@@ -131,6 +131,29 @@ def child(state, script, args):
     httpx.HTTPTransport.handle_request = respond
     psycopg.connect = synthetic
     uvicorn.Server.run = loopback
+    # Private keys exist only inside this synthetic launcher, never in the kit.
+    import io
+
+    from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PrivateKey
+
+    sys.path.insert(0, str(Path.cwd() / "api"))
+    from app.assurance import canonical, measurement
+
+    raw = sys.stdin.read() if operator and args[0] in ("enrol", "revoke") else ""
+    sys.stdin = io.StringIO(raw)
+    action = "operator-" + args[0] if operator else args[0] if user else "brief"
+    keys = {owner: Ed25519PrivateKey.generate() for owner in ("release", "operations")}
+    proof = {
+        "purpose": "uw-workbench-v1",
+        "expires": int(time.time()) + 900,
+        "owners": list(keys),
+        "scope": measurement(Path.cwd(), action, os.environ[PROFILE], raw),
+    }
+    proof["signatures"] = {name: key.sign(canonical(proof)).hex() for name, key in keys.items()}
+    os.environ["WORKBENCH_TRUST"] = json.dumps(
+        {name: key.public_key().public_bytes_raw().hex() for name, key in keys.items()}
+    )
+    os.environ["WORKBENCH_APPROVAL"] = json.dumps(proof)
     sys.argv = [str(script), *args]
     try:
         runpy.run_path(str(script), run_name="__main__")
@@ -514,10 +537,10 @@ def exercise(state, kit, python):
         message.set_content("Simulated follow-up.")
         message.add_attachment("An extra row", filename="extra.txt")
         mail = (
-            b'--part\\r\\nContent-Disposition: form-data; name="file"; filename="more.eml"'
-            b"\\r\\nContent-Type: message/rfc822\\r\\n\\r\\n"
+            b'--part\r\nContent-Disposition: form-data; name="file"; filename="more.eml"'
+            b"\r\nContent-Type: message/rfc822\r\n\r\n"
             + message.as_bytes()
-            + b"\\r\\n--part--\\r\\n"
+            + b"\r\n--part--\r\n"
         )
         code, reply = request(
             "/api/intake/emails",

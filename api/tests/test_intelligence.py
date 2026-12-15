@@ -289,8 +289,33 @@ def test_reviewed_material_needs_explicit_mode_and_matching_carrier(
     bundle["organisation_id"] = str(ctx.organisation_id)
     load_fixture()
     assert Rehearsal().prepare(ctx).failure == "denied"
+    assert Rehearsal("reviewed").prepare(ctx).failure == "denied"
+    import time
+
+    from app.agent.intelligence import _scope, entitlement
+    from app.assurance import canonical
+    from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PrivateKey
+
+    scope = _scope(ctx)
+    assert scope
+    keys = {name: Ed25519PrivateKey.generate() for name in ("rights", "publisher")}
+    configured.setenv(
+        "REFERENCE_TRUST",
+        json.dumps({n: k.public_key().public_bytes_raw().hex() for n, k in keys.items()}),
+    )
+    proof: dict[str, object] = {
+        "purpose": "uw-workbench-v1",
+        "expires": int(time.time()) + 60,
+        "owners": list(keys),
+        "scope": entitlement(scope, get_settings().intelligence_demo_bundle_sha256),
+    }
+    proof["signatures"] = {n: k.sign(canonical(proof)).hex() for n, k in keys.items()}
+    receipt = tmp_path / "synthetic-scope-test.approval"
+    receipt.write_text(json.dumps(proof))
     pin = Rehearsal("reviewed").prepare(ctx)
     assert lookup(ctx, Line.COMMERCIAL_AUTO, "fleet", pin=pin).status == "found"
+    receipt.unlink()
+    assert lookup(ctx, Line.COMMERCIAL_AUTO, "fleet", pin=pin).status == "denied"
 
 
 def test_no_late_placement_of_a_release(

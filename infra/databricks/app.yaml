@@ -1,5 +1,9 @@
 command: ["uv", "run", "--frozen", "--offline", "python", "-I", "api/entry.py", "serve"]
 env:
+  - name: WORKBENCH_TRUST
+    valueFrom: release-trust
+  - name: WORKBENCH_APPROVAL
+    valueFrom: release-approval
   - name: UW_PROFILE
     valueFrom: workbench-profile
   - name: UW_ENDPOINT

@@ -44,7 +44,7 @@ def check():
     assert set(config) == {"command", "env"} and config["command"][-2:] == ["api/entry.py", "serve"]
     bindings = {r["name"]: r for r in app["resources"]}
     mapping = {v["name"]: bindings[v["valueFrom"]] for v in config["env"]}
-    assert len(mapping) == len(bindings) == len(config["env"]) == 3
+    assert len(mapping) == len(bindings) == len(config["env"]) == 5
     assert mapping["UW_PROFILE"]["secret"]["permission"] == "READ"
     database = mapping["UW_ENDPOINT"]["postgres"]
     assert database["branch"] == profile["endpoint"].split("/endpoints/")[0]
