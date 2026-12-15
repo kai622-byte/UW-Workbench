@@ -55,6 +55,10 @@ os.environ.update(MODEL_ROUTE="anthropic", MODEL_NAME="claude-opus-5-5", MODEL_E
 os.environ["FOUNDRY_API_KEY"] = ""
 os.environ.update(FOUNDRY_OPENAI_BASE_URL="", FOUNDRY_ANTHROPIC_BASE_URL="")
 os.environ["MODEL_MODE"] = "live"
+os.environ.update(
+    AGENT_RUNNER="managed", AGENT_INPUT_USD_PER_MILLION="", AGENT_OUTPUT_USD_PER_MILLION=""
+)
+os.environ["INTELLIGENCE_DEMO_ENABLED"] = "false"
 os.environ["INTAKE_RESUME_ON_START"] = "false"
 os.environ["SAMPLE_INBOX_ON_FIRST_START"] = "false"
 os.environ["LIVE_HAZARD_GRADES"] = "false"  # no test asks a public service (depth contract 16)

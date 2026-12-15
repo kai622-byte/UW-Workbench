@@ -88,6 +88,17 @@ class Settings(BaseSettings):
     model_mode: Literal["live", "replay", "record"] = "live"
     model_recordings_dir: str = str(ROOT / "evals" / "recordings")
 
+    agent_runner: Literal["managed", "foundry-gpt"] = "managed"
+    agent_input_usd_per_million: str = ""
+    agent_output_usd_per_million: str = ""
+
+    # Offline agent reference rehearsal. The bundle is synthetic and pinned to one
+    # organisation and digest. It is not served to any live runner.
+    intelligence_demo_enabled: bool = False
+    intelligence_demo_organisation_id: str = ""
+    intelligence_demo_bundle: str = ""
+    intelligence_demo_bundle_sha256: str = ""
+
     # Which registered function fills each extraction slot (plan section 9a).
     # "builtin" is the workbench's own attempt; "in-house" holds the place of the
     # organisation's separately built, tuned capability.

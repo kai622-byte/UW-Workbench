@@ -250,6 +250,7 @@ class ManagedRunner:
     def run(
         self,
         *,
+        definition: Definition | None = None,
         remote: Remote,
         title: str,
         first_message: str,

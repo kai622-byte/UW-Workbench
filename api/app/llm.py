@@ -473,7 +473,9 @@ class FoundryGptClient:
 
         self._openai = openai
         self._client: Any = openai.OpenAI(
-            api_key=api_key, base_url=base_url, http_client=http_client
+            api_key=api_key,
+            base_url=base_url,
+            http_client=http_client or openai.DefaultHttpxClient(follow_redirects=False),
         )
         self._deployment = deployment
         self._effort = effort
@@ -481,6 +483,43 @@ class FoundryGptClient:
     @property
     def model(self) -> str:
         return self._deployment
+
+    def agent_turn(
+        self,
+        system: str,
+        tools: list[dict[str, Any]],
+        history: list[dict[str, Any]],
+        timeout: float,
+    ) -> dict[str, Any]:
+        """Keep the complete ordered output for stateless continuation, without SDK defaults."""
+        try:
+            response = self._client.with_options(
+                max_retries=0, timeout=timeout
+            ).responses.with_raw_response.create(
+                model=self._deployment,
+                instructions=system,
+                input=history,
+                tools=tools,
+                reasoning={"effort": self._effort},
+                include=["reasoning.encrypted_content"],
+                store=False,
+                max_output_tokens=16000,
+            )
+            body = response.http_response.json()
+        except (self._openai.AuthenticationError, self._openai.PermissionDeniedError):
+            raise ModelUnavailable("Foundry refused access to the agent deployment") from None
+        except self._openai.APIStatusError as exc:
+            raise ModelUnavailable(
+                f"Foundry refused the Responses request (HTTP {exc.status_code}). "
+                "Check the deployment and supported capabilities."
+            ) from None
+        except self._openai.APIError:
+            raise ModelUnavailable("The Foundry Responses request failed") from None
+        except (ValueError, RecursionError):
+            raise ModelError("Foundry returned invalid JSON") from None
+        if not isinstance(body, dict):
+            raise ModelError("Foundry returned an invalid response")
+        return body
 
     def request(
         self,
@@ -1032,7 +1071,7 @@ def agent_platform() -> AgentPlatform:
     settings = get_settings()
     if settings.model_route != ANTHROPIC:
         raise ModelUnavailable(
-            f"The underwriter agents run only on Anthropic's own route; this workbench uses "
+            f"Managed Agents requires Anthropic's own route. This workbench uses "
             f"{settings.model_route}, which does not offer Managed Agents"
         )
     if settings.model_mode != "live":

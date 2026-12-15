@@ -1,0 +1,57 @@
+{
+  "version": "synthetic-1",
+  "workbench_lines": {
+    "property": "P",
+    "general_liability": "G",
+    "commercial_auto": "A",
+    "workers_compensation": "W",
+    "excess": "X"
+  },
+  "sources": {
+    "synthetic-review-notes": {
+      "title": "Invented reference notes"
+    }
+  },
+  "criteria": [
+    {
+      "id": "EXAMPLE-1",
+      "line": "P",
+      "sources": [
+        "synthetic-review-notes"
+      ],
+      "title": "excluded-catalog-wording"
+    },
+    {
+      "id": "EXAMPLE-2",
+      "line": "G",
+      "sources": [
+        "synthetic-review-notes"
+      ],
+      "title": "excluded-catalog-wording"
+    },
+    {
+      "id": "EXAMPLE-3",
+      "line": "A",
+      "sources": [
+        "synthetic-review-notes"
+      ],
+      "title": "excluded-catalog-wording"
+    },
+    {
+      "id": "EXAMPLE-4",
+      "line": "W",
+      "sources": [
+        "synthetic-review-notes"
+      ],
+      "title": "excluded-catalog-wording"
+    },
+    {
+      "id": "EXAMPLE-5",
+      "line": "X",
+      "sources": [
+        "synthetic-review-notes"
+      ],
+      "title": "excluded-catalog-wording"
+    }
+  ]
+}

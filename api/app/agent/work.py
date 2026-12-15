@@ -35,12 +35,13 @@ from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
 from app import activity, llm
-from app.agent import findings, kinds, steps, tools
+from app.agent import findings, foundry, kinds, steps, tools
 from app.agent import settings as agent_settings
 from app.agent.definition import Definition, definition_for
 from app.agent.ledger import Ledger
 from app.agent.managed import ManagedRunner
 from app.agent.runner import (
+    CheckActive,
     Cost,
     Ending,
     Event,
@@ -54,8 +55,10 @@ from app.agent.runner import (
     ToolAnswer,
     ToolCall,
 )
+from app.agent.tools.base import Refused as ToolRefused
 from app.agent.tools.base import ToolContext
 from app.background import after_response_each
+from app.config import get_settings
 from app.db import get_sessionmaker
 from app.enums import (
     ActorType,
@@ -111,6 +114,9 @@ def new_session() -> Iterator[Session]:
 def get_runner() -> Runner:
     """The live implementation, or `ModelUnavailable` saying why there is none. Tests
     install the replay stand-in in its place; nothing else does."""
+    settings = get_settings()
+    if settings.agent_runner == "foundry-gpt":
+        return foundry.configured(settings)
     return ManagedRunner(llm.agent_platform())
 
 
@@ -144,13 +150,16 @@ def start(
     if version is None:
         raise Refused(NO_SKILLS)
     try:
-        get_runner()
+        runner = get_runner()
     except llm.ModelUnavailable as exc:
         raise Refused(str(exc)) from None
     wanted = [agent] if agent is not None else kinds.agents_for(submission.lines)
     if not wanted:
         raise Refused("The submission has no line an agent works on")
-    cap = agent_settings.read(db, submission.organisation_id).run_cap
+    settings = agent_settings.read(db, submission.organisation_id)
+    if isinstance(runner, foundry.FoundryRunner) and settings.web_enabled:
+        raise Refused(foundry.WEB_UNSUPPORTED)
+    cap = settings.run_cap
     started = Started()
     for kind in wanted:
         words = kinds.WORDS[kind].capitalize()
@@ -261,6 +270,8 @@ class _Run:
     skill_version_id: uuid.UUID
     web_enabled: bool
     model: str
+    responses: bool
+    lines: tuple[str, ...]
     ledger: Ledger = field(default_factory=Ledger)
     raw: list[dict[str, Any]] = field(default_factory=list)
     answers: dict[str, dict[str, Any]] = field(default_factory=dict)
@@ -294,7 +305,9 @@ def execute(run_id: uuid.UUID, runner: Runner, sessions: Sessions = new_session)
     words for a person, and what it wrote before stays."""
     state: _Run | None = None
     try:
-        state, definition, _held, remote, title, message, deadline = _prepare(run_id, sessions)
+        state, definition, _held, remote, title, message, deadline = _prepare(
+            run_id, sessions, runner
+        )
         if state is None:
             return
         if remote is None:
@@ -302,6 +315,7 @@ def execute(run_id: uuid.UUID, runner: Runner, sessions: Sessions = new_session)
             if remote is None:
                 return
         ending = runner.run(
+            definition=definition,
             remote=remote,
             title=title,
             first_message=message,
@@ -357,14 +371,23 @@ def _forget(runner: Runner, session_id: str | None) -> None:
         log.warning("the platform did not delete session %s: %s", session_id, exc)
 
 
-def _prepare(run_id: uuid.UUID, sessions: Sessions) -> tuple[Any, ...]:
+def _prepare(
+    run_id: uuid.UUID, sessions: Sessions, runner: Runner | None = None
+) -> tuple[Any, ...]:
     with sessions() as db:
         run = db.get(AgentRun, run_id)
         if run is None or run.status != AgentRunStatus.WORKING:
             return (None,) * 7
         submission = db.get_one(Submission, run.submission_id)
         web_enabled = agent_settings.read(db, run.organisation_id).web_enabled
-        definition = definition_for(run.agent, web_enabled)
+        if submission.organisation_id != run.organisation_id:
+            raise _Ended("Submission not found")
+        if isinstance(runner, foundry.FoundryRunner):
+            if web_enabled:
+                raise _Ended(foundry.WEB_UNSUPPORTED)
+            definition = runner.definition(run.agent)
+        else:
+            definition = definition_for(run.agent, web_enabled)
         current: AgentDefinition | None = db.scalar(
             select(AgentDefinition).where(
                 AgentDefinition.organisation_id == run.organisation_id,
@@ -375,11 +398,7 @@ def _prepare(run_id: uuid.UUID, sessions: Sessions) -> tuple[Any, ...]:
         remote = None
         if definition.same_as(current):
             assert current is not None
-            remote = Remote(
-                current.remote_agent_id or "",
-                current.remote_agent_version or 0,
-                current.remote_environment_id or "",
-            )
+            remote = _remote(current)
             run.definition_id = current.id
             db.commit()
         left = RUN_LIMIT - (datetime.now(UTC) - run.requested_at)
@@ -392,6 +411,8 @@ def _prepare(run_id: uuid.UUID, sessions: Sessions) -> tuple[Any, ...]:
             skill_version_id=run.skill_version_id,
             web_enabled=web_enabled,
             model=definition.model,
+            responses=definition.resource_host is not None,
+            lines=tuple(kinds.lines_for(run.agent, submission.lines)),
         )
         return (
             state,
@@ -442,9 +463,14 @@ def _define(
                 db.get_one(AgentRun, state.id).definition_id = mine.id
                 db.commit()
                 return _remote(mine)
-            known = _remote(mine) if mine is not None else None
+            managed = [
+                row
+                for row in held
+                if not state.responses and not row.definition_version.startswith(foundry.PREFIX)
+            ]
+            known = _remote(mine) if mine is not None and mine in managed else None
             environment = next(
-                (r.remote_environment_id for r in held if r.remote_environment_id), None
+                (r.remote_environment_id for r in managed if r.remote_environment_id), None
             )
         try:
             remote = runner.define(definition, known, environment)  # no session open
@@ -537,8 +563,12 @@ def _defined(
             action="agent.defined",
             subject_type="agent_definition",
             subject_id=row.id,
-            summary=f"The platform holds the {state.agent} agent as {definition.version} "
-            f"(version {remote.agent_version}, web {'on' if definition.web_enabled else 'off'})",
+            summary=(
+                f"The {state.agent} agent uses {definition.version} on {definition.model} (web off)"
+                if state.responses
+                else f"The platform holds the {state.agent} agent as {definition.version} "
+                f"(version {remote.agent_version}, web {'on' if definition.web_enabled else 'off'})"
+            ),
             actor_type=ActorType.SYSTEM,
             actor_label=SYSTEM,
             details={"run_id": str(state.id), "started_by": str(state.user_id)},
@@ -572,6 +602,13 @@ def _answer(sessions: Sessions, state: _Run, call: ToolCall) -> ToolAnswer:
     try:
         with sessions() as db:
             run = _still_working(db, state)
+            if (
+                state.responses
+                and call.name == "record_finding"
+                and "line" in call.input
+                and call.input["line"] not in state.lines
+            ):
+                raise _Ended("The finding names a line outside this agent's review")
             answer = tools.call(_context(db, state), call.name, call.input)
             run.steps = steps.steps(
                 state.ledger.calls,
@@ -603,6 +640,14 @@ def _still_working(db: Session, state: _Run) -> AgentRun:
         raise _Ended("The run's submission was deleted")
     if run.status != AgentRunStatus.WORKING:
         raise _Ended("The run had already ended")
+    if state.responses:
+        try:
+            submission = _context(db, state).active_submission(run)
+        except ToolRefused as exc:
+            raise _Ended(exc.words) from None
+        if tuple(kinds.lines_for(state.agent, submission.lines)) != state.lines:
+            raise _Ended("The requested lines changed during the review")
+        return run
     stage = db.scalar(select(Submission.stage).where(Submission.id == state.submission_id))
     if stage not in agent_actions.STAGES:
         raise _Ended(LEFT_STAGES)
@@ -610,7 +655,10 @@ def _still_working(db: Session, state: _Run) -> AgentRun:
 
 
 def _take(sessions: Sessions, state: _Run, event: Event) -> None:
-    if isinstance(event, Raw):
+    if isinstance(event, CheckActive):
+        with sessions() as db:
+            _still_working(db, state)
+    elif isinstance(event, Raw):
         state.raw.append(event.event)
     elif isinstance(event, SessionOpened):
         state.session_id = event.session_id
