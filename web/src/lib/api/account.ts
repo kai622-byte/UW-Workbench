@@ -49,6 +49,7 @@ export const accountApi = {
     }),
   devUsers: () => workspace ? Promise.reject(new Error("Unavailable")) : request<DevUser[]>("/auth/dev-users"),
   devLogin: (email: string) => workspace ? Promise.reject(new Error("Unavailable")) : post<Session>("/auth/dev-login", { email }),
+  logout: () => post<void>("/auth/logout"),
   me: () => request<Me>("/me"),
   updateMe: (changes: { theme?: ThemeChoice }) =>
     request<Me>("/me", { method: "PATCH", body: JSON.stringify(changes) }),

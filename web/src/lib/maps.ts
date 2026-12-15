@@ -1,3 +1,5 @@
+import { installed } from "./api/client";
+
 export interface AddressParts {
   street: string | null;
   city: string | null;
@@ -15,6 +17,7 @@ export function addressWords({ street, city, state, postal_code }: AddressParts)
  * browser. Null when there is no street and no city to find.
  */
 export function satelliteViewUrl(address: AddressParts): string | null {
+  if (installed) return null;
   if (!address.street?.trim() && !address.city?.trim()) return null;
   return `https://www.google.com/maps?q=${encodeURIComponent(addressWords(address))}&t=k`;
 }

@@ -36,6 +36,12 @@ export const session = {
     else localStorage.setItem(TOKEN_KEY, token);
   },
   clear() {
+    opened = null;
+    try {
+      sessionStorage.removeItem("uw.open-files");
+    } catch {
+      // Storage may be unavailable in a restricted browser.
+    }
     if (installed) memoryToken = null;
     else localStorage.removeItem(TOKEN_KEY);
   },
@@ -151,7 +157,9 @@ export async function request<T>(path: string, init: RequestInit = {}): Promise<
 
 /** Sends a request and returns the response, or throws what the API said went wrong. */
 async function send(path: string, init: RequestInit): Promise<Response> {
-  const response = await fetch(`/api${path}`, init);
+  const issued = session.token;
+  const response = await fetch(`/api${path}`, { ...init, cache: "no-store" });
+  if (issued && issued !== session.token) throw new ApiError(401, "Session ended");
   if (!response.ok) {
     let message = response.statusText;
     let code: string | null = null;

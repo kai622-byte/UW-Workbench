@@ -107,6 +107,11 @@ def test_current_person(client: TestClient, db: Session, monkeypatch: pytest.Mon
     assert browser.get("/api/me", headers={**headers, USER: "457"}).status_code == 401
     for suffix in ("deliveries", "senders", "senders/123/key"):
         assert browser.post("/api/ingestion/" + suffix, headers=headers).status_code == 404
+    assert browser.post("/api/auth/logout", headers=headers).status_code == 204
+    assert browser.get("/api/me", headers=headers).status_code == 401
+    headers["X-Workbench-Session"] = browser.post(path, headers={USER: "456"}).json()[
+        "access_token"
+    ]
     user.is_active = False
     db.flush()
     assert browser.get("/api/me", headers=headers).status_code == 401

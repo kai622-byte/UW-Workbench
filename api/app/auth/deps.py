@@ -61,7 +61,7 @@ def gateway_subject(request: Request) -> str | None:
 
 
 def assigned(db: Session, user: User) -> bool:
-    if get_settings().auth_mode != "databricks":
+    if get_settings().auth_mode not in ("databricks", "gateway"):
         return True
     if len(user.roles) != 1 or user.roles[0].organisation_id != user.organisation_id:
         return False
@@ -85,7 +85,7 @@ def get_current_user(
         "Not signed in",
         headers={"WWW-Authenticate": SESSION_HEADER},
     )
-    if not token:
+    if not token or len(request.headers.getlist(SESSION_HEADER)) != 1:
         raise unauthorised
     try:
         user_id, organisation_id = read_token(token)
@@ -101,6 +101,11 @@ def get_current_user(
         subject = gateway_subject(request)
         if not subject or user.external_subject != subject or not assigned(db, user):
             raise unauthorised
+        from app.auth.cases import restrict
+
+        restrict(db, user)
+        db.info["caller_session"] = token
+        db.info["caller_check"] = request.scope.get("workbench.recheck")
     return user
 
 

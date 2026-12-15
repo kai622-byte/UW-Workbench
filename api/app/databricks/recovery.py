@@ -25,8 +25,8 @@ def reconcile(sql: Connection, volume: Volume) -> str:
     org = volume.ws.target.organisation
     expected: dict[str, str] = {}
 
-    def include(key: str, digest: str | None) -> None:
-        if not digest or key in expected:
+    def include(key: str | None, digest: str | None) -> None:
+        if not key or not digest or key in expected:
             raise Refused("Missing digest or duplicate inventory entry.")
         expected[key] = digest
 

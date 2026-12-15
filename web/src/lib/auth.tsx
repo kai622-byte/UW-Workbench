@@ -22,19 +22,47 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   });
 
   const signOut = useCallback(() => {
+    if (installed && session.token) void api.logout().catch(() => undefined);
     session.clear();
+    queryClient.getMutationCache().clear();
+    if (installed) window.history.replaceState(null, "", "/");
     queryClient.setQueryData(["me"], null);
     // Drop everything fetched for the previous user.
     queryClient.removeQueries({ predicate: (query) => query.queryKey[0] !== "me" });
   }, [queryClient]);
 
   useEffect(() => {
-    session.onUnauthorised(() => queryClient.setQueryData(["me"], null));
-  }, [queryClient]);
+    session.onUnauthorised(signOut);
+    if (!installed || !me.data) return;
+    let timer: number;
+    const verify = window.setInterval(() => { void api.me().catch(signOut); }, 60_000);
+    function reset() {
+      window.clearTimeout(timer);
+      timer = window.setTimeout(signOut, 15 * 60_000);
+    }
+    const channel = new BroadcastChannel("uw-sign-in");
+    channel.onmessage = signOut;
+    const events = ["pointerdown", "keydown", "scroll"];
+    events.forEach((name) => window.addEventListener(name, reset));
+    window.addEventListener("pagehide", signOut);
+    reset();
+    return () => {
+      channel.close();
+      window.clearInterval(verify);
+      window.clearTimeout(timer);
+      events.forEach((name) => window.removeEventListener(name, reset));
+      window.removeEventListener("pagehide", signOut);
+    };
+  }, [signOut, me.data]);
 
   const signIn = useCallback(
     async (proof: string) => {
       const result = await (installed ? api.installedLogin(proof) : api.devLogin(proof));
+      if (installed) {
+        const channel = new BroadcastChannel("uw-sign-in");
+        channel.postMessage("changed");
+        channel.close();
+      }
       session.set(result.access_token);
       // Start clean: a session that ran out leaves the last person's data cached, and
       // the next person must not see it while their own loads.

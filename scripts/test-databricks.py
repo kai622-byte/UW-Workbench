@@ -46,7 +46,7 @@ def child(state, script, args):
             assert auth.startswith("Basic ") and req.method == "POST"
             return httpx.Response(200, json={"access_token": TOKEN, "expires_in": 3600})
         if path == "/api/2.0/preview/scim/v2/Me":
-            assert user and auth in ("Bearer 456", "Bearer 457", "Bearer 789")
+            assert user and auth in ("Bearer 456", "Bearer 457", "Bearer 458", "Bearer 789")
             return httpx.Response(
                 200,
                 json={
@@ -523,7 +523,9 @@ def exercise(state, kit, python):
         "select case when extract(isodow from as_of)<6 then 1 else 0 end from tick_run"
     )
     manager = {"user": "457", "email": "manager@carrier.example", "role": "underwriting_manager"}
+    other = {"user": "458", "email": "other@carrier.example", "role": "underwriter"}
     command("enrol", body=manager)
+    command("enrol", body=other)
     with serving():
         from email.message import EmailMessage
 
@@ -539,7 +541,23 @@ def exercise(state, kit, python):
 
         owner = session("456")
         supervisor = session("457")
+        other_user = session("458")
         origin_id = admin("select id from inbound_email")
+        original = admin("select id from document limit 1")
+        for address in (
+            "/api/submissions/" + file_id,
+            "/api/intake/emails/" + origin_id,
+            "/api/documents/" + original + "/content",
+        ):
+            assert request(address, other_user, method="GET")[0] == 404, address
+            assert request(address, supervisor, method="GET")[0] == 200, address
+        assert (
+            request("/api/me", {**other_user, "X-Forwarded-Access-Token": "457"}, method="GET")[0]
+            == 401
+        )
+        assert request("/api/auth/logout", other_user)[0] == 204
+        assert request("/api/me", other_user, method="GET")[0] == 401
+        print("Case separation, substituted identity and logout passed")
         linked = admin("select count(*) from activity_event where submission_id is not null")
         assert int(linked) > 0
         message = EmailMessage()
@@ -597,6 +615,7 @@ def exercise(state, kit, python):
             p.is_file() for p in (state / "originals" / profile["organisation"]).rglob("*")
         )
         print("Restricted origin and follow-up deletion, hold and audit passed")
+    command("revoke", body=other)
     command("revoke", body=manager)
     command("revoke", body=account)
     with serving():

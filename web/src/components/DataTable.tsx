@@ -35,7 +35,7 @@ import {
   TableHeader,
   TableRow,
 } from "@/components/ui/table";
-import { api, type SavedView, type ViewScreen } from "@/lib/api";
+import { api, installed, session, type SavedView, type ViewScreen } from "@/lib/api";
 import type { useUrlState } from "@/lib/url-state";
 import { cn } from "@/lib/utils";
 
@@ -342,7 +342,13 @@ export function ExportButton({
 }) {
   const run = useMutation({
     mutationFn: async () => {
+      const token = session.token;
+      if (installed) {
+        const user = await api.me();
+        if (!user.permissions.includes("submission:assign")) throw new Error("Export is restricted.");
+      }
       const rows = await load();
+      if (token !== session.token) throw new Error("Session ended");
       const text = rows.map((row) => row.map(csvCell).join(",")).join("\r\n");
       const link = document.createElement("a");
       link.href = URL.createObjectURL(new Blob([text], { type: "text/csv;charset=utf-8" }));
@@ -366,7 +372,8 @@ export function ExportButton({
   );
 }
 
-function csvCell(value: string): string {
+export function csvCell(value: string): string {
+  if (/^\s*[=+@\-＝＋＠－]|^[\t\r\n]/u.test(value)) value = "'" + value;
   return /[",\r\n]/.test(value) ? `"${value.replace(/"/g, '""')}"` : value;
 }
 

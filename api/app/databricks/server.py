@@ -71,6 +71,7 @@ class Ingress:
                 subject = await run_in_threadpool(self.workspace.person, tokens[0])
                 if subject:
                     scope["workbench.subject"] = subject
+                    scope["workbench.recheck"] = lambda: self.workspace.person(tokens[0]) == subject
                     status = 0
             if status:
                 print('{"event":"access_denied"}', flush=True)
@@ -98,11 +99,14 @@ class Ingress:
                 response["Cache-Control"] = "no-store"
                 response["X-Content-Type-Options"] = "nosniff"
                 response["Referrer-Policy"] = "no-referrer"
-                response["Content-Security-Policy"] = (
-                    "default-src 'self'; object-src 'none'; frame-ancestors 'none'; "
-                    "base-uri 'none'; "
-                    "style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; "
-                    "worker-src 'self' blob:"
+                response.setdefault(
+                    "Content-Security-Policy",
+                    (
+                        "default-src 'self'; object-src 'none'; frame-ancestors 'none'; "
+                        "base-uri 'none'; "
+                        "style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; "
+                        "worker-src 'self' blob:"
+                    ),
                 )
             await send(message)
 

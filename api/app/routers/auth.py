@@ -9,7 +9,7 @@ from sqlalchemy import select
 
 from app.auth.deps import CurrentUser, DbSession, assigned, gateway_subject
 from app.auth.permissions import permissions_for
-from app.auth.tokens import issue_token
+from app.auth.tokens import issue_token, revoke
 from app.config import get_settings
 from app.models import Organisation, User
 from app.schemas import AuthConfig, Me, MeUpdate, TokenResponse
@@ -65,6 +65,11 @@ def installed_login(request: Request, db: DbSession) -> TokenResponse:
     if not user or not assigned(db, user):
         raise refused
     return _session(db, user)
+
+
+@router.post("/auth/logout", status_code=204)
+def logout(request: Request, user: CurrentUser) -> None:
+    revoke(request.headers["X-Workbench-Session"])
 
 
 @router.get("/me")
