@@ -563,6 +563,8 @@ Which model does what (the owner's rule, 16 November 2026): planning and archite
 
 The [enterprise connectors proposal](plans/enterprise-connectors.md) examines customer-owned hosting, approved AI and an optional shared reference library. The [implementation plan](plans/2026-12-15-0930-feat-foundry-runner-uw-intelligence-plan.md) covers the Microsoft runner and the curated reference package. The [operator guide](enterprise-connectors.md) records the offline verification and the proposed contract amendment. UW Intelligence is confined to an offline rehearsal. No live agent can read the package.
 
+The [installation plan](plans/2026-12-15-1053-feat-customer-installation-wizard-plan.md) and [operator guide](installation.md) cover a private, customer-run distribution. A temporary loopback wizard records the destinations, two initial accounts and explicit choices for jobs and Foundry. The service uses an empty, paired database and document store and requires a customer identity gateway. A separate local rehearsal accepts synthetic data only. This preview leaves the development image, review links and the offline reference boundary in place.
+
 The MVP was presented on 24 November 2026, and the owner expects the move within one to two weeks. This is the preparation, all of it done at home. The owner's answers behind it are in section 14.
 
 **Home and work.** Home is the owner's private repository on GitHub: its `main` branch, its review links and the owner's Azure subscription. Work is a new repository at the employer. "Stays at home" means it stays in that private repository on GitHub, as today; nothing here is kept only on a laptop.

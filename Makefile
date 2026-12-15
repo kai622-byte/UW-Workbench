@@ -116,3 +116,8 @@ check: lint typecheck test ## Lint, type-check and test
 fmt: ## Format Python code
 	uv run ruff format .
 	uv run ruff check --fix .
+
+.PHONY: install-package
+install-package: ## Build a private release from HEAD into an owner-only OUT directory outside Git
+	@test -n "$(OUT)" || (echo 'Set OUT to a private directory outside the repository.' >&2; exit 1)
+	python3 -I scripts/build-install.py "$(OUT)"

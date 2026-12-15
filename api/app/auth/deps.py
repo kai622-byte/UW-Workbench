@@ -4,8 +4,9 @@ from __future__ import annotations
 
 from collections.abc import Callable
 from typing import Annotated
+from uuid import UUID
 
-from fastapi import Depends, HTTPException, status
+from fastapi import Depends, HTTPException, Request, status
 from fastapi.security import APIKeyHeader
 from sqlalchemy.orm import Session
 
@@ -43,7 +44,20 @@ DbSession = Annotated[
 ]
 
 
+def gateway_subject(request: Request) -> str | None:
+    """Only the customer's authenticating gateway may reach the service socket."""
+    tenant = get_settings().installed_tenant
+    objects = request.headers.getlist("X-Workbench-Object")
+    if not tenant or request.headers.getlist("X-Workbench-Tenant") != [tenant] or len(objects) != 1:
+        return None
+    try:
+        return f"{tenant}:{UUID(objects[0])}"
+    except ValueError:
+        return None
+
+
 def get_current_user(
+    request: Request,
     db: DbSession,
     token: Annotated[str | None, Depends(_session_header)],
 ) -> User:
@@ -61,6 +75,13 @@ def get_current_user(
     user = db.get(User, user_id)
     if user is None or not user.is_active or user.organisation_id != organisation_id:
         raise unauthorised
+    settings = get_settings()
+    if settings.installed_org and str(organisation_id) != settings.installed_org:
+        raise unauthorised
+    if settings.auth_mode == "gateway":
+        subject = gateway_subject(request)
+        if not subject or user.external_subject != subject:
+            raise unauthorised
     return user
 
 

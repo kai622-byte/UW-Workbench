@@ -1,18 +1,21 @@
-"""Development sign-in and session issuance."""
+"""Sign-in and session issuance."""
 
 from __future__ import annotations
 
-from fastapi import APIRouter, HTTPException, status
+from hashlib import sha256
+from time import monotonic
+from uuid import UUID
+
+from fastapi import APIRouter, HTTPException, Request, status
 from sqlalchemy import Select, select
 
-from app.auth.deps import CurrentUser, DbSession
+from app.auth.deps import CurrentUser, DbSession, gateway_subject
 from app.auth.permissions import permissions_for
 from app.auth.tokens import issue_token
 from app.config import get_settings
 from app.enums import RoleKey
 from app.models import Organisation, User
 from app.schemas import AuthConfig, DevLoginRequest, DevUser, Me, MeUpdate, TokenResponse
-from app.seed.organisation import DEMO_LOGIN_ORDER, ORGANISATION
 
 router = APIRouter(tags=["auth"])
 
@@ -32,6 +35,11 @@ def _me(db: DbSession, user: User) -> Me:
     )
 
 
+def _session(db: DbSession, user: User) -> TokenResponse:
+    token, expires_at = issue_token(user.id, user.organisation_id)
+    return TokenResponse(access_token=token, expires_at=expires_at, user=_me(db, user))
+
+
 def _require_dev_mode() -> None:
     if get_settings().auth_mode != "dev":
         raise HTTPException(status.HTTP_404_NOT_FOUND, "Development login is switched off")
@@ -45,6 +53,8 @@ def auth_config() -> AuthConfig:
 def _demo_accounts() -> Select[User]:
     """Email identifies a person only within the organisation shown in the picker."""
     _require_dev_mode()
+    from app.seed.organisation import ORGANISATION
+
     return (
         select(User)
         .join(Organisation, User.organisation_id == Organisation.id)
@@ -56,6 +66,8 @@ def _demo_accounts() -> Select[User]:
 def dev_users(db: DbSession) -> list[DevUser]:
     """One active demo account per distinct set of roles, in seed order."""
     users = db.scalars(_demo_accounts().order_by(User.email))
+    from app.seed.organisation import DEMO_LOGIN_ORDER
+
     # A person with additional roles must never stand in for a single role.
     choices: dict[frozenset[RoleKey], User] = {}
     for user in sorted(users, key=lambda u: DEMO_LOGIN_ORDER.get(u.email, len(DEMO_LOGIN_ORDER))):
@@ -70,8 +82,32 @@ def dev_login(body: DevLoginRequest, db: DbSession) -> TokenResponse:
     user = db.scalar(_demo_accounts().where(User.email == body.email.strip().lower()))
     if user is None:
         raise HTTPException(status.HTTP_401_UNAUTHORIZED, "No active user with that email")
-    token, expires_at = issue_token(user.id, user.organisation_id)
-    return TokenResponse(access_token=token, expires_at=expires_at, user=_me(db, user))
+    return _session(db, user)
+
+
+@router.post("/auth/session")
+def installed_login(request: Request, db: DbSession) -> TokenResponse:
+    settings = get_settings()
+    subject = None
+    if settings.auth_mode == "gateway":
+        subject = gateway_subject(request)
+    elif settings.auth_mode == "rehearsal":
+        codes = request.headers.getlist("X-Workbench-Login")
+        if len(codes) == 1 and monotonic() < request.app.state.login_deadline:
+            subject = request.app.state.logins.pop(sha256(codes[0].encode()).digest(), None)
+    refused = HTTPException(status.HTTP_401_UNAUTHORIZED, "Sign-in could not be verified")
+    if not subject or not settings.installed_org:
+        raise refused
+    user = db.scalars(
+        select(User).where(
+            User.organisation_id == UUID(settings.installed_org),
+            User.external_subject == subject,
+            User.is_active,
+        )
+    ).one_or_none()
+    if not user:
+        raise refused
+    return _session(db, user)
 
 
 @router.get("/me")

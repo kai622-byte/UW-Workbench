@@ -46,7 +46,7 @@ from typing import Any
 
 from azure.core.exceptions import ResourceNotFoundError
 from sqlalchemy.orm import Session
-from uw_synth.depth import sanctions as synthetic_list
+from uw_synth.sanctions import SANCTIONS
 
 from app import listeners
 from app.clearance.wording import date_words
@@ -171,17 +171,17 @@ class Names:
 def _stand_in_names() -> Names:
     return Names(
         Listed(
-            normalised=normalise(e.name),
-            name=e.name,
+            normalised=normalise(name),
+            name=name,
             order=order,
             entry={
-                "name": e.name,
-                "country": e.country,
-                "program": e.program,
-                "listed_on": e.listed_on.isoformat(),
+                "name": name,
+                "country": country,
+                "program": program,
+                "listed_on": listed_on,
             },
         )
-        for order, e in enumerate(synthetic_list())
+        for order, (name, country, program, listed_on) in enumerate(SANCTIONS)
     )
 
 

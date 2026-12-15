@@ -93,6 +93,7 @@ def _load_rows() -> list[Row]:
                 "public",
                 "signed in",
                 "sender key",
+                "login proof",
             ), entry
             if isinstance(needs, Permission | tuple):
                 roles = frozenset(rest[0])
@@ -109,7 +110,7 @@ PUBLIC = [row for row in ROWS if row.needs == "public"]
 # A route an outside product calls with a sender's key, not a session (the delivery route,
 # `rows_ingestion.py`); `test_ingestion_access.py` checks no key, a wrong one, a revoked one.
 SENDER_KEY = [row for row in ROWS if row.needs == "sender key"]
-GUARDED = [row for row in ROWS if row.needs not in ("public", "sender key")]
+GUARDED = [row for row in ROWS if row.needs not in ("public", "sender key", "login proof")]
 PERMITTED = [row for row in ROWS if isinstance(row.needs, Permission | tuple)]
 
 
@@ -207,6 +208,15 @@ def test_a_sender_key_route_refuses_a_session_without_a_key(
     # A person's session is no key: even the administrator's is refused.
     assert _call(client, row) == 401
     assert _call(client, row, sign_in("rowan")) == 401
+
+
+def test_only_installed_login_accepts_an_identity_proof(
+    client: TestClient, sign_in: SignIn
+) -> None:
+    rows = [row for row in ROWS if row.needs == "login proof"]
+    assert [(row.method, row.path) for row in rows] == [("POST", "/api/auth/session")]
+    assert _call(client, rows[0]) == 401
+    assert _call(client, rows[0], sign_in("rowan")) == 401
 
 
 def test_only_the_known_public_routes_are_public() -> None:

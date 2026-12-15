@@ -1,12 +1,12 @@
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { createContext, useCallback, useContext, useEffect, useMemo, type ReactNode } from "react";
 
-import { api, session, type Me } from "@/lib/api";
+import { api, installed, session, type Me } from "@/lib/api";
 
 interface AuthState {
   user: Me | null;
   loading: boolean;
-  signIn: (email: string) => Promise<void>;
+  signIn: (proof: string) => Promise<void>;
   signOut: () => void;
 }
 
@@ -33,8 +33,8 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   }, [queryClient]);
 
   const signIn = useCallback(
-    async (email: string) => {
-      const result = await api.devLogin(email);
+    async (proof: string) => {
+      const result = await (installed ? api.installedLogin(proof) : api.devLogin(proof));
       session.set(result.access_token);
       // Start clean: a session that ran out leaves the last person's data cached, and
       // the next person must not see it while their own loads.

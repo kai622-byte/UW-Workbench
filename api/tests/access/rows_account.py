@@ -9,6 +9,7 @@ ROWS = [
     ("GET", "/api/auth/config", "public"),
     ("GET", "/api/auth/dev-users", "public"),
     ("POST", "/api/auth/dev-login", "public"),
+    ("POST", "/api/auth/session", "login proof"),
     ("GET", "/api/me", "signed in"),
     ("PATCH", "/api/me", "signed in"),
     (

@@ -146,3 +146,36 @@ def test_theme_must_be_light_dark_or_device(client: TestClient, sign_in: SignIn)
     response = client.patch("/api/me", json={"theme": "purple"}, headers=sign_in("priya"))
     assert response.status_code == 422
     assert client.patch("/api/me", json={"theme": "light"}).status_code == 401
+
+
+def test_gateway_binds_session_to_tenant_and_person(
+    client: TestClient, db: Session, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    from uuid import uuid4
+
+    tenant, oid = str(uuid4()), str(uuid4())
+    user = db.scalars(select(User).where(User.name == "Priya Venkataraman")).one()
+    user.external_subject = f"{tenant}:{oid}"
+    db.flush()
+    monkeypatch.setattr(get_settings(), "auth_mode", "gateway")
+    monkeypatch.setattr(get_settings(), "installed_org", str(user.organisation_id))
+    monkeypatch.setattr(get_settings(), "installed_tenant", tenant)
+    headers = {"X-Workbench-Tenant": tenant, "X-Workbench-Object": oid}
+    path = "/api/auth/session"
+    assert client.get("/api/auth/dev-users").status_code == 404
+    assert client.post("/api/auth/dev-login", json={"email": user.email}).status_code == 404
+    assert client.post(path).status_code == 401
+    for key in headers:
+        assert client.post(path, headers={**headers, key: str(uuid4())}).status_code == 401
+    result = client.post(path, headers=headers)
+    assert result.status_code == 200
+    session = {SESSION_HEADER: result.json()["access_token"]}
+    assert client.get("/api/me", headers=session).status_code == 401
+    both = {**headers, **session}
+    assert client.get("/api/me", headers=both).json()["email"] == user.email
+    for key in headers:
+        assert client.get("/api/me", headers={**both, key: str(uuid4())}).status_code == 401
+    user.is_active = False
+    db.flush()
+    assert client.post(path, headers=headers).status_code == 401
+    assert client.get("/api/me", headers=both).status_code == 401

@@ -296,7 +296,7 @@ def _rate(value: str, name: str) -> Decimal:
     return Decimal(value)
 
 
-def configured(settings: Settings) -> FoundryRunner:
+def validate_settings(settings: Settings) -> tuple[str, Decimal, Decimal]:
     if settings.model_route != llm.FOUNDRY_GPT or settings.model_mode != "live":
         raise llm.ModelUnavailable(
             "The Foundry runner requires MODEL_ROUTE=foundry-gpt and MODEL_MODE=live"
@@ -320,7 +320,12 @@ def configured(settings: Settings) -> FoundryRunner:
         raise llm.ModelUnavailable("The Foundry runner does not support MODEL_EFFORT=max")
     sent = _rate(settings.agent_input_usd_per_million, "AGENT_INPUT_USD_PER_MILLION")
     received = _rate(settings.agent_output_usd_per_million, "AGENT_OUTPUT_USD_PER_MILLION")
+    return match[1], sent, received
+
+
+def configured(settings: Settings) -> FoundryRunner:
+    host, sent, received = validate_settings(settings)
     client = llm.live_client(settings)
     if not isinstance(client, llm.FoundryGptClient):
         raise llm.ModelUnavailable("The Foundry Responses client is unavailable")
-    return FoundryRunner(client, match[1], settings.model_effort, sent, received)
+    return FoundryRunner(client, host, settings.model_effort, sent, received)

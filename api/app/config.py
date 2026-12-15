@@ -21,6 +21,12 @@ HEALTH_CHECKS = 1
 OTHER_CONNECTIONS = LISTENER_THREADS + START_UP_THREADS + HEALTH_CHECKS
 
 
+if (ROOT / "manifest.json").is_file():
+    DEV_DATABASE = DEV_SESSION = ""
+else:
+    from app.development import DEV_DATABASE, DEV_SESSION
+
+
 class Settings(BaseSettings):
     # The repository's .env, wherever a command is run from (`make api` runs in api/).
     # No input in an error message: a setting's value may be a secret.
@@ -28,7 +34,7 @@ class Settings(BaseSettings):
         env_file=ROOT / ".env", extra="ignore", hide_input_in_errors=True
     )
 
-    database_url: str = "postgresql+psycopg://workbench:workbench@localhost:5432/workbench"
+    database_url: str = DEV_DATABASE
     # Database connections one API process keeps (pool) and may open beyond them when busy
     # (overflow). Several review links share one database server, so these stay small.
     db_pool_size: Annotated[int, Field(ge=1)] = 5
@@ -50,8 +56,10 @@ class Settings(BaseSettings):
     agent_threads: Annotated[int, Field(ge=1)] = 4
 
     # "dev" enables the development login.
-    auth_mode: Literal["dev"] = "dev"
-    session_secret: str = "dev-only-secret-change-me-in-any-shared-environment"
+    auth_mode: Literal["dev", "gateway", "rehearsal"] = "dev"
+    installed_org: str = ""
+    installed_tenant: str = ""
+    session_secret: str = DEV_SESSION
     session_ttl_minutes: int = 12 * 60
 
     # Azure Blob Storage for original documents (the Azurite emulator in development).
@@ -199,9 +207,29 @@ def check_suggestion_mail(settings: Settings) -> None:
             )
 
 
+_installed: Settings | None = None
+
+
+def activate(settings: Settings) -> None:
+    """The private launcher binds one profile before loading routers or workers."""
+    global _installed
+    if settings.auth_mode == "dev" or _installed is not None:
+        raise SettingsError("Expected one installation per process")
+    check_connections(settings)
+    check_suggestion_mail(settings)
+    _installed = settings
+    get_settings.cache_clear()
+
+
 @lru_cache
 def get_settings() -> Settings:
+    if _installed is not None:
+        return _installed
+    if (ROOT / "manifest.json").exists():
+        raise SettingsError("Use the installation launcher")
     settings = Settings()
+    if settings.auth_mode != "dev":
+        raise SettingsError("Use the installation launcher")
     check_connections(settings)
     check_suggestion_mail(settings)
     return settings

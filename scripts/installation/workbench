@@ -1,0 +1,10 @@
+#!/bin/sh
+set -eu
+umask 077
+unset CDPATH
+cd -P "$(dirname "$0")"
+if [ ! -x .venv/bin/python ]; then
+    echo "Install locked dependencies in .venv first. See INSTALL.md." >&2
+    exit 1
+fi
+exec /usr/bin/env -i PATH="$PATH" LC_ALL=C .venv/bin/python -IB launch.py "$@"

@@ -40,6 +40,11 @@ export interface Session {
 }
 
 export const accountApi = {
+  installedLogin: (proof: string) =>
+    request<Session>("/auth/session", {
+      method: "POST",
+      headers: proof ? { "X-Workbench-Login": proof } : {},
+    }),
   devUsers: () => request<DevUser[]>("/auth/dev-users"),
   devLogin: (email: string) => post<Session>("/auth/dev-login", { email }),
   me: () => request<Me>("/me"),

@@ -4,6 +4,8 @@ from __future__ import annotations
 
 from dataclasses import dataclass
 
+from uw_synth.sanctions import SANCTIONS as SANCTIONS
+
 FIRST_NAMES = [
     "Adaeze", "Alma", "Anders", "Beatriz", "Callum", "Darius", "Elena", "Farah", "Gideon",
     "Hana", "Imani", "Jorge", "Keiko", "Lachlan", "Mireille", "Nikhil", "Odette", "Pavel",
@@ -761,40 +763,5 @@ AFFILIATE_OPERATIONS = [
     "Holds investments of the owners",
 ]
 
-# The synthetic sanctions stand-in list (depth contract DP6). Every name, country and
-# programme label is invented; nothing here is from, or stands for, a real list.
-SANCTIONS: tuple[tuple[str, str, str, str], ...] = (
-    # (name, country, programme, listed on)
-    ("Karvella Shipping Holdings Ltd.", "Ostravia", "STL-MARITIME", "2019-03-14"),
-    ("Brannoc Metals Trading FZE", "Marrekand", "STL-TRADE", "2020-07-02"),
-    ("Tervasco Industrial Supply", "Vellmark", "STL-TRADE", "2018-11-20"),
-    ("Quillmont Finance House", "Tessaline", "STL-FIN", "2021-01-08"),
-    ("Ostrevin Freight Lines", "Ostravia", "STL-MARITIME", "2022-05-17"),
-    ("Sudrenne Arms Consortium", "Sudrenne", "STL-ARMS", "2017-09-29"),
-    ("Korvath Petrochemical Group", "Korvath", "STL-TRADE", "2020-02-11"),
-    ("Vellmark Strategic Investments", "Vellmark", "STL-FIN", "2023-04-03"),
-    ("Drezhan Aviation Services", "Marrekand", "STL-ARMS", "2019-08-26"),
-    ("Pellastrine Commodities Ltd.", "Tessaline", "STL-TRADE", "2021-10-12"),
-    ("Morvanic Telecom Systems", "Korvath", "STL-CYBER", "2022-12-01"),
-    ("Halverine Bank of Commerce", "Sudrenne", "STL-FIN", "2018-06-15"),
-    ("Ystrava Mining Concern", "Ostravia", "STL-TRADE", "2020-09-30"),
-    ("Corvessa Logistics Network", "Marrekand", "STL-MARITIME", "2023-01-19"),
-    ("Antheon Defence Holdings", "Vellmark", "STL-ARMS", "2016-04-22"),
-    ("Brisolde Capital Partners", "Tessaline", "STL-FIN", "2022-03-08"),
-    ("Kestivar Chemical Works", "Korvath", "STL-TRADE", "2019-12-05"),
-    ("Navrosk Data Solutions", "Sudrenne", "STL-CYBER", "2024-02-27"),
-    ("Tolmerin Shipping Agency", "Ostravia", "STL-MARITIME", "2021-06-21"),
-    ("Grevanta Import Export", "Marrekand", "STL-TRADE", "2017-03-16"),
-    ("Saveroth Energy Trading", "Korvath", "STL-TRADE", "2023-08-09"),
-    ("Ilvassa Precision Components", "Vellmark", "STL-ARMS", "2020-11-13"),
-    ("Durnesk Holding Company", "Sudrenne", "STL-FIN", "2018-02-02"),
-    ("Merovane Tanker Operations", "Tessaline", "STL-MARITIME", "2022-07-25"),
-    ("Varkossian Electronics", "Korvath", "STL-CYBER", "2021-04-30"),
-    ("Thessaran Ridge Ventures", "Ostravia", "STL-FIN", "2024-06-18"),
-    ("Orsavik Steel Products", "Marrekand", "STL-TRADE", "2019-05-07"),
-    ("Calvetra Security Group", "Sudrenne", "STL-ARMS", "2023-10-04"),
-    ("Rimvaud Lagoon Fisheries", "Tessaline", "STL-MARITIME", "2020-01-23"),
-    ("Zolnar Payment Services", "Vellmark", "STL-CYBER", "2024-09-11"),
-)
 # The planted near match (DP6): a named insured whose name is close to the first entry.
 SANCTIONS_NEAR_MATCH = ("Karvella Shipping Holdings Ltd.", "Karvella Shipping Holding LLC")

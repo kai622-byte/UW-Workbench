@@ -5,7 +5,8 @@ import { useNavigate } from "react-router";
 
 import { Button } from "@/components/ui/button";
 import { Notice, Working } from "@/components/ui/marks";
-import { api, type DevUser } from "@/lib/api";
+import { Input } from "@/components/ui/input";
+import { api, installed, type DevUser } from "@/lib/api";
 import { useAuth } from "@/lib/auth";
 
 // These shortcuts describe the demo. Titles come from the organisation's role records.
@@ -26,6 +27,64 @@ function roleChoices(users: DevUser[]) {
 }
 
 export function SignInPage() {
+  return installed ? <InstalledSignIn /> : <DemoSignIn />;
+}
+
+function InstalledSignIn() {
+  const { signIn } = useAuth();
+  const [pending, setPending] = useState(false);
+  const [error, setError] = useState(false);
+  const rehearsal = installed === "rehearsal";
+  return (
+    <div className="flex min-h-dvh flex-col bg-background">
+      <header className="flex min-h-[52px] items-center bg-chrome px-6 font-medium text-chrome-foreground">
+        Underwriting workbench
+      </header>
+      <main className="flex flex-1 items-center justify-center p-6">
+        <form
+          className="w-full max-w-md space-y-4 rounded-lg border bg-card p-6"
+          autoComplete="off"
+          onSubmit={async (event) => {
+            event.preventDefault();
+            const proof = new FormData(event.currentTarget).get("proof");
+            event.currentTarget.reset();
+            setPending(true);
+            setError(false);
+            try {
+              await signIn(String(proof ?? "").trim());
+            } catch {
+              setError(true);
+            } finally {
+              setPending(false);
+            }
+          }}
+        >
+          <h1 className="type-page-title">{rehearsal ? "Sign in to the rehearsal" : "Sign in to Workbench"}</h1>
+          {rehearsal ? (
+            <>
+              <p className="type-body">Use synthetic records only. Ask the installer for a one-use code for your account.</p>
+              <label className="type-label block space-y-2">
+                Sign-in code
+                <Input name="proof" type="password" required autoComplete="one-time-code" />
+              </label>
+            </>
+          ) : (
+            <p className="type-body">Continue with the work account verified by your organisation.</p>
+          )}
+          {error && (
+            <Notice role="alert" kind="failed">
+              {rehearsal ? "Check the code. Each code works once and expires after 15 minutes."
+                : "We could not verify your account. Ask IT to check your access."}
+            </Notice>
+          )}
+          <Button type="submit" disabled={pending}>{pending ? "Signing in…" : "Continue"}</Button>
+        </form>
+      </main>
+    </div>
+  );
+}
+
+function DemoSignIn() {
   const { signIn } = useAuth();
   const navigate = useNavigate();
   const users = useQuery({ queryKey: ["dev-users"], queryFn: api.devUsers, select: roleChoices });

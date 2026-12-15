@@ -1,0 +1,171 @@
+// Run outside the archive as the synthetic installer. No traces or request recordings.
+import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
+import { createRequire } from "node:module";
+import { join } from "node:path";
+
+const { chromium } = createRequire(new URL("../web/package.json", import.meta.url))("@playwright/test");
+const [, , mode, origin, root, output] = process.argv;
+assert.match(origin, /^http:\/\/127\.0\.0\.1:\d+$/);
+const browser = await chromium.launch();
+const page = await browser.newPage({ viewport: { width: 1320, height: 860 } });
+page.setDefaultTimeout(6000);
+const errors = [];
+page.on("pageerror", e => errors.push(e.name));
+page.on("request", request => {
+  if (request.url().startsWith("http") && new URL(request.url()).origin !== origin)
+    errors.push("Unexpected network origin");
+});
+const file = name => readFileSync(join(root, name), "utf8").trim();
+const click = name => page.getByRole("button", { name, exact: true }).click();
+const shot = async name => {
+  await page.waitForTimeout(360);
+  assert(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth));
+  await page.screenshot({ path: join(output, name + ".png"), fullPage: true, animations: "disabled" });
+};
+const field = name => page.getByLabel(name, { exact: true });
+const fill = (label, value) => field(label).fill(value);
+
+async function setup() {
+  await shot("01-unlock");
+  await fill("Setup code", "wrong");
+  await click("Unlock");
+  await page.getByRole("alert").waitFor();
+  const code = file("setup.code");
+  await fill("Setup code", code);
+  await page.keyboard.press("Enter");
+  await page.getByText("Local rehearsal", { exact: true }).waitFor();
+  await shot("02-target");
+  await page.setViewportSize({width: 390, height: 844});
+  await shot("03-mobile");
+  await page.setViewportSize({width: 1320, height: 860});
+  await page.getByText("Customer host", { exact: true }).click();
+  await click("Continue");
+  await click("Continue");
+  assert.equal(await page.evaluate(() => document.activeElement === document.querySelector("input:invalid")), true);
+  await fill("PostgreSQL host", "records.example.com");
+  await fill("Database", "workbench");
+  await fill("Migration role", "installer");
+  await fill("Runtime role", "runtime");
+  await shot("04-records");
+  await click("Back");
+  await click("Continue");
+  assert.equal(await field("Database").inputValue(), "workbench");
+  await click("Continue");
+  await fill("Azure storage account", "examplebooks");
+  await fill("Private container", "originals");
+  await click("Continue");
+  for (const [i,label] of ["Entra tenant ID","Administrator object ID","Underwriter object ID"].entries()) {
+    await fill(label, "22222222-2222-4222-8222-22222222222" + i);
+  }
+  await fill("Administrator email", "admin@carrier.example");
+  await fill("Underwriter email", "uw@carrier.example");
+  await click("Continue");
+  const ai = page.getByLabel(/Use customer Foundry/);
+  assert.equal(await ai.isChecked(),false);
+  await ai.check();
+  await fill("Azure OpenAI endpoint", "https://example.openai.azure.com/openai/v1/");
+  await fill("Deployment name", "pilot");
+  await fill("Input USD per million tokens", "0");
+  await fill("Output USD per million tokens", "7");
+  await click("Check settings");
+  await page.getByRole("alert").filter({ hasText: /positive/ }).waitFor();
+  await shot("05-validation");
+  await fill("Input USD per million tokens", "1");
+  assert.equal(await page.getByRole("alert").count(),0);
+  await shot("05-ai");
+  await click("Check settings");
+  await page.getByText(/examplebooks.blob/).waitFor();
+  await shot("06-customer-review");
+  if (mode === "setup") {
+    await click("Installation");
+    await page.getByText("Local rehearsal", { exact: true }).click();
+    for (let i=0;i<4;i++) await click("Continue");
+    await click("Check settings");
+    await page.getByText(/no document or agent requests/).waitFor();
+    await shot("07-review");
+  }
+  await page.getByLabel(/I checked/).check();
+  await click("Save configuration");
+  await page.getByText("Configuration saved").waitFor();
+  await shot(mode + "-saved");
+  const profile = JSON.parse(file("profile.json"));
+  assert.equal(profile.tick, false);
+  assert.equal(Boolean(profile.customer),mode === "customer");
+  assert.equal(Boolean(profile.ai),mode === "customer");
+  assert(!JSON.stringify(profile).includes(code));
+  assert.equal(await page.evaluate(() => localStorage.length + sessionStorage.length),0);
+  assert.equal(page.url(),origin+"/");
+}
+
+async function installed() {
+  const check = async (path, status) => {
+    const response = await page.request.get(origin + path);
+    assert.equal(response.status(), status);
+    return response;
+  };
+  const health = await (await check("/api/health",200)).json();
+  assert.equal(health.database, "ok");
+  assert.equal(health.storage,"local");
+  assert.equal(health.model,"not_configured");
+  assert.equal(health.suggestion_mail,"not_configured");
+  await check("/api/me",401);
+  await check("/api/auth/dev-users",404);
+  await check("/api/openapi.json",404);
+  assert.equal((await page.request.post(origin+"/save", {data:{}})).status(),405);
+  const code = file("underwriter.code");
+  assert(!await page.getByText("Choose a role").count());
+  await shot("08-sign-in");
+  await fill("Sign-in code","wrong");
+  await click("Continue");
+  await page.getByRole("alert").waitFor();
+  await fill("Sign-in code",code);
+  const issued = page.waitForResponse(r=>r.url().endsWith("/api/auth/session") && r.ok());
+  await page.keyboard.press("Enter");
+  const session = await (await issued).json();
+  assert.equal(session.user.roles[0].key,"underwriter");
+  assert.equal((await page.request.post(origin+"/api/auth/session", {headers:{"X-Workbench-Login":code}})).status(),401);
+  const intake = page.getByRole("link", { name: /^Intake\b/ });
+  await intake.waitFor();
+  await page.locator('[data-standing-switch="off"]').waitFor();
+  await shot("09-queue");
+  await intake.click();
+  const subject="Synthetic submission for Alder Cove Studio";
+  const payload="Rehearsal attachment: 27 invented rows.";
+  if (mode==="first") {
+    const mail = [
+      "From: Invented Broker <mail@broker.example>", "To: reader@carrier.example",
+      "Subject: " + subject, "Message-ID: <installer-1@broker.example>",
+      "MIME-Version: 1.0", 'Content-Type: multipart/mixed; boundary="example-boundary"', "",
+      "--example-boundary", "Content-Type: text/plain; charset=utf-8", "",
+      "Please review this simulated submission.", "--example-boundary",
+      "Content-Type: text/plain", 'Content-Disposition: attachment; filename="schedule.txt"',
+      "Content-Transfer-Encoding: base64", "", Buffer.from(payload).toString("base64"),
+      "--example-boundary--","",
+    ].join("\r\n");
+    const upload=page.waitForResponse(r=>r.url().endsWith("/api/intake/emails") && r.request().method()==="POST");
+    await field("Email files to upload").setInputFiles({name:"synthetic.eml",mimeType:"message/rfc822",buffer:Buffer.from(mail)});
+    assert((await upload).ok());
+  }
+  await page.getByRole("link",{name:subject,exact:true}).click({timeout:30000});
+  await page.getByText("Please review this simulated submission.", {exact:true}).waitFor();
+  await page.getByText(/AI is off for this installation/).waitFor();
+  const download = page.waitForEvent("download");
+  await click("Download schedule.txt");
+  assert.equal(readFileSync(await (await download).path(),"utf8"),payload);
+  await shot(mode==="first"?"10-upload":"11-restarted");
+  const storage=await page.evaluate(()=>JSON.stringify([localStorage,sessionStorage,document.cookie,location.href]));
+  assert(!storage.includes(session.access_token) && !storage.includes(code));
+  assert.equal(await page.evaluate(()=>localStorage.getItem("uw.session.token")),null);
+}
+
+try {
+  await page.goto(origin);
+  if (["setup","customer"].includes(mode)) await setup();
+  else if (["first","restart"].includes(mode)) await installed();
+  else assert.fail("Unknown test mode");
+  assert.deepEqual(errors, []);
+  console.log(mode, "passed");
+} finally {
+  await browser.close();
+}

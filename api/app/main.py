@@ -82,8 +82,7 @@ def _log_to_stderr() -> None:
         workbench.addHandler(handler)
 
 
-@asynccontextmanager
-async def lifespan(app: FastAPI) -> AsyncIterator[None]:
+async def _start_development_services() -> None:
     _log_to_stderr()
     # Storage may still be starting. Do not block start-up on it.
     for attempt in range(5):
@@ -94,12 +93,19 @@ async def lifespan(app: FastAPI) -> AsyncIterator[None]:
             log.warning("object storage not ready (attempt %d): %s", attempt + 1, exc)
             await asyncio.sleep(1)
     intake_startup.start_in_background()
+
+
+@asynccontextmanager
+async def lifespan(app: FastAPI) -> AsyncIterator[None]:
+    if not get_settings().installed_org:
+        await _start_development_services()
     await asyncio.to_thread(agent_work.reap_in_new_session)  # runs a stop left working (A11)
     yield
 
 
 def create_app() -> FastAPI:
     app = FastAPI(
+        openapi_url=None if get_settings().installed_org else "/openapi.json",
         title="Underwriting workbench API",
         version="0.1.0",
         lifespan=lifespan,

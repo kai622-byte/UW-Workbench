@@ -1,0 +1,170 @@
+"""Operate a single installation using a private state directory."""
+
+import argparse
+import asyncio
+import fcntl
+import json
+import logging
+import os
+import signal
+import sys
+from hashlib import sha256
+from pathlib import Path
+
+from pydantic import ValidationError
+
+from app import storage
+from app.config import ROOT, activate
+from app.db import get_sessionmaker
+from app.installation import cluster, stores
+from app.installation.profile import Profile, Refused, private, validate
+from app.installation.service import serve
+from app.installation.wizard import setup, write_private
+
+
+def load(root: Path) -> Profile:
+    path = root / "profile.json"
+    private(path)
+    try:
+        profile = Profile.model_validate_json(path.read_bytes())
+        if profile.model_fields_set != set(Profile.model_fields):
+            raise Refused("Incomplete profile. Restore the saved profile.json.")
+    except ValidationError:
+        raise Refused("Invalid profile. Check the release and restore profile.json.") from None
+    return profile
+
+
+def operate(root: Path, command: str, port: int) -> None:
+    if command == "setup":
+        asyncio.run(setup(root, port))
+        return
+    profile = load(root)
+    if command == "summary":
+        print(json.dumps(profile.summary(root), indent=2, ensure_ascii=False))
+        return
+    if command == "stop":
+        if profile.customer:
+            raise Refused(
+                "Stop the foreground service through its supervisor. IT manages the stores."
+            )
+        cluster.stop(root, profile)
+        print("Rehearsal database stopped.")
+        return
+    if command == "tick" and not profile.tick:
+        raise Refused("Daily brief scheduling is off.")
+    validate(profile, root)
+    if command in ("preflight", "install"):
+        profile.database(root, migrate=True)
+    activate(profile.resolve(root))
+    docs = stores.Documents(root, profile, storage.get_container())
+    receipt = root / "applied.sha256"
+    digest = sha256(profile.model_dump_json().encode()).hexdigest()
+    if receipt.exists():
+        private(receipt)
+        if receipt.read_text() != digest:
+            raise Refused("Profile changed since install. Restore the approved configuration.")
+        if command in ("preflight", "install") and docs.status() != "complete":
+            raise Refused("Missing source markers. Restore the installation from a paired backup.")
+    elif command not in ("preflight", "install"):
+        raise Refused("Run install before starting this release.")
+    if not profile.customer:
+        cluster.prerequisites(root)
+        status = docs.status()
+        new = not (root / "database").exists()
+        if new:
+            if status != "empty" or (root / "cluster.id").exists() or receipt.exists():
+                raise Refused("Missing rehearsal cluster. Restore the paired backup.")
+            if command == "preflight":
+                print("Ready for local creation. Live checks run during install.")
+                return
+        cluster.start(root, profile, create=command == "install" and status == "empty")
+    if command in ("preflight", "install"):
+        message = stores.initialise(root, profile, docs, apply=command == "install")
+        if command == "preflight":
+            print(message)
+            return
+    with stores.verified(root, profile, serving=command == "serve"):
+        if command == "install":
+            if not receipt.exists():
+                write_private(receipt, digest)
+            print("Installed. Records, schema, account and source store checks passed.")
+        elif command == "verify":
+            print("Verified records and source store. No provider or gateway calls made.")
+        elif command == "enrol":
+            person = root / "person.json"
+            private(person)
+            try:
+                mapping = stores.Mapping.model_validate_json(person.read_bytes())
+            except ValidationError:
+                raise Refused("Check object_id, email and role in person.json.") from None
+            with get_sessionmaker().begin() as db:
+                stores.enrol(db, profile, mapping)
+            print("Account added. Remove person.json from the state directory.")
+        elif command == "serve":
+            serve(root, port)
+        elif command == "tick":
+            from app.tick.__main__ import main as tick
+
+            sys.argv = ["tick", "--if-due"]
+            tick()
+            print("Checked the brief schedule.")
+
+
+def main() -> None:
+    os.umask(0o077)
+    # Uvicorn re-raises the stop signal after draining. Unwind the socket and code cleanup.
+    signal.signal(signal.SIGTERM, lambda *_: sys.exit(0))
+    logging.disable(logging.CRITICAL)
+    parser = argparse.ArgumentParser(prog="./workbench", description=__doc__)
+    parser.add_argument("state", type=Path)
+    parser.add_argument(
+        "command",
+        choices=[
+            "setup",
+            "summary",
+            "preflight",
+            "install",
+            "verify",
+            "serve",
+            "tick",
+            "stop",
+            "enrol",
+        ],
+    )
+    parser.add_argument("--port", type=int, default=0)
+    args = parser.parse_args()
+    if not 0 <= args.port <= 65535 or (args.port and args.command not in {"setup", "serve"}):
+        raise Refused("Use --port with setup or local serve only.")
+    if not args.state.is_absolute() or args.state.is_symlink() or os.getuid() == 0:
+        raise Refused("Use a dedicated non-root account and absolute private directory.")
+    root = args.state.resolve()
+    if root.is_relative_to(ROOT) or ROOT.is_relative_to(root):
+        raise Refused("Keep installation state separate from the extracted release.")
+    if args.command == "setup":
+        root.mkdir(mode=0o700, exist_ok=True)
+    private(root)
+    if args.command in ("summary", "verify", "tick"):
+        operate(root, args.command, args.port)
+        return
+    with (root / ".lock").open("a") as lock:
+        try:
+            fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
+        except BlockingIOError:
+            raise Refused(
+                "Installation busy. Stop the active service before maintenance."
+            ) from None
+        operate(root, args.command, args.port)
+
+
+if __name__ == "__main__":
+    try:
+        main()
+    except Refused as exc:
+        sys.exit(str(exc))
+    except KeyboardInterrupt:
+        sys.exit(130)
+    except Exception:
+        sys.exit(
+            "Operation failed. Check file permissions, port, PostgreSQL and Blob access. "
+            "Keep both stores. No driver diagnostics were printed."
+        )

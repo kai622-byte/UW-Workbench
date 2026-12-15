@@ -4,6 +4,21 @@ The existing **Run** action can use a customer’s Azure OpenAI Responses deploy
 
 UW Intelligence is a separate, offline reference exercise. No live runner reads a release. Enabling a Microsoft deployment does not enable the library. The [architecture proposal](plans/enterprise-connectors.md) records the earlier v1 experiment. Use the v2 format below for the [current implementation](plans/2026-12-15-0930-feat-foundry-runner-uw-intelligence-plan.md).
 
+## Build and rehearse the private installation
+
+For a customer host or a private rehearsal, follow the [installation guide](installation.md). These installations start with AI off. The customer profile can opt in to a single Foundry GPT deployment for both agents and ordinary model tasks. The existing development defaults below apply to source checkouts.
+
+For maintainers, use a clean committed tree with Git, Python 3.14 or newer, uv 0.13.7, Node 24.22.3 and pnpm 10.28.0. Prepare the locked web dependencies with pnpm install --frozen-lockfile in web, and provision the Python 3.14 wheel cache and Playwright Chromium from approved sources. Put matching PostgreSQL and PostGIS tools on PATH. From the repository root, choose a new private destination outside Git for each build.
+
+```sh
+umask 077
+OUT=$(mktemp -d "$HOME/uw-release.XXXXXXXX")
+make install-package OUT="$OUT"
+python3 -I scripts/test-install.py "$OUT"/uw-workbench-*.tar.gz
+```
+
+The build reads HEAD and uses offline caches. The test extracts the archive independently, checks its manifest, exercises both wizard choices in Chromium, installs only the local rehearsal and verifies original bytes after a full service and database restart. It leaves a private temporary directory with synthetic stores and screenshots at the path it prints. It contacts no provider. Inspect the payload and compare independent rebuild digests before any authorised release.
+
 ## Reproduce the pilot without credentials
 
 Run from the Workbench root with the workspace dependencies installed. The package commands need no database. Choose a new output path each time. Build refuses to overwrite a file.

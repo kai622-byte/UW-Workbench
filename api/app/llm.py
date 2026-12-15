@@ -734,6 +734,8 @@ class NoModelClient:
         return self._model
 
     def structured(self, **_: Any) -> Reply:
+        if not self._missing:
+            raise ModelUnavailable("AI is off for this installation. Review the file manually.")
         raise ModelUnavailable(
             f"No language model is configured for route {self._route} "
             f"(set {', '.join(self._missing)})"
@@ -859,7 +861,11 @@ def live_client(settings: Settings) -> ModelClient:
     stands in for another."""
     missing = missing_settings(settings)
     if missing:
-        return NoModelClient(settings.model_name, settings.model_route, tuple(missing))
+        return NoModelClient(
+            settings.model_name,
+            settings.model_route,
+            () if settings.installed_org else tuple(missing),
+        )
     if settings.model_route == ANTHROPIC:
         return AnthropicModelClient(
             settings.anthropic_api_key, settings.model_name, settings.model_effort
