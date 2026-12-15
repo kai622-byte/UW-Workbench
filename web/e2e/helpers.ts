@@ -4,7 +4,8 @@ import type { DevUser } from "../src/lib/api/account";
 
 /** Read the same role titles as the picker. An organisation may rename its roles. */
 export async function openRolePicker(page: Page) {
-  const [response] = await Promise.all([page.waitForResponse("**/api/auth/dev-users"), page.goto("/")]);
+  await page.goto("/");
+  const response = await page.request.get("/api/auth/dev-users");
   expect(response.ok()).toBeTruthy();
   const users = (await response.json()) as DevUser[];
   const more = page.getByRole("button", { name: "More roles" });
