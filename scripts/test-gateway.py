@@ -273,6 +273,10 @@ def exercise(root, state):
 
         do_GET = do_POST = do_PATCH = do_PUT = forward
 
+    class Proxy(ThreadingHTTPServer):
+        # A single browser navigation opens several simultaneous connections.
+        request_queue_size = 64
+
     def listening():
         if server.poll() is not None:
             raise RuntimeError("The gateway service did not start")
@@ -319,7 +323,7 @@ def exercise(root, state):
             ),
         )
         assert code == 201, (code, data[:150])
-        with ThreadingHTTPServer(("127.0.0.1", 0), Gateway) as proxy:
+        with Proxy(("127.0.0.1", 0), Gateway) as proxy:
             threading.Thread(target=proxy.serve_forever, daemon=True).start()
             try:
                 subprocess.run(

@@ -43,7 +43,14 @@ await page.route("**/*",async route=>{
   const headers={...route.request().headers(),origin};
   if(pathname==="/api/intake/emails") headers["x-workbench-clearance"]=read(subject+".ticket");
   if(pathname.endsWith("/agent/runs")) headers["x-workbench-review"]=ticket;
-  const response=await route.fetch({maxRedirects:0,headers});
+  // A Playwright transport exception includes all signed headers in its call log.
+  let response;
+  try {
+    response=await route.fetch({maxRedirects:0,headers});
+  } catch {
+    failures.push("Local ingress failed");
+    return route.abort();
+  }
   if(pathname.endsWith("/review")) answers.push(response.status());
   if(!response.ok()) console.error("Unexpected response",response.status(),pathname.split("/").at(-1),(await response.text()).slice(0,150));
   return route.fulfill({response});
