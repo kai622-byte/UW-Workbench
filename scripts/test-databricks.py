@@ -21,6 +21,9 @@ import uuid
 from pathlib import Path
 
 HERE = Path(__file__).resolve()
+matrix = runpy.run_path(str(HERE.with_name("apps_matrix.py")))
+witness = runpy.run_path(str(HERE.with_name("apps_custody.py")))
+review = runpy.run_path(str(HERE.with_name("apps_review.py")))
 EXAMPLE_JOB = "55555555-5555-4555-8555-555555555555"
 TOKEN = "synthetic-app-only"
 PROFILE = "UW_PROFILE"
@@ -63,6 +66,8 @@ def child(state, script, args):
     issued = set()
 
     def respond(_, req):
+        if req.url.host == "witness.test.example":
+            return witness["respond"](state, req, target)
         assert str(req.url).startswith(target["host"] + "/")
         path = req.url.path
         auth = req.headers.get("Authorization", "")
@@ -70,11 +75,18 @@ def child(state, script, args):
             assert auth.startswith("Basic ") and req.method == "POST"
             return httpx.Response(200, json={"access_token": TOKEN, "expires_in": 3600})
         if path == "/api/2.0/preview/scim/v2/Me":
-            assert user and auth in ("Bearer 456", "Bearer 457", "Bearer 458", "Bearer 789")
+            assert user and auth in (
+                "Bearer 456",
+                "Bearer 457",
+                "Bearer 458",
+                "Bearer 459",
+                "Bearer 460",
+                "Bearer 789",
+            )
             return httpx.Response(
                 200,
                 json={
-                    "active": auth != "Bearer 789",
+                    "active": auth != "Bearer 789" and not (state / "revoked").exists(),
                     "id": auth[7:],
                     "schemas": ["urn:ietf:params:scim:schemas:core:2.0:User"],
                 },
@@ -90,6 +102,16 @@ def child(state, script, args):
             token = uuid.uuid4().hex
             issued.add(token)
             return httpx.Response(200, json={"token": token})
+        if path == "/api/2.0/serving-endpoints/test-route":
+            assert user and target["ai"] == review["ENDPOINT"]
+            matrix["pause"](state, "outbound")
+            return httpx.Response(200, json=review["endpoint"]())
+        if path == "/ai-gateway/openai/v1/responses":
+            assert user and target["ai"] == review["ENDPOINT"] and req.method == "POST"
+            result = review["respond"](state, json.loads(req.content))
+            if result["output"][0]["type"] == "message":
+                matrix["pause"](state, "storage")
+            return httpx.Response(200, json=result)
         assert operator or user
         if path == "/api/2.1/unity-catalog/volumes/workbench.private.originals":
             return httpx.Response(
@@ -165,24 +187,29 @@ def child(state, script, args):
     sys.path.insert(0, str(Path.cwd() / "api"))
     from app.assurance import canonical, measurement
 
-    raw = sys.stdin.read() if operator and args[0] in ("enrol", "revoke") else ""
+    raw = sys.stdin.read() if operator and args[0] in ("enrol", "revoke", "hold") else ""
     sys.stdin = io.StringIO(raw)
     action = "operator-" + args[0] if operator else args[0] if user else "brief"
     keys = {owner: Ed25519PrivateKey.generate() for owner in ("release", "operations")}
     proof = {
         "purpose": "uw-workbench-v1",
+        "head": witness["head"](state),
         "expires": int(time.time()) + 900,
         "owners": list(keys),
         "scope": measurement(Path.cwd(), action, os.environ[PROFILE], raw),
     }
-    if action == "serve":
+    if action in ("serve", "operator-reconcile"):
         proof["snapshot"] = (state / "snapshot").read_text()
     proof["signatures"] = {name: key.sign(canonical(proof)).hex() for name, key in keys.items()}
     os.environ["WORKBENCH_TRUST"] = json.dumps(
         {name: key.public_key().public_bytes_raw().hex() for name, key in keys.items()}
     )
     os.environ["WORKBENCH_APPROVAL"] = json.dumps(proof)
+    os.environ["WORKBENCH_CUSTODY_TOKEN"] = login
+    witness["approve"](state, action, login)
     if action == "serve":
+        if target.get("ai"):
+            review["prepare"](state, keys, target["organisation"])
         for follow in (False, True):
             message = sample(follow)
             ticket = {k: v for k, v in proof.items() if k not in ("signatures", "scope")}
@@ -302,6 +329,13 @@ def exercise(state, kit, python):
     profile = json.loads((kit / "profile.example.json").read_text())
     app = kit / "app_source"
     (state / "originals").mkdir()
+    profile["custody"] = json.loads(
+        subprocess.check_output(
+            [python, "-I", "-B", HERE.with_name("apps_custody.py"), state],
+            input=json.dumps(profile),
+            text=True,
+        )
+    )
     runtime = profile["runtime"]
     migrator = profile["migrator"]
     env0 = {k: os.environ[k] for k in ("PATH", "HOME")}
@@ -364,7 +398,7 @@ def exercise(state, kit, python):
     admin(f'GRANT CREATE ON DATABASE workbench TO "{runtime}"')
 
     def command(action, *, refuse="", extra=None, body=None):
-        if action in ("install", "preflight", "enrol", "revoke"):
+        if action in ("install", "preflight", "enrol", "revoke", "inventory", "reconcile", "hold"):
             script = kit / "maintenance.py"
             principal = migrator
             args = ["check" if action == "preflight" else action]
@@ -388,7 +422,7 @@ def exercise(state, kit, python):
             **(extra or {}),
         }
         cmd = [python, "-I", "-B", HERE, "--child", state, script, *args]
-        if action == "serve":
+        if action == "serve" and not refuse:
             return subprocess.Popen(cmd, cwd=app, env=env)
         result = subprocess.run(
             cmd,
@@ -459,11 +493,11 @@ def exercise(state, kit, python):
         return re.search(r"Verified synthetic submission ([a-z0-9-]+)", result)[1]
 
     @contextlib.contextmanager
-    def serving():
+    def serving(extra=None):
         snapshot = re.search(r"Verified snapshot ([0-9a-f]{64})", command("check"))
         assert snapshot
         (state / "snapshot").write_text(snapshot[1])
-        server = command("serve")
+        server = command("serve", extra=extra)
         try:
             deadline = time.monotonic() + 45
             while time.monotonic() < deadline and server.poll() is None:
@@ -668,9 +702,14 @@ def exercise(state, kit, python):
         assert request(follow + "/delete", supervisor, reason)[0] == 200
         assert admin("select count(*) from submission") == "1"
         route = "/api/intake/emails/" + origin_id + "/delete"
-        admin("UPDATE inbound_email SET retention_hold=true")
-        assert request(route, supervisor, reason)[0] == 403
-        admin("UPDATE inbound_email SET retention_hold=false")
+    hold = {"email_id": origin_id, "sha256": hashlib.sha256(sample()).hexdigest(), "held": True}
+    command("hold", body=hold)
+    with serving():
+        assert request(route, session("457"), reason)[0] == 403
+    command("hold", body={**hold, "held": False})
+    with serving():
+        supervisor = session("457")
+        upload = {**supervisor, "Content-Type": "multipart/form-data; boundary=part"}
         assert request(route, supervisor, reason)[0] == 200
         assert admin("select count(*) from submission") == "0"
         assert admin("select count(*) from inbound_email") == "0"
@@ -707,7 +746,25 @@ def exercise(state, kit, python):
     assert int(admin("select count(*) from erasure where attempts >= 3")) >= 2
     assert not any(p.is_file() for p in (state / "originals" / profile["organisation"]).rglob("*"))
     print("Interrupted removal, pending readiness and restricted cleanup retries passed")
-    command("revoke", body=other)
+    for subject, role in (("459", "configuration_owner"), ("460", "configuration_approver")):
+        command("enrol", body={"user": subject, "email": role + "@carrier.example", "role": role})
+    profile["ai"] = review["ENDPOINT"]
+    bindings["UW_MODEL"] = profile["ai"]["name"]
+    with serving():
+        review["configure"](request, session)
+        subprocess.run(
+            ["node", HERE.with_name("apps-review.mjs"), f"http://127.0.0.1:{port}", state],
+            check=True,
+            timeout=160,
+        )
+        assert (state / "turns").read_text().splitlines() == [
+            f"{line} {turn}" for line in review["CASES"] for turn in (0, 3, 6, 8)
+        ]
+        matrix["exercise"](state, python, request, session, admin)
+        review["portions"](state, request, session, admin)
+    witness["restore"](
+        state, profile, bindings, admin, command, serving, request, session, headers, other
+    )
     command("revoke", body=manager)
     command("revoke", body=account)
     with serving():
