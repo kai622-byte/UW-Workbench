@@ -132,7 +132,7 @@ def _linked(
     )
 
 
-def plan(db: Session, email: InboundEmail) -> Plan:
+def plan(db: Session, email: InboundEmail, *, lock: bool = False) -> Plan:
     result = Plan(documents=list(email.documents))
     for link in email.links:
         if link.role == EmailLinkRole.ORIGIN:
@@ -141,6 +141,22 @@ def plan(db: Session, email: InboundEmail) -> Plan:
     for link in email.links:
         if link.role == EmailLinkRole.FOLLOW_UP and link.submission_id not in opened:
             result.followed_up.append(link.submission)
+    if lock:
+        # A concurrent foreign-key insert must finish before this snapshot of
+        # all linked messages and documents, or wait for the deletion.
+        affected = opened | {s.id for s in result.followed_up}
+        locked = set(
+            db.scalars(
+                select(Submission.id)
+                .where(
+                    Submission.organisation_id == email.organisation_id, Submission.id.in_(affected)
+                )
+                .order_by(Submission.id)
+                .with_for_update()
+            )
+        )
+        if locked != affected:
+            raise Protected("The linked files changed or are unavailable")
     if opened:
         result.linked = _linked(db, email.organisation_id, email.id, opened)
         result.other_documents = list(
@@ -185,7 +201,7 @@ def delete_email(
     db.refresh(email, with_for_update=True)
     if email.organisation_id != user.organisation_id or email.retention_hold:
         raise Protected("This email cannot be removed")
-    removal = plan(db, email)
+    removal = plan(db, email, lock=True)
     opened = {s.id for s in removal.opened}
     kept = removal.followed_up
     affected = opened | {s.id for s in kept}
@@ -195,17 +211,6 @@ def delete_email(
     ):
         raise Protected("Inconsistent email ownership")
     if affected:
-        list(
-            db.scalars(
-                select(Submission.id)
-                .where(Submission.organisation_id == org, Submission.id.in_(affected))
-                .order_by(Submission.id)
-                .with_for_update()
-            )
-        )
-        # Lock the parents before observing the final set of links. A concurrent
-        # foreign-key insert cannot attach another message under these locks.
-        removal.linked = _linked(db, org, email.id, opened)
         # A hold on another uploader's follow-up must protect it even if the
         # request is scoped to the current person's own inbox.
         mail = InboundEmail.__table__.alias()
