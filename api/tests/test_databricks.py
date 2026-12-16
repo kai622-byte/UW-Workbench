@@ -1,11 +1,14 @@
 """The Apps boundary, without a workspace or a live credential."""
 
+from datetime import date, datetime
 from uuid import uuid4
+from zoneinfo import ZoneInfo
 
 import httpx
 import pytest
 from app.config import get_settings
 from app.databricks.config import Target
+from app.databricks.job import due
 from app.databricks.server import Ingress
 from app.databricks.workspace import Workspace
 from app.installation.profile import Refused
@@ -35,6 +38,19 @@ def target() -> Target:
         runtime=uuid4(),
         migrator=uuid4(),
     )
+
+
+def test_local_receipt_across_clock_changes(capsys: pytest.CaptureFixture[str]) -> None:
+    zone = ZoneInfo("America/New_York")
+    spring = datetime(2026, 3, 8, 3, tzinfo=zone)
+    assert not due(spring.replace(hour=1), 2, None)
+    assert due(spring, 2, date(2026, 3, 6))
+    assert capsys.readouterr().out == '{"event":"missed_brief_day"}\n'
+    autumn = datetime(2026, 11, 1, 1, tzinfo=zone)
+    assert due(autumn, 1, date(2026, 10, 31))
+    assert not due(autumn.replace(fold=1), 1, autumn.date())
+    with pytest.raises(Refused, match="clock"):
+        due(spring, 1, autumn.date())
 
 
 def test_bindings() -> None:

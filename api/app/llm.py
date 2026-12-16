@@ -936,6 +936,9 @@ def live_client(settings: Settings) -> ModelClient:
 
 
 def client_for(settings: Settings) -> ModelClient:
+    # A signed file review permits individual agent turns only.
+    if settings.installed_org:
+        return NoModelClient("", "disabled", ())
     live = live_client(settings)
     if settings.model_mode == "live":
         return live
@@ -957,12 +960,18 @@ def get_client() -> ModelClient:
 def route() -> str:
     """The route in use: anthropic, foundry-claude or foundry-gpt."""
     settings = get_settings()
-    return "disabled" if settings.auth_mode == "databricks" else settings.model_route
+    return (
+        "disabled"
+        if settings.installed_org or settings.auth_mode == "databricks"
+        else settings.model_route
+    )
 
 
 def status() -> str:
     """ "configured", "replay" or "not_configured", for the health endpoint."""
     settings = get_settings()
+    if settings.installed_org:
+        return "not_configured"
     if settings.model_mode == "replay":
         return "replay"
     return "not_configured" if missing_settings(settings) else "configured"

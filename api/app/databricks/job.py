@@ -1,6 +1,6 @@
 """A due brief and its receipt commit in one transaction. No other tick jobs run."""
 
-from datetime import UTC, datetime
+from datetime import UTC, date, datetime
 
 from sqlalchemy import func, select, text
 from sqlalchemy.orm import Session
@@ -14,6 +14,14 @@ from app.models import Brief, Organisation, TickRun, TickSettings, User
 from app.tick.brief import write_briefs
 
 BRIEFS = 582916345827
+
+
+def due(local: datetime, hour: int, latest: date | None) -> bool:
+    if latest and latest > local.date():
+        raise Refused("A scheduled receipt is ahead of the local day. Check the clock.")
+    if latest and (local.date() - latest).days > 1:
+        print('{"event":"missed_brief_day"}', flush=True)
+    return latest != local.date() and local.hour >= hour
 
 
 def run(ws: Workspace) -> str:
@@ -36,8 +44,7 @@ def run(ws: Workspace) -> str:
             latest = db.scalar(
                 select(func.max(TickRun.as_of)).where(TickRun.organisation_id == org.id)
             )
-            if latest and (local.date() - latest).days > 1:
-                print('{"event":"missed_brief_day"}', flush=True)
+            scheduled = due(local, settings.brief_hour, latest)
             existing = db.scalars(
                 select(TickRun).where(
                     TickRun.organisation_id == org.id, TickRun.as_of == local.date()
@@ -56,7 +63,7 @@ def run(ws: Workspace) -> str:
                 ):
                     raise Refused("Reconcile inconsistent scheduled receipts.")
                 return "No brief due."
-            if local.hour < settings.brief_hour:
+            if not scheduled:
                 return "No brief due."
             expected = (
                 db.scalar(

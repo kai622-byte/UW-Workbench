@@ -87,6 +87,9 @@ def test_managed_configuration_and_secrets(tmp_path: Path) -> None:
     cfg = profile.resolve(tmp_path)
     assert cfg.auth_mode == "gateway"
     assert cfg.foundry_api_key == marker and cfg.model_route == cfg.agent_runner == "foundry-gpt"
+    from app import llm
+
+    assert isinstance(llm.client_for(cfg), llm.NoModelClient)
     assert cfg.model_name == "model-one" and cfg.model_effort == "low"
     assert cfg.agent_output_usd_per_million == "8" and cfg.tick_on_schedule
     assert cfg.azure_storage_account_url == "https://documents123.blob.core.windows.net"
