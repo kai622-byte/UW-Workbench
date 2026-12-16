@@ -48,8 +48,17 @@ def check():
     ]
     bindings = {r["name"]: r for r in app["resources"]}
     mapping = {v["name"]: bindings[v["valueFrom"]] for v in config["env"]}
-    assert len(mapping) == len(bindings) == len(config["env"]) == 5
-    assert mapping["UW_PROFILE"]["secret"]["permission"] == "READ"
+    assert len(mapping) == len(bindings) == len(config["env"]) == 6
+    secrets = {
+        "WORKBENCH_CUSTODY_TOKEN": "custody-client",
+        "WORKBENCH_TRUST": "release-trust",
+        "WORKBENCH_APPROVAL": "release-approval",
+        "UW_PROFILE": "workbench-profile",
+    }
+    for variable, resource in secrets.items():
+        assert mapping[variable] == bindings[resource]
+        assert mapping[variable]["secret"]["permission"] == "READ"
+    assert len({mapping[name]["secret"]["scope"] for name in secrets}) == len(secrets)
     database = mapping["UW_ENDPOINT"]["postgres"]
     assert database["branch"] == profile["endpoint"].split("/endpoints/")[0]
     assert database["database"] == database["branch"] + "/databases/" + profile["database"]

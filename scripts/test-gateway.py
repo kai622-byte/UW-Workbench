@@ -60,7 +60,7 @@ class Container:
 def child(state, operation):
     root = Path.cwd()
     sys.path.insert(0, str(root / "api"))
-    import httpx
+    import httpx2
     import psycopg
     from app import storage
     from app.assurance import canonical, measurement
@@ -89,9 +89,9 @@ def child(state, operation):
             matrix["pause"](state, "storage")
         else:
             matrix["pause"](state, "outbound")
-        return httpx.Response(200, json=result)
+        return httpx2.Response(200, json=result)
 
-    httpx.HTTPTransport.handle_request = response
+    httpx2.HTTPTransport.handle_request = response
 
     def no_network(event, args):
         if event == "socket.connect" and args[0].family != socket.AF_UNIX:
