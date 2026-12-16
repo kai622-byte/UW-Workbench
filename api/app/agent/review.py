@@ -16,12 +16,21 @@ from typing import Any
 from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
-from app import assurance, storage
+from app import activity, assurance, storage
 from app.auth import tokens
 from app.config import get_settings
-from app.enums import AgentRunStatus
+from app.enums import ActorType, AgentRunStatus
 from app.installation.base import Refused
-from app.models import AgentRun, Document, DocumentPage, Fact, SkillFile, Submission, User
+from app.models import (
+    ActivityEvent,
+    AgentRun,
+    Document,
+    DocumentPage,
+    Fact,
+    SkillFile,
+    Submission,
+    User,
+)
 
 _lock = threading.Lock()
 _sessions: dict[uuid.UUID, tuple[float, Callable[[User], bool]]] = {}
@@ -95,22 +104,71 @@ def scope(run: AgentRun, user: User, route: str) -> dict[str, Any]:
     }
 
 
+def _reference(value: object) -> str:
+    return hashlib.sha256(assurance.canonical(value)).hexdigest()
+
+
+def _consume(db: Session, run: AgentRun, claims: dict[str, Any]) -> None:
+    # The receipt must survive removal of the case without retaining its contents.
+    org = run.organisation_id
+    receipt = uuid.UUID(hex=_reference(claims)[:32])
+    ledger = ActivityEvent.__table__.alias()
+    if db.scalar(
+        select(ledger.c.id)
+        .where(
+            ledger.c.organisation_id == org,
+            ledger.c.action == "review.reserved",
+            ledger.c.subject_id == receipt,
+        )
+        .limit(1)
+    ):
+        raise Refused("This review approval was already used")
+    activity.record(
+        db,
+        organisation_id=org,
+        action="review.reserved",
+        subject_type="review_authorization",
+        subject_id=receipt,
+        actor_type=ActorType.SYSTEM,
+        actor_label="Review allowance",
+        summary="Reserved the approved review allowance",
+        details={
+            "run": _reference(str(run.id)),
+            "cap": str(run.run_cap),
+            "route": _reference(claims["scope"]["route"]),
+        },
+    )
+    db.flush()
+
+
 def reserve(db: Session, org: uuid.UUID, cap: Decimal) -> None:
     # An organisation-wide total must include runs outside the caller's case list.
     db.execute(select(func.pg_advisory_xact_lock(func.hashtext("review-budget-" + str(org)))))
     table = AgentRun.__table__.alias()
+    ledger = ActivityEvent.__table__.alias()
+    since = datetime.now(UTC) - timedelta(days=1)
+    amounts = {
+        entry["run"]: Decimal(entry["cap"])
+        for entry in db.scalars(
+            select(ledger.c.details).where(
+                ledger.c.organisation_id == org,
+                ledger.c.action == "review.reserved",
+                ledger.c.occurred_at >= since,
+            )
+        )
+    }
     rows = db.execute(
-        select(table.c.status, table.c.run_cap, table.c.list_cost).where(
+        select(table.c.id, table.c.status, table.c.run_cap, table.c.list_cost).where(
             table.c.organisation_id == org,
-            (table.c.requested_at >= datetime.now(UTC) - timedelta(days=1))
-            | (table.c.status == AgentRunStatus.WORKING),
+            (table.c.requested_at >= since) | (table.c.status == AgentRunStatus.WORKING),
         )
     )
-    held, active = cap, 0
-    for status, limit, used in rows:
+    active = 0
+    for identifier, status, limit, used in rows:
         active += status == AgentRunStatus.WORKING
-        held += max(limit, used or Decimal(0))
-    if active >= CONCURRENT or held > DAILY:
+        ref = _reference(str(identifier))
+        amounts[ref] = max(amounts.get(ref, Decimal(0)), limit, used or Decimal(0))
+    if active >= CONCURRENT or sum(amounts.values(), cap) > DAILY:
         raise Refused("The review allowance is reserved or exhausted")
 
 
@@ -146,6 +204,7 @@ def bind(db: Session, run: AgentRun, user: User, route: str) -> None:
 
     if not current(user):
         raise Refused("Review authority has ended")
+    _consume(db, run, claims)
     with _lock:
         for key in [key for key, grant in _sessions.items() if grant[0] <= time.time()]:
             del _sessions[key]

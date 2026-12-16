@@ -830,6 +830,8 @@ def test_delegation_and_daily_reservation(
     with pytest.raises(Refused):
         review.bind(db, first, user, "different")
     review.bind(db, first, user, "local")
+    with pytest.raises(Refused, match="already used"):
+        review.bind(db, first, user, "local")
     assert review.active(first, user)
     delegated = False
     assert not review.active(first, user)
@@ -837,4 +839,8 @@ def test_delegation_and_daily_reservation(
     tokens.revoke(token)
     assert not review.active(first, user)
     review.release(first.id)
+    db.delete(first)
+    db.flush()
+    with pytest.raises(Refused, match="exhausted"):
+        review.reserve(db, user.organisation_id, review.DAILY - second.run_cap)
     assert not azure.sent
