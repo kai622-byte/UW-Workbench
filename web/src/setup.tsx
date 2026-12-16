@@ -191,7 +191,7 @@ export function Setup() {
               {inputs(people)}
             </> : <p>Use the separate one-use codes for the synthetic administrator and underwriter. The application issues fresh codes when you start it.</p>)}
             {step === 5 && <>
-              {customer ? <label className="type-subheading flex gap-2"><input type="checkbox" checked={ai} onChange={e => setAI(e.target.checked)} />Use customer Foundry GPT for model tasks and both agents</label>
+              {customer ? <label className="type-subheading flex gap-2"><input type="checkbox" checked={ai} onChange={e => setAI(e.target.checked)} />Use customer Foundry GPT for approved file reviews</label>
                 : <p className="type-subheading">AI is off for local rehearsal</p>}
               {customer && ai && <>
                 <Notice kind="waiting">Email, documents, values, instructions, approved skills and tool answers may go to this deployment. Confirm region, retention, cost and support with IT. No provider test will run.</Notice>
@@ -220,7 +220,7 @@ export function Setup() {
               <dl>{Object.entries(summary).map(([key,value]) => <div key={key} className="grid gap-1 border-b border-subtle py-3 sm:grid-cols-[160px_1fr]">
                 <dt className="type-label">{key}</dt><dd className="type-value wrap-anywhere">{value}</dd>
               </div>)}</dl>
-              {ai && <p>Intake and background tasks can send case files to this deployment. Agent requests can include approved skills and tool answers. No alternate provider will be used.</p>}
+              {ai && <p>A signed file review can send approved skills, case pages and tool answers to this deployment. Intake and background model calls stay off.</p>}
               {step === 6 && <label className="flex gap-2"><input required type="checkbox" />I checked the destinations and access settings</label>}
             </>}
           </fieldset>

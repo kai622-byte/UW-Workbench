@@ -94,7 +94,9 @@ def get_current_user(
     if not token or len(request.headers.getlist(SESSION_HEADER)) != 1:
         raise unauthorised
     try:
-        user_id, organisation_id = read_token(token)
+        user_id, organisation_id = read_token(
+            token, touch=not (request.method == "GET" and request.url.path == "/api/me")
+        )
     except InvalidToken:
         raise unauthorised from None
     user = db.get(User, user_id)

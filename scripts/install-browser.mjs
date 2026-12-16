@@ -233,6 +233,32 @@ async function installed() {
   const storage=await page.evaluate(()=>JSON.stringify([localStorage,sessionStorage,document.cookie,location.href]));
   assert(!storage.includes(session.access_token) && (!code || !storage.includes(code)));
   assert.equal(await page.evaluate(()=>localStorage.getItem("uw.session.token")),null);
+  const loggedOut = page.waitForResponse(r => r.url().endsWith("/api/auth/logout") && r.status() === 204);
+  if (mode === "first") {
+    await page.getByRole("button", { name: /^Account settings for / }).click();
+    await click("Sign out");
+  } else {
+    await page.evaluate(() => {
+      const channel = new BroadcastChannel("uw-sign-in");
+      channel.postMessage("changed");
+      channel.close();
+    });
+  }
+  await loggedOut;
+  const verifyCleared = async () => {
+    await page.getByRole("button", {name:"Continue", exact:true}).waitFor();
+    assert(!await page.getByText(subject, {exact:true}).count());
+    assert.equal(await page.evaluate(() => sessionStorage.getItem("uw.open-files")), null);
+  };
+  await verifyCleared();
+  await page.goBack();
+  await verifyCleared();
+  await page.reload();
+  await verifyCleared();
+  assert.equal((await page.request.get(origin+"/api/me", {
+    headers:{"X-Workbench-Session":session.access_token},
+  })).status(), 401);
+  await shot("12-session-cleared");
 }
 
 try {
