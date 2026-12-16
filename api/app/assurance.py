@@ -34,8 +34,6 @@ def inventory(root: Path, *, app: bool = False) -> str:
                 raise Refused("Unexpected link in release.")
         for name in names:
             path = folder / name
-            if path.suffix == ".pyc" and path.parent.name == "__pycache__":
-                continue
             if not path.is_file():
                 raise Refused("Unexpected release entry.")
             files[path.relative_to(root).as_posix()] = digest(path)
@@ -54,6 +52,9 @@ def measurement(root: Path, action: str, profile: str, person: str = "") -> dict
         "python": digest(Path(sys.executable)),
         "version": sys.version,
         "packages": inventory(Path(sysconfig.get_path("purelib"))),
+        "platform": inventory(Path(sysconfig.get_path("platlib")))
+        if sysconfig.get_path("platlib") != sysconfig.get_path("purelib")
+        else "shared",
         "profile": hashlib.sha256(canonical(json.loads(profile))).hexdigest(),
         "operation": action,
         "account": hashlib.sha256(canonical(json.loads(person) if person else None)).hexdigest(),

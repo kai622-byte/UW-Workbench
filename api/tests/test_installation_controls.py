@@ -54,7 +54,14 @@ def test_release_requires_two_distinct_signatures_and_exact_files(tmp_path: Path
     for bad in ("", receipt(list(keys), 1), receipt(["operations"] * 2, future)):
         with pytest.raises(Refused):
             verify(approved, trust=trust, approval=bad)
-    for path in (tmp_path / "requirements.txt", job, tmp_path / "unplanned.whl"):
+    cache = tmp_path / "__pycache__"
+    cache.mkdir()
+    for path in (
+        tmp_path / "requirements.txt",
+        job,
+        tmp_path / "unplanned.whl",
+        cache / "brief.pyc",
+    ):
         path.write_text("different")
         with pytest.raises(Refused):
             verify(inventory(tmp_path), trust=trust, approval=good)

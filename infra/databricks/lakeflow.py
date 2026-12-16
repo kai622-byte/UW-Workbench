@@ -25,7 +25,7 @@ environment = {
     )
 }
 subprocess.run(
-    ["/local_disk0/uw-workbench/bin/python", "-I", str(root / "brief.py")],
+    ["/local_disk0/uw-workbench/bin/python", "-I", "-B", str(root / "brief.py")],
     check=True,
     cwd=root,
     env=environment,

@@ -1,4 +1,4 @@
-command: ["uv", "run", "--frozen", "--offline", "python", "-I", "api/entry.py", "serve"]
+command: ["uv", "run", "--frozen", "--offline", "python", "-I", "-B", "api/entry.py", "serve"]
 health_check:
   path: /ready
   timeout_seconds: 60

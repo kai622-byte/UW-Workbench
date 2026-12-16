@@ -246,6 +246,7 @@ def extract(archive, state):
     subprocess.run(
         [
             python,
+            "-B",
             "-m",
             "app.agent.package",
             "verify",
@@ -379,7 +380,7 @@ def exercise(state, kit, python):
             "DATABRICKS_CLIENT_ID": principal,
             **(extra or {}),
         }
-        cmd = [python, "-I", HERE, "--child", state, script, *args]
+        cmd = [python, "-I", "-B", HERE, "--child", state, script, *args]
         if action == "serve":
             return subprocess.Popen(cmd, cwd=app, env=env)
         result = subprocess.run(
