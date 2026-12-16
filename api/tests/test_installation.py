@@ -302,3 +302,62 @@ def test_windows_setup_only_accepts_an_offline_rehearsal(tmp_path: Path) -> None
     assert client.post("/save", headers=headers, json={"review": review["review"]}).is_success
     saved = WindowsProfile.model_validate_json((tmp_path / "profile.json").read_bytes())
     assert not any((saved.tick, saved.customer, saved.ai, saved.reference))
+
+
+@pytest.mark.parametrize("replacement", ["none", "file", "socket", "symlink"])
+def test_gateway_expires_under_lease_without_unlinking_replacements(
+    monkeypatch: pytest.MonkeyPatch, replacement: str
+) -> None:
+    import os
+    import socket
+    import tempfile
+    import threading
+    import time
+    from typing import Any
+
+    import uvicorn
+    from app.config import get_settings
+    from app.installation import service
+
+    monkeypatch.setattr(service, "web_app", lambda: object())
+    monkeypatch.setattr(get_settings(), "auth_mode", "gateway")
+    timers = []
+    monkeypatch.setattr(threading.Timer, "start", lambda timer: timers.append(timer))
+    with tempfile.TemporaryDirectory(dir="/tmp") as folder, socket.socket(socket.AF_UNIX) as other:
+        root = Path(folder)
+        path = root / "workbench.sock"
+        unrelated = root / "other"
+        unrelated.write_text("kept")
+
+        def stop(code: int) -> None:
+            assert code == 70 and path.exists() == (replacement != "none")
+            raise SystemExit(code)
+
+        monkeypatch.setattr(os, "_exit", stop)
+
+        def run(self: Any, sockets: list[socket.socket]) -> None:
+            assert path.is_socket()
+            if replacement != "none":
+                path.unlink()
+                if replacement == "file":
+                    path.write_text("keep")
+                elif replacement == "socket":
+                    other.bind(str(path))
+                    other.listen()
+                else:
+                    path.symlink_to(unrelated)
+            timers[-1].function()
+
+        monkeypatch.setattr(uvicorn.Server, "run", run)
+        with pytest.raises(SystemExit):
+            service.serve(root, 0, expires=int(time.time()) + 60)
+        assert unrelated.read_text() == "kept"
+        if replacement == "none":
+            assert not path.exists()
+        else:
+            with pytest.raises(OSError):
+                service.serve(root, 0, expires=int(time.time()) + 60)
+            assert path.exists()
+        if replacement == "socket":
+            with socket.socket(socket.AF_UNIX) as probe:
+                probe.connect(str(path))

@@ -1,8 +1,10 @@
 """One process owns the service socket, short-lived login proofs and background pools."""
 
 import asyncio
+import os
 import secrets
 import socket
+import stat
 import threading
 import time
 from hashlib import sha256
@@ -30,16 +32,31 @@ def serve(root: Path, port: int, *, windows: bool = False, expires: int | None =
     app = web_app()
     customer = get_settings().auth_mode == "gateway"
     cleanup = []
+    owned: os.stat_result | None = None
+    deadline: threading.Timer | None = None
+    gateway = root / "workbench.sock"
+
+    def release_socket() -> None:
+        # The installation lease is held until serve returns. A pre-existing or
+        # replaced path belongs to someone else even if it has the same name.
+        if owned is None:
+            return
+        try:
+            current = gateway.lstat()
+            if stat.S_ISSOCK(current.st_mode) and os.path.samestat(current, owned):
+                gateway.unlink()
+        except FileNotFoundError:
+            pass
+
     with socket.socket(socket.AF_UNIX if customer else socket.AF_INET) as sock:
         try:
             if customer:
                 if port:
                     raise Refused("Customer mode requires the private gateway socket.")
-                path = root / "workbench.sock"
-                sock.bind(str(path))
-                cleanup.append(path)
-                path.chmod(0o600)
-                print(f"Connect the authenticating gateway to {path}.", flush=True)
+                sock.bind(str(gateway))
+                owned = gateway.lstat()
+                gateway.chmod(0o600)
+                print(f"Connect the authenticating gateway to {gateway}.", flush=True)
             else:
                 bind_local(sock, port)
                 app.state.logins = {}
@@ -67,10 +84,11 @@ def serve(root: Path, port: int, *, windows: bool = False, expires: int | None =
                     raise Refused("Gateway service approval expired.")
 
                 def expired() -> None:
-                    import os
-
-                    print('{"event":"approval_expired"}', flush=True)
-                    os._exit(70)
+                    try:
+                        release_socket()
+                        print('{"event":"approval_expired"}', flush=True)
+                    finally:
+                        os._exit(70)
 
                 deadline = threading.Timer(expires - time.time(), expired)
                 deadline.daemon = True
@@ -83,5 +101,8 @@ def serve(root: Path, port: int, *, windows: bool = False, expires: int | None =
             if not server.started:
                 raise Refused("Server failed to start. Check database access and release.")
         finally:
+            if deadline is not None:
+                deadline.cancel()
+            release_socket()
             for path in cleanup:
                 path.unlink(missing_ok=True)

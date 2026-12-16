@@ -103,7 +103,7 @@ def child(state, operation):
     proof = {
         "purpose": "uw-workbench-v1",
         "owners": list(keys),
-        "expires": int(time.time()) + 900,
+        "expires": int(time.time()) + (12 if (state / "short-approval").exists() else 900),
         "scope": measurement(root, operation, profile.model_dump_json(), account),
         "processing": "restricted-files-v1",
     }
@@ -273,16 +273,30 @@ def exercise(root, state):
 
         do_GET = do_POST = do_PATCH = do_PUT = forward
 
+    def listening():
+        if server.poll() is not None:
+            raise RuntimeError("The gateway service did not start")
+        with socket.socket(socket.AF_UNIX) as probe:
+            return probe.connect_ex(str(sock)) == 0
+
+    short = state / "short-approval"
+    short.touch()
     server = command("serve")
     try:
-
-        def listening():
-            if server.poll() is not None:
-                raise RuntimeError("The gateway service did not start")
-            with socket.socket(socket.AF_UNIX) as probe:
-                return probe.connect_ex(str(sock)) == 0
-
         matrix["wait"](listening)
+        assert server.wait(timeout=25) == 70
+        assert not sock.exists()
+    finally:
+        short.unlink()
+        if server.poll() is None:
+            server.terminate()
+            server.wait(timeout=25)
+    server = command("serve")
+    try:
+        matrix["wait"](listening)
+        print(
+            "Expired gateway released its socket and renewed approval restarted service", flush=True
+        )
         assert server.poll() is None
         assert request("/api/auth/session", {})[0] == 401
         assert (
