@@ -9,8 +9,8 @@ from collections.abc import Sequence
 import sqlalchemy as sa
 from alembic import op
 
-revision: str = '0035'
-down_revision: str | None = '0034'
+revision: str = "0035"
+down_revision: str | None = "0034"
 branch_labels: str | Sequence[str] | None = None
 depends_on: str | Sequence[str] | None = None
 
@@ -66,27 +66,45 @@ def upgrade() -> None:
         CREATE TRIGGER check_email_redaction BEFORE UPDATE ON public.activity_event
         FOR EACH ROW EXECUTE FUNCTION public.check_email_redaction()
     """)
-    op.create_table('erasure',
-    sa.Column('email_id', sa.Uuid(), nullable=False),
-    sa.Column('destination', sa.String(length=20), nullable=False),
-    sa.Column('target', sa.Text(), nullable=True),
-    sa.Column('fingerprint', sa.String(length=64), nullable=False),
-    sa.Column('attempts', sa.Integer(), server_default='0', nullable=False),
-    sa.Column('requested_at', sa.DateTime(timezone=True), server_default=sa.text('now()'), nullable=False),
-    sa.Column('completed_at', sa.DateTime(timezone=True), nullable=True),
-    sa.Column('id', sa.UUID(), nullable=False),
-    sa.Column('organisation_id', sa.UUID(), nullable=False),
-    sa.ForeignKeyConstraint(['organisation_id'], ['organisation.id'], name=op.f('fk_erasure_organisation_id_organisation'), ondelete='RESTRICT'),
-    sa.PrimaryKeyConstraint('id', name=op.f('pk_erasure'))
+    op.create_table(
+        "erasure",
+        sa.Column("email_id", sa.Uuid(), nullable=False),
+        sa.Column("destination", sa.String(length=20), nullable=False),
+        sa.Column("target", sa.Text(), nullable=True),
+        sa.Column("fingerprint", sa.String(length=64), nullable=False),
+        sa.Column("attempts", sa.Integer(), server_default="0", nullable=False),
+        sa.Column(
+            "requested_at",
+            sa.DateTime(timezone=True),
+            server_default=sa.text("now()"),
+            nullable=False,
+        ),
+        sa.Column("completed_at", sa.DateTime(timezone=True), nullable=True),
+        sa.Column("id", sa.UUID(), nullable=False),
+        sa.Column("organisation_id", sa.UUID(), nullable=False),
+        sa.ForeignKeyConstraint(
+            ["organisation_id"],
+            ["organisation.id"],
+            name=op.f("fk_erasure_organisation_id_organisation"),
+            ondelete="RESTRICT",
+        ),
+        sa.PrimaryKeyConstraint("id", name=op.f("pk_erasure")),
     )
-    op.create_index(op.f('ix_erasure_email_id'), 'erasure', ['email_id'], unique=False)
-    op.create_index(op.f('ix_erasure_organisation_id'), 'erasure', ['organisation_id'], unique=False)
-    op.add_column('agent_run', sa.Column('record_digest', sa.String(length=64), nullable=True))
-    op.add_column('agent_run', sa.Column('input_digest', sa.String(length=64), nullable=True))
-    op.add_column('agent_run', sa.Column('accepted_by', sa.UUID(), nullable=True))
-    op.add_column('agent_run', sa.Column('accepted_at', sa.DateTime(timezone=True), nullable=True))
-    op.create_foreign_key(op.f('fk_agent_run_accepted_by_app_user'), 'agent_run', 'app_user', ['accepted_by'], ['id'])
-    op.add_column('inbound_email', sa.Column('retention_hold', sa.Boolean(), server_default='false', nullable=False))
+    op.create_index(op.f("ix_erasure_email_id"), "erasure", ["email_id"], unique=False)
+    op.create_index(
+        op.f("ix_erasure_organisation_id"), "erasure", ["organisation_id"], unique=False
+    )
+    op.add_column("agent_run", sa.Column("record_digest", sa.String(length=64), nullable=True))
+    op.add_column("agent_run", sa.Column("input_digest", sa.String(length=64), nullable=True))
+    op.add_column("agent_run", sa.Column("accepted_by", sa.UUID(), nullable=True))
+    op.add_column("agent_run", sa.Column("accepted_at", sa.DateTime(timezone=True), nullable=True))
+    op.create_foreign_key(
+        op.f("fk_agent_run_accepted_by_app_user"), "agent_run", "app_user", ["accepted_by"], ["id"]
+    )
+    op.add_column(
+        "inbound_email",
+        sa.Column("retention_hold", sa.Boolean(), server_default="false", nullable=False),
+    )
 
 
 def downgrade() -> None:
@@ -100,12 +118,12 @@ def downgrade() -> None:
         DROP TRIGGER check_email_redaction ON public.activity_event;
         DROP FUNCTION public.check_email_redaction()
     """)
-    op.drop_column('inbound_email', 'retention_hold')
-    op.drop_constraint(op.f('fk_agent_run_accepted_by_app_user'), 'agent_run', type_='foreignkey')
-    op.drop_column('agent_run', 'accepted_at')
-    op.drop_column('agent_run', 'accepted_by')
-    op.drop_column('agent_run', 'input_digest')
-    op.drop_column('agent_run', 'record_digest')
-    op.drop_index(op.f('ix_erasure_organisation_id'), table_name='erasure')
-    op.drop_index(op.f('ix_erasure_email_id'), table_name='erasure')
-    op.drop_table('erasure')
+    op.drop_column("inbound_email", "retention_hold")
+    op.drop_constraint(op.f("fk_agent_run_accepted_by_app_user"), "agent_run", type_="foreignkey")
+    op.drop_column("agent_run", "accepted_at")
+    op.drop_column("agent_run", "accepted_by")
+    op.drop_column("agent_run", "input_digest")
+    op.drop_column("agent_run", "record_digest")
+    op.drop_index(op.f("ix_erasure_organisation_id"), table_name="erasure")
+    op.drop_index(op.f("ix_erasure_email_id"), table_name="erasure")
+    op.drop_table("erasure")

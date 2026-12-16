@@ -15,11 +15,9 @@ def run(args: list[str]) -> str:
     if args not in (["check"], ["install"], ["enrol"], ["revoke"]):
         raise Refused("Choose check, install, enrol or revoke.")
     ws = configure(maintenance=True)
-    raw = sys.stdin.read() if args[0] in ("enrol","revoke") else ""
-    ws.approval = authorize("operator-"+args[0], raw)
-    person = (
-        Account.model_validate_json(raw) if args[0] in ("enrol", "revoke") else None
-    )
+    raw = sys.stdin.read() if args[0] in ("enrol", "revoke") else ""
+    ws.approval = authorize("operator-" + args[0], raw)
+    person = Account.model_validate_json(raw) if args[0] in ("enrol", "revoke") else None
     return maintain(ws, args[0], person)
 
 
