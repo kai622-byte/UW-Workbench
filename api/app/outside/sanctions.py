@@ -28,6 +28,7 @@ The day asked is marked in `ofac-lists/checked/<day>.json`.
 
 from __future__ import annotations
 
+import contextlib
 import hashlib
 import json
 import re
@@ -54,7 +55,7 @@ from app.config import get_settings
 from app.enums import OutsideSource, OutsideStatus
 from app.models import Organisation, OutsideDataResult, OutsideFinding, Submission, User
 from app.outside import ofac
-from app.storage import Store, get_store
+from app.storage import IntegrityError, Store, get_store
 
 THRESHOLD = 0.88
 KIND = "sanctions_match"
@@ -736,7 +737,12 @@ def register(
     if held and _earlier(dated, held[-1]):
         return "older", held[-1]
     for name in ofac.FILES:
-        store.put(_file_key(sha256, name), files[name], "text/csv")
+        try:
+            store.put(_file_key(sha256, name), files[name], "text/csv")
+        except IntegrityError:
+            raise ofac.Unreadable(
+                f"the stored copy of {sha256[:12]} is not what was downloaded"
+            ) from None
     _stored(store, sha256)
     record = json.dumps(
         {
@@ -752,7 +758,10 @@ def register(
         }
     ).encode()
     number = seen + 1
-    store.put(_held_key(number), record, "application/json")
+    # A concurrent keeper can register the same publication at a different time.
+    # The winning record's digest below determines whether we need to fetch again.
+    with contextlib.suppress(IntegrityError):
+        store.put(_held_key(number), record, "application/json")
     data = _read(store, _held_key(number))
     if data is None:
         raise ListsFailed(f"the record of publication {number} could not be read back")

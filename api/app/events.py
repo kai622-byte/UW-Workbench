@@ -224,6 +224,8 @@ NOT_EVENTS: frozenset[str] = frozenset(
     {
         # The underwriter agents (depth contract section 17, amendment point 5): a run is
         # a reading, decides nothing and makes no event.
+        "agent.accepted",
+        "agent.cancelled",
         "agent.defined",
         "agent.finding_hidden",
         "agent.finding_recorded",
@@ -233,6 +235,8 @@ NOT_EVENTS: frozenset[str] = frozenset(
         "agent.run_started",
         "agent.run_stopped_at_cap",
         "agent.settings_changed",
+        "review.reserved",
+        "export.authorized",
         "claim.excluded",
         "claim.included",
         "clearance.cleared_without_minimum",  # the stage change to cleared is the event

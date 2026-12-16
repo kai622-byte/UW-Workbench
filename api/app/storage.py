@@ -35,10 +35,14 @@ class Store(Protocol):
     def delete_prefix(self, prefix: str) -> None: ...
 
 
+class IntegrityError(ValueError):
+    """The bytes at a write-once key differ from the expected contents."""
+
+
 def verified(store: Store, key: str, expected: str) -> bytes:
     data = store.get(key)
     if hashlib.sha256(data).hexdigest() != expected:
-        raise ValueError("Stored original failed integrity verification")
+        raise IntegrityError("Stored original failed integrity verification")
     return data
 
 
