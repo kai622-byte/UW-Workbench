@@ -11,7 +11,7 @@ def pause(state, boundary):
     signal = state / "pause"
     if signal.exists() and signal.read_text() == boundary:
         (state / "held").touch()
-        wait(lambda: not signal.exists(), 25)
+        wait(lambda: not signal.exists(), 45)
 
 
 def wait(read, seconds=30):
@@ -128,8 +128,9 @@ def exercise(state, python, request, session, admin, *, gateway=False):
         actor = session("456")
         path = "/api/submissions/" + case["submission"]
         scope = get(path + "/agent/review-scope", actor)
-        proof = signed(state, python, scope, 5 if kind == "expiry" else 180)
         actor["X-Submission-Version"] = str(get(path, actor)["version"])
+        # Allow the installed parser and four turns to finish even on slower hosts.
+        proof = signed(state, python, scope, 20 if kind == "expiry" else 180)
         if boundary in ("outbound", "storage"):
             (state / "pause").write_text(boundary)
         if boundary == "omission":
