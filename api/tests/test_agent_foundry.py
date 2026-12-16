@@ -924,7 +924,7 @@ def test_review_original_reads_are_bounded_by_turns(
         return data
 
     monkeypatch.setattr(store, "get", read)
-    calls = []
+    calls: list[dict[str, Any]] = []
     for index, doc in enumerate(mixed.documents, 1):
         for n in range(2, pages + 1):
             doc.pages.append(

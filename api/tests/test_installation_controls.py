@@ -109,4 +109,9 @@ def test_isolated_readers_are_bounded_and_recover(monkeypatch: pytest.MonkeyPatc
     book.active["A3"] = "=1+1"
     data = io.BytesIO()
     book.save(data)
-    assert isolation.pages(data.getvalue(), "file.xlsx", "application/octet-stream")[-1] == ""
+    [page] = isolation.pages(data.getvalue(), "file.xlsx", "application/octet-stream")
+    assert "late" in page
+    [sheet] = isolation._invoke(
+        "coverage", data.getvalue(), "file.xlsx", "application/octet-stream"
+    )
+    assert sheet["status"] == "partial" and sheet["cells"] == ["A3"] and sheet["missing"] == 1
