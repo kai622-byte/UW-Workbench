@@ -259,6 +259,8 @@ Reading values out of broker documents has to be tuned document type by document
 
 Either way the values land through the same writer and the same field schema (`app/extraction/fields.py`, extended in the contract for the triage fields of the new lines), so the review screen and rules read them the same way. A reader for rating variables, if one is built or bought later, extends the same schema and arrives the same way.
 
+For the installed Apps and customer gateway profiles an explicit Field and Value workbook is an additional application reader. It uses the shared field schema, provenance and checks with ordinary inference off. Missing or ambiguous input stays unresolved. See the installed operator guides for supported source coverage and the separate approval of person-started file reviews. Restricted proposals count only after an informed acceptance under the original live authority. Apps admission and recovery additionally require independently witnessed current removal, hold, access and configuration history for the stopped pair.
+
 ### 9b. The appetite tier, the score and the likelihood to bind
 
 Three readings, each worked out by itself (the owner, 26 November 2026; section 14, points 43 to 55; depth contract section 20, which governs). The earlier structure, a score that was the weighted average of appetite fit, profitability and the hit ratio with the worst line setting the tier, is whole-path contract section 6; a score kept from it is shown as it was worked out and marked.
