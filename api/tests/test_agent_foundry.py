@@ -302,6 +302,7 @@ def test_run_action_both_agents(
     approved = work.approved_skills(db, mixed.organisation_id)
     assert approved is not None
     for i, run in enumerate(runs):
+        assert run.input_digest is None and not run.accepted_at
         assert run.status == AgentRunStatus.FINISHED, run.failure
         assert run.list_cost == Decimal("0.01") and not run.remote_session_id
         definition = db.get_one(AgentDefinition, run.definition_id)
@@ -392,20 +393,23 @@ def test_reuse_failure_and_switch(
     ]
     azure.turns = iter([*confirmed, *REVIEW, FIRST, SECOND | {"usage": None}, response(DONE)])
     accepted = execute(work.get_runner())
-    work.review_result(db, mixed, user, accepted.id, cancel=False)
-    assert accepted.accepted_by == user.id
+    assert not accepted.input_digest and not accepted.accepted_at
+    assert db.scalar(
+        select(AgentFinding).where(AgentFinding.run_id == accepted.id, AgentFinding.is_current)
+    )
+    with pytest.raises(work.Refused, match="not available"):
+        work.review_result(db, mixed, user, accepted.id, cancel=False)
     finished = execute(work.get_runner())
-    with pytest.raises(work.Refused, match="verified"):
-        work.review_result(db, mixed, user, finished.id, cancel=False)
+    assert not finished.input_digest
     assert finished.status == AgentRunStatus.FINISHED, finished.failure
     failed = execute(work.get_runner())
     assert failed.status == AgentRunStatus.FAILED and failed.list_cost is None
     assert failed.definition_id == finished.definition_id
     assert execute(work.get_runner()).status == AgentRunStatus.FAILED
-    assert db.scalar(
+    assert not db.scalar(
         select(AgentFinding).where(AgentFinding.run_id == accepted.id, AgentFinding.is_current)
     )
-    assert not db.scalar(
+    assert db.scalar(
         select(AgentFinding).where(AgentFinding.run_id == finished.id, AgentFinding.is_current)
     )
     assert (
@@ -681,7 +685,8 @@ def test_workspace_file_review(
         return review
 
     good = [
-        *REVIEW[:2],
+        REVIEW[0],
+        response(*REVIEW[1]["output"], *comparisons()),
         response(check(6, 19), check(7, 45), call("get_playbook_flags", 8)),
         response(DONE),
     ]
@@ -717,10 +722,25 @@ def test_workspace_file_review(
     work.review_result(db, item, user, clean_run.id, cancel=False)
     assert clean_run.accepted_at and clean_run.accepted_by == user.id
     empty = run(*good[:2], response(call("get_playbook_flags", 8)), response(DONE))
-    assert empty.status == AgentRunStatus.FAILED and empty.record_key
-    assert not json.loads(store.get(empty.record_key))["events"]
+    assert empty.status == AgentRunStatus.FINISHED and empty.record_key
+    assert not empty.accepted_at
+    assert not db.scalar(select(AgentFinding).where(AgentFinding.run_id == empty.id))
+    current = select(AgentFinding).where(
+        AgentFinding.run_id == clean_run.id, AgentFinding.is_current
+    )
+    assert db.scalar(current)
+    for omitted in ("get_facts", "get_losses", "get_conflicts"):
+        partial = response(
+            *REVIEW[1]["output"], *(c for c in comparisons() if c["name"] != omitted)
+        )
+        refused_run = run(good[0], partial, *clean[2:])
+        assert refused_run.status == AgentRunStatus.FAILED and refused_run.record_key
+        assert not json.loads(store.get(refused_run.record_key))["events"]
+        assert db.scalar(current)
     with pytest.raises(work.Refused):
-        work.review_result(db, item, user, empty.id, cancel=False)
+        work.review_result(db, item, owner, empty.id, cancel=False)
+    assert db.scalar(current)
+
     [stopped] = work.start(db, item, user).runs
     work.review_result(db, item, user, stopped.id, cancel=True)
     requests.clear()
@@ -728,7 +748,7 @@ def test_workspace_file_review(
     assert stopped.status == AgentRunStatus.FAILED and not requests
     incomplete = run(
         good[0],
-        response(*good[1]["output"][:2]),
+        response(*good[1]["output"][:2], *comparisons()),
         response(call("get_playbook_flags", 8)),
         response(DONE),
     )
@@ -775,6 +795,10 @@ def test_workspace_file_review(
     assert db.scalar(
         select(AgentFinding).where(AgentFinding.run_id == clean_run.id, AgentFinding.is_current)
     )
+    work.review_result(db, item, user, empty.id, cancel=False)
+    assert empty.accepted_by == user.id and not db.scalar(current)
+    with pytest.raises(work.Refused):
+        work.review_result(db, item, user, empty.id, cancel=False)
     mixed = replay_submission(db, lines=("property", "commercial_auto"))
     with pytest.raises(work.Refused):
         work.start(db, mixed, user)
@@ -797,7 +821,10 @@ def test_delegation_and_daily_reservation(
     user.external_subject = "test:actor"
     started = work.start(db, mixed, user)
     first, second = started.runs
-    assert first.input_digest
+    # This fixture starts two ordinary runs to exercise the shared allowance.
+    assert not first.input_digest and not second.input_digest
+    for run in (first, second):
+        run.input_digest = review.generation(db, mixed, run.skill_version_id)
     with pytest.raises(Refused):
         review.reserve(db, user.organisation_id, Decimal("1"))
     work.review_result(db, mixed, user, second.id, cancel=True)
@@ -851,3 +878,144 @@ def test_delegation_and_daily_reservation(
     with pytest.raises(Refused, match="exhausted"):
         review.reserve(db, user.organisation_id, review.DAILY - second.run_cap)
     assert not azure.sent
+
+
+def comparisons() -> list[dict[str, Any]]:
+    from app.agent.tools.reading import TOPICS
+
+    return [
+        *(call("get_facts", 100 + i, topic=name) for i, name in enumerate((*TOPICS, "other"))),
+        call("get_losses", 111),
+        call("get_conflicts", 112),
+    ]
+
+
+@pytest.mark.parametrize("pages", [2, 6])
+def test_review_original_reads_are_bounded_by_turns(
+    db: Session,
+    azure: LocalAzure,
+    mixed: Submission,
+    person: Callable[[RoleKey], User],
+    monkeypatch: pytest.MonkeyPatch,
+    pages: int,
+) -> None:
+    import hashlib
+
+    from app import storage
+    from app.agent import review
+    from app.models import DocumentPage
+
+    mixed.lines = ["commercial_auto"]
+    mixed.originating_email = {"body": "  \n" if pages == 2 else ""}
+    user = person(RoleKey.UNDERWRITER)
+    mixed.assigned_underwriter_id = user.id
+    runner = work.get_runner()
+    assert isinstance(runner, foundry.FoundryRunner)
+    runner.restricted = True
+    monkeypatch.setattr(work, "get_runner", lambda: runner)
+    store = storage.get_store()
+    monkeypatch.setattr(storage, "get_store", lambda: store)
+    reads = []
+    original = store.get
+
+    def read(key: str) -> bytes:
+        data = original(key)
+        reads.append(len(data))
+        return data
+
+    monkeypatch.setattr(store, "get", read)
+    calls = []
+    for index, doc in enumerate(mixed.documents, 1):
+        for n in range(2, pages + 1):
+            doc.pages.append(
+                DocumentPage(
+                    organisation_id=mixed.organisation_id, page_number=n, text=f"Supplement {n}"
+                )
+            )
+        doc.page_count = pages
+        data = ("\n".join(p.text for p in doc.pages)).encode().ljust(65536)
+        doc.sha256 = hashlib.sha256(data).hexdigest()
+        doc.size_bytes = len(data)
+        store.put(doc.storage_key, data, doc.content_type)
+        calls.extend(
+            call("read_page", index * 20 + n, document=f"D{index}", page=n)
+            for n in range(1, pages + 1)
+        )
+    db.flush()
+    [run] = work.start(db, mixed, user).runs
+    db.commit()
+    monkeypatch.setattr(get_settings(), "installed_org", str(mixed.organisation_id))
+    monkeypatch.setattr(review, "active", lambda *_: True)
+    azure.turns = iter(
+        [
+            REVIEW[0],
+            response(call("read_skill", 3, skill="recording-findings"), *calls, *comparisons()),
+            response(supported("commercial_auto"), call("get_playbook_flags", 8)),
+            response(DONE),
+        ]
+    )
+    work.execute(run.id, runner, Sessions(db))
+    assert run.status == AgentRunStatus.FINISHED, run.failure
+    assert len(azure.sent) == 4
+    print(f"Original reads: pages={pages * 2} turns=4 reads={len(reads)} bytes={sum(reads)}")
+    assert len(reads) == 10 and sum(reads) == 655360
+
+
+@pytest.mark.parametrize("tool", ["get_losses", "get_facts", "get_conflicts"])
+def test_comparison_requires_contiguous_successful_pages(tool: str) -> None:
+    from app.agent.runner import RunnerError
+
+    ledger = foundry.Comparisons()
+    for raw in comparisons():
+        name, args = raw["name"], json.loads(raw["arguments"])
+        paginated = name == tool and (name != "get_facts" or args["topic"] == "insured")
+        call1 = ToolCall("1", name, args)
+        page = {**args, "items": [], "page": 1, "pages": 3 if paginated else 1}
+        ledger.record(call1, ToolAnswer(json.dumps(page)))
+        if paginated:
+            missing = ToolCall("2", name, {**args, "page": 2})
+            middle = {**page, "page": 2}
+            last = ToolCall("3", name, {**args, "page": 3})
+            ledger.record(last, ToolAnswer(json.dumps({**page, "page": 3})))
+            ledger.record(call1, ToolAnswer(json.dumps(page)))
+    assert not ledger.complete()
+    for invalid in (
+        ToolAnswer("refused", True),
+        ToolAnswer("not json"),
+        ToolAnswer(json.dumps({**middle, "pages": 2})),
+        ToolAnswer(json.dumps({**middle, "page": 1})),
+    ):
+        with pytest.raises(RunnerError):
+            ledger.record(missing, invalid)
+    assert not ledger.complete()
+    ledger.record(missing, ToolAnswer(json.dumps(middle)))
+    assert ledger.complete()
+
+
+@pytest.mark.parametrize("origin", [None, {}, {"subject": "Missing body"}, {"body": None}])
+def test_file_review_refuses_missing_email_before_reservation(
+    azure: LocalAzure,
+    db: Session,
+    mixed: Submission,
+    person: Callable[[RoleKey], User],
+    monkeypatch: pytest.MonkeyPatch,
+    origin: dict[str, Any] | None,
+) -> None:
+    from app.clearance import engine
+
+    user = person(RoleKey.UNDERWRITER)
+    mixed.assigned_underwriter_id = user.id
+    mixed.lines = ["commercial_auto"]
+    mixed.originating_email = origin
+    runner = work.get_runner()
+    assert isinstance(runner, foundry.FoundryRunner)
+    runner.restricted = True
+    monkeypatch.setattr(work, "get_runner", lambda: runner)
+    monkeypatch.setattr(get_settings(), "installed_org", str(mixed.organisation_id))
+    monkeypatch.setattr(get_settings(), "auth_mode", "gateway")
+    monkeypatch.setattr(engine, "missing_minimum", lambda *_: [])
+    with pytest.raises(work.Refused, match="original email"):
+        work.start(db, mixed, user)
+    assert not azure.sent and not db.scalar(
+        select(AgentRun).where(AgentRun.submission_id == mixed.id)
+    )

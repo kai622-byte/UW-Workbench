@@ -27,6 +27,8 @@ from app.models import (
     Document,
     DocumentPage,
     Fact,
+    Loss,
+    LossPeriod,
     SkillFile,
     Submission,
     User,
@@ -39,7 +41,9 @@ DAILY = Decimal("25")
 CONCURRENT = 2
 
 
-def generation(db: Session, submission: Submission, version: uuid.UUID) -> str:
+def generation(
+    db: Session, submission: Submission, version: uuid.UUID, *, originals: bool = True
+) -> str:
     org, case = submission.organisation_id, submission.id
     values: list[Any] = [
         org,
@@ -52,6 +56,7 @@ def generation(db: Session, submission: Submission, version: uuid.UUID) -> str:
         submission.originating_email,
         submission.insured_id,
         submission.requested_coverage,
+        submission.attention,
     ]
     for row in db.execute(
         select(
@@ -65,7 +70,7 @@ def generation(db: Session, submission: Submission, version: uuid.UUID) -> str:
         .where(Document.organisation_id == org, Document.submission_id == case)
         .order_by(Document.id)
     ):
-        if get_settings().installed_org:
+        if originals and get_settings().installed_org:
             storage.verified(storage.get_store(), row.storage_key, row.sha256)
         values.append(tuple(row))
     for query in (
@@ -80,6 +85,12 @@ def generation(db: Session, submission: Submission, version: uuid.UUID) -> str:
         select(Fact.id, Fact.field, Fact.value, Fact.status, Fact.updated_at)
         .where(Fact.organisation_id == org, Fact.submission_id == case)
         .order_by(Fact.id),
+        select(Loss.__table__)
+        .where(Loss.organisation_id == org, Loss.submission_id == case)
+        .order_by(Loss.id),
+        select(LossPeriod.__table__)
+        .where(LossPeriod.organisation_id == org, LossPeriod.submission_id == case)
+        .order_by(LossPeriod.id),
         select(SkillFile.id, SkillFile.path, SkillFile.content)
         .where(SkillFile.organisation_id == org, SkillFile.version_id == version)
         .order_by(SkillFile.id),

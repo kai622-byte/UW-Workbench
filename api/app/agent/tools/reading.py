@@ -184,12 +184,13 @@ def _rule(rule: Any, line: str) -> dict[str, Any]:
 # -- step 2: documents and pages --------------------------------------------------------------
 
 
-def _email_text(submission: Submission) -> str | None:
+def email_text(submission: Submission) -> str | None:
     email = submission.originating_email
     if not email:
         return None
     if get_settings().installed_org:
-        return str(email.get("body") or "")
+        body = email.get("body")
+        return body if isinstance(body, str) and body.strip() else None
     return "\n".join(
         [
             f"From: {email.get('sender') or ''}",
@@ -210,7 +211,7 @@ def list_documents(ctx: ToolContext, args: dict[str, Any]) -> str:
     user = ctx.user(READ)
     submission = ctx.submission(user)
     items: list[dict[str, Any]] = []
-    if _email_text(submission) is not None:
+    if email_text(submission) is not None:
         ref = ctx.ledger.issue("document", EMAIL_KEY, "The broker's email")
         items.append({"document": ref, "name": "The broker's email", "type": "email", "pages": 1})
     for document in submission.documents:
@@ -236,7 +237,7 @@ def read_page(ctx: ToolContext, args: dict[str, Any]) -> str:
     if served is None or served.kind != "document":
         raise Refused(f"No document {ref} was given to this run. Call list_documents first")
     if served.record_id is None:  # the broker's email
-        page_text = _email_text(submission)
+        page_text = email_text(submission)
         pages = 1
         if page_text is None or number != 1:
             raise Refused(f"{ref} has 1 page; there is no page {number}")

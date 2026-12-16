@@ -758,7 +758,7 @@ def exercise(state, kit, python):
             timeout=160,
         )
         assert (state / "turns").read_text().splitlines() == [
-            f"{line} {turn}" for line in review["CASES"] for turn in (0, 3, 6, 8)
+            f"{line} {turn}" for line in review["CASES"] for turn in (0, 3, 16, 18)
         ]
         matrix["exercise"](state, python, request, session, admin)
         review["portions"](state, request, session, admin)

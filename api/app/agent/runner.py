@@ -94,6 +94,8 @@ class Cost:
 class CheckActive:
     """Recheck the run and caller before transmitting any more case data."""
 
+    outbound: bool = False
+
 
 @dataclass(frozen=True)
 class Raw:

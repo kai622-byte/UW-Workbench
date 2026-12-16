@@ -135,7 +135,7 @@ def instructions(agent: AgentKind, web_enabled: bool) -> str:
     return _WHO[agent].format(lines=named) + "\n\n" + _BODY.format(web_step=web_step)
 
 
-FILE_VERSION = "file-review-2"
+FILE_VERSION = "file-review-3"
 
 
 def file_review(agent: AgentKind) -> str:
@@ -150,9 +150,11 @@ Use no web, shell, code or calculations. Leave missing values unknown.
 
 Call list_skills first and get_standing. Use read_skill to read recording-findings and
 the approved methods that apply. Use list_documents and read_page for every page of
-each document and the original email. Compare the evidence with the facts, losses and
-conflicts in this file. Read pages before citing them. Use record_finding for differences
-within the requested line only.
+each listed document, including the original email when listed. Compare the evidence with
+every page of get_facts for every topic in its schema (including other), get_losses and
+get_conflicts. Start each at page 1 even when empty and continue through pages. Read pages
+before citing them. Use record_finding only for differences within the requested line.
+When there are no discrepancies, record no findings.
 Each side needs a short plain label. Cite only references the tools gave you in this run.
 For a fact give its reference alone. For a document give its page, an exact continuous
 quotation and a value present in the quotation. Name the field for a premium and do no

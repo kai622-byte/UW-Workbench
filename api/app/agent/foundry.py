@@ -28,6 +28,7 @@ from app.agent.runner import (
     ToolCall,
 )
 from app.agent.tools.base import Tool
+from app.agent.tools.reading import TOPICS
 from app.config import Settings
 from app.enums import AgentKind
 
@@ -53,6 +54,7 @@ FILE_REQUIRED = {
     "read_page",
     "get_playbook_flags",
 }
+COMPARISONS = {"get_losses", "get_conflicts", "get_facts"}
 FILE_VERSION = f"dbx-{instructions.FILE_VERSION}-{DEFINITION_VERSION}"
 MAX_TURNS = 64
 MAX_CALLS = 256
@@ -167,6 +169,41 @@ def _calls(output: Any, seen: set[str]) -> list[ToolCall]:
     return calls
 
 
+class Comparisons:
+    """Require every topic, including an explicit empty page. Repeats never fill a gap."""
+
+    def __init__(self) -> None:
+        self.required = {"get_losses", "get_conflicts", *TOPICS, "other"}
+        self.counts: dict[str, int] = {}
+        self.read: dict[str, set[int]] = {}
+
+    def record(self, call: ToolCall, result: ToolAnswer) -> None:
+        try:
+            data = json.loads(result.text)
+            topic = call.input["topic"] if call.name == "get_facts" else call.name
+            page, pages = data["page"], data["pages"]
+            if (
+                result.is_error
+                or topic not in self.required
+                or (call.name == "get_facts" and data["topic"] != topic)
+                or type(page) is not int
+                or type(pages) is not int
+                or not 1 <= page <= pages <= MAX_CALLS
+                or page != call.input.get("page", 1)
+                or not isinstance(data["items"], list)
+                or self.counts.setdefault(topic, pages) != pages
+            ):
+                raise ValueError
+            self.read.setdefault(topic, set()).add(page)
+        except (KeyError, TypeError, ValueError):
+            raise RunnerError("Incomplete comparison page") from None
+
+    def complete(self) -> bool:
+        return self.required == self.read.keys() and all(
+            len(self.read[name]) == self.counts[name] for name in self.required
+        )
+
+
 def _remaining(deadline: float) -> float:
     left = deadline - time.monotonic()
     if left <= 0:
@@ -252,6 +289,7 @@ class FoundryRunner:
         history: list[JSON] = [{"role": "user", "content": first_message}]
         seen: set[str] = set()
         succeeded: set[str] = set()
+        comparisons = Comparisons()
         total = Decimal(0)
         cost = None
         take(
@@ -288,7 +326,7 @@ class FoundryRunner:
                     from app.databricks.serving import verify
 
                     verify(self.client.workspace, self.client.approval)
-                take(CheckActive())
+                take(CheckActive(outbound=True))
                 timeout = _remaining(deadline)
                 cost = None
                 take(Cost(None))
@@ -326,7 +364,7 @@ class FoundryRunner:
                     raise RunnerError("A tool was outside the approved file review")
                 if not calls:
                     if self.file_only:
-                        if not succeeded >= FILE_REQUIRED:
+                        if not succeeded >= FILE_REQUIRED or not comparisons.complete():
                             raise RunnerError("The file review ended before the required reads")
                     elif not (
                         {"list_skills", "get_standing", "start_playbook_reading"} <= succeeded
@@ -346,6 +384,8 @@ class FoundryRunner:
                     result = answer(call)
                     if self.file_only and result.is_error:
                         raise RunnerError("A required file review tool was refused")
+                    if self.file_only and call.name in COMPARISONS:
+                        comparisons.record(call, result)
                     if self.file_only and call.name == "read_skill":
                         if (
                             call.input.get("skill") == "recording-findings"

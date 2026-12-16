@@ -157,6 +157,18 @@ def respond(state, data, *, deployment=ENDPOINT["name"]):
         ]
         if (state / "omit").exists():
             output.pop()
+        topics = (
+            "insured",
+            "named_insureds",
+            "coverages",
+            "exposure",
+            "vehicles",
+            "premises",
+            "excess_policies",
+            "other",
+        )
+        output.extend(call("get_facts", 20 + i, topic=topic) for i, topic in enumerate(topics))
+        output.extend([call("get_losses", 31), call("get_conflicts", 32)])
     elif "c7" not in done and (state / "omit").exists():
         output = [call("get_playbook_flags", 7)]
     elif "c7" not in done:

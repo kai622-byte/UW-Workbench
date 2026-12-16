@@ -177,6 +177,9 @@ def _eligible(
 
         if not submission.assigned_underwriter_id or missing_minimum(db, submission):
             raise Refused("Assign this file and complete the clearance information first")
+        origin = submission.originating_email
+        if not origin or not isinstance(origin.get("body"), str):
+            raise Refused("Complete the original email reading before requesting a review")
         if not submission.documents or any(
             not coverage.report(doc).complete
             or (
@@ -246,7 +249,7 @@ def start(
             run_cap=cap,
             steps=steps.steps([], working=True, finished=False),
         )
-        if isinstance(runner, foundry.FoundryRunner):
+        if isinstance(runner, foundry.FoundryRunner) and runner.file_only:
             run.id = uuid.uuid4()
             run.input_digest = review.generation(db, submission, version.id)
             try:
@@ -346,6 +349,7 @@ class _Run:
     responses: bool
     lines: tuple[str, ...]
     file_only: bool = False
+    generation: str | None = None
     ledger: Ledger = field(default_factory=Ledger)
     raw: list[dict[str, Any]] = field(default_factory=list)
     answers: dict[str, dict[str, Any]] = field(default_factory=dict)
@@ -497,8 +501,13 @@ def _prepare(
             file_only=definition.version == foundry.FILE_VERSION,
             lines=tuple(kinds.lines_for(run.agent, submission.lines)),
         )
-        if state.file_only:
-            # A failed or revoked file review may leave only its usage and failure receipt.
+        if state.file_only != bool(run.input_digest):
+            raise _Ended("The review route changed")
+        if state.responses:
+            # Ordinary Responses runs need freshness checks without entering human approval.
+            state.generation = run.input_digest or review.generation(
+                db, submission, run.skill_version_id
+            )
             state.ledger.pending = []
         return (
             state,
@@ -727,7 +736,7 @@ def _require_file(submission: Submission, ledger: Ledger) -> None:
 
     invalid = "The review did not cover the submitted sources"
     expected: dict[uuid.UUID | None, int] = {}
-    if submission.originating_email:
+    if tools.reading.email_text(submission) is not None:
         expected[None] = 1
     for document in submission.documents:
         if document.organisation_id != submission.organisation_id or not document.page_count:
@@ -753,7 +762,9 @@ def _require_file(submission: Submission, ledger: Ledger) -> None:
         raise _Ended(invalid)
 
 
-def _still_working(db: Session, state: _Run, *, closing: bool = False) -> AgentRun:
+def _still_working(
+    db: Session, state: _Run, *, closing: bool = False, outbound: bool = False
+) -> AgentRun:
     """The run's row, locked. A reaped or failed run writes nothing more, nor one whose
     submission was deleted, declined, withdrawn or handed off while it worked (run only
     while triaged or in review, section 3)."""
@@ -767,27 +778,33 @@ def _still_working(db: Session, state: _Run, *, closing: bool = False) -> AgentR
             submission = _context(db, state).active_submission(run)
         except ToolRefused as exc:
             raise _Ended(exc.words) from None
-        if run.input_digest:
-            actor = db.get_one(User, state.user_id)
-            version = approved_skills(db, state.organisation_id)
-            if (
-                not review.active(run, actor)
-                or version is None
-                or version.id != state.skill_version_id
-                or datetime.now(UTC) - run.requested_at >= RUN_LIMIT
-                or review.generation(db, submission, state.skill_version_id) != run.input_digest
-            ):
-                raise _Ended("Review authority or evidence changed")
+        actor = db.get_one(User, state.user_id)
+        version = approved_skills(db, state.organisation_id)
+        if (
+            not review.active(run, actor)
+            or version is None
+            or version.id != state.skill_version_id
+            or datetime.now(UTC) - run.requested_at >= RUN_LIMIT
+            or (state.file_only and run.input_digest != state.generation)
+        ):
+            raise _Ended("Review authority or evidence changed")
+        # Tools read the pinned database pages locally. Before each transmission and
+        # transcript write, independently verify the originals behind those pages.
+        try:
+            current = review.generation(
+                db, submission, state.skill_version_id, originals=outbound or closing
+            )
+        except Exception:
+            raise _Ended("Review originals could not be verified") from None
+        if current != state.generation or ((outbound or closing) and not review.active(run, actor)):
+            raise _Ended("Review authority or evidence changed")
         if state.file_only:
             from app.auth.deps import assigned
 
-            version = approved_skills(db, state.organisation_id)
             if (
                 len(submission.lines) != 1
                 or not assigned(db, db.get_one(User, state.user_id))
                 or submission.dropped
-                or version is None
-                or version.id != state.skill_version_id
                 or agent_settings.read(db, state.organisation_id).web_enabled
             ):
                 raise _Ended("The file review scope or approved skills changed")
@@ -805,7 +822,7 @@ def _still_working(db: Session, state: _Run, *, closing: bool = False) -> AgentR
 def _take(sessions: Sessions, state: _Run, event: Event) -> None:
     if isinstance(event, CheckActive):
         with sessions() as db:
-            _still_working(db, state)
+            _still_working(db, state, outbound=event.outbound)
     elif isinstance(event, Raw):
         state.raw.append(event.event)
     elif isinstance(event, SessionOpened):
@@ -861,8 +878,10 @@ def _end(db: Session, run: AgentRun, ending: Ending, state: _Run | None) -> None
     if state and state.responses and ending.status == "finished":
         try:
             _still_working(db, state, closing=True)
-            if state.file_only and not any(
-                row.evidence == Evidence.VERIFIED for row in state.ledger.pending or ()
+            if (
+                state.file_only
+                and state.ledger.pending
+                and not any(row.evidence == Evidence.VERIFIED for row in state.ledger.pending or ())
             ):
                 raise _Ended("No supported finding was recorded")
         except _Ended as exc:
@@ -963,11 +982,17 @@ def review_result(
             or latest
             or not run.record_key
             or not run.record_digest
+            or user.id != run.requested_by_user_id
             or not review.may_accept(db, run, user)
             or not version
             or version.id != run.skill_version_id
-            or review.generation(db, submission, version.id) != run.input_digest
         ):
+            raise Refused("The review is incomplete, superseded or out of date")
+        try:
+            current = review.generation(db, submission, version.id)
+        except Exception:
+            raise Refused("The review originals could not be verified") from None
+        if current != run.input_digest:
             raise Refused("The review is incomplete, superseded or out of date")
         evidence = list(
             db.scalars(
@@ -980,7 +1005,7 @@ def review_result(
                 .with_for_update()
             )
         )
-        if not evidence or any(
+        if any(
             row.evidence != Evidence.VERIFIED
             or row.stale_since
             or row.hidden
@@ -994,7 +1019,11 @@ def review_result(
             )
         try:
             record = json.loads(verified(get_store(), run.record_key, run.record_digest))
-            if record.get("run_id") != str(run.id) or record.get("status") != "finished":
+            if (
+                record.get("run_id") != str(run.id)
+                or record.get("status") != "finished"
+                or record.get("review") != _manifest(run, evidence)
+            ):
                 raise ValueError
         except Exception:
             raise Refused("The record of this review could not be verified") from None
@@ -1024,6 +1053,23 @@ def record_key_for(organisation_id: uuid.UUID, run_id: uuid.UUID) -> str:
     return f"{organisation_id}/agent-runs/{run_id}/events.json"
 
 
+def _manifest(run: AgentRun, evidence: list[AgentFinding]) -> dict[str, Any]:
+    """Bind even an empty set to this coverage contract and the reviewed sources."""
+    rows = sorted(
+        json.dumps(
+            [row.kind, row.line, row.field, row.statement, row.sides, row.evidence],
+            sort_keys=True,
+            default=str,
+        )
+        for row in evidence
+    )
+    return {
+        "version": foundry.FILE_VERSION,
+        "input": run.input_digest,
+        "findings": hashlib.sha256(json.dumps(rows).encode()).hexdigest(),
+    }
+
+
 def _store(run: AgentRun, state: _Run, ending: Ending) -> str | None:
     """Keep failed stateless runs free of the evidence they could no longer use."""
     key = record_key_for(run.organisation_id, run.id)
@@ -1039,7 +1085,9 @@ def _store(run: AgentRun, state: _Run, ending: Ending) -> str | None:
         ],
         "web": {"searches": state.ledger.searches, "reads": state.ledger.reads},
     }
-    if run.input_digest and run.status != AgentRunStatus.FINISHED:
+    if state.file_only:
+        record["review"] = _manifest(run, state.ledger.pending or [])
+    if state.responses and run.status != AgentRunStatus.FINISHED:
         record = {"run_id": str(run.id), "status": str(run.status), "answers": {}, "events": []}
     data = json.dumps(record, default=str).encode()
     for attempt in range(STORE_ATTEMPTS):

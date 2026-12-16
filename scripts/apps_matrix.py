@@ -96,7 +96,12 @@ def exercise(state, python, request, session, admin, *, gateway=False):
                 "UPDATE document_page SET text=left(text,-1)" + field,
             ),
         }
-        if kind in flip:
+        if kind == "original":
+            key = admin(f"SELECT storage_key FROM document WHERE id='{document}'")
+            original = state / "originals" / key
+            raw = original.read_bytes()
+            original.write_bytes(bytes([raw[0] ^ 1]) + raw[1:])
+        elif kind in flip:
             admin(flip[kind][0])
         elif kind == "expiry":
             wait(lambda: time.time() >= proof["expires"] + 0.02)
@@ -118,6 +123,8 @@ def exercise(state, python, request, session, admin, *, gateway=False):
         try:
             yield
         finally:
+            if kind == "original":
+                original.write_bytes(raw)
             if kind in flip:
                 admin(flip[kind][1])
             if kind == "delegation":
@@ -164,6 +171,7 @@ def exercise(state, python, request, session, admin, *, gateway=False):
                     "session": (401,),
                     "line": (409,),
                     "document": (409,),
+                    "original": (409,),
                     "skill": (409,),
                     "expiry": (409,),
                     "conflict": (409,),
@@ -213,7 +221,7 @@ def exercise(state, python, request, session, admin, *, gateway=False):
         print("Protected", boundary, kind, scope["agent"], count, "turns", flush=True)
 
     for index, boundary in enumerate(("outbound", "storage", "acceptance")):
-        changes = ["role", "session", "expiry", "line", "skill", "document"]
+        changes = ["role", "session", "expiry", "line", "skill", "document", "original"]
         if not gateway:
             changes.append("delegation")
         if boundary == "acceptance":
