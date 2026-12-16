@@ -345,6 +345,19 @@ def installed(sql: Connection, ws: Workspace) -> None:
     check_grants(sql, ws.target.runtime)
     if ws.target.job:
         check_grants(sql, ws.target.job, job=True)
+        if not sql.scalar(
+            text("""
+            SELECT c.relkind='v' AND pg_get_userbyid(c.relowner)=:owner
+              AND has_table_privilege(:job,c.oid,'SELECT')
+              AND NOT EXISTS (
+               SELECT FROM aclexplode(c.relacl) g WHERE g.grantee<>c.relowner AND
+                  (pg_get_userbyid(g.grantee)<>:job OR g.is_grantable
+                   OR g.privilege_type<>'SELECT'))
+            FROM pg_class c WHERE c.oid=to_regclass('public.uw_custody')
+        """),
+            {"owner": str(ws.target.migrator), "job": str(ws.target.job)},
+        ):
+            raise Refused("Check the job recovery view.")
 
 
 def _watch(sql: Connection, pid: int, stop: threading.Event, ws: Workspace) -> None:

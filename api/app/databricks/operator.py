@@ -1,22 +1,27 @@
 """Maintenance commands, distributed separately from the Apps source directory."""
 
+from typing import Any
 from uuid import UUID
 
 from alembic import command
 from alembic.script import ScriptDirectory
+from pydantic import Field, StrictBool
 from sqlalchemy import Connection, select, text
 from sqlalchemy.orm import Session
 
 from app import activity
 from app.auth.roles import ROLES
+from app.databricks import custody
 from app.databricks.config import Principal
 from app.databricks.database import COLUMNS, MAINTENANCE, engine, grants, installed
 from app.databricks.volume import Volume
 from app.databricks.workspace import Workspace
 from app.enums import ActorType, RoleKey
 from app.installation.base import Email, Record, Refused
+from app.installation.recovery import reconcile
 from app.installation.release import add_account, config_for_release, schema_state
-from app.models import AgentSettings, Organisation, Role, TickSettings, User
+from app.models import AgentSettings, InboundEmail, Organisation, Role, TickSettings, User
+from app.outside.custody import DENIED, digest
 
 
 class Account(Record):
@@ -29,6 +34,7 @@ def account(sql: Connection, ws: Workspace, person: Account, *, revoke: bool) ->
     org = ws.target.organisation
     subject = f"databricks:{ws.target.workspace}:{person.user}"
     with Session(sql) as db:
+        prior = custody.before(db)
         found = db.scalars(
             select(User).where(
                 User.organisation_id == org,
@@ -64,7 +70,116 @@ def account(sql: Connection, ws: Workspace, person: Account, *, revoke: bool) ->
             summary="Disabled a workspace account." if revoke else "Enrolled a workspace account.",
             details={"role": person.role.value, "approved_by": ws.approval["owners"]},
         )
+        custody.advance(
+            db, prior, {"kind": "revoke" if revoke else "enrol", "target": str(user.id)}
+        )
         db.commit()
+
+
+class Hold(Record):
+    email_id: UUID
+    sha256: str = Field(pattern=r"^[0-9a-f]{64}$")
+    held: StrictBool
+
+
+def apply_change(db: Session, ws: Workspace, change: dict[str, Any]) -> None:
+    from app.intake import deletion
+
+    org = ws.target.organisation
+    kind, target = change["kind"], UUID(change["target"])
+    if kind == "revoke":
+        account = db.scalar(select(User).where(User.organisation_id == org, User.id == target))
+        if not account or not account.is_active:
+            raise Refused(DENIED)
+        account.is_active = False
+        activity.record(
+            db,
+            organisation_id=org,
+            action="installation.revoked",
+            subject_type="user",
+            subject_id=target,
+            actor_type=ActorType.SYSTEM,
+            actor_label=str(ws.principal),
+            summary="Reapplied a verified account revocation.",
+        )
+        return
+    if kind not in ("hold", "remove"):
+        raise Refused("Access or policy history needs a newer independently verified backup.")
+    mail = db.scalar(
+        select(InboundEmail)
+        .where(InboundEmail.organisation_id == org, InboundEmail.id == target)
+        .with_for_update()
+    )
+    if mail is None or mail.sha256 != change["digest"]:
+        raise Refused(DENIED)
+    if kind == "hold":
+        if type(change["held"]) is not bool or mail.retention_hold == change["held"]:
+            raise Refused("Check the current retention status.")
+        mail.retention_hold = change["held"]
+        activity.record(
+            db,
+            organisation_id=org,
+            action="installation.retention",
+            subject_type="inbound_email",
+            subject_id=target,
+            actor_type=ActorType.SYSTEM,
+            actor_label=str(ws.principal),
+            summary="Changed the retention hold.",
+            details={"held": change["held"], "approval": digest(ws.approval)},
+        )
+        return
+    actor = db.scalar(
+        select(User).where(User.organisation_id == org, User.id == UUID(change["actor"]))
+    )
+    if (
+        not actor
+        or not actor.is_active
+        or deletion.refusal(actor, mail)
+        or not deletion.try_lock(db, org)
+    ):
+        raise Refused(DENIED)
+    try:
+        deletion.delete_email(db, mail, actor, "Reapplied a verified removal after restore")
+    except deletion.Protected:
+        raise Refused(DENIED) from None
+
+
+def recover(sql: Connection, ws: Workspace, docs: Volume, *, inventory: bool) -> str:
+    org = ws.target.organisation
+    state, pending = custody.project(sql, ws)
+    if pending:
+        custody.check(sql, ws)
+        return "Physical cleanup pending. Run signed cleanup, then repeat inventory."
+    snapshot = reconcile(sql, docs, docs.files(), org, docs.marker)
+    if inventory:
+        return f"Stopped snapshot {snapshot} protected state {state}"
+    if ws.approval.get("snapshot") != snapshot:
+        raise Refused("Check the stopped snapshot approval.")
+    changes = custody.outstanding(ws, state)
+    with Session(sql) as db:
+        for item in changes:
+            apply_change(db, ws, item["change"])
+            if custody.mark(db, ws, UUID(item["id"])) != item["after"]:
+                raise Refused(DENIED)
+            activity.record(
+                db,
+                organisation_id=org,
+                action="installation.reconciled",
+                subject_type="recovery_change",
+                subject_id=UUID(item["id"]),
+                actor_type=ActorType.SYSTEM,
+                actor_label=str(ws.principal),
+                summary="Reapplied an independently recorded change.",
+                details={
+                    "entry": digest(item),
+                    "original_approval": item["approval"],
+                    "approval": digest(ws.approval),
+                },
+            )
+        db.flush()
+        custody.check(sql, ws)
+        db.commit()
+    return f"Reconciled {len(changes)} changes. Run signed cleanup and verify the stopped pair."
 
 
 def initialise(sql: Connection, ws: Workspace) -> None:
@@ -104,7 +219,9 @@ def grant(sql: Connection, role: UUID, *, job: bool = False) -> None:
         )
 
 
-def maintain(ws: Workspace, action: str, person: Account | None = None) -> str:
+def maintain(
+    ws: Workspace, action: str, person: Account | None = None, hold: Hold | None = None
+) -> str:
     t = ws.target
     if ws.principal != t.migrator:
         raise Refused("Use the migration principal.")
@@ -131,6 +248,26 @@ def maintain(ws: Workspace, action: str, person: Account | None = None) -> str:
                 return "Upgrade required."
             installed(sql, ws)
             return "Pair checked." if status == "complete" else "Finish initial installation."
+        if action in ("inventory", "reconcile", "hold"):
+            if status != "complete":
+                raise Refused("Complete the installation first.")
+            installed(sql, ws)
+            if action != "hold":
+                return recover(sql, ws, docs, inventory=action == "inventory")
+            if hold is None:
+                raise Refused("Specify the hold.")
+            change = {
+                "kind": "hold",
+                "target": str(hold.email_id),
+                "digest": hold.sha256,
+                "held": hold.held,
+            }
+            with Session(sql) as db:
+                prior = custody.before(db)
+                apply_change(db, ws, change)
+                custody.advance(db, prior, change)
+                db.commit()
+            return "Retention change recorded."
         if action in ("enrol", "revoke") and person:
             if status != "complete":
                 raise Refused("Complete the installation first.")
@@ -149,6 +286,9 @@ def maintain(ws: Workspace, action: str, person: Account | None = None) -> str:
         grant(sql, t.runtime)
         if t.job:
             grant(sql, t.job, job=True)
+            sql.exec_driver_sql("CREATE OR REPLACE VIEW public.uw_custody AS " + custody.PROJECTION)
+            quote = sql.dialect.identifier_preparer.quote_identifier
+            sql.exec_driver_sql(f"GRANT SELECT ON public.uw_custody TO {quote(str(t.job))}")
         installed(sql, ws)
     if status != "complete":
         docs.finish()

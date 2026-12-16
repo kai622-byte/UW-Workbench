@@ -59,6 +59,7 @@ def stage(tree: Path, release: Path, revision: str) -> None:
                 and not name.startswith(("api/app/seed/", "api/app/databricks/"))
                 and name != "api/app/routers/auth_demo.py"
                 and name != "api/app/development.py"
+                and name != "api/app/outside/custody.py"
             )
         ):
             files[name] = name

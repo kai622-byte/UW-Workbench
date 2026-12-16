@@ -194,13 +194,23 @@ def delete_email(
             status.HTTP_409_CONFLICT,
             "Intake is reading an email right now. Try again in a minute.",
         )
+    from app.installation import recovery
+
+    record_change = recovery.writer(db)
     removal = deletion.plan(db, email)
+    change = {
+        "kind": "remove",
+        "target": str(email.id),
+        "digest": email.sha256,
+        "actor": str(user.id),
+    }
     result = shapes.email_deleted(removal)
     org = user.organisation_id
     try:
         deletion.delete_email(db, email, user, body.reason.strip())
     except deletion.Protected as exc:
         raise HTTPException(409, str(exc)) from exc
+    record_change(change)
     db.commit()
     if erasure.drain(db, org, email_id):
         raise HTTPException(503, "Records removed. File cleanup is pending an operator retry.")

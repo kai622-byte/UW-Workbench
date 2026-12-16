@@ -6,6 +6,7 @@ from sqlalchemy import func, select, text
 from sqlalchemy.orm import Session
 
 from app import clock
+from app.databricks import custody
 from app.databricks.database import MAINTENANCE, engine, installed
 from app.databricks.workspace import Workspace
 from app.enums import TickStatus
@@ -33,6 +34,7 @@ def run(ws: Workspace) -> str:
         ) or not sql.scalar(text("SELECT pg_try_advisory_xact_lock(:key)"), {"key": BRIEFS}):
             raise Refused("Another brief or maintenance session is active.")
         installed(sql, ws)
+        custody.check(sql, ws, clean=True)
         with Session(sql) as db:
             org = db.get_one(Organisation, ws.target.organisation)
             settings = db.scalars(
@@ -89,5 +91,6 @@ def run(ws: Workspace) -> str:
                     finished_at=datetime.now(UTC),
                 )
             )
+            custody.check(sql, ws, clean=True)
             db.commit()
     return "Brief job recorded."

@@ -6,6 +6,10 @@
   "forward_user_access_token": true,
   "resources": [
     {
+      "name": "custody-client",
+      "secret": {"scope": "workbench-app-custody", "key": "client", "permission": "READ"}
+    },
+    {
       "name": "release-trust",
       "secret": {"scope": "workbench-trust", "key": "public-keys", "permission": "READ"}
     },

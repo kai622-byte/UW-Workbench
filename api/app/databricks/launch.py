@@ -56,13 +56,17 @@ def run(args: list[str]) -> str:
     ws = configure()
     port = ws.target.check_app(os.environ)
     ws.approval = authorize(args[0])
+    from app.databricks import custody
     from app.databricks.database import lease
     from app.databricks.server import serve
     from app.databricks.volume import Volume
+    from app.db import get_engine
 
     with lease(ws):
         if Volume(ws).state() != "complete":
             raise Refused("An installed volume is required.")
+        with get_engine().connect() as sql:
+            custody.check(sql, ws, clean=args == ["serve"])
         if args in (["serve"], ["cleanup"]):
             from app.db import get_sessionmaker
             from app.intake.erasure import drain
@@ -73,10 +77,10 @@ def run(args: list[str]) -> str:
                 if failed:
                     raise Refused("Cleanup incomplete. Retry with the same installation.")
                 return "Cleanup batch processed."
-        from app.db import get_engine
         from app.installation.recovery import reconcile
 
         with get_engine().connect() as sql:
+            custody.check(sql, ws)
             volume = Volume(ws)
             snapshot = reconcile(sql, volume, volume.files(), ws.target.organisation, volume.marker)
         if args == ["check"]:

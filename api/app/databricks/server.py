@@ -8,10 +8,23 @@ from starlette.types import ASGIApp, Message, Receive, Scope, Send
 from app.databricks.workspace import Workspace
 
 
+def authorized(ws: Workspace) -> bool:
+    from app.databricks import custody
+    from app.db import get_engine
+
+    try:
+        with get_engine().connect() as sql:
+            custody.check(sql, ws, opening=False)
+            return True
+    except Exception:
+        return False
+
+
 def ready(ws: Workspace) -> bool:
     from sqlalchemy import select
 
     from app import storage
+    from app.databricks import custody
     from app.databricks.database import installed
     from app.db import get_engine
     from app.models import Erasure
@@ -19,6 +32,7 @@ def ready(ws: Workspace) -> bool:
     try:
         with get_engine().connect() as sql:
             installed(sql, ws)
+            custody.check(sql, ws, opening=False)
             if sql.scalar(
                 select(Erasure.id)
                 .where(
@@ -54,6 +68,14 @@ class Ingress:
             )(scope, receive, send)
             return
         if path.startswith("/api/"):
+            if self.workspace.backend is not None and not await run_in_threadpool(
+                authorized, self.workspace
+            ):
+                print('{"event":"recovery_proof_failed"}', flush=True)
+                await JSONResponse(
+                    {"detail": "Service unavailable"}, 503, headers={"Cache-Control": "no-store"}
+                )(scope, receive, send)
+                return
             status = 401
             tokens = headers.getlist("x-forwarded-access-token")
             if (

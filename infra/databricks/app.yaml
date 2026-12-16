@@ -3,6 +3,8 @@ health_check:
   path: /ready
   timeout_seconds: 60
 env:
+  - name: WORKBENCH_CUSTODY_TOKEN
+    valueFrom: custody-client
   - name: WORKBENCH_TRUST
     valueFrom: release-trust
   - name: WORKBENCH_APPROVAL

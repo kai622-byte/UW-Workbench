@@ -1,11 +1,15 @@
 """A stopped, paired snapshot. No original keys or account identifiers in operator output."""
 
 import hashlib
+from collections.abc import Callable
+from typing import Any
 from uuid import UUID
 
 from sqlalchemy import Connection, Text, cast, func, select
+from sqlalchemy.orm import Session
 
 from app import assurance, storage
+from app.config import get_settings
 from app.installation.base import Refused
 from app.models import (
     AgentRun,
@@ -73,3 +77,13 @@ def reconcile(
         "records": tables,
     }
     return hashlib.sha256(assurance.canonical(snapshot)).hexdigest()
+
+
+def writer(db: Session) -> Callable[[dict[str, Any]], None]:
+    """Only Apps has an independently operated restoration journal."""
+    if get_settings().auth_mode != "databricks" or not get_settings().installed_org:
+        return lambda change: None
+    from app.databricks import custody
+
+    prior = custody.before(db)
+    return lambda change: custody.advance(db, prior, change)

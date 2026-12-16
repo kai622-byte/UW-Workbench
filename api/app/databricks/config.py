@@ -24,7 +24,16 @@ class Approval(Record):
     output_rate: str
 
 
+class Custody(Record):
+    deployment: UUID
+    host: str = Field(
+        max_length=253, pattern=r"^[a-z0-9][a-z0-9-]*(?:\.[a-z0-9][a-z0-9-]*)+\.[a-z]{2,}$"
+    )
+    key: str = Field(pattern=r"^[0-9a-f]{64}$")
+
+
 class Target(Record):
+    custody: Custody | None = None
     job: UUID | None = None
     ai: Approval | None = None
     organisation: UUID

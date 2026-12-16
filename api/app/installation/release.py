@@ -50,6 +50,11 @@ def schema_state(sql: Connection, organisation: UUID, config: Config) -> str | N
     scripts = ScriptDirectory.from_config(config)
     if revision not in {r.revision for r in scripts.walk_revisions()}:
         raise Refused("Unknown database revision. Check the version and paired backup.")
+    # A brief principal sees only an aggregate of the protected records.
+    if get_settings().auth_mode == "databricks" and sql.scalar(
+        text("SELECT relkind='v' FROM pg_class WHERE oid=to_regclass('public.uw_custody')")
+    ):
+        tables.discard("uw_custody")
     if revision == scripts.get_current_head() and tables != set(Base.metadata.tables) | {
         "alembic_version"
     }:
