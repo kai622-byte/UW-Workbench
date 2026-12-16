@@ -3072,6 +3072,7 @@ def test_reassignment_hides_cached_match_and_its_basis(db: Session, book: Book) 
     db.flush()
     restrict(db, user)
     assert known.legal_name in clearance(db, user, mine).model_dump_json()
+    assert known.legal_name in str(activity_events(db, user, mine))
     other.assigned_underwriter_id = None
     db.flush()
     result = clearance(db, user, mine)
@@ -3083,3 +3084,7 @@ def test_reassignment_hides_cached_match_and_its_basis(db: Session, book: Book) 
     finding.other_submission_id = None
     db.flush()
     assert known.legal_name not in clearance(db, user, mine).model_dump_json()
+    finding.other_insured_id = None
+    db.flush()
+    assert known.legal_name not in clearance(db, user, mine).model_dump_json()
+    assert known.legal_name not in str(activity_events(db, user, mine))

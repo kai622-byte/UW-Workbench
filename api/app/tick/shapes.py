@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from datetime import date
+from datetime import date, datetime
 
 from sqlalchemy import select
 from sqlalchemy.orm import Session
@@ -13,6 +13,7 @@ from app.config import get_settings
 from app.followups import records
 from app.models import Brief, Event, FollowUp, Organisation, Submission, User
 from app.tick.schemas import BriefItemOut, BriefOut, ClockOut, EventOut
+from app.tick.standing import picture
 
 
 def clock_out(db: Session, user: User) -> ClockOut:
@@ -31,7 +32,11 @@ def brief_out(db: Session, user: User, for_date: date, brief: Brief | None) -> B
     """A person's brief for a day (None if not written), with their earlier dates."""
     earlier = db.scalars(
         select(Brief.for_date)
-        .where(Brief.user_id == user.id, Brief.for_date < for_date)
+        .where(
+            Brief.organisation_id == user.organisation_id,
+            Brief.user_id == user.id,
+            Brief.for_date < for_date,
+        )
         .order_by(Brief.for_date.desc())
         .limit(30)
     ).all()
@@ -68,12 +73,19 @@ def brief_out(db: Session, user: User, for_date: date, brief: Brief | None) -> B
         ]
         standing.pop("team", None)
         if "files" in standing:
-            standing["files"] = [
-                row
-                for row in standing["files"]
-                if row["submission_id"] in visible
-                and (not (key := (row.get("follow_up") or {}).get("follow_up_id")) or key in drafts)
-            ]
+            files = []
+            for row in standing["files"]:
+                if row["submission_id"] not in visible:
+                    continue
+                follow_up = row.get("follow_up") or {}
+                if follow_up.get("follow_up_id") and follow_up["follow_up_id"] not in drafts:
+                    # Preserve the historical state of this file without the shared draft link.
+                    row = {**row, "follow_up": {**follow_up, "follow_up_id": None}}
+                files.append(row)
+            if standing.get("written_at"):
+                standing.update(picture(files, datetime.fromisoformat(standing["written_at"])))
+            else:
+                standing["files"] = files
     return BriefOut(
         for_date=for_date,
         written=brief is not None,
@@ -88,7 +100,13 @@ def brief_out(db: Session, user: User, for_date: date, brief: Brief | None) -> B
 
 def own_brief(db: Session, user: User, for_date: date) -> Brief | None:
     """The person's own brief for the day, or None."""
-    return db.scalar(select(Brief).where(Brief.user_id == user.id, Brief.for_date == for_date))
+    return db.scalar(
+        select(Brief).where(
+            Brief.organisation_id == user.organisation_id,
+            Brief.user_id == user.id,
+            Brief.for_date == for_date,
+        )
+    )
 
 
 def submission_events(db: Session, user: User, submission: Submission) -> list[EventOut]:

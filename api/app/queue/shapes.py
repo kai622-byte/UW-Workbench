@@ -11,6 +11,7 @@ from sqlalchemy import ColumnElement, SQLColumnExpression, and_, case, func, sel
 from sqlalchemy.orm import Session, selectinload
 
 from app import decisions, workflow
+from app.clearance import queries as clearance_queries
 from app.enums import FactStatus, Line, QueueTab, RoleKey, ScoreState, Stage, Tier
 from app.models import (
     ActivityEvent,
@@ -419,18 +420,7 @@ def activity_events(db: Session, user: User, submission: Submission) -> list[Act
         .order_by(ActivityEvent.occurred_at.desc(), ActivityEvent.id)
     ).all()
 
-    # Historical clearance summaries can repeat a name even after a match was changed.
-    def private(event: ActivityEvent) -> bool:
-        if not db.info.get("case_restricted") or not event.action.startswith("clearance."):
-            return False
-        details = event.details or {}
-        return bool(
-            details.get("basis")
-            or details.get("other_insured_id")
-            or details.get("other_submission_id")
-            or event.action == "clearance.flag_resolved"
-        )
-
+    hidden = {e.id for e in events if not clearance_queries.visible_activity(db, user, e)}
     return [
         ActivityEventOut(
             id=e.id,
@@ -438,8 +428,8 @@ def activity_events(db: Session, user: User, submission: Submission) -> list[Act
             actor_type=e.actor_type,
             actor_name=e.actor_user.name if e.actor_user else (e.actor_label or "System"),
             action=e.action,
-            summary="Clearance recorded" if private(e) else e.summary,
-            details={} if private(e) else e.details,
+            summary="Clearance recorded" if e.id in hidden else e.summary,
+            details={} if e.id in hidden else e.details,
         )
         for e in events
     ]

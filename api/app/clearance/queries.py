@@ -201,20 +201,64 @@ def counterpart(
         if finding.other_submission_id
         else None
     )
-    hidden = bool(
-        finding.organisation_id != user.organisation_id
-        or (finding.other_submission_id and not other)
-        or (
-            finding.other_insured_id
-            and db.info.get("case_restricted")
-            and (
-                not other
-                or other.insured_id != finding.other_insured_id
-                or (finding.basis.get("other") or {}).get(
-                    "insured_id", str(finding.other_insured_id)
-                )
-                != str(finding.other_insured_id)
-            )
+    if finding.organisation_id != user.organisation_id or (
+        finding.other_submission_id and not other
+    ):
+        return None, True
+    if not db.info.get("case_restricted") or finding.kind == ClearanceKind.TOO_EARLY:
+        return other, False
+    # A historical basis survives removal of the linked record.
+    if not other:
+        return None, True
+    basis = finding.basis
+    if finding.kind == ClearanceKind.SAME_INSURED or finding.other_insured_id:
+        insured = finding.other_insured_id
+        if (
+            not insured
+            or other.insured_id != insured
+            or (basis.get("other") or {}).get("insured_id") != str(insured)
+        ):
+            return None, True
+    if basis.get("other_reference", other.reference) != other.reference:
+        return None, True
+    if (policy := basis.get("incumbent_policy")) and not db.scalar(
+        select(Submission.id).where(
+            Submission.organisation_id == user.organisation_id,
+            Submission.reference == policy,
         )
+    ):
+        return None, True
+    return other, False
+
+
+def visible_activity(db: Session, user: User, event: ActivityEvent) -> bool:
+    """An old summary may name a different party from the current match."""
+    if not db.info.get("case_restricted") or not event.action.startswith("clearance."):
+        return True
+    details = event.details or {}
+    if not any(
+        details.get(key)
+        for key in ("basis", "other_submission_id", "other_insured_id", "finding_id")
+    ):
+        return True
+    query = select(ClearanceFinding).where(
+        ClearanceFinding.organisation_id == user.organisation_id,
+        ClearanceFinding.submission_id == event.submission_id,
     )
-    return other, hidden
+    if key := details.get("finding_id"):
+        query = query.where(ClearanceFinding.id == key)
+    elif insured := details.get("other_insured_id"):
+        query = query.where(ClearanceFinding.other_insured_id == insured)
+    else:
+        return False
+    for finding in db.scalars(query):
+        if (
+            ("basis" not in details or details["basis"] == finding.basis)
+            and (
+                not details.get("other_submission_id")
+                or details["other_submission_id"] == str(finding.other_submission_id)
+            )
+            and not counterpart(db, user, finding)[1]
+        ):
+            return True
+    return False

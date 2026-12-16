@@ -888,6 +888,9 @@ def test_reassignment_withholds_entire_follow_up(
     client: TestClient, sign_in: SignIn, db: Session, where: Place, copied: bool
 ) -> None:
     from app.auth.cases import restrict
+    from app.tick import brief as briefs
+    from app.tick import standing
+    from app.tick.shapes import brief_out
 
     user = next(u for u in db.scalars(select(User)) if u.name.startswith("Priya"))
     first, second = file_at(db, where, user), file_at(db, where, user)
@@ -896,6 +899,11 @@ def test_reassignment_withholds_entire_follow_up(
         asked(db, case, user, today - timedelta(days=10))
     run(db, today)
     (draft,) = ready(db, user, where)
+    org = organisation_of(db)
+    daily = briefs.write_brief(db, org, user, today)
+    standing.standing_job(db, org, today)
+    db.refresh(daily)
+    assert str(draft.id) in str(daily.standing)
     headers = sign_in("priya")
     url = f"/api/follow-ups/{draft.id}"
     panel = f"/api/submissions/{first.id}/follow-up"
@@ -909,6 +917,12 @@ def test_reassignment_withholds_entire_follow_up(
     assert client.post(url + "/copied", headers=headers).status_code == 404
     assert str(draft.id) not in client.get("/api/follow-ups", headers=headers).text
     assert client.get(panel, headers=headers).json()["follow_up"] is None
+    response = brief_out(db, user, today, daily)
+    brief = response.model_dump_json()
+    assert str(draft.id) not in brief and second.reference not in brief
+    assert first.reference in str(response.standing["files"])
+    assert sum(response.standing["counts"].values()) == len(response.standing["files"])
     second.assigned_underwriter_id = user.id
     db.flush()
+    assert str(draft.id) in brief_out(db, user, today, daily).model_dump_json()
     assert second.reference in client.get(url, headers=headers).json()["body"]
