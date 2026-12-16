@@ -34,6 +34,7 @@ from app.models import (
 
 _lock = threading.Lock()
 _sessions: dict[uuid.UUID, tuple[float, Callable[[User], bool]]] = {}
+_decisions: dict[uuid.UUID, tuple[float, str]] = {}
 DAILY = Decimal("25")
 CONCURRENT = 2
 
@@ -192,6 +193,7 @@ def bind(db: Session, run: AgentRun, user: User, route: str) -> None:
     def current(caller: User) -> bool:
         return bool(
             subject
+            and caller.is_active
             and subject == caller.external_subject
             and sorted(caller.role_keys) == expected["roles"]
             and tokens.current(token)
@@ -209,6 +211,50 @@ def bind(db: Session, run: AgentRun, user: User, route: str) -> None:
         for key in [key for key, grant in _sessions.items() if grant[0] <= time.time()]:
             del _sessions[key]
         _sessions[run.id] = (expiry, current)
+        for key in [key for key, grant in _decisions.items() if grant[0] <= time.time()]:
+            del _decisions[key]
+        _decisions[run.id] = (expiry, _binding(user, token))
+
+
+def _binding(user: User, token: str) -> str:
+    # No credential survives the worker. Restart, trust rotation and re-login all
+    # require a new signed review, even for a person with the same account.
+    return _reference(
+        [
+            str(user.organisation_id),
+            str(user.id),
+            user.external_subject,
+            sorted(user.role_keys),
+            tokens.key(token).hex(),
+            os.environ.get("WORKBENCH_TRUST", ""),
+        ]
+    )
+
+
+def may_accept(db: Session, run: AgentRun, user: User) -> bool:
+    if not get_settings().installed_org:
+        return True
+    from app.auth.deps import assigned
+
+    token = db.info.get("caller_session")
+    check = db.info.get("caller_check")
+    with _lock:
+        grant = _decisions.get(run.id)
+    try:
+        return bool(
+            grant
+            and token
+            and user.is_active
+            and user.id == run.requested_by_user_id
+            and grant[1] == _binding(user, token)
+            and assigned(db, user)
+            and (check() if check is not None else get_settings().auth_mode == "gateway")
+            and tokens.current(token)
+            and tokens.read_token(token, touch=False) == (user.id, user.organisation_id)
+            and grant[0] > time.time()
+        )
+    except Exception:
+        return False
 
 
 def active(run: AgentRun, caller: User) -> bool:

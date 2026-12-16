@@ -963,6 +963,7 @@ def review_result(
             or latest
             or not run.record_key
             or not run.record_digest
+            or not review.may_accept(db, run, user)
             or not version
             or version.id != run.skill_version_id
             or review.generation(db, submission, version.id) != run.input_digest
@@ -997,6 +998,8 @@ def review_result(
                 raise ValueError
         except Exception:
             raise Refused("The record of this review could not be verified") from None
+        if not review.may_accept(db, run, user):
+            raise Refused("The review authority has ended")
         run.accepted_by = user.id
         run.accepted_at = datetime.now(UTC)
         for item in evidence:

@@ -833,12 +833,19 @@ def test_delegation_and_daily_reservation(
     with pytest.raises(Refused, match="already used"):
         review.bind(db, first, user, "local")
     assert review.active(first, user)
+    assert review.may_accept(db, first, user)
     delegated = False
     assert not review.active(first, user)
+    assert not review.may_accept(db, first, user)
     delegated = True
-    tokens.revoke(token)
-    assert not review.active(first, user)
+    db.info["caller_session"] = tokens.issue_token(user.id, user.organisation_id)[0]
+    assert not review.may_accept(db, first, user)
+    db.info["caller_session"] = token
     review.release(first.id)
+    assert not review.active(first, user)
+    assert review.may_accept(db, first, user)
+    tokens.revoke(token)
+    assert not review.may_accept(db, first, user)
     db.delete(first)
     db.flush()
     with pytest.raises(Refused, match="exhausted"):
