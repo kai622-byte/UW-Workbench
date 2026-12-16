@@ -1,6 +1,6 @@
 # Workbench for Windows 11 x64
 
-**Private preview 1.0.0-preview.2. Use invented data in a disposable account.** This unsigned build still needs acceptance on Windows. Keep it private. Never enter customer information, a real address, an API key or a work password.
+**Private preview 1.0.0-preview.3. Use invented data in a disposable account.** This unsigned build still needs acceptance on Windows. Keep it private. Never enter customer information, a real address, an API key or a work password.
 
 ## Before you start
 

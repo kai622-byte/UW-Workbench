@@ -15,8 +15,8 @@ import (
 )
 
 const product = "UW Workbench Preview"
-const build = 2
-const version = "1.0.0-preview.2"
+const build = 3
+const version = "1.0.0-preview.3"
 
 var damaged = errors.New("Unexpected or damaged program files. Verify the setup checksum and reinstall. Keep State.")
 var newer = errors.New("A newer build is installed or has used these stores. Use that build or a later release.")
