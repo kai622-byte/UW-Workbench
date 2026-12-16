@@ -115,6 +115,8 @@ def child(state, script, args):
         if not file.exists():
             return httpx.Response(404)
         if req.method == "DELETE":
+            if (state / "interrupt-removal").exists():
+                return httpx.Response(503)
             file.rmdir() if directory else file.unlink()
             return httpx.Response(204)
         assert req.method == "GET"
@@ -676,6 +678,30 @@ def exercise(state, kit, python):
             p.is_file() for p in (state / "originals" / profile["organisation"]).rglob("*")
         )
         print("Restricted origin and follow-up deletion, hold and audit passed")
+        code, reply = request(
+            "/api/intake/emails",
+            {**upload, "X-Workbench-Clearance": (state / "follow.ticket").read_text()},
+            mail,
+        )
+        assert code == 201
+        pending = "/api/intake/emails/" + json.loads(reply)["id"]
+        settled()
+        (state / "interrupt-removal").touch()
+        assert request(pending + "/delete", supervisor, reason)[0] == 503
+        assert request(pending, supervisor, method="GET")[0] == 404
+        assert request("/ready", {}, method="GET")[0] == 503
+        assert int(admin("select count(*) from erasure where completed_at is null")) >= 2
+    command("cleanup", refuse="Cleanup incomplete")
+    (state / "interrupt-removal").unlink()
+    command("cleanup")
+    command("cleanup")
+    assert (
+        admin("select count(*) from erasure where completed_at is null or target is not null")
+        == "0"
+    )
+    assert int(admin("select count(*) from erasure where attempts >= 3")) >= 2
+    assert not any(p.is_file() for p in (state / "originals" / profile["organisation"]).rglob("*"))
+    print("Interrupted removal, pending readiness and restricted cleanup retries passed")
     command("revoke", body=other)
     command("revoke", body=manager)
     command("revoke", body=account)
