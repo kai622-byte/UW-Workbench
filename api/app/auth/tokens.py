@@ -66,13 +66,13 @@ def issue_token(user_id: uuid.UUID, organisation_id: uuid.UUID) -> tuple[str, da
     return token, expires_at
 
 
-def read_token(token: str) -> tuple[uuid.UUID, uuid.UUID]:
+def read_token(token: str, *, touch: bool = True) -> tuple[uuid.UUID, uuid.UUID]:
     """Return (user id, organisation id), or raise InvalidToken."""
     try:
         claims = jwt.decode(
             token, get_settings().session_secret, algorithms=[_ALGORITHM], audience=_AUDIENCE
         )
-        if get_settings().installed_org and not current(token, touch=True):
+        if get_settings().installed_org and not current(token, touch=touch):
             raise InvalidToken("Session expired")
         return uuid.UUID(claims["sub"]), uuid.UUID(claims["org"])
     except (jwt.PyJWTError, KeyError, ValueError) as exc:

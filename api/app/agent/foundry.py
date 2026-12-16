@@ -181,10 +181,11 @@ class FoundryRunner:
     effort: str
     input_rate: Decimal
     output_rate: Decimal
+    restricted: bool = False
 
     @property
     def file_only(self) -> bool:
-        return isinstance(self.client, llm.DatabricksResponses)
+        return self.restricted or isinstance(self.client, llm.DatabricksResponses)
 
     @property
     def model(self) -> str:
@@ -278,13 +279,14 @@ class FoundryRunner:
                 raise RunnerError("The Foundry deployment or definition changed")
             for _ in range(MAX_TURNS):
                 _remaining(deadline)
-                if isinstance(self.client, llm.DatabricksResponses):
-                    from app.databricks.serving import verify
-
+                if self.file_only:
                     # Reserve the entire approved context plus the requested output.
                     reserve = (400000 * self.input_rate + 16000 * self.output_rate) / 1000000
                     if total + reserve > cap:
                         return Ending("stopped_at_cap", cost=cost or Decimal(0))
+                if isinstance(self.client, llm.DatabricksResponses):
+                    from app.databricks.serving import verify
+
                     verify(self.client.workspace, self.client.approval)
                 take(CheckActive())
                 timeout = _remaining(deadline)
@@ -330,7 +332,11 @@ class FoundryRunner:
                     ):
                         raise RunnerError("The agent ended before working through the review")
                     return Ending("finished", cost=cost)
-                history.extend(body["output"])
+                history.extend(
+                    item
+                    for item in body["output"]
+                    if item["type"] in ("reasoning", "function_call")
+                )
                 for call in calls:
                     _remaining(deadline)
                     result = answer(call)
@@ -400,4 +406,6 @@ def configured(settings: Settings) -> FoundryRunner:
     client = llm.live_client(settings)
     if not isinstance(client, llm.FoundryGptClient):
         raise llm.ModelUnavailable("The Foundry Responses client is unavailable")
-    return FoundryRunner(client, host, settings.model_effort, sent, received)
+    return FoundryRunner(
+        client, host, settings.model_effort, sent, received, restricted=bool(settings.installed_org)
+    )

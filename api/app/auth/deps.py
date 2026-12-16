@@ -104,6 +104,8 @@ def get_current_user(
         from app.auth.cases import restrict
 
         restrict(db, user)
+        approvals = request.headers.getlist("x-workbench-review")
+        db.info["review_approval"] = approvals[0] if len(approvals) == 1 else ""
         db.info["caller_session"] = token
         db.info["caller_check"] = request.scope.get("workbench.recheck")
     return user

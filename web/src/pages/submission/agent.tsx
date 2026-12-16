@@ -225,7 +225,7 @@ function FindingItem({
         {finding.line && <span className="text-xs text-muted-foreground">{label(finding.line)}</span>}
         {finding.as_reported && <Tag>Premium, as the submission reports it</Tag>}
         {finding.hidden && <Tag>Hidden</Tag>}
-        {!finding.is_current && <Tag>From an earlier run</Tag>}
+        {!finding.is_current && <Tag>Not current</Tag>}
         {finding.stale_since && (
           <Marked kind="waiting" className="text-xs">
             Out of date: a value it cites changed {formatDateTime(finding.stale_since)}
@@ -427,7 +427,7 @@ function RunCard({
   return (
     <div className="space-y-3">
       <div className="flex flex-wrap items-center gap-2">
-        {run.status === "working" ? <Working>Working</Working> : <span className="type-label">{STATUS_WORDS[run.status]}</span>}
+        {run.status === "working" ? <Working>Working</Working> : <span className="type-label">{run.needs_review ? "Awaiting review" : STATUS_WORDS[run.status]}</span>}
       </div>
       <RunMeta run={run} />
       <RunNotice run={run} latest={latest} />
@@ -457,6 +457,10 @@ function SectionCard({
   onChanged: (next: AgentView) => void;
 }) {
   const [latest, ...earlier] = section.runs;
+  const review = useMutation({
+    mutationFn: (decision: "accept" | "cancel") => api.reviewRun(submissionId, latest.id, decision),
+    onSuccess: onChanged,
+  });
   return (
     <Card>
       <CardHeader className="flex flex-row flex-wrap items-baseline justify-between gap-2">
@@ -476,6 +480,16 @@ function SectionCard({
         ) : (
           <p className="text-muted-foreground">Not run yet.</p>
         )}
+        {latest?.needs_review && (
+          <Notice kind="waiting">Review the sources and line of each finding before replacing earlier evidence.</Notice>
+        )}
+        {canRun && (latest?.needs_review || latest?.can_stop) && (
+          <Button variant="outline" size="sm" disabled={review.isPending}
+            onClick={() => review.mutate(latest.can_stop ? "cancel" : "accept")}>
+            {latest.can_stop ? "Stop review" : "Accept reviewed evidence"}
+          </Button>
+        )}
+        {review.error && <Notice kind="failed">{review.error.message}</Notice>}
         {earlier.length > 0 && (
           <details className="space-y-3">
             <summary className="cursor-pointer text-sm text-link underline">{plural(earlier.length, "earlier run")}</summary>

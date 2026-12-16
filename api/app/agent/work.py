@@ -8,8 +8,8 @@ skill files' version and stamped with the cap) and then schedules the work, on t
 of the kind `agent`. The work holds no database session while the platform is awaited:
 each tool call opens one, runs, commits and closes.
 
-Every raw event is kept and written once through `app.storage` when the run ends,
-however it ends. A run has ten minutes (amendment points 4 and 18); a `working` run
+Successful runs retain their tool evidence. Failed stateless runs keep only a status receipt.
+A run has ten minutes (amendment points 4 and 18). A `working` run
 started more than fifteen minutes ago was left by a stopped workbench and is marked
 failed, at start-up and whenever a run is asked for. It is not resumed; nothing retries
 by itself.
@@ -36,7 +36,7 @@ from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
 from app import activity, llm
-from app.agent import findings, foundry, kinds, steps, tools
+from app.agent import findings, foundry, kinds, review, steps, tools
 from app.agent import settings as agent_settings
 from app.agent.definition import Definition, definition_for
 from app.agent.ledger import Ledger
@@ -70,6 +70,7 @@ from app.enums import (
     Evidence,
     VersionStatus,
 )
+from app.installation.base import Refused as ApprovalRefused
 from app.models import (
     AgentDefinition,
     AgentFinding,
@@ -172,6 +173,11 @@ def start(
     if isinstance(runner, foundry.FoundryRunner) and settings.web_enabled:
         raise Refused(foundry.WEB_UNSUPPORTED)
     cap = settings.run_cap
+    if get_settings().installed_org:
+        try:
+            review.reserve(db, submission.organisation_id, cap * len(wanted))
+        except ApprovalRefused as exc:
+            raise Refused(str(exc)) from None
     started = Started()
     for kind in wanted:
         words = kinds.WORDS[kind].capitalize()
@@ -194,11 +200,19 @@ def start(
             run_cap=cap,
             steps=steps.steps([], working=True, finished=False),
         )
+        if isinstance(runner, foundry.FoundryRunner):
+            run.id = uuid.uuid4()
+            run.input_digest = review.generation(db, submission, version.id)
+            try:
+                review.bind(db, run, user, f"{runner.host}/{runner.model}")
+            except ApprovalRefused as exc:
+                raise Refused(str(exc)) from None
         try:
             with db.begin_nested():  # two presses at once: the second is refused in words
                 db.add(run)
                 db.flush()
         except IntegrityError:
+            review.release(run.id)
             started.refused.append((kind, ALREADY.format(agent=words)))
             continue
         activity.record(
@@ -244,6 +258,7 @@ def reap(db: Session, organisation_id: uuid.UUID | None = None) -> int:
         query = query.where(AgentRun.organisation_id == organisation_id)
     left = list(db.scalars(query.with_for_update(skip_locked=True)))
     for run in left:
+        review.release(run.id)
         run.status = AgentRunStatus.FAILED
         run.failure = LEFT_WORKING
         run.finished_at = datetime.now(UTC)
@@ -304,6 +319,7 @@ def run_in_new_session(run_id: uuid.UUID) -> None:
     try:
         runner = get_runner()
     except llm.ModelUnavailable as exc:
+        review.release(run_id)
         with get_sessionmaker()() as db:
             run = db.get(AgentRun, run_id)
             if run is not None and run.status == AgentRunStatus.WORKING:
@@ -314,6 +330,13 @@ def run_in_new_session(run_id: uuid.UUID) -> None:
 
 
 def execute(run_id: uuid.UUID, runner: Runner, sessions: Sessions = new_session) -> None:
+    try:
+        _execute(run_id, runner, sessions)
+    finally:
+        review.release(run_id)
+
+
+def _execute(run_id: uuid.UUID, runner: Runner, sessions: Sessions) -> None:
     """Run one agent on one submission to its end. Whatever goes wrong, the run ends with
     words for a person, and what it wrote before stays."""
     state: _Run | None = None
@@ -434,7 +457,9 @@ def _prepare(
             current,
             remote,
             f"{submission.reference}: {run.agent} agent",
-            first_message(submission, run.agent),
+            f"Review {run.agent} evidence for {submission.lines[0]}. Begin with list_skills."
+            if state.file_only
+            else first_message(submission, run.agent),
             time.monotonic() + max(left.total_seconds(), 0),
         )
 
@@ -625,6 +650,8 @@ def _answer(sessions: Sessions, state: _Run, call: ToolCall) -> ToolAnswer:
             ):
                 raise _Ended("The finding names a line outside this agent's review")
             answer = tools.call(_context(db, state), call.name, call.input)
+            if state.responses:
+                _still_working(db, state)
             run.steps = steps.steps(
                 state.ledger.calls,
                 working=True,
@@ -684,6 +711,17 @@ def _still_working(db: Session, state: _Run, *, closing: bool = False) -> AgentR
             submission = _context(db, state).active_submission(run)
         except ToolRefused as exc:
             raise _Ended(exc.words) from None
+        if run.input_digest:
+            actor = db.get_one(User, state.user_id)
+            version = approved_skills(db, state.organisation_id)
+            if (
+                not review.active(run, actor)
+                or version is None
+                or version.id != state.skill_version_id
+                or datetime.now(UTC) - run.requested_at >= RUN_LIMIT
+                or review.generation(db, submission, state.skill_version_id) != run.input_digest
+            ):
+                raise _Ended("Review authority or evidence changed")
         if state.file_only:
             from app.auth.deps import assigned
 
@@ -764,9 +802,19 @@ ENDED = {
 def _end(db: Session, run: AgentRun, ending: Ending, state: _Run | None) -> None:
     """Close the run: its status, cost, steps and stored record; a finished run retires
     the same agent's earlier findings (kept)."""
-    if state and state.file_only and ending.status == "finished":
+    if state and state.responses and ending.status == "finished":
         try:
             _still_working(db, state, closing=True)
+            if state.file_only and not db.scalar(
+                select(AgentFinding.id)
+                .where(
+                    AgentFinding.run_id == run.id,
+                    AgentFinding.organisation_id == run.organisation_id,
+                    AgentFinding.evidence == Evidence.VERIFIED,
+                )
+                .limit(1)
+            ):
+                raise _Ended("No supported finding was recorded")
         except _Ended as exc:
             ending = Ending("failed", str(exc), cost=ending.cost)
     status, action = ENDED[ending.status]
@@ -787,7 +835,7 @@ def _end(db: Session, run: AgentRun, ending: Ending, state: _Run | None) -> None
             web.ensure_result(db, run, state.ledger)
         run.record_key = _store(run, state, ending)
         if run.record_key is None:
-            if state.file_only and ended_here:
+            if state.responses and ended_here:
                 run.status, action = ENDED["failed"]
             # Said on the run, never silent: its events could not be kept (A19).
             said = (run.failure or "").rstrip(". ")
@@ -805,7 +853,7 @@ def _end(db: Session, run: AgentRun, ending: Ending, state: _Run | None) -> None
     if not ended_here:
         return  # failed already, as left working; its record is kept all the same
     findings.retire_earlier(db, run)
-    if run.status == AgentRunStatus.FINISHED:
+    if run.status == AgentRunStatus.FINISHED and not run.input_digest:
         # The earlier runs' web findings stop being read: a flag that rested on one stops
         # counting and the score follows, by code alone.
         from app.guide import spotting  # the playbook's lane
@@ -821,6 +869,99 @@ def _end(db: Session, run: AgentRun, ending: Ending, state: _Run | None) -> None
     )
 
 
+def review_result(
+    db: Session, submission: Submission, user: User, run_id: uuid.UUID, *, cancel: bool
+) -> None:
+    from app.storage import verified
+
+    run = db.scalar(
+        select(AgentRun)
+        .where(
+            AgentRun.id == run_id,
+            AgentRun.organisation_id == user.organisation_id,
+            AgentRun.submission_id == submission.id,
+        )
+        .with_for_update()
+    )
+    if not run or not run.input_digest:
+        raise Refused("Review not available")
+    if cancel:
+        if run.status != AgentRunStatus.WORKING:
+            raise Refused("This run already ended")
+        run.status = AgentRunStatus.FAILED
+        run.failure = "A person stopped this review"
+        run.finished_at = datetime.now(UTC)
+        review.release(run.id)
+    else:
+        latest = db.scalar(
+            select(AgentRun.id)
+            .where(
+                AgentRun.organisation_id == run.organisation_id,
+                AgentRun.submission_id == submission.id,
+                AgentRun.agent == run.agent,
+                AgentRun.accepted_at.is_not(None),
+                AgentRun.requested_at >= run.requested_at,
+            )
+            .limit(1)
+        )
+        version = approved_skills(db, run.organisation_id)
+        if (
+            run.status != AgentRunStatus.FINISHED
+            or latest
+            or not run.record_key
+            or not run.record_digest
+            or not version
+            or version.id != run.skill_version_id
+            or review.generation(db, submission, version.id) != run.input_digest
+        ):
+            raise Refused("The review is incomplete, superseded or out of date")
+        evidence = list(
+            db.scalars(
+                select(AgentFinding)
+                .where(
+                    AgentFinding.organisation_id == run.organisation_id,
+                    AgentFinding.submission_id == submission.id,
+                    AgentFinding.run_id == run.id,
+                )
+                .with_for_update()
+            )
+        )
+        if not evidence or any(
+            row.evidence != Evidence.VERIFIED
+            or row.stale_since
+            or row.hidden
+            or row.line not in kinds.lines_for(run.agent, submission.lines)
+            or findings.DECIDING.search(row.statement)
+            or len({json.dumps(side.get("source"), sort_keys=True) for side in row.sides}) < 2
+            for row in evidence
+        ):
+            raise Refused(
+                "Every finding needs two verified sources, a requested line and a neutral statement"
+            )
+        try:
+            record = json.loads(verified(get_store(), run.record_key, run.record_digest))
+            if record.get("run_id") != str(run.id) or record.get("status") != "finished":
+                raise ValueError
+        except Exception:
+            raise Refused("The record of this review could not be verified") from None
+        run.accepted_by = user.id
+        run.accepted_at = datetime.now(UTC)
+        for item in evidence:
+            item.is_current = True
+        findings.retire_earlier(db, run)
+    activity.record(
+        db,
+        organisation_id=run.organisation_id,
+        submission_id=run.submission_id,
+        user=user,
+        action="agent.cancelled" if cancel else "agent.accepted",
+        subject_type="agent_run",
+        subject_id=run.id,
+        summary="Stopped a review" if cancel else "Accepted the reviewed evidence",
+    )
+    db.flush()
+
+
 def record_key_for(organisation_id: uuid.UUID, run_id: uuid.UUID) -> str:
     """Where a run's record is stored: fixed by the run, so a deletion finds it even
     before `record_key` is written, or when the close that would write it failed."""
@@ -828,7 +969,7 @@ def record_key_for(organisation_id: uuid.UUID, run_id: uuid.UUID) -> str:
 
 
 def _store(run: AgentRun, state: _Run, ending: Ending) -> str | None:
-    """Every raw event and what each tool returned, written once (A19)."""
+    """Keep failed stateless runs free of the evidence they could no longer use."""
     key = record_key_for(run.organisation_id, run.id)
     record = {
         "run_id": str(run.id),
@@ -842,6 +983,8 @@ def _store(run: AgentRun, state: _Run, ending: Ending) -> str | None:
         ],
         "web": {"searches": state.ledger.searches, "reads": state.ledger.reads},
     }
+    if run.input_digest and run.status != AgentRunStatus.FINISHED:
+        record = {"run_id": str(run.id), "status": str(run.status), "answers": {}, "events": []}
     data = json.dumps(record, default=str).encode()
     for attempt in range(STORE_ATTEMPTS):
         try:

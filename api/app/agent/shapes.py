@@ -96,6 +96,8 @@ class RunOut(BaseModel):
     skill_files_version: int | None
     definition: dict[str, Any] | None
     is_current: bool
+    needs_review: bool
+    can_stop: bool
     findings: list[AgentFindingOut]
     web_findings: list[WebFindingOut]
     web_answers: list[WebAnswerOut]
@@ -296,8 +298,10 @@ def view(db: Session, user: User, submission: Submission) -> AgentViewOut:
     current_runs = {
         run.id
         for run in runs
-        if not any(
-            other.agent == run.agent
+        if (not run.input_digest or run.accepted_at)
+        and not any(
+            (not other.input_digest or other.accepted_at)
+            and other.agent == run.agent
             and other.requested_at > run.requested_at
             and other.status == AgentRunStatus.FINISHED
             for other in runs
@@ -391,6 +395,10 @@ def _run_out(
             "platform_version": definition.remote_agent_version,
         },
         is_current=is_current,
+        needs_review=bool(
+            run.input_digest and run.status == AgentRunStatus.FINISHED and not run.accepted_at
+        ),
+        can_stop=bool(run.input_digest and run.status == AgentRunStatus.WORKING),
         findings=[finding_out(f, mine, people) for f in mine_findings],
         web_findings=[_web_out(f) for f in web_findings],
         web_answers=[

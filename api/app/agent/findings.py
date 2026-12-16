@@ -79,6 +79,7 @@ def record(
         run_id=run.id,
         submission_id=run.submission_id,
         kind=kind,
+        is_current=run.input_digest is None,
         line=line,
         field=field,
         sides=[side.stored() for side in sides],
@@ -111,7 +112,7 @@ def retire_earlier(db: Session, run: AgentRun) -> int:
     """A run that finished retires the findings of the same agent's earlier runs on the
     submission; they are kept (A16, amendment point 2). A run that failed or stopped at
     its cap retires nothing."""
-    if run.status != AgentRunStatus.FINISHED:
+    if run.status != AgentRunStatus.FINISHED or (run.input_digest and not run.accepted_at):
         return 0
     earlier = select(AgentRun.id).where(
         AgentRun.submission_id == run.submission_id,

@@ -260,6 +260,12 @@ def check(number: int, count: int) -> dict[str, Any]:
     )
 
 
+def supported(line: str) -> dict[str, Any]:
+    finding = check(6, 19)
+    finding["arguments"] = json.dumps(json.loads(finding["arguments"]) | {"line": line})
+    return finding
+
+
 REVIEW = [
     response(*FIRST["output"], call("list_documents", 9)),
     response(
@@ -379,18 +385,32 @@ def test_reuse_failure_and_switch(
         work.execute(run.id, runner, sessions)
         return run
 
-    azure.turns = iter([*REVIEW, FIRST, SECOND | {"usage": None}, response(DONE)])
+    confirmed = [
+        *REVIEW[:2],
+        response(supported("commercial_auto"), call("start_playbook_reading", 8)),
+        response(DONE),
+    ]
+    azure.turns = iter([*confirmed, *REVIEW, FIRST, SECOND | {"usage": None}, response(DONE)])
+    accepted = execute(work.get_runner())
+    work.review_result(db, mixed, user, accepted.id, cancel=False)
+    assert accepted.accepted_by == user.id
     finished = execute(work.get_runner())
+    with pytest.raises(work.Refused, match="verified"):
+        work.review_result(db, mixed, user, finished.id, cancel=False)
     assert finished.status == AgentRunStatus.FINISHED, finished.failure
     failed = execute(work.get_runner())
     assert failed.status == AgentRunStatus.FAILED and failed.list_cost is None
     assert failed.definition_id == finished.definition_id
     assert execute(work.get_runner()).status == AgentRunStatus.FAILED
+    assert db.scalar(
+        select(AgentFinding).where(AgentFinding.run_id == accepted.id, AgentFinding.is_current)
+    )
+    assert not db.scalar(
+        select(AgentFinding).where(AgentFinding.run_id == finished.id, AgentFinding.is_current)
+    )
     assert (
         db.scalar(
-            select(func.count())
-            .select_from(AgentFinding)
-            .where(AgentFinding.run_id == finished.id, AgentFinding.is_current)
+            select(func.count()).select_from(AgentFinding).where(AgentFinding.run_id == finished.id)
         )
         == 2
     )
@@ -400,7 +420,9 @@ def test_reuse_failure_and_switch(
     assert db.get_one(AgentDefinition, switched.definition_id).remote_environment_id != HOST
 
 
-@pytest.mark.parametrize("change", ["inactive", "stage", "lines", "ended"])
+@pytest.mark.parametrize(
+    "change", ["inactive", "stage", "lines", "ended", "document", "skill", "page"]
+)
 def test_lost_access_between_turns(
     azure: LocalAzure,
     db: Session,
@@ -415,6 +437,12 @@ def test_lost_access_between_turns(
     def revoke() -> dict[str, Any]:
         if change == "inactive":
             user.is_active = False
+        elif change == "document":
+            mixed.documents[0].sha256 = "0" * 64
+        elif change == "page":
+            mixed.documents[0].pages[0].text = "Replacement"
+        elif change == "skill":
+            skill_files(db, number=9)
         elif change == "stage":
             mixed.stage = Stage.DECLINED
         elif change == "lines":
@@ -674,6 +702,30 @@ def test_workspace_file_review(
     assert "not_found" in audit["answers"]["c7"]["text"]
     assert "verified" in audit["answers"]["c6"]["text"]
     assert audit["events"][0]["snapshot"] == approved.model
+    with pytest.raises(work.Refused, match="verified"):
+        work.review_result(db, item, user, finished.id, cancel=False)
+    assert not db.scalar(
+        select(AgentFinding).where(AgentFinding.run_id == finished.id, AgentFinding.is_current)
+    )
+    clean = [*good[:2], response(supported(line), call("get_playbook_flags", 8)), response(DONE)]
+    clean_run = run(*clean)
+    assert not clean_run.accepted_at and clean_run.record_key
+    with monkeypatch.context() as patch:
+        patch.setattr(store, "get", lambda _: b"altered")
+        with pytest.raises(work.Refused, match="verified"):
+            work.review_result(db, item, user, clean_run.id, cancel=False)
+    work.review_result(db, item, user, clean_run.id, cancel=False)
+    assert clean_run.accepted_at and clean_run.accepted_by == user.id
+    empty = run(*good[:2], response(call("get_playbook_flags", 8)), response(DONE))
+    assert empty.status == AgentRunStatus.FAILED and empty.record_key
+    assert not json.loads(store.get(empty.record_key))["events"]
+    with pytest.raises(work.Refused):
+        work.review_result(db, item, user, empty.id, cancel=False)
+    [stopped] = work.start(db, item, user).runs
+    work.review_result(db, item, user, stopped.id, cancel=True)
+    requests.clear()
+    work.execute(stopped.id, work.get_runner(), sessions)
+    assert stopped.status == AgentRunStatus.FAILED and not requests
     incomplete = run(
         good[0],
         response(*good[1]["output"][:2]),
@@ -716,12 +768,73 @@ def test_workspace_file_review(
     assert failure.status == AgentRunStatus.FAILED and failure.record_key is None
     assert (
         db.scalar(
-            select(func.count())
-            .select_from(AgentFinding)
-            .where(AgentFinding.run_id == finished.id, AgentFinding.is_current)
+            select(func.count()).select_from(AgentFinding).where(AgentFinding.run_id == finished.id)
         )
         == 2
+    )
+    assert db.scalar(
+        select(AgentFinding).where(AgentFinding.run_id == clean_run.id, AgentFinding.is_current)
     )
     mixed = replay_submission(db, lines=("property", "commercial_auto"))
     with pytest.raises(work.Refused):
         work.start(db, mixed, user)
+
+
+def test_delegation_and_daily_reservation(
+    azure: LocalAzure,
+    db: Session,
+    mixed: Submission,
+    person: Callable[[RoleKey], User],
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    from app import assurance
+    from app.agent import review
+    from app.auth import tokens
+    from app.installation.base import Refused
+    from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PrivateKey
+
+    user = person(RoleKey.UNDERWRITER)
+    user.external_subject = "test:actor"
+    started = work.start(db, mixed, user)
+    first, second = started.runs
+    assert first.input_digest
+    with pytest.raises(Refused):
+        review.reserve(db, user.organisation_id, Decimal("1"))
+    work.review_result(db, mixed, user, second.id, cancel=True)
+    second.list_cost = None
+    db.flush()
+    review.reserve(db, user.organisation_id, Decimal("1"))
+    with pytest.raises(Refused):
+        review.reserve(db, user.organisation_id, review.DAILY - first.run_cap)
+    cfg = get_settings()
+    monkeypatch.setattr(cfg, "auth_mode", "databricks")
+    monkeypatch.setattr(cfg, "installed_org", str(user.organisation_id))
+    token, _ = tokens.issue_token(user.id, user.organisation_id)
+    delegated = True
+    db.info.update(caller_session=token, caller_check=lambda: delegated)
+    with pytest.raises(Refused):
+        review.bind(db, first, user, "local")
+    keys = {owner: Ed25519PrivateKey.generate() for owner in ("custody", "data")}
+    monkeypatch.setenv(
+        "WORKBENCH_TRUST",
+        json.dumps({k: key.public_key().public_bytes_raw().hex() for k, key in keys.items()}),
+    )
+    proof: dict[str, Any] = {
+        "purpose": "uw-workbench-v1",
+        "scope": review.scope(first, user, "local"),
+        "expires": int(time.time()) + 60,
+        "owners": list(keys),
+    }
+    proof["signatures"] = {k: key.sign(assurance.canonical(proof)).hex() for k, key in keys.items()}
+    db.info["review_approval"] = json.dumps(proof)
+    with pytest.raises(Refused):
+        review.bind(db, first, user, "different")
+    review.bind(db, first, user, "local")
+    assert review.active(first, user)
+    delegated = False
+    assert not review.active(first, user)
+    delegated = True
+    tokens.revoke(token)
+    assert not review.active(first, user)
+    review.release(first.id)
+    assert not azure.sent
