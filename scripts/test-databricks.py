@@ -607,6 +607,9 @@ def exercise(state, kit, python):
             request("/api/me", {**other_user, "X-Forwarded-Access-Token": "457"}, method="GET")[0]
             == 401
         )
+        assert request("/api/me/export", other_user)[0] == 403
+        assert request("/api/me/export", supervisor)[0] == 204
+        assert admin("select count(*) from activity_event where action='export.authorized'") == "1"
         assert request("/api/auth/logout", other_user)[0] == 204
         assert request("/api/me", other_user, method="GET")[0] == 401
         print("Case separation, substituted identity and logout passed")

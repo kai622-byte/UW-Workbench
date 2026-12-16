@@ -343,10 +343,7 @@ export function ExportButton({
   const run = useMutation({
     mutationFn: async () => {
       const token = session.token;
-      if (installed) {
-        const user = await api.me();
-        if (!user.permissions.includes("submission:assign")) throw new Error("Export is restricted.");
-      }
+      if (installed) await api.authorizeExport();
       const rows = await load();
       if (token !== session.token) throw new Error("Session ended");
       const text = rows.map((row) => row.map(csvCell).join(",")).join("\r\n");

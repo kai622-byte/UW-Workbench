@@ -2,13 +2,15 @@
 
 from __future__ import annotations
 
+from typing import Annotated
 from uuid import UUID
 
-from fastapi import APIRouter, HTTPException, Request, status
+from fastapi import APIRouter, Depends, HTTPException, Request, status
 from sqlalchemy import select
 
-from app.auth.deps import CurrentUser, DbSession, assigned, gateway_subject
-from app.auth.permissions import permissions_for
+from app import activity
+from app.auth.deps import CurrentUser, DbSession, assigned, gateway_subject, require
+from app.auth.permissions import Permission, permissions_for
 from app.auth.tokens import issue_token, revoke
 from app.config import get_settings
 from app.models import Organisation, User
@@ -70,6 +72,22 @@ def installed_login(request: Request, db: DbSession) -> TokenResponse:
 @router.post("/auth/logout", status_code=204)
 def logout(request: Request, user: CurrentUser) -> None:
     revoke(request.headers["X-Workbench-Session"])
+
+
+@router.post("/me/export", status_code=204)
+def authorize_export(
+    db: DbSession, user: Annotated[User, Depends(require(Permission.SUBMISSION_ASSIGN))]
+) -> None:
+    activity.record(
+        db,
+        organisation_id=user.organisation_id,
+        user=user,
+        subject_type="user",
+        subject_id=user.id,
+        action="export.authorized",
+        summary="Authorised a table export",
+    )
+    db.commit()
 
 
 @router.get("/me")

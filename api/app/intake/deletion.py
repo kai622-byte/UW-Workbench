@@ -176,19 +176,28 @@ def delete_email(db: Session, email: InboundEmail, user: User, reason: str) -> l
                 .with_for_update()
             )
         )
-        if db.scalar(
-            select(Outcome.id)
-            .where(Outcome.organisation_id == org, Outcome.submission_id.in_(opened))
-            .limit(1)
-        ) or db.scalar(
-            select(InboundEmail.id)
-            .where(
-                InboundEmail.organisation_id == org,
-                InboundEmail.id.in_(removal.other_email_ids),
-                InboundEmail.retention_hold,
+        # A hold on another uploader's follow-up must protect it even if the
+        # request is scoped to the current person's own inbox.
+        mail = InboundEmail.__table__.alias()
+        held = list(
+            db.scalars(
+                select(mail.c.retention_hold)
+                .where(
+                    mail.c.organisation_id == org,
+                    mail.c.id.in_(removal.other_email_ids),
+                )
+                .order_by(mail.c.id)
+                .with_for_update()
             )
-            .with_for_update()
-            .limit(1)
+        )
+        if (
+            len(held) != len(removal.other_email_ids)
+            or any(held)
+            or db.scalar(
+                select(Outcome.id)
+                .where(Outcome.organisation_id == org, Outcome.submission_id.in_(opened))
+                .limit(1)
+            )
         ):
             raise Protected("This deletion would remove protected records")
     own_documents = {d.id for d in removal.documents}
@@ -276,7 +285,7 @@ def delete_email(db: Session, email: InboundEmail, user: User, reason: str) -> l
     erasure.enqueue(db, org, email.id, "prefix", email_prefix(org, email.id))
     # Database cascades remove each submission's records, facts, documents and runs.
     insured_ids = {s.insured_id for s in removal.opened}
-    db.execute(delete(Fact).where(Fact.document_id.in_(own_documents)))
+    db.execute(delete(Fact).where(Fact.organisation_id == org, Fact.document_id.in_(own_documents)))
     db.execute(
         delete(Submission).where(Submission.organisation_id == org, Submission.id.in_(opened))
     )
@@ -284,14 +293,19 @@ def delete_email(db: Session, email: InboundEmail, user: User, reason: str) -> l
         delete(Document).where(Document.organisation_id == org, Document.id.in_(own_documents))
     )
     for insured_id in insured_ids:
+        cases = Submission.__table__.alias()
         in_use = db.scalar(
-            select(func.count()).select_from(Submission).where(Submission.insured_id == insured_id)
+            select(func.count())
+            .select_from(cases)
+            .where(cases.c.organisation_id == org, cases.c.insured_id == insured_id)
         )
         if not in_use:
-            db.execute(delete(Insured).where(Insured.id == insured_id))
+            db.execute(
+                delete(Insured).where(Insured.organisation_id == org, Insured.id == insured_id)
+            )
     db.execute(
         update(InboundEmail)
-        .where(InboundEmail.id.in_(removal.other_email_ids))
+        .where(InboundEmail.organisation_id == org, InboundEmail.id.in_(removal.other_email_ids))
         .values(
             status=EmailStatus.NEEDS_REVIEW,
             attention=[
