@@ -63,8 +63,8 @@ def _extract(filename: str, content_type: str, data: bytes) -> list[str]:
             ):
                 pages.append("")
             return pages
-    except Exception as exc:  # pypdf and openpyxl raise many kinds for a damaged file
-        log.warning("could not read text from %s: %s", filename, exc)
+    except Exception:  # pypdf and openpyxl raise many kinds for a damaged file
+        log.warning("A document could not be read")
         return []
     if content_type.startswith("text/"):
         try:

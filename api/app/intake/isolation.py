@@ -133,6 +133,10 @@ def _process(kind: str, raw: bytes, name: str, media: str) -> Any:
         for attachment in result["attachments"]:
             attachment["data"] = base64.b64encode(attachment["data"]).decode()
         return result
+    if kind == "coverage":
+        from app.intake.coverage import inspect_source
+
+        return inspect_source(name, media, raw)
     if kind == "pages":
         from app.intake.text import _extract, is_pdf, is_spreadsheet
 

@@ -22,6 +22,19 @@ export interface ExtractionRun {
   confidence: string | null;
   low_confidence_count: number;
 }
+export interface ReadingCoverage {
+  source: string;
+  unit: "page" | "sheet" | "file";
+  complete: boolean;
+  portions: {
+    number: number | null;
+    through: number | null;
+    status: "read" | "empty" | "skipped" | "failed" | "unsupported" | "partial" | "truncated";
+    cells: string[];
+    missing: number;
+  }[];
+}
+
 export interface DocumentInfo {
   id: string;
   filename: string;
@@ -250,6 +263,7 @@ export const intakeApi = {
   documents: (submissionId: string) =>
     request<DocumentInfo[]>(`/submissions/${submissionId}/documents`),
   documentContent: (id: string) => download(`/documents/${id}/content`),
+  documentCoverage: (id: string) => request<ReadingCoverage>(`/documents/${id}/coverage`),
   documentSheets: (id: string) => request<Sheet[]>(`/documents/${id}/sheets`),
   setDocumentType: (id: string, type: DocumentType) =>
     post<DocumentInfo>(`/documents/${id}/type`, { type }),

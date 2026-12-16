@@ -172,14 +172,13 @@ def _eligible(
     if get_settings().auth_mode in ("databricks", "gateway") and get_settings().installed_org:
         from app.clearance.engine import missing_minimum
         from app.enums import RunStatus
+        from app.intake import coverage
         from app.intake.extraction_runs import is_extractable, latest_run
 
         if not submission.assigned_underwriter_id or missing_minimum(db, submission):
             raise Refused("Assign this file and complete the clearance information first")
         if not submission.documents or any(
-            not doc.page_count
-            or len(doc.pages) != doc.page_count
-            or any(not page.text.strip() for page in doc.pages)
+            not coverage.report(doc).complete
             or (
                 is_extractable(doc)
                 and (
@@ -720,28 +719,35 @@ def _answer(sessions: Sessions, state: _Run, call: ToolCall) -> ToolAnswer:
     return ToolAnswer(answer.text, answer.is_error)
 
 
-def _read_file(submission: Submission, ledger: Ledger) -> bool:
+def _require_file(submission: Submission, ledger: Ledger) -> None:
+    from app.intake.text import is_spreadsheet
+
+    invalid = "The review did not cover the submitted sources"
     expected: dict[uuid.UUID | None, int] = {}
     if submission.originating_email:
         expected[None] = 1
     for document in submission.documents:
         if document.organisation_id != submission.organisation_id or not document.page_count:
-            return False
+            raise _Ended(invalid)
         expected[document.id] = document.page_count
     seen: dict[uuid.UUID | None, set[int]] = {}
     for (ref, page), words in ledger.pages.items():
         entry = ledger.get(ref)
         if not entry or entry.kind != "document" or not words.strip():
-            return False
+            raise _Ended(invalid)
         seen.setdefault(entry.record_id, set()).add(page)
-    return (
-        bool(expected)
-        and seen.keys() == expected.keys()
-        and all(
-            len(seen[key]) == count and min(seen[key]) == 1 and max(seen[key]) == count
-            for key, count in expected.items()
-        )
-    )
+    sheets = {d.id for d in submission.documents if is_spreadsheet(d.filename)}
+    for key, count in expected.items():
+        pages = seen.get(key, set())
+        for number in range(1, count + 1):
+            if number not in pages:
+                part = "sheet" if key in sheets else "page"
+                source = str(key) if key else "the original email"
+                raise _Ended(f"The review skipped {part} {number} of {source}")
+        if len(pages) != count:
+            raise _Ended(invalid)
+    if not expected or seen.keys() != expected.keys():
+        raise _Ended(invalid)
 
 
 def _still_working(db: Session, state: _Run, *, closing: bool = False) -> AgentRun:
@@ -782,8 +788,8 @@ def _still_working(db: Session, state: _Run, *, closing: bool = False) -> AgentR
                 or agent_settings.read(db, state.organisation_id).web_enabled
             ):
                 raise _Ended("The file review scope or approved skills changed")
-            if closing and not _read_file(submission, state.ledger):
-                raise _Ended("The agent did not read every page of the submission")
+            if closing:
+                _require_file(submission, state.ledger)
         if tuple(kinds.lines_for(state.agent, submission.lines)) != state.lines:
             raise _Ended("The requested lines changed during the review")
         return run

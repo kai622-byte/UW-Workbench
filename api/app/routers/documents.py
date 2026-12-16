@@ -12,7 +12,7 @@ from sqlalchemy.orm import Session
 from app import storage
 from app.auth.deps import DbSession, require
 from app.auth.permissions import Permission
-from app.intake import pipeline, shapes, text
+from app.intake import coverage, pipeline, shapes, text
 from app.intake.extraction_runs import is_extractable
 from app.intake.jobs import IntakeScheduler
 from app.models import Document, Submission, User
@@ -56,6 +56,11 @@ def list_documents(db: DbSession, user: Reader, submission_id: uuid.UUID) -> lis
 @router.get("/documents/{document_id}")
 def get_document(db: DbSession, user: Reader, document_id: uuid.UUID) -> DocumentOut:
     return shapes.document_out(_get_document(db, user, document_id))
+
+
+@router.get("/documents/{document_id}/coverage")
+def reading_coverage(db: DbSession, user: Reader, document_id: uuid.UUID) -> coverage.Coverage:
+    return coverage.report(_get_document(db, user, document_id))
 
 
 @router.get("/documents/{document_id}/content")
