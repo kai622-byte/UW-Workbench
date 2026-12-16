@@ -27,6 +27,7 @@ ROWS = [
     ("GET", "/api/agent/settings", P.CONFIG_READ, READERS),
     ("PUT", "/api/agent/settings", P.CONFIG_EDIT, EDITORS),
     ("GET", AGENT, P.SUBMISSION_READ, EVERYONE),
+    ("GET", f"{AGENT}/review-scope", P.AGENT_RUN, RUNNERS, ("run_agent", True)),
     ("POST", f"{AGENT}/runs/{{run_id}}/review", P.AGENT_RUN, RUNNERS, ("run_agent", True)),
     ("POST", f"{AGENT}/runs", P.AGENT_RUN, RUNNERS, ("run_agent", True)),
     (

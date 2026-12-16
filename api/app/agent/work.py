@@ -147,12 +147,9 @@ def approved_skills(db: Session, organisation_id: uuid.UUID) -> ConfigVersion | 
     return found
 
 
-def start(
-    db: Session, submission: Submission, user: User, agent: AgentKind | None = None
-) -> Started:
-    """Start each agent the lines call for that is not working (or the one named). Whole
-    refusals raise `Refused`; where some can start, the rest are listed with why."""
-    reap(db, submission.organisation_id)
+def _eligible(
+    db: Session, submission: Submission, agent: AgentKind | None
+) -> tuple[ConfigVersion, Runner, list[AgentKind], Decimal]:
     version = approved_skills(db, submission.organisation_id)
     if version is None:
         raise Refused(NO_SKILLS)
@@ -172,7 +169,57 @@ def start(
     settings = agent_settings.read(db, submission.organisation_id)
     if isinstance(runner, foundry.FoundryRunner) and settings.web_enabled:
         raise Refused(foundry.WEB_UNSUPPORTED)
-    cap = settings.run_cap
+    if get_settings().auth_mode in ("databricks", "gateway") and get_settings().installed_org:
+        from app.clearance.engine import missing_minimum
+        from app.enums import RunStatus
+        from app.intake.extraction_runs import is_extractable, latest_run
+
+        if not submission.assigned_underwriter_id or missing_minimum(db, submission):
+            raise Refused("Assign this file and complete the clearance information first")
+        if not submission.documents or any(
+            not doc.page_count
+            or len(doc.pages) != doc.page_count
+            or any(not page.text.strip() for page in doc.pages)
+            or (
+                is_extractable(doc)
+                and (
+                    not (last := latest_run(doc))
+                    or last.status != RunStatus.SUCCEEDED
+                    or not last.value_count
+                )
+            )
+            for doc in submission.documents
+        ):
+            raise Refused("Complete the document reading before requesting a review")
+    return version, runner, wanted, settings.run_cap
+
+
+def requested_scope(db: Session, submission: Submission, user: User) -> dict[str, Any]:
+    """An unsigned request for independent approval. Recomputed and verified on actual start."""
+    if get_settings().auth_mode not in ("databricks", "gateway"):
+        raise Refused("No workspace review integration")
+    version, runner, wanted, cap = _eligible(db, submission, None)
+    if not isinstance(runner, foundry.FoundryRunner) or not runner.file_only or len(wanted) != 1:
+        raise Refused("A single supported file review is required")
+    if working(db, submission.id, wanted[0]):
+        raise Refused("This review is already running")
+    candidate = AgentRun(
+        organisation_id=submission.organisation_id,
+        submission_id=submission.id,
+        agent=wanted[0],
+        run_cap=cap,
+        input_digest=review.generation(db, submission, version.id),
+    )
+    return review.scope(candidate, user, f"{runner.host}/{runner.model}")
+
+
+def start(
+    db: Session, submission: Submission, user: User, agent: AgentKind | None = None
+) -> Started:
+    """Start each agent the lines call for that is not working (or the one named). Whole
+    refusals raise `Refused`; where some can start, the rest are listed with why."""
+    reap(db, submission.organisation_id)
+    version, runner, wanted, cap = _eligible(db, submission, agent)
     if get_settings().installed_org:
         try:
             review.reserve(db, submission.organisation_id, cap * len(wanted))

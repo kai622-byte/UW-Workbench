@@ -166,6 +166,7 @@ class Profile(Record):
             tick_on_schedule=self.tick,
             model_route="foundry-gpt",
             agent_runner="foundry-gpt",
+            extraction_provider_submission_documents="application-cells" if c else "builtin",
             **options,
         )
         check_connections(settings)

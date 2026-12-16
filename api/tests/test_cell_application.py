@@ -11,7 +11,7 @@ from app.extraction.interface import PageText, ProviderUnavailable, StoredDocume
 from app.intake import checks
 from openpyxl import Workbook
 
-ROWS = [
+ROWS: list[tuple[str, ...]] = [
     ("Field", "Value"),
     ("insured.legal_name", "Acorn Relay"),
     ("insured.street", "23 Acorn Grove"),

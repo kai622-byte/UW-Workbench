@@ -112,6 +112,7 @@ class AgentSectionOut(BaseModel):
 
 
 class AgentViewOut(BaseModel):
+    submission_version: int
     agents: list[AgentSectionOut]
     has_runs: bool
     not_available_steps: list[int]
@@ -323,6 +324,7 @@ def view(db: Session, user: User, submission: Submission) -> AgentViewOut:
             )
         section.runs.append(_run_out(db, run, found, mine, people, run.id in current_runs))
     return AgentViewOut(
+        submission_version=submission.version,
         agents=list(sections.values()),
         has_runs=bool(runs),
         not_available_steps=list(steps.NOT_AVAILABLE),

@@ -4,7 +4,7 @@ runs and findings, start a run, hide or show a finding of the agent's."""
 from __future__ import annotations
 
 import uuid
-from typing import Annotated, Literal
+from typing import Annotated, Any, Literal
 
 from fastapi import APIRouter, Depends, HTTPException, status
 from pydantic import BaseModel
@@ -39,6 +39,15 @@ def agent_view(db: DbSession, user: Reader, submission_id: uuid.UUID) -> shapes.
     # is never left waiting on it (amendment point 4).
     work.reap(db, submission.organisation_id)
     return shapes.view(db, user, submission)
+
+
+@router.get(f"{SUBMISSION}/agent/review-scope")
+def review_scope(db: DbSession, user: Runner, submission_id: uuid.UUID) -> dict[str, Any]:
+    submission = submission_for(db, user, submission_id, actions.RUN_AGENT)
+    try:
+        return work.requested_scope(db, submission, user)
+    except work.Refused as exc:
+        raise conflict(exc) from None
 
 
 @router.post(f"{SUBMISSION}/agent/runs", status_code=status.HTTP_202_ACCEPTED)
