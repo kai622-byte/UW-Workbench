@@ -72,10 +72,15 @@ class BlobStore:
     def delete(self, key: str) -> None:
         with contextlib.suppress(ResourceNotFoundError):
             self._container.delete_blob(key, delete_snapshots="include")
+        if self._container.get_blob_client(key).exists():
+            raise ValueError("Could not verify removal of the original")
 
     def delete_prefix(self, prefix: str) -> None:
-        for name in self._container.list_blob_names(name_starts_with=_checked_prefix(prefix)):
+        names = list(self._container.list_blob_names(name_starts_with=_checked_prefix(prefix)))
+        for name in names:
             self.delete(name)
+        if any(self._container.list_blob_names(name_starts_with=prefix)):
+            raise ValueError("The email folder still contains objects")
 
 
 class LocalStore:

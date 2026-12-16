@@ -140,6 +140,7 @@ def test_volume_confines_originals_and_deletes_only_one_email() -> None:
     folder = f"{t.organisation}/emails/{uuid4()}/"
     files: dict[str, bytes] = {}
     registered = str(t.volume_id)
+    retained = False
 
     def respond(req: httpx.Request) -> httpx.Response:
         if req.url.path == "/oidc/v1/token":
@@ -178,8 +179,11 @@ def test_volume_confines_originals_and_deletes_only_one_email() -> None:
                 return httpx.Response(409)
             files[key] = req.content
             return httpx.Response(204)
+        if key not in files:
+            return httpx.Response(404)
         if req.method == "DELETE":
-            del files[key]
+            if not retained:
+                del files[key]
             return httpx.Response(204)
         return httpx.Response(200, content=files[key])
 
@@ -199,7 +203,12 @@ def test_volume_confines_originals_and_deletes_only_one_email() -> None:
     store.put(folder + "b", b"two", "text/plain")
     other = f"{t.organisation}/emails/{uuid4()}/c"
     store.put(other, b"three", "text/plain")
+    retained = True
+    with pytest.raises(Refused, match="verify removal"):
+        store.delete_prefix(folder)
+    retained = False
     store.delete_prefix(folder)
+    store.delete(folder + "a")
     assert files == {other: b"three"}
     registered = str(uuid4())
     with pytest.raises(Refused):

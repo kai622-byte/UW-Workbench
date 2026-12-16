@@ -63,9 +63,12 @@ class Volume:
         self._create(key, data)
 
     def delete(self, key: str) -> None:
-        result = self.ws.request("DELETE", self._url(self._key(key)))
+        path = self._url(self._key(key))
+        result = self.ws.request("DELETE", path)
         if result.status_code != 404:
             checked(result)
+        if self.ws.request("GET", path).status_code != 404:
+            raise Refused("Could not verify removal of the original.")
 
     def _list(self, folder: str) -> list[tuple[str, bool]]:
         entries = []
@@ -138,6 +141,8 @@ class Volume:
 
         self._registered()
         remove(prefix[:-1], 0)
+        if self._list(prefix[:-1]):
+            raise Refused("The email folder still contains objects.")
 
     def _registered(self) -> None:
         name = self.root.removeprefix("/Volumes/").replace("/", ".")
