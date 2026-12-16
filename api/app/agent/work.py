@@ -497,6 +497,9 @@ def _prepare(
             file_only=definition.version == foundry.FILE_VERSION,
             lines=tuple(kinds.lines_for(run.agent, submission.lines)),
         )
+        if state.file_only:
+            # A failed or revoked file review may leave only its usage and failure receipt.
+            state.ledger.pending = []
         return (
             state,
             definition,
@@ -858,14 +861,8 @@ def _end(db: Session, run: AgentRun, ending: Ending, state: _Run | None) -> None
     if state and state.responses and ending.status == "finished":
         try:
             _still_working(db, state, closing=True)
-            if state.file_only and not db.scalar(
-                select(AgentFinding.id)
-                .where(
-                    AgentFinding.run_id == run.id,
-                    AgentFinding.organisation_id == run.organisation_id,
-                    AgentFinding.evidence == Evidence.VERIFIED,
-                )
-                .limit(1)
+            if state.file_only and not any(
+                row.evidence == Evidence.VERIFIED for row in state.ledger.pending or ()
             ):
                 raise _Ended("No supported finding was recorded")
         except _Ended as exc:
@@ -893,6 +890,9 @@ def _end(db: Session, run: AgentRun, ending: Ending, state: _Run | None) -> None
             # Said on the run, never silent: its events could not be kept (A19).
             said = (run.failure or "").rstrip(". ")
             run.failure = (said + ". " if said else "") + RECORD_NOT_STORED
+        elif run.status == AgentRunStatus.FINISHED:
+            for pending in state.ledger.pending or ():
+                findings.save(db, run, pending, state.model)
         run.steps = steps.steps(
             state.ledger.calls,
             working=False,

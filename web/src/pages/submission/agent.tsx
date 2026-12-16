@@ -404,7 +404,7 @@ function RunNotice({ run, latest }: { run: AgentRun; latest: boolean }) {
   return (
     <Notice kind="failed" role={latest ? "alert" : undefined}>
       {sentence(run.failure ?? STATUS_WORDS[run.status])}
-      {ended && " What it wrote before is kept."}
+      {ended && run.findings.length > 0 && " Its earlier findings are kept."}
     </Notice>
   );
 }

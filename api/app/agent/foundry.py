@@ -369,7 +369,9 @@ class FoundryRunner:
             message = str(exc)
             if self.file_only:
                 print('{"event":"review_failed"}', flush=True)
-                message = message.replace("Foundry", "The model endpoint")
+                message = message.replace("The Foundry", "Foundry").replace(
+                    "Foundry", "The model endpoint"
+                )
             return Ending("failed", message, cost=cost)
 
 

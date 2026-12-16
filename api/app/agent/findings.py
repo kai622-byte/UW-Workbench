@@ -89,6 +89,14 @@ def record(
         if any(side.source.get("changed_since_read") for side in sides)
         else None,
     )
+    if ledger.pending is not None:
+        ledger.pending.append(finding)
+    else:
+        save(db, run, finding, model)
+    return finding, sides
+
+
+def save(db: Session, run: AgentRun, finding: AgentFinding, model: str) -> None:
     db.add(finding)
     db.flush()
     activity.record(
@@ -99,13 +107,13 @@ def record(
         subject_id=finding.id,
         submission_id=run.submission_id,
         summary=(
-            f"The {run.agent} agent recorded a finding ({kind.value}, {finding.evidence.value})"
+            f"The {run.agent} agent recorded a finding "
+            f"({finding.kind.value}, {finding.evidence.value})"
         ),
         actor_type=ActorType.MODEL,
         actor_label=model[:100],
         details={"run_id": str(run.id), "started_by": str(run.requested_by_user_id)},
     )
-    return finding, sides
 
 
 def retire_earlier(db: Session, run: AgentRun) -> int:
