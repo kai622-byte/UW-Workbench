@@ -108,11 +108,20 @@ def upgrade() -> None:
 
 
 def downgrade() -> None:
+    if not op.get_context().config.attributes.get("reset_synthetic"):
+        op.execute("""
+            DO $$ BEGIN
+              IF EXISTS (SELECT FROM erasure)
+                OR EXISTS (SELECT FROM agent_run WHERE input_digest IS NOT NULL OR accepted_at IS NOT NULL OR record_digest IS NOT NULL)
+              THEN RAISE EXCEPTION 'Restore a matched backup and reconcile erasures before rollback';
+              END IF;
+            END $$
+        """)
     op.execute("""
         DO $$ BEGIN
-          IF EXISTS (SELECT FROM erasure) OR EXISTS (SELECT FROM inbound_email WHERE retention_hold)
-             OR EXISTS (SELECT FROM agent_run WHERE input_digest IS NOT NULL OR accepted_at IS NOT NULL OR record_digest IS NOT NULL)
-          THEN RAISE EXCEPTION 'Restore a matched backup and reconcile erasures before rollback';
+          IF EXISTS (SELECT FROM erasure WHERE completed_at IS NULL)
+              OR EXISTS (SELECT FROM inbound_email WHERE retention_hold)
+          THEN RAISE EXCEPTION 'Unresolved erasures or holds prevent rollback';
           END IF;
         END $$;
         DROP TRIGGER check_email_redaction ON public.activity_event;

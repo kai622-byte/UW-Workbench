@@ -3,6 +3,7 @@ from __future__ import annotations
 from collections import Counter
 from typing import Any
 
+import pytest
 from app.enums import DocumentType, OutcomeKind, OutcomeSource, Stage
 from app.models import (
     ActivityEvent,
@@ -16,6 +17,7 @@ from app.models import (
     Location,
     Loss,
     LossPeriod,
+    Organisation,
     Outcome,
     Producer,
     Submission,
@@ -24,6 +26,17 @@ from app.models import (
 from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 from uw_synth import Dataset
+
+
+def test_seed_refuses_a_different_installation(db: Session) -> None:
+    from app.seed.__main__ import check_destination
+
+    check_destination(db.connection())
+    existing = db.scalars(select(Organisation)).one()
+    existing.slug = "installed"
+    db.flush()
+    with pytest.raises(ValueError, match="synthetic"):
+        check_destination(db.connection())
 
 
 def _count(db: Session, model: type) -> int:
