@@ -9,6 +9,8 @@ from app.databricks.workspace import Workspace
 
 
 def authorized(ws: Workspace) -> bool:
+    if ws.backend is None:
+        return False
     from app.databricks import custody
     from app.db import get_engine
 
@@ -56,9 +58,7 @@ class Ingress:
             )(scope, receive, send)
             return
         if path.startswith("/api/"):
-            if self.workspace.backend is not None and not await run_in_threadpool(
-                authorized, self.workspace
-            ):
+            if not await run_in_threadpool(authorized, self.workspace):
                 print('{"event":"recovery_proof_failed"}', flush=True)
                 await JSONResponse(
                     {"detail": "Service unavailable"}, 503, headers={"Cache-Control": "no-store"}

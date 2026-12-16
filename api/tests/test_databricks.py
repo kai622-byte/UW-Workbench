@@ -106,6 +106,9 @@ def test_current_person(client: TestClient, db: Session, monkeypatch: pytest.Mon
         headers={"X-Forwarded-Host": ORIGIN[8:], "Origin": ORIGIN},
     )
     path = "/api/auth/session"
+    assert browser.post(path, headers={USER: "456"}).status_code == 503
+    # This unit isolates caller identity from the separately exercised launch lease.
+    monkeypatch.setattr("app.databricks.server.authorized", lambda received: received is ws)
     for token in ("", "bad", "789", "457"):
         assert (
             browser.post(path, headers={USER: token, "X-Forwarded-User": "456"}).status_code == 401
