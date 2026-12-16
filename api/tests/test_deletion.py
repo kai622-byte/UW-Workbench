@@ -296,7 +296,14 @@ def test_deleting_the_first_email_also_clears_its_follow_ups_documents(
     first, follow_up = inbox.late_pair
     opened = upload(first, who="dexter")
     late = upload(follow_up, who="dexter")
-    late_keys = [d.storage_key for d in db.get_one(InboundEmail, uuid.UUID(late["id"])).documents]
+    later = db.get_one(InboundEmail, uuid.UUID(late["id"]))
+    late_keys = [d.storage_key for d in later.documents]
+    later.retention_hold = True
+    db.commit()
+    assert _delete(client, sign_in("dexter"), opened["id"]).status_code == 409
+    assert all(_stored(k) for k in late_keys)
+    later.retention_hold = False
+    db.commit()
 
     detail = client.get(f"/api/intake/emails/{opened['id']}", headers=sign_in("dexter")).json()
     assert detail["deletion"]["other_emails"] == 1

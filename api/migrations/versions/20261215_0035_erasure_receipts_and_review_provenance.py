@@ -108,7 +108,8 @@ def upgrade() -> None:
 
 
 def downgrade() -> None:
-    if not op.get_context().config.attributes.get("reset_synthetic"):
+    config = op.get_context().config
+    if config is None or not config.attributes.get("reset_synthetic"):
         op.execute("""
             DO $$ BEGIN
               IF EXISTS (SELECT FROM erasure)

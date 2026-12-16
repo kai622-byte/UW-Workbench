@@ -179,13 +179,13 @@ def test_gateway_binds_session_to_tenant_and_person(
     assert client.get("/api/me", headers=both).json()["email"] == user.email
     for key in headers:
         assert client.get("/api/me", headers={**both, key: str(uuid4())}).status_code == 401
-    from app.auth import tokens
+    import time
 
     with monkeypatch.context() as advance:
-        now = tokens.time.monotonic()
-        advance.setattr(tokens.time, "monotonic", lambda: now + 600)
+        now = time.monotonic()
+        advance.setattr(time, "monotonic", lambda: now + 600)
         assert client.get("/api/me", headers=both).status_code == 200
-        advance.setattr(tokens.time, "monotonic", lambda: now + 901)
+        advance.setattr(time, "monotonic", lambda: now + 901)
         assert client.get("/api/me", headers=both).status_code == 401
     fresh = client.post(path, headers=headers).json()["access_token"]
     both = {**headers, SESSION_HEADER: fresh}
