@@ -172,9 +172,16 @@ class Protected(ValueError):
     pass
 
 
-def delete_email(db: Session, email: InboundEmail, user: User, reason: str) -> list[str]:
-    """Delete `email` and what it brought. Returns the storage keys of the files to
-    remove once the transaction has committed."""
+def delete_email(
+    db: Session,
+    email: InboundEmail,
+    user: User,
+    reason: str,
+    *,
+    proof: dict[str, str | None] | None = None,
+) -> list[str]:
+    """Return the storage keys to remove after commit. Only their fingerprints and
+    trusted content hashes go to independent recovery, never the paths."""
     db.refresh(email, with_for_update=True)
     if email.organisation_id != user.organisation_id or email.retention_hold:
         raise Protected("This email cannot be removed")
@@ -225,9 +232,8 @@ def delete_email(db: Session, email: InboundEmail, user: User, reason: str) -> l
             raise Protected("This deletion would remove protected records")
     own_documents = {d.id for d in removal.documents}
     all_documents = own_documents | {d.id for d in removal.other_documents}
-    keys = [email.storage_key] + [
-        d.storage_key for d in [*removal.documents, *removal.other_documents]
-    ]
+    keys: dict[str, str | None] = {email.storage_key: email.sha256}
+    keys.update({d.storage_key: d.sha256 for d in [*removal.documents, *removal.other_documents]})
     removed_facts = set(
         db.scalars(
             select(Fact.id).where(
@@ -287,7 +293,7 @@ def delete_email(db: Session, email: InboundEmail, user: User, reason: str) -> l
 
     # Follow-ups that name a deleted file lose it, before its rows go.
     forgetting.forget(db, org, affected)
-    keys += agent_forgetting.forget(db, org, affected, email_id=email.id)
+    agent_forgetting.forget(db, org, affected, email_id=email.id, digests=keys)
     retained = affected - opened
     web_ids = select(AgentRun.web_result_id).where(
         AgentRun.organisation_id == org, AgentRun.submission_id.in_(retained)
@@ -303,7 +309,7 @@ def delete_email(db: Session, email: InboundEmail, user: User, reason: str) -> l
         db.execute(
             delete(model).where(model.organisation_id == org, model.submission_id.in_(retained))
         )
-    for key in set(keys):
+    for key in keys:
         erasure.enqueue(db, org, email.id, "object", key)
     erasure.enqueue(db, org, email.id, "prefix", email_prefix(org, email.id))
     # Database cascades remove each submission's records, facts, documents and runs.
@@ -346,7 +352,9 @@ def delete_email(db: Session, email: InboundEmail, user: User, reason: str) -> l
 
     for submission in kept:
         refresh_submission(db, db.get_one(Submission, submission.id))
-    return keys
+    if proof is not None:
+        proof.update({erasure.fingerprint(key): value for key, value in keys.items()})
+    return list(keys)
 
 
 def _remove_documents(

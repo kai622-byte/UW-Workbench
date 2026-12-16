@@ -198,8 +198,9 @@ def delete_email(
 
     record_change = recovery.writer(db)
     removal = deletion.plan(db, email)
-    change = {
+    change: dict[str, object] = {
         "kind": "remove",
+        "uploader": str(email.uploaded_by_user_id) if email.uploaded_by_user_id else None,
         "target": str(email.id),
         "digest": email.sha256,
         "actor": str(user.id),
@@ -207,7 +208,9 @@ def delete_email(
     result = shapes.email_deleted(removal)
     org = user.organisation_id
     try:
-        deletion.delete_email(db, email, user, body.reason.strip())
+        proof: dict[str, str | None] = {}
+        deletion.delete_email(db, email, user, body.reason.strip(), proof=proof)
+        change["objects"] = proof
     except deletion.Protected as exc:
         raise HTTPException(409, str(exc)) from exc
     record_change(change)

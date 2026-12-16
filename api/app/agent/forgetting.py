@@ -17,6 +17,7 @@ def forget(
     submission_ids: Iterable[uuid.UUID],
     *,
     email_id: uuid.UUID | None = None,
+    digests: dict[str, str | None] | None = None,
 ) -> list[str]:
     """The stored records' keys of the runs on these submissions, to delete after commit.
 
@@ -30,16 +31,21 @@ def forget(
     if not ids:
         return []
     runs = db.execute(
-        select(AgentRun.id, AgentRun.record_key, AgentRun.remote_session_id)
+        select(AgentRun.id, AgentRun.record_key, AgentRun.remote_session_id, AgentRun.record_digest)
         .where(AgentRun.organisation_id == organisation_id, AgentRun.submission_id.in_(ids))
         .with_for_update()
     ).all()
     if email_id:
         from app.intake.erasure import enqueue
 
-        for _, _, session in runs:
+        for _, _, session, _ in runs:
             if session:
                 enqueue(db, organisation_id, email_id, "session", session)
-    keys = {record_key_for(organisation_id, run_id) for run_id, _, _ in runs}
-    keys |= {key for _, key, _ in runs if key}
+    keys: dict[str, str | None] = {}
+    for run_id, key, _, digest in runs:
+        keys[record_key_for(organisation_id, run_id)] = None
+        if key:
+            keys[key] = digest
+    if digests is not None:
+        digests.update(keys)
     return sorted(keys)

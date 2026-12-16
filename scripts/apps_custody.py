@@ -144,7 +144,20 @@ if __name__ == "__main__":
     setup(Path(sys.argv[1]), json.load(sys.stdin))
 
 
-def restore(state, profile, bindings, admin, command, serving, request, session, headers, other):
+def restore(
+    state,
+    profile,
+    bindings,
+    admin,
+    command,
+    serving,
+    request,
+    session,
+    headers,
+    other,
+    mail,
+    settled,
+):
     import re
     import shutil
 
@@ -217,6 +230,21 @@ def restore(state, profile, bindings, admin, command, serving, request, session,
     with serving(saved):
         assert request("/ready", {}, method="GET")[0] == 200
         ops = session("457")
+        upload = {
+            **ops,
+            "Content-Type": "multipart/form-data; boundary=part",
+            "X-Workbench-Clearance": (state / "follow.ticket").read_text(),
+        }
+        code, reply = request("/api/intake/emails", upload, mail)
+        assert code == 201
+        transient = json.loads(reply)["id"]
+        settled()
+        extra = {
+            p: (state / "originals" / p).read_bytes() for p in objects() if transient in p.parts
+        }
+        assert len(extra) >= 2
+        assert request(removal({"origin": transient}), ops, reason)[0] == 200
+        assert objects() == originals
         assert request(removal(removed), ops, reason)[0] == 200
         assert request(submission(removed), ops, method="GET")[0] == 404
     hold = {"email_id": kept["origin"], "sha256": digest_kept, "held": True}
@@ -251,7 +279,25 @@ def restore(state, profile, bindings, admin, command, serving, request, session,
     (state / "snapshot").write_text(later)
     command("reconcile", refuse="stopped snapshot")
     inventory()
-    assert "Reconciled 3" in command("reconcile")
+    # A later message is absent from the restored database. Only independently
+    # recorded, exact remnants may accompany the approved baseline.
+    key, raw = next(iter(extra.items()))
+    leftover = state / "originals" / key
+    leftover.parent.mkdir(parents=True, exist_ok=True)
+    leftover.write_bytes(b"changed")
+    command("reconcile", refuse=denied)
+    assert leftover.read_bytes() == b"changed"
+    leftover.write_bytes(raw)
+    unexpected = leftover.with_name("unclaimed")
+    unexpected.write_bytes(raw)
+    command("reconcile", refuse=denied)
+    assert unexpected.read_bytes() == raw
+    unexpected.unlink()
+    assert "Reconciled 4" in command("reconcile")
+    assert admin(f"select count(*) from erasure where email_id='{transient}'") == str(
+        len(extra) + 1
+    )
+    assert leftover.read_bytes() == raw
     assert "Physical cleanup pending" in command("reconcile")
     (state / "interrupt-removal").touch()
     command("cleanup", refuse="Cleanup incomplete")
@@ -269,7 +315,7 @@ def restore(state, profile, bindings, admin, command, serving, request, session,
                         and details->>'redacted'='true'""").splitlines()
     )
     assert (
-        admin("select count(*) from activity_event where action='installation.reconciled'") == "3"
+        admin("select count(*) from activity_event where action='installation.reconciled'") == "4"
     )
     command("serve", extra=old, refuse=denied)
     command("job")
@@ -298,6 +344,7 @@ def restore(state, profile, bindings, admin, command, serving, request, session,
         assert request(submission(kept) + "/agent/review-scope", owner, method="GET")[0] == 409
         assert (state / "turns").read_bytes() == turns
     print(
-        "Older pair and approvals refused, current replay, physical receipts, "
+        "Post-snapshot removal and exact remnants, older pair and approvals refused, "
+        "current replay, physical receipts, "
         "retained bytes, audit, hold, revocation and default-off review passed"
     )

@@ -24,8 +24,22 @@ from app.models import (
 )
 
 
+class ReplayInventory:
+    """Only the stopped reconciler may match surplus bytes to signed later removals."""
+
+    def __init__(self) -> None:
+        self.live: set[str] = set()
+        self.remnants: dict[str, tuple[str, str]] = {}
+
+
 def reconcile(
-    sql: Connection, store: storage.Store, files: set[str], org: UUID, marker: bytes
+    sql: Connection,
+    store: storage.Store,
+    files: set[str],
+    org: UUID,
+    marker: bytes,
+    *,
+    replay: "ReplayInventory | None" = None,
 ) -> str:
     expected: dict[str, str] = {}
 
@@ -51,8 +65,14 @@ def reconcile(
         if isinstance(proposed, dict):
             for item in proposed.get("files", []):
                 include(item["key"], item.get("sha256"))
-    if files != set(expected):
+    if not files.issuperset(expected) or (replay is None and files != set(expected)):
         raise Refused("Unmatched originals. Reconcile the paired snapshot.")
+    if replay is not None:
+        from app.intake.erasure import fingerprint
+
+        replay.live.update(fingerprint(key) for key in expected)
+        for key in files.difference(expected):
+            replay.remnants[fingerprint(key)] = (key, hashlib.sha256(store.get(key)).hexdigest())
     for key, digest in expected.items():
         try:
             storage.verified(store, key, digest)

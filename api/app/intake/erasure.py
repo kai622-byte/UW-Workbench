@@ -11,6 +11,10 @@ from app import storage
 from app.models import Erasure, InboundEmail
 
 
+def fingerprint(target: str) -> str:
+    return hashlib.sha256(target.encode()).hexdigest()
+
+
 def enqueue(db: Session, org: uuid.UUID, email: uuid.UUID, kind: str, target: str) -> None:
     db.add(
         Erasure(
@@ -18,14 +22,14 @@ def enqueue(db: Session, org: uuid.UUID, email: uuid.UUID, kind: str, target: st
             email_id=email,
             destination=kind,
             target=target,
-            fingerprint=hashlib.sha256(target.encode()).hexdigest(),
+            fingerprint=fingerprint(target),
         )
     )
 
 
 def _remove(row: Erasure) -> None:
     target = row.target
-    if not target or hashlib.sha256(target.encode()).hexdigest() != row.fingerprint:
+    if not target or fingerprint(target) != row.fingerprint:
         raise ValueError("Invalid cleanup target")
     if row.destination == "session":
         from app.agent import work

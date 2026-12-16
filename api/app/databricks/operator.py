@@ -1,5 +1,7 @@
 """Maintenance commands, distributed separately from the Apps source directory."""
 
+import re
+from datetime import UTC, datetime
 from typing import Any
 from uuid import UUID
 
@@ -9,7 +11,7 @@ from pydantic import Field, StrictBool
 from sqlalchemy import Connection, select, text
 from sqlalchemy.orm import Session
 
-from app import activity
+from app import activity, storage
 from app.auth.roles import ROLES
 from app.databricks import custody
 from app.databricks.config import Principal
@@ -18,9 +20,10 @@ from app.databricks.volume import Volume
 from app.databricks.workspace import Workspace
 from app.enums import ActorType, RoleKey
 from app.installation.base import Email, Record, Refused
-from app.installation.recovery import reconcile
+from app.installation.recovery import ReplayInventory, reconcile
 from app.installation.release import add_account, config_for_release, schema_state
-from app.models import AgentSettings, InboundEmail, Organisation, Role, TickSettings, User
+from app.intake import erasure
+from app.models import AgentSettings, Erasure, InboundEmail, Organisation, Role, TickSettings, User
 from app.outside.custody import DENIED, digest
 
 
@@ -82,7 +85,70 @@ class Hold(Record):
     held: StrictBool
 
 
-def apply_change(db: Session, ws: Workspace, change: dict[str, Any]) -> None:
+def _absent(
+    db: Session, actor: User, target: UUID, change: dict[str, Any], inventory: ReplayInventory
+) -> None:
+    """Replay exact receipts, never a wildcard delete over a restored directory."""
+    from app.intake import deletion
+
+    org = actor.organisation_id
+    prefix = storage.email_prefix(org, target)
+    folder = erasure.fingerprint(prefix)
+    objects = change.get("objects")
+    if (
+        not isinstance(objects, dict)
+        or not re.fullmatch("[a-f0-9]{64}", change["digest"])
+        or objects.get(erasure.fingerprint(prefix + "message.eml")) != change["digest"]
+        or folder in objects
+        or inventory.live.intersection(objects)
+        or db.scalar(
+            select(Erasure.id)
+            .where(Erasure.organisation_id == org, Erasure.email_id == target)
+            .limit(1)
+        )
+        or "uploader" not in change
+    ):
+        raise Refused(DENIED)
+    owner = UUID(change["uploader"]) if change["uploader"] else None
+    if deletion.refusal(actor, InboundEmail(organisation_id=org, uploaded_by_user_id=owner)):
+        raise Refused(DENIED)
+    pending = {}
+    for fingerprint, content in objects.items():
+        if not re.fullmatch("[0-9a-f]{64}", fingerprint) or (
+            content is not None and not re.fullmatch("[0-9a-f]{64}", content)
+        ):
+            raise Refused(DENIED)
+        if fingerprint in inventory.remnants:
+            key, actual = inventory.remnants[fingerprint]
+            if (
+                erasure.fingerprint(key) != fingerprint
+                or actual != content
+                or not (key.startswith(prefix) or key.startswith(f"{org}/agent-runs/"))
+            ):
+                raise Refused(DENIED)
+            pending[fingerprint] = key
+
+    # The stopped inventory proves absence for every other key. Any unclaimed
+    # surplus object aborts the whole transaction before cleanup can start.
+    for pin in [*objects, folder]:
+        if pin in pending:
+            erasure.enqueue(db, org, target, "object", pending[pin])
+            del inventory.remnants[pin]
+        else:
+            db.add(
+                Erasure(
+                    organisation_id=org,
+                    email_id=target,
+                    destination="prefix" if pin == folder else "object",
+                    fingerprint=pin,
+                    completed_at=datetime.now(UTC),
+                )
+            )
+
+
+def apply_change(
+    db: Session, ws: Workspace, change: dict[str, Any], *, inventory: ReplayInventory | None = None
+) -> None:
     from app.intake import deletion
 
     org = ws.target.organisation
@@ -110,10 +176,10 @@ def apply_change(db: Session, ws: Workspace, change: dict[str, Any]) -> None:
         .where(InboundEmail.organisation_id == org, InboundEmail.id == target)
         .with_for_update()
     )
-    if mail is None or mail.sha256 != change["digest"]:
+    if (mail is None and kind == "hold") or (mail and mail.sha256 != change["digest"]):
         raise Refused(DENIED)
     if kind == "hold":
-        if type(change["held"]) is not bool or mail.retention_hold == change["held"]:
+        if not mail or type(change["held"]) is not bool or mail.retention_hold == change["held"]:
             raise Refused("Check the current retention status.")
         mail.retention_hold = change["held"]
         activity.record(
@@ -134,12 +200,22 @@ def apply_change(db: Session, ws: Workspace, change: dict[str, Any]) -> None:
     if (
         not actor
         or not actor.is_active
-        or deletion.refusal(actor, mail)
+        or (mail is not None and deletion.refusal(actor, mail))
         or not deletion.try_lock(db, org)
     ):
         raise Refused(DENIED)
+    if mail is None:
+        if inventory is None:
+            raise Refused(DENIED)
+        _absent(db, actor, target, change, inventory)
+        return
     try:
-        deletion.delete_email(db, mail, actor, "Reapplied a verified removal after restore")
+        objects: dict[str, str | None] = {}
+        deletion.delete_email(
+            db, mail, actor, "Reapplied a verified removal after restore", proof=objects
+        )
+        if "objects" in change and change["objects"] != objects:
+            raise Refused(DENIED)
     except deletion.Protected:
         raise Refused(DENIED) from None
 
@@ -150,7 +226,10 @@ def recover(sql: Connection, ws: Workspace, docs: Volume, *, inventory: bool) ->
     if pending:
         custody.check(sql, ws)
         return "Physical cleanup pending. Run signed cleanup, then repeat inventory."
-    snapshot = reconcile(sql, docs, docs.files(), org, docs.marker)
+    replay = ReplayInventory()
+    snapshot = reconcile(
+        sql, docs, docs.files(), org, docs.marker, replay=None if inventory else replay
+    )
     if inventory:
         return f"Stopped snapshot {snapshot} protected state {state}"
     if ws.approval.get("snapshot") != snapshot:
@@ -158,7 +237,7 @@ def recover(sql: Connection, ws: Workspace, docs: Volume, *, inventory: bool) ->
     changes = custody.outstanding(ws, state)
     with Session(sql) as db:
         for item in changes:
-            apply_change(db, ws, item["change"])
+            apply_change(db, ws, item["change"], inventory=replay)
             if custody.mark(db, ws, UUID(item["id"])) != item["after"]:
                 raise Refused(DENIED)
             activity.record(
@@ -176,6 +255,8 @@ def recover(sql: Connection, ws: Workspace, docs: Volume, *, inventory: bool) ->
                     "approval": digest(ws.approval),
                 },
             )
+        if replay.remnants:
+            raise Refused(DENIED)
         db.flush()
         custody.check(sql, ws)
         db.commit()

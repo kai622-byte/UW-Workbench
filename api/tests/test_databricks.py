@@ -273,3 +273,65 @@ def test_optional_services_require_approval(monkeypatch: pytest.MonkeyPatch) -> 
         Target.model_validate({**t.model_dump(), "job": t.runtime})
     with pytest.raises(ValidationError):
         Target.model_validate({**t.model_dump(), "ai": {"name": "anything"}})
+
+
+def test_replay_of_absent_mail_requires_exact_objects(db: Session) -> None:
+    import hashlib
+    from types import SimpleNamespace
+    from typing import Any
+
+    from app.databricks import operator
+    from app.installation.recovery import ReplayInventory
+    from app.models import Erasure
+    from app.storage import email_prefix
+
+    actor = db.scalars(select(User)).first()
+    assert actor
+    org, identifier = actor.organisation_id, uuid4()
+    prefix = email_prefix(org, identifier)
+    message, attachment = prefix + "message.eml", prefix + "01-schedule.txt"
+    record = f"{org}/agent-runs/{uuid4()}/events.json"
+
+    def pin(value: str) -> str:
+        return hashlib.sha256(value.encode()).hexdigest()
+
+    ws: Any = SimpleNamespace(target=SimpleNamespace(organisation=org))
+    change = {
+        "kind": "remove",
+        "actor": str(actor.id),
+        "uploader": str(actor.id),
+        "target": str(identifier),
+        "digest": pin("email"),
+        "objects": {
+            pin(message): pin("email"),
+            pin(attachment): pin("sheet"),
+            pin(record): pin("transcript"),
+        },
+    }
+    for invalid in (None, {}, {pin(message): pin("changed")}, {"broken": pin("email")}):
+        with pytest.raises(Refused):
+            operator.apply_change(
+                db, ws, {**change, "objects": invalid}, inventory=ReplayInventory()
+            )
+    replay = ReplayInventory()
+    replay.remnants[pin(record)] = (record, pin("changed"))
+    with pytest.raises(Refused):
+        operator.apply_change(db, ws, change, inventory=replay)
+    replay.live.add(pin(attachment))
+    replay.remnants.clear()
+    with pytest.raises(Refused):
+        operator.apply_change(db, ws, change, inventory=replay)
+    replay.live.clear()
+    remnants = {
+        pin(record): (record, pin("transcript")),
+        pin(attachment): (attachment, pin("sheet")),
+    }
+    replay.remnants = remnants
+    operator.apply_change(db, ws, change, inventory=replay)
+    assert not remnants
+    rows = db.scalars(select(Erasure).where(Erasure.email_id == identifier)).all()
+    assert len(rows) == 4
+    assert {r.target for r in rows if not r.completed_at} == {record, attachment}
+    assert {r.fingerprint for r in rows if r.completed_at} == {pin(prefix), pin(message)}
+    with pytest.raises(Refused):
+        operator.apply_change(db, ws, change, inventory=replay)

@@ -763,7 +763,18 @@ def exercise(state, kit, python):
         matrix["exercise"](state, python, request, session, admin)
         review["portions"](state, request, session, admin)
     witness["restore"](
-        state, profile, bindings, admin, command, serving, request, session, headers, other
+        state,
+        profile,
+        bindings,
+        admin,
+        command,
+        serving,
+        request,
+        session,
+        headers,
+        other,
+        mail,
+        settled,
     )
     command("revoke", body=manager)
     command("revoke", body=account)
