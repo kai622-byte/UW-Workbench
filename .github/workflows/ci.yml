@@ -87,6 +87,25 @@ jobs:
           pnpm install --frozen-lockfile
           pnpm exec playwright install --with-deps chromium
           pnpm test:recorded-summary
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24.22.3
+      - uses: astral-sh/setup-uv@v5
+        with:
+          version: 0.13.7
+      - name: Exercise restricted grants and the private Apps package with synthetic services
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y postgresql-16 postgresql-16-postgis-3
+          export PATH="/usr/lib/postgresql/16/bin:$PATH"
+          unset UV_CACHE_DIR UV_PYTHON_INSTALL_DIR
+          uv python install 3.13.18 3.15.2
+          uv sync --project infra/databricks --frozen --no-dev --no-build
+          uv lock --check --project infra/databricks
+          pnpm --dir web install --frozen-lockfile --ignore-scripts
+          out=$(mktemp -d)
+          uv run --no-project --python 3.15.2 python -I scripts/build-databricks.py "$out"
+          uv run --no-project --python 3.15.2 python -I -u scripts/test-databricks.py "$out"/*.tar.gz
       - name: Bill of materials (Python, CycloneDX 1.5)
         # Two files from uv.lock: the whole workspace with its development tools, and without
         # them, which is what api/Dockerfile installs. uv marks the format experimental and

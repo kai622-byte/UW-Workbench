@@ -91,7 +91,9 @@ audit: ## Check both lockfiles against published advisories, including developme
 security-tests: ## Exercise the workbench's access and audit controls on the test database
 	uv run --frozen --all-packages pytest -n 4 api/tests/access api/tests/test_auth.py \
 		api/tests/test_ownership.py api/tests/test_schema.py api/tests/test_agent_contract.py \
-		api/tests/test_review_pack.py api/tests/test_submissions.py api/tests/test_security_checks.py
+		api/tests/test_review_pack.py api/tests/test_submissions.py api/tests/test_security_checks.py \
+		api/tests/test_databricks.py api/tests/test_agent_foundry.py api/tests/test_installation_controls.py \
+		api/tests/test_deletion.py api/tests/test_installation.py
 
 cso: audit ## Run the security review before release (Docker and test PostgreSQL required)
 	bash scripts/ci/cso.sh
