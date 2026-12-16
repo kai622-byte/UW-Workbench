@@ -268,6 +268,9 @@ NOT_EVENTS: frozenset[str] = frozenset(
         "document.extraction_failed",
         "email.attachment_opened",  # documents taken from an attached email, not received
         "email.deleted",
+        "installation.initialised",
+        "installation.enrolled",
+        "installation.revoked",
         "installation.sealed",
         "installation.retention",
         "installation.reconciled",

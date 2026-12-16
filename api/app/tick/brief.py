@@ -26,7 +26,7 @@ from datetime import UTC, date, datetime, timedelta
 from typing import Any
 
 from sqlalchemy import Text, cast, or_, select, text
-from sqlalchemy.orm import Session, joinedload, raiseload
+from sqlalchemy.orm import Session
 
 from app.auth.permissions import Permission, has_permission
 from app.enums import (
@@ -45,6 +45,7 @@ from app.models import (
     ConfigVersion,
     Event,
     FollowUp,
+    Insured,
     Organisation,
     Submission,
     User,
@@ -73,15 +74,12 @@ MOST_UNASSIGNED = 20
 
 
 def _item(
-    kind: str, text: str, submission: Submission | None = None, **more: Any
+    kind: str, text: str, submission: tuple[uuid.UUID, str, str] | None = None, **more: Any
 ) -> dict[str, Any]:
     item: dict[str, Any] = {"kind": kind, "text": text, **more}
     if submission is not None:
-        item.update(
-            submission_id=str(submission.id),
-            reference=submission.reference,
-            insured=submission.insured.legal_name,
-        )
+        identifier, reference, name = submission
+        item.update(submission_id=str(identifier), reference=reference, insured=name)
     return item
 
 
@@ -92,12 +90,13 @@ def items_for(
     The standing picture's items are added after it (`say_once`)."""
     found: list[dict[str, Any]] = []
     mine = {
-        s.id: s
-        for s in db.scalars(
-            select(Submission)
-            .options(raiseload("*"), joinedload(Submission.insured))
+        identifier: (identifier, reference, insured)
+        for identifier, reference, insured in db.execute(
+            select(Submission.id, Submission.reference, Insured.legal_name)
+            .join(Submission.insured)
             .where(
                 Submission.organisation_id == organisation.id,
+                Insured.organisation_id == organisation.id,
                 Submission.assigned_underwriter_id == user.id,
             )
         )
