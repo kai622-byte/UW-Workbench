@@ -62,7 +62,8 @@ def reconcile(sql: Connection, volume: Volume) -> str:
     tables: dict[str, str] = {}
     for table in Base.metadata.tables.values():
         row = cast(func.to_jsonb(table.table_valued()), Text)
-        values = sql.scalars(select(row).where(table.c.organisation_id == org))
+        tenant = table.c.id if table.name == "organisation" else table.c.organisation_id
+        values = sql.scalars(select(row).where(tenant == org))
         hashes = sorted(hashlib.sha256(value.encode()).digest() for value in values)
         tables[table.name] = hashlib.sha256(b"".join(hashes)).hexdigest()
     snapshot = {

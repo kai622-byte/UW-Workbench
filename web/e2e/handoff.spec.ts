@@ -22,7 +22,18 @@ async function openOwnInReview(page: Page) {
   const flags = Number((await waiting.textContent())!.match(/\d+/)![0]);
   const flagged = page.getByRole("table", { name: /^Clearance/ }).locator("tbody a[href^='/submissions/']");
   if (flags > 0) await expect(flagged.first()).toBeVisible();
-  const named = new Set(await flagged.evaluateAll((links) => links.map((a) => a.getAttribute("href"))));
+  const named = new Set(await flagged.evaluateAll((links) => links.map((a) => a.getAttribute("href")?.split("?")[0] ?? null)));
+  // A related file may be named in the flag without a link in the visible columns.
+  const holds = await page.evaluate(async () => {
+    const headers = { "X-Workbench-Session": localStorage.getItem("uw.session.token") ?? "" };
+    const response = await fetch("/api/clearance?tab=waiting&page_size=200", { headers });
+    if (!response.ok) throw new Error("Cannot check the files on both sides of clearance");
+    const queue = await response.json() as {
+      items: { submission: { id: string }; item: { other: { id: string } | null } | null }[];
+    };
+    return queue.items.flatMap(row => [row.submission.id, row.item?.other?.id]);
+  });
+  for (const id of holds) if (id) named.add(`/submissions/${id}`);
   // A possible sanctions match holds the hand-off: skip those files too.
   await page.goto("/clearance?tab=sanctions");
   const sanctions = page.getByRole("button", { name: /^OFAC \d+$/ });
