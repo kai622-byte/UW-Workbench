@@ -43,6 +43,7 @@ def configure(*, maintenance: bool = False, job: bool = False) -> Workspace:
             model_name="",
             model_route="foundry-gpt",
             agent_runner="foundry-gpt",
+            extraction_provider_submission_documents="application-cells",
         )
     )
     bind(ws)
