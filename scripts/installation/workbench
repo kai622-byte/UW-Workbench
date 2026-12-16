@@ -7,4 +7,4 @@ if [ ! -x .venv/bin/python ]; then
     echo "Install locked dependencies in .venv first. See INSTALL.md." >&2
     exit 1
 fi
-exec /usr/bin/env -i PATH="$PATH" LC_ALL=C .venv/bin/python -IB launch.py "$@"
+exec /usr/bin/env -i PATH="$PATH" LC_ALL=C WORKBENCH_TRUST="${WORKBENCH_TRUST:-}" WORKBENCH_APPROVAL="${WORKBENCH_APPROVAL:-}" .venv/bin/python -IB launch.py "$@"

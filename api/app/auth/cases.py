@@ -50,7 +50,26 @@ def restrict(db: Session, user: User) -> None:
             include_aliases=True,
         ),
     ]
-    for model in (AgentRun, AgentFinding, Fact, ActivityEvent):
+    own_document = select(Document.__table__.c.id).where(
+        Document.__table__.c.organisation_id == org,
+        Document.__table__.c.inbound_email_id.in_(readable),
+    )
+    options.append(
+        with_loader_criteria(
+            ActivityEvent,
+            ActivityEvent.submission_id.in_(visible)
+            | (
+                (ActivityEvent.subject_type == "inbound_email")
+                & ActivityEvent.subject_id.in_(readable)
+            )
+            | (
+                (ActivityEvent.subject_type == "document")
+                & ActivityEvent.subject_id.in_(own_document)
+            ),
+            include_aliases=True,
+        )
+    )
+    for model in (AgentRun, AgentFinding, Fact):
         options.append(
             with_loader_criteria(model, model.submission_id.in_(visible), include_aliases=True)
         )

@@ -26,6 +26,7 @@ from app.agent.tools.base import (
 )
 from app.auth.permissions import Permission
 from app.clearance.shapes import clearance, renewal_out
+from app.config import get_settings
 from app.guide.flags import flags_out
 from app.intake.review import fact_list
 from app.intake.shapes import document_out
@@ -54,6 +55,14 @@ EMAIL_KEY = "email"
 def get_standing(ctx: ToolContext, args: dict[str, Any]) -> str:
     user = ctx.user(READ)
     submission = ctx.submission(user)
+    if get_settings().installed_org:
+        return text(
+            {
+                "stage": str(submission.stage),
+                "lines": submission.lines,
+                "renewal": submission.is_renewal,
+            }
+        )
     detail = submission_detail(ctx.db, user, submission)
     triage = triage_out(ctx.db, user, submission)
     waiting = waiting_out(ctx.db, submission).current
@@ -179,6 +188,8 @@ def _email_text(submission: Submission) -> str | None:
     email = submission.originating_email
     if not email:
         return None
+    if get_settings().installed_org:
+        return str(email.get("body") or "")
     return "\n".join(
         [
             f"From: {email.get('sender') or ''}",
@@ -208,7 +219,7 @@ def list_documents(ctx: ToolContext, args: dict[str, Any]) -> str:
         items.append(
             {
                 "document": ref,
-                "name": shown.filename,
+                "name": ref if get_settings().installed_org else shown.filename,
                 "type": str(shown.type),
                 "pages": known(shown.page_count),
             }

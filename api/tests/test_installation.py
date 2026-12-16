@@ -216,7 +216,7 @@ def test_enrol_is_explicit_and_cannot_change_an_existing_account(
     from app.agent import settings
     from app.config import get_settings
     from app.enums import RoleKey
-    from app.installation.stores import Mapping, enrol
+    from app.installation.stores import Mapping, enrol, revoke
     from app.models import User
     from sqlalchemy import select
 
@@ -239,6 +239,13 @@ def test_enrol_is_explicit_and_cannot_change_an_existing_account(
     ):
         with pytest.raises(Refused):
             enrol(db, profile, new)
+    with pytest.raises(Refused):
+        revoke(db, profile, person.model_copy(update={"email": "other@carrier.example"}))
+    revoke(db, profile, person)
+    db.flush()
+    assert not user.is_active
+    with pytest.raises(Refused):
+        revoke(db, profile, person)
     monkeypatch.setattr(get_settings(), "installed_org", str(existing.organisation_id))
     with pytest.raises(settings.Refused):
         settings.change(db, existing, web_enabled=True)

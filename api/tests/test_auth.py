@@ -167,6 +167,10 @@ def test_gateway_binds_session_to_tenant_and_person(
     assert client.post(path).status_code == 401
     for key in headers:
         assert client.post(path, headers={**headers, key: str(uuid4())}).status_code == 401
+    assert (
+        client.post(path, headers={**headers, "Origin": "https://other.example"}).status_code == 401
+    )
+    assert client.post(path, headers={**headers, "Sec-Fetch-Site": "cross-site"}).status_code == 401
     result = client.post(path, headers=headers)
     assert result.status_code == 200
     session = {SESSION_HEADER: result.json()["access_token"]}

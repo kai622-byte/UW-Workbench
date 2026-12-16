@@ -123,6 +123,35 @@ def enrol(db: Session, profile: Profile, person: Mapping) -> None:
     )
 
 
+def revoke(db: Session, profile: Profile, person: Mapping) -> None:
+    if not profile.customer:
+        raise Refused("A gateway account is required.")
+    user = db.scalar(
+        select(User)
+        .where(
+            User.organisation_id == profile.organisation,
+            User.is_active,
+            User.external_subject == f"{profile.customer.tenant}:{person.object_id}",
+            User.email == person.email,
+        )
+        .with_for_update(of=User)
+    )
+    if user is None or user.role_keys != {person.role}:
+        raise Refused("Check the current person and role.")
+    user.is_active = False
+    activity.record(
+        db,
+        organisation_id=profile.organisation,
+        action="installation.revoked",
+        subject_type="user",
+        subject_id=user.id,
+        actor_type=ActorType.SYSTEM,
+        actor_label="Installer",
+        summary="Disabled a gateway account.",
+        details={"role": person.role.value},
+    )
+
+
 def bootstrap(sql: Connection, profile: Profile) -> None:
     org = profile.organisation
     customer = profile.customer
@@ -196,8 +225,32 @@ def check_database(sql: Connection, profile: Profile, *, migrate: bool) -> None:
 def grant_runtime(sql: Connection, profile: Profile) -> None:
     runtime = profile.customer.runtime if profile.customer else "workbench"
     quote = sql.dialect.identifier_preparer.quote_identifier
-    names = ", ".join(f"public.{quote(name)}" for name in Base.metadata.tables)
-    sql.exec_driver_sql(f"GRANT SELECT, INSERT, UPDATE, DELETE ON {names} TO {quote(runtime)}")
+    restricted = {
+        "activity_event": {"summary", "details", "submission_id"},
+        "inbound_email": set(Base.metadata.tables["inbound_email"].columns.keys())
+        - {"retention_hold"},
+        "erasure": {"target", "attempts", "completed_at"},
+        "event": set(),
+        "app_user": {"theme", "updated_at"},
+        "user_role": set(),
+        "role": set(),
+        "organisation": set(),
+        "authority_limit": set(),
+    }
+    for name in Base.metadata.tables:
+        table = f"public.{quote(name)}"
+        if name not in restricted:
+            rights = "SELECT, INSERT, UPDATE, DELETE"
+        else:
+            sql.exec_driver_sql(f"REVOKE INSERT, UPDATE, DELETE ON {table} FROM {quote(runtime)}")
+            rights = "SELECT"
+            if name in ("activity_event", "inbound_email", "erasure", "event"):
+                rights += ", INSERT"
+            if name == "inbound_email":
+                rights += ", DELETE"
+            if restricted[name]:
+                rights += ", UPDATE (" + ", ".join(map(quote, sorted(restricted[name]))) + ")"
+        sql.exec_driver_sql(f"GRANT {rights} ON {table} TO {quote(runtime)}")
     sql.exec_driver_sql(f"GRANT SELECT ON public.alembic_version TO {quote(runtime)}")
 
 
@@ -230,7 +283,7 @@ def initialise(root: Path, profile: Profile, docs: Documents, *, apply: bool) ->
             command.upgrade(config, "head")
             if not revision:
                 bootstrap(sql, profile)
-            grant_runtime(sql, profile)
+        grant_runtime(sql, profile)
         if schema_state(sql, profile.organisation, config) != head:
             raise Refused("Migration did not reach the packaged revision.")
     if status != "complete":

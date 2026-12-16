@@ -95,6 +95,10 @@ class Ingress:
 
         async def secure(message: Message) -> None:
             if message["type"] == "http.response.start":
+                if message["status"] in (401, 403):
+                    print('{"event":"policy_denied"}', flush=True)
+                elif message["status"] >= 500:
+                    print('{"event":"request_failed"}', flush=True)
                 response = MutableHeaders(scope=message)
                 response["Cache-Control"] = "no-store"
                 response["X-Content-Type-Options"] = "nosniff"

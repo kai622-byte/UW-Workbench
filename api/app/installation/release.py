@@ -67,6 +67,18 @@ def web_app() -> FastAPI:
     mode = get_settings().auth_mode
     if mode == "rehearsal":
         app.add_middleware(TrustedHostMiddleware, allowed_hosts=["127.0.0.1"])
+    from starlette.middleware.base import RequestResponseEndpoint
+    from starlette.requests import Request
+    from starlette.responses import Response
+
+    @app.middleware("http")
+    async def protect(request: Request, call_next: RequestResponseEndpoint) -> Response:
+        response = await call_next(request)
+        response.headers["Cache-Control"] = "no-store"
+        response.headers["Referrer-Policy"] = "no-referrer"
+        response.headers["X-Content-Type-Options"] = "nosniff"
+        return response
+
     assets = ROOT / "web"
     html = (assets / "index.html").read_text()
     if '<html lang="en">' not in html:
@@ -84,7 +96,8 @@ def web_app() -> FastAPI:
                 "Cache-Control": "no-store",
                 "Referrer-Policy": "no-referrer",
                 "Content-Security-Policy": "frame-ancestors 'none'; base-uri 'none'; "
-                "object-src 'none'",
+                "object-src 'none'; default-src 'self'; style-src 'self' 'unsafe-inline'; "
+                "img-src 'self' data: blob:; worker-src 'self' blob:",
             },
         )
 

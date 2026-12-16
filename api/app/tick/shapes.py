@@ -34,15 +34,40 @@ def brief_out(db: Session, user: User, for_date: date, brief: Brief | None) -> B
         .order_by(Brief.for_date.desc())
         .limit(30)
     ).all()
+    items = brief.items if brief else []
+    standing = dict(brief.standing or {}) if brief else {}
+    if get_settings().installed_org and not has_permission(
+        user.role_keys, Permission.SUBMISSION_ASSIGN
+    ):
+        visible = {
+            str(key)
+            for key in db.scalars(
+                select(Submission.id).where(
+                    Submission.organisation_id == user.organisation_id,
+                    Submission.assigned_underwriter_id == user.id,
+                )
+            )
+        }
+        items = [
+            item
+            for item in items
+            if (not item.get("submission_id") or item["submission_id"] in visible)
+            and set(item.get("submission_ids", [])) <= visible
+        ]
+        standing.pop("team", None)
+        if "files" in standing:
+            standing["files"] = [
+                row for row in standing["files"] if row["submission_id"] in visible
+            ]
     return BriefOut(
         for_date=for_date,
         written=brief is not None,
         working_day=for_date.weekday() < 5,
-        items=[BriefItemOut.model_validate(i) for i in (brief.items if brief else [])],
+        items=[BriefItemOut.model_validate(i) for i in items],
         written_at=brief.written_at if brief else None,
         opened_at=brief.opened_at if brief else None,
         earlier=list(earlier),
-        standing=(brief.standing or {}) if brief else {},
+        standing=standing,
     )
 
 

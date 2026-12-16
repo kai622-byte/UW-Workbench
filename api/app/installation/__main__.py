@@ -55,6 +55,24 @@ def operate(root: Path, command: str, port: int) -> None:
     validate(profile, root)
     if command in ("preflight", "install"):
         profile.database(root, migrate=True)
+    person = root / "person.json"
+    account = ""
+    if command in ("enrol", "revoke"):
+        if not profile.customer:
+            raise Refused("Account changes require a customer profile.")
+        private(person)
+        account = person.read_text()
+    if profile.customer:
+        from app.assurance import measurement, verify
+
+        value = measurement(ROOT, command, profile.model_dump_json(), account)
+        proof = verify(
+            value,
+            trust=os.environ.get("WORKBENCH_TRUST", ""),
+            approval=os.environ.get("WORKBENCH_APPROVAL", ""),
+        )
+        if profile.ai and proof.get("processing") != "restricted-files-v1":
+            raise Refused("A signed processing approval is required.")
     activate(profile.resolve(root))
     docs = stores.Documents(root, profile, storage.get_container())
     receipt = root / "applied.sha256"
@@ -84,22 +102,40 @@ def operate(root: Path, command: str, port: int) -> None:
             print(message)
             return
     with stores.verified(root, profile, serving=command == "serve"):
+        if command in ("serve", "cleanup"):
+            from app.intake.erasure import drain
+
+            with get_sessionmaker()() as db:
+                if drain(db, profile.organisation):
+                    raise Refused("Pending removals. Retry cleanup before starting.")
+            if command == "cleanup":
+                print("No pending removals.")
+                return
         if command == "install":
             if not receipt.exists():
                 write_private(receipt, digest)
             print("Installed. Records, schema, account and source store checks passed.")
         elif command == "verify":
             print("Verified records and source store. No provider or gateway calls made.")
-        elif command == "enrol":
-            person = root / "person.json"
-            private(person)
+        elif command in ("enrol", "revoke"):
+            from sqlalchemy import create_engine, text
+            from sqlalchemy.orm import Session
+
             try:
-                mapping = stores.Mapping.model_validate_json(person.read_bytes())
+                mapping = stores.Mapping.model_validate_json(account)
             except ValidationError:
                 raise Refused("Check object_id, email and role in person.json.") from None
-            with get_sessionmaker().begin() as db:
-                stores.enrol(db, profile, mapping)
-            print("Account added. Remove person.json from the state directory.")
+            with create_engine(profile.database(root, migrate=True)).begin() as sql:
+                if not sql.scalar(text("SELECT pg_try_advisory_xact_lock(582916345825::bigint)")):
+                    raise Refused("Stop the service before changing accounts.")
+                stores.check_database(sql, profile, migrate=True)
+                with Session(sql) as db:
+                    if command == "revoke":
+                        stores.revoke(db, profile, mapping)
+                    else:
+                        stores.enrol(db, profile, mapping)
+                    db.commit()
+            print("Account change recorded. Remove person.json from the state directory.")
         elif command == "serve":
             serve(root, port)
         elif command == "tick":
@@ -129,6 +165,8 @@ def main() -> None:
             "tick",
             "stop",
             "enrol",
+            "revoke",
+            "cleanup",
         ],
     )
     parser.add_argument("--port", type=int, default=0)

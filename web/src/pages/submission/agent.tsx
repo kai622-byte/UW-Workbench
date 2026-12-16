@@ -458,7 +458,10 @@ function SectionCard({
 }) {
   const [latest, ...earlier] = section.runs;
   const review = useMutation({
-    mutationFn: (decision: "accept" | "cancel") => api.reviewRun(submissionId, latest.id, decision),
+    mutationFn: (decision: "accept" | "cancel") => {
+      if (!latest) throw new Error("Review not available");
+      return api.reviewRun(submissionId, latest.id, decision);
+    },
     onSuccess: onChanged,
   });
   return (

@@ -50,6 +50,12 @@ def gateway_subject(request: Request) -> str | None:
     if get_settings().auth_mode == "databricks":
         subject = request.scope.get("workbench.subject")
         return subject if isinstance(subject, str) else None
+    if request.headers.getlist("sec-fetch-site") not in ([], ["same-origin"], ["none"]):
+        return None
+    origins = request.headers.getlist("origin")
+    hosts = request.headers.getlist("host")
+    if len(hosts) != 1 or (origins and origins != ["https://" + hosts[0]]):
+        return None
     tenant = get_settings().installed_tenant
     objects = request.headers.getlist("X-Workbench-Object")
     if not tenant or request.headers.getlist("X-Workbench-Tenant") != [tenant] or len(objects) != 1:
