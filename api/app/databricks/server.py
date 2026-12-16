@@ -21,27 +21,15 @@ def authorized(ws: Workspace) -> bool:
 
 
 def ready(ws: Workspace) -> bool:
-    from sqlalchemy import select
-
     from app import storage
     from app.databricks import custody
     from app.databricks.database import installed
     from app.db import get_engine
-    from app.models import Erasure
 
     try:
         with get_engine().connect() as sql:
             installed(sql, ws)
-            custody.check(sql, ws, opening=False)
-            if sql.scalar(
-                select(Erasure.id)
-                .where(
-                    Erasure.organisation_id == ws.target.organisation,
-                    Erasure.completed_at.is_(None),
-                )
-                .limit(1)
-            ):
-                return False
+            custody.check(sql, ws, opening=False, clean=True)
         return storage.status() == "ok"
     except Exception:
         return False
