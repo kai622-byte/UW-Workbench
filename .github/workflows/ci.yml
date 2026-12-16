@@ -202,7 +202,10 @@ jobs:
           uv python install 3.13.18 3.15.2
           uv sync --project infra/databricks --frozen --no-dev --no-build
           uv lock --check --project infra/databricks
-          pnpm --dir web install --frozen-lockfile --ignore-scripts
+          # Match build_web's clean environment so setup-pnpm's PNPM_HOME
+          # cannot redirect the warm-up to a different content store.
+          env -i PATH="$PATH" HOME="$HOME" CI=true TZ=UTC COREPACK_ENABLE_NETWORK=0 LC_ALL=C \
+            pnpm --dir web install --frozen-lockfile --ignore-scripts
           pnpm --dir web exec playwright install --with-deps chromium
           out=$(mktemp -d)
           uv run --no-project --python 3.15.2 python -I scripts/build-databricks.py "$out"
