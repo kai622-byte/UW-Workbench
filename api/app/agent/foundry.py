@@ -292,8 +292,12 @@ class FoundryRunner:
                 timeout = _remaining(deadline)
                 cost = None
                 take(Cost(None))
+                if self.file_only:
+                    print('{"event":"review_dispatch"}', flush=True)
                 body = self.client.agent_turn(definition.system, definition.tools, history, timeout)
                 take(Raw(body))
+                if self.file_only:
+                    print('{"event":"review_response"}', flush=True)
                 total += self._charge(body.get("usage"))
                 if self.file_only and (
                     body["usage"]["input_tokens"] > 400000
@@ -364,6 +368,7 @@ class FoundryRunner:
         except (llm.ModelError, llm.ModelUnavailable, RunnerError) as exc:
             message = str(exc)
             if self.file_only:
+                print('{"event":"review_failed"}', flush=True)
                 message = message.replace("Foundry", "The model endpoint")
             return Ending("failed", message, cost=cost)
 

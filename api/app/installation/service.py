@@ -3,6 +3,8 @@
 import asyncio
 import secrets
 import socket
+import threading
+import time
 from hashlib import sha256
 from pathlib import Path
 from time import monotonic
@@ -24,7 +26,7 @@ def redeem(request: Request) -> str | None:
     return None
 
 
-def serve(root: Path, port: int, *, windows: bool = False) -> None:
+def serve(root: Path, port: int, *, windows: bool = False, expires: int | None = None) -> None:
     app = web_app()
     customer = get_settings().auth_mode == "gateway"
     cleanup = []
@@ -60,6 +62,19 @@ def serve(root: Path, port: int, *, windows: bool = False) -> None:
                 proxy_headers=False,
                 timeout_graceful_shutdown=90,
             )
+            if customer:
+                if not expires or expires <= time.time():
+                    raise Refused("Gateway service approval expired.")
+
+                def expired() -> None:
+                    import os
+
+                    print('{"event":"approval_expired"}', flush=True)
+                    os._exit(70)
+
+                deadline = threading.Timer(expires - time.time(), expired)
+                deadline.daemon = True
+                deadline.start()
             server = uvicorn.Server(config)
             if windows:
                 asyncio.run(supervise(server, sock, root, windows=True))

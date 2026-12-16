@@ -69,6 +69,17 @@ def test_release_requires_two_distinct_signatures_and_exact_files(tmp_path: Path
         job.write_text("approved")
 
 
+def test_approval_signal_contains_only_the_receipt(capsys: pytest.CaptureFixture[str]) -> None:
+    from app.assurance import log_approval
+
+    log_approval({"origin": "private.example", "role": "sensitive", "subject": "synthetic-person"})
+    captured = capsys.readouterr()
+    event = json.loads(captured.err)
+    assert not captured.out and set(event) == {"event", "receipt"}
+    assert event["event"] == "approval_verified"
+    assert len(bytes.fromhex(event["receipt"])) == 32
+
+
 def test_isolated_readers_are_bounded_and_recover(monkeypatch: pytest.MonkeyPatch) -> None:
     from app.intake import isolation
     from app.intake.emails import NotAnEmail

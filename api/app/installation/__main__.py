@@ -63,7 +63,7 @@ def operate(root: Path, command: str, port: int) -> None:
         account = person.read_text()
     proof = {}
     if profile.customer:
-        from app.assurance import measurement, verify
+        from app.assurance import log_approval, measurement, verify
 
         value = measurement(ROOT, command, profile.model_dump_json(), account)
         proof = verify(
@@ -71,6 +71,7 @@ def operate(root: Path, command: str, port: int) -> None:
             trust=os.environ.get("WORKBENCH_TRUST", ""),
             approval=os.environ.get("WORKBENCH_APPROVAL", ""),
         )
+        log_approval(proof)
         if profile.ai and proof.get("processing") != "restricted-files-v1":
             raise Refused("A signed processing approval is required.")
     activate(profile.resolve(root))
@@ -139,7 +140,7 @@ def operate(root: Path, command: str, port: int) -> None:
                     db.commit()
             print("Account change recorded. Remove person.json from the state directory.")
         elif command == "serve":
-            serve(root, port)
+            serve(root, port, expires=proof.get("expires"))
         elif command == "tick":
             from app.tick.__main__ import main as tick
 

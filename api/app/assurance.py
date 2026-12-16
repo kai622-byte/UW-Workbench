@@ -100,11 +100,21 @@ def verify(value: object, *, trust: str, approval: str) -> dict[str, Any]:
         raise Refused("Missing, expired or mismatched independent approvals.") from None
 
 
+def log_approval(proof: dict[str, Any]) -> None:
+    # A protected collector can correlate the digest to the detached record.
+    receipt = hashlib.sha256(canonical(proof)).hexdigest()
+    print(
+        json.dumps({"event": "approval_verified", "receipt": receipt}), file=sys.stderr, flush=True
+    )
+
+
 def authorize(action: str, person: str = "") -> dict[str, Any]:
     root = Path(__file__).resolve().parents[2]
     value = measurement(root, action, os.environ["UW_PROFILE"], person)
-    return verify(
+    proof = verify(
         value,
         trust=os.environ.get("WORKBENCH_TRUST", ""),
         approval=os.environ.get("WORKBENCH_APPROVAL", ""),
     )
+    log_approval(proof)
+    return proof

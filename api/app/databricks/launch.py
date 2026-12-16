@@ -88,6 +88,7 @@ def run(args: list[str]) -> str:
             runner(ws)
             verify(ws, ws.target.ai)
         if args == ["serve"]:
+            print('{"event":"admission_verified"}', flush=True)
             serve(ws, port)
     return "App preflight passed."
 
@@ -95,10 +96,14 @@ def run(args: list[str]) -> str:
 def main(command: Callable[[list[str]], str] = run) -> None:
     logging.disable(logging.CRITICAL)
     try:
-        print(command(sys.argv[1:]), flush=True)
+        message = command(sys.argv[1:])
+        print('{"event":"operation_completed"}', file=sys.stderr, flush=True)
+        print(message, flush=True)
     except Refused as exc:
+        print('{"event":"operation_refused"}', file=sys.stderr, flush=True)
         raise SystemExit(str(exc)) from None
     except Exception:
+        print('{"event":"operation_failed"}', file=sys.stderr, flush=True)
         raise SystemExit(
             "Startup refused. Check the profile, bindings, service access and release."
         ) from None
