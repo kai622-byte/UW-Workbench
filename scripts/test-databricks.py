@@ -352,7 +352,12 @@ def exercise(state, kit, python):
 
     admin("CREATE DATABASE workbench", "postgres")
     admin("CREATE EXTENSION postgis")
-    print(admin("select current_setting('server_version'),postgis_lib_version()"))
+    version = admin("select current_setting('server_version_num'),postgis_lib_version()")
+    server, extension = version.split("|")
+    assert int(server) >= 160000 and int(extension.split(".")[0]) >= 3, version
+    if os.environ.get("GITHUB_ACTIONS") == "true":
+        assert int(server) // 10000 == 16 and extension.startswith("3."), version
+    print("Verified PostgreSQL and PostGIS", version)
     for role in (migrator, runtime, EXAMPLE_JOB):
         admin(f'CREATE ROLE "{role}" LOGIN')
     admin(f'GRANT CREATE ON SCHEMA public TO "{migrator}"')

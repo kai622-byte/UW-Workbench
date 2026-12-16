@@ -26,7 +26,7 @@ jobs:
   api:
     name: API and generator
     if: github.event_name != 'workflow_dispatch'
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     # A job is billed until it ends: nothing stalled may run for hours.
     timeout-minutes: 30
     services:
@@ -97,7 +97,13 @@ jobs:
         run: |
           sudo apt-get update
           sudo apt-get install -y postgresql-16 postgresql-16-postgis-3
-          export PATH="/usr/lib/postgresql/16/bin:$PATH"
+          pg_bin=/usr/lib/postgresql/16/bin
+          export PATH="$pg_bin:$PATH"
+          for tool in postgres initdb pg_ctl psql; do
+            test "$(command -v "$tool")" = "$pg_bin/$tool"
+            "$tool" --version | grep -E '\(PostgreSQL\) 16\.'
+          done
+          test -r /usr/share/postgresql/16/extension/postgis.control
           unset UV_CACHE_DIR UV_PYTHON_INSTALL_DIR
           uv python install 3.13.18 3.15.2
           uv sync --project infra/databricks --frozen --no-dev --no-build
