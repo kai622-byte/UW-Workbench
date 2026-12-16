@@ -26,7 +26,7 @@ from datetime import UTC, date, datetime, timedelta
 from typing import Any
 
 from sqlalchemy import Text, cast, or_, select, text
-from sqlalchemy.orm import Session
+from sqlalchemy.orm import Session, joinedload, raiseload
 
 from app.auth.permissions import Permission, has_permission
 from app.enums import (
@@ -94,7 +94,9 @@ def items_for(
     mine = {
         s.id: s
         for s in db.scalars(
-            select(Submission).where(
+            select(Submission)
+            .options(raiseload("*"), joinedload(Submission.insured))
+            .where(
                 Submission.organisation_id == organisation.id,
                 Submission.assigned_underwriter_id == user.id,
             )
