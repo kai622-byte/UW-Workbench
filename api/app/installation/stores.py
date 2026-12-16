@@ -69,6 +69,18 @@ class Documents:
             raise Refused("Unrecognised or incomplete source store. Check the paired backup.")
         return "pending" if claimed else "empty"
 
+    def files(self) -> set[str]:
+        if self.container is not None:
+            files = set(self.container.list_blob_names())
+        else:
+            files = set()
+            for path in self.path.rglob("*"):
+                if path.is_symlink() or not (path.is_dir() or path.is_file()):
+                    raise Refused("Unexpected entry in source files.")
+                if path.is_file():
+                    files.add(path.relative_to(self.path).as_posix())
+        return files - {IDENTITY, COMPLETE}
+
     def _write(self, key: str) -> None:
         if self.container is not None:
             self.container.upload_blob(key, self.identity.encode(), overwrite=False)
@@ -291,8 +303,22 @@ def initialise(root: Path, profile: Profile, docs: Documents, *, apply: bool) ->
     return "Installation checked."
 
 
+def check_originals(sql: Connection, docs: Documents, profile: Profile, *, cleanup: bool) -> str:
+    from app.db import get_sessionmaker
+    from app.installation.recovery import reconcile
+    from app.intake.erasure import drain
+
+    if cleanup:
+        with get_sessionmaker()() as db:
+            if drain(db, profile.organisation):
+                raise Refused("Pending removals. Retry cleanup before starting.")
+    return reconcile(
+        sql, storage.get_store(), docs.files(), profile.organisation, docs.identity.encode()
+    )
+
+
 @contextmanager
-def verified(root: Path, profile: Profile, *, serving: bool = False) -> Iterator[None]:
+def verified(root: Path, profile: Profile, *, serving: bool = False) -> Iterator[Connection]:
     docs = Documents(root, profile, storage.get_container())
     if docs.status() != "complete":
         raise Refused("Source store unavailable or incomplete. Check the install and backup.")
@@ -316,4 +342,4 @@ def verified(root: Path, profile: Profile, *, serving: bool = False) -> Iterator
         ):
             raise Refused("An installed agent requires web access to be switched off.")
         sql.commit()
-        yield
+        yield sql

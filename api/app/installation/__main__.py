@@ -15,7 +15,6 @@ from pydantic import ValidationError
 
 from app import storage
 from app.config import ROOT, activate
-from app.db import get_sessionmaker
 from app.installation import cluster, stores
 from app.installation.profile import Profile, Refused, private, validate
 from app.installation.service import serve
@@ -62,6 +61,7 @@ def operate(root: Path, command: str, port: int) -> None:
             raise Refused("Account changes require a customer profile.")
         private(person)
         account = person.read_text()
+    proof = {}
     if profile.customer:
         from app.assurance import measurement, verify
 
@@ -101,16 +101,18 @@ def operate(root: Path, command: str, port: int) -> None:
         if command == "preflight":
             print(message)
             return
-    with stores.verified(root, profile, serving=command == "serve"):
-        if command in ("serve", "cleanup"):
-            from app.intake.erasure import drain
-
-            with get_sessionmaker()() as db:
-                if drain(db, profile.organisation):
-                    raise Refused("Pending removals. Retry cleanup before starting.")
+    exclusive = command in ("serve", "cleanup") or (command == "verify" and bool(profile.customer))
+    with stores.verified(root, profile, serving=exclusive) as sql:
+        if command in ("serve", "verify", "cleanup"):
+            snapshot = stores.check_originals(sql, docs, profile, cleanup=command != "verify")
+            sql.commit()
             if command == "cleanup":
                 print("No pending removals.")
                 return
+            if command == "verify":
+                print("Verified snapshot", snapshot)
+            elif profile.customer and proof.get("snapshot") != snapshot:
+                raise Refused("The approved snapshot does not match. Reconcile the stopped pair.")
         if command == "install":
             if not receipt.exists():
                 write_private(receipt, digest)

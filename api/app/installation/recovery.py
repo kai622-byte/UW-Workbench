@@ -1,11 +1,11 @@
 """A stopped, paired snapshot. No original keys or account identifiers in operator output."""
 
 import hashlib
+from uuid import UUID
 
 from sqlalchemy import Connection, Text, cast, func, select
 
 from app import assurance, storage
-from app.databricks.volume import Volume
 from app.installation.base import Refused
 from app.models import (
     AgentRun,
@@ -20,8 +20,9 @@ from app.models import (
 )
 
 
-def reconcile(sql: Connection, volume: Volume) -> str:
-    org = volume.ws.target.organisation
+def reconcile(
+    sql: Connection, store: storage.Store, files: set[str], org: UUID, marker: bytes
+) -> str:
     expected: dict[str, str] = {}
 
     def include(key: str | None, digest: str | None) -> None:
@@ -46,11 +47,11 @@ def reconcile(sql: Connection, volume: Volume) -> str:
         if isinstance(proposed, dict):
             for item in proposed.get("files", []):
                 include(item["key"], item.get("sha256"))
-    if volume.files() != set(expected):
+    if files != set(expected):
         raise Refused("Unmatched originals. Reconcile the paired snapshot.")
     for key, digest in expected.items():
         try:
-            storage.verified(volume, key, digest)
+            storage.verified(store, key, digest)
         except Exception:
             raise Refused("Stored original failed verification.") from None
     if sql.scalar(
@@ -68,7 +69,7 @@ def reconcile(sql: Connection, volume: Volume) -> str:
         tables[table.name] = hashlib.sha256(b"".join(hashes)).hexdigest()
     snapshot = {
         "files": expected,
-        "installation": hashlib.sha256(volume.marker).hexdigest(),
+        "installation": hashlib.sha256(marker).hexdigest(),
         "records": tables,
     }
     return hashlib.sha256(assurance.canonical(snapshot)).hexdigest()

@@ -173,7 +173,9 @@ def running(root: Path, pg_root: Path, bin_dir: Path, profile: Local) -> Iterato
         docs = stores.Documents(root, profile, None)
         stores.initialise(root, profile, docs, apply=False)
         stores.initialise(root, profile, docs, apply=True)
-        with stores.verified(root, profile, serving=True):
+        with stores.verified(root, profile, serving=True) as connection:
+            stores.check_originals(connection, docs, profile, cleanup=True)
+            connection.commit()
             receipt = root / "applied.sha256"
             if not receipt.exists():
                 write_private(receipt, profile.digest())

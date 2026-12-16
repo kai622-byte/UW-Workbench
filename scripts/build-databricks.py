@@ -59,6 +59,7 @@ def stage(tree: Path, kit: Path, revision: str) -> None:
         if name.startswith("api/app/installation/") and Path(name).name not in {
             "base.py",
             "release.py",
+            "recovery.py",
             "__init__.py",
         }:
             continue
