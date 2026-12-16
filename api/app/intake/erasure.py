@@ -8,7 +8,7 @@ from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
 from app import storage
-from app.models import Erasure
+from app.models import Erasure, InboundEmail
 
 
 def enqueue(db: Session, org: uuid.UUID, email: uuid.UUID, kind: str, target: str) -> None:
@@ -69,3 +69,54 @@ def drain(db: Session, org: uuid.UUID, email: uuid.UUID | None = None) -> int:
             row.completed_at = datetime.now(UTC)
     db.commit()
     return db.scalar(select(func.count()).select_from(query.subquery())) or 0
+
+
+def retry(db: Session, org: uuid.UUID, email: uuid.UUID | None = None) -> int:
+    """Operator retry for an existing service, without installed-mode lease authority."""
+    from app.config import get_settings
+    from app.models import Organisation
+
+    settings = get_settings()
+    if settings.installed_org or settings.auth_mode != "dev":
+        raise ValueError("Use the installed maintenance command")
+    if not db.scalar(select(Organisation.id).where(Organisation.id == org)):
+        raise ValueError("Unknown organisation")
+    if email is not None and not db.scalar(
+        select(Erasure.id).where(Erasure.organisation_id == org, Erasure.email_id == email).limit(1)
+    ):
+        raise ValueError("No erasure for this email in this organisation")
+    if db.scalar(
+        select(InboundEmail.id)
+        .join(Erasure, Erasure.email_id == InboundEmail.id)
+        .where(
+            InboundEmail.organisation_id == org,
+            Erasure.organisation_id == org,
+            Erasure.completed_at.is_(None),
+        )
+        .limit(1)
+    ):
+        raise ValueError("An email pending erasure is still present")
+    return drain(db, org, email)
+
+
+def main() -> None:
+    import argparse
+
+    from app.db import get_sessionmaker
+
+    parser = argparse.ArgumentParser(description="Retry committed physical removals")
+    parser.add_argument("--organisation", type=uuid.UUID, required=True)
+    parser.add_argument("--email", type=uuid.UUID)
+    args = parser.parse_args()
+    with get_sessionmaker()() as db:
+        try:
+            pending = retry(db, args.organisation, args.email)
+        except ValueError as error:
+            parser.error(str(error))
+    print(f"Pending removals: {pending}")
+    if pending:
+        raise SystemExit(1)
+
+
+if __name__ == "__main__":
+    main()

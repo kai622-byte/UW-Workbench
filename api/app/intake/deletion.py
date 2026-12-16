@@ -39,6 +39,7 @@ from app.models import (
     Building,
     Document,
     Draft,
+    EmailSubmission,
     Exposure,
     ExposurePeriod,
     Fact,
@@ -87,9 +88,13 @@ class Plan:
     # Documents other emails added to a submission this email opened.
     other_documents: list[Document] = field(default_factory=list)
 
+    linked: set[uuid.UUID] = field(default_factory=set)
+
     @property
     def other_email_ids(self) -> set[uuid.UUID]:
-        return {d.inbound_email_id for d in self.other_documents if d.inbound_email_id}
+        return self.linked | {
+            d.inbound_email_id for d in self.other_documents if d.inbound_email_id
+        }
 
 
 def refusal(user: User, email: InboundEmail) -> str | None:
@@ -113,6 +118,20 @@ def refusal(user: User, email: InboundEmail) -> str | None:
     return None
 
 
+def _linked(
+    db: Session, org: uuid.UUID, email: uuid.UUID, opened: set[uuid.UUID]
+) -> set[uuid.UUID]:
+    return set(
+        db.scalars(
+            select(EmailSubmission.inbound_email_id).where(
+                EmailSubmission.organisation_id == org,
+                EmailSubmission.submission_id.in_(opened),
+                EmailSubmission.inbound_email_id != email,
+            )
+        )
+    )
+
+
 def plan(db: Session, email: InboundEmail) -> Plan:
     result = Plan(documents=list(email.documents))
     for link in email.links:
@@ -123,6 +142,7 @@ def plan(db: Session, email: InboundEmail) -> Plan:
         if link.role == EmailLinkRole.FOLLOW_UP and link.submission_id not in opened:
             result.followed_up.append(link.submission)
     if opened:
+        result.linked = _linked(db, email.organisation_id, email.id, opened)
         result.other_documents = list(
             db.scalars(
                 select(Document).where(
@@ -176,6 +196,9 @@ def delete_email(db: Session, email: InboundEmail, user: User, reason: str) -> l
                 .with_for_update()
             )
         )
+        # Lock the parents before observing the final set of links. A concurrent
+        # foreign-key insert cannot attach another message under these locks.
+        removal.linked = _linked(db, org, email.id, opened)
         # A hold on another uploader's follow-up must protect it even if the
         # request is scoped to the current person's own inbox.
         mail = InboundEmail.__table__.alias()
