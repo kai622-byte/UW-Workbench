@@ -22,6 +22,8 @@ Closing a browser tab leaves the service running. Closing the launcher requests 
 
 ## Data and recovery
 
+The local launcher retries pending removals and verifies original files against their database digests before opening a book. An extra, missing or changed file blocks opening. Keep the entire user state together for recovery. Preserve removal receipts and holds when checking a restore. Signing the installer, qualifying the native reader process and testing device policy require a separate Windows acceptance run. The portable checks do not approve an unsigned build.
+
 The installation root is `%LOCALAPPDATA%\UW Workbench Preview`. The current user's access list protects this folder. Startup refuses changed permissions, links and junctions. A transient [DOS drive mapping](https://learn.microsoft.com/en-us/windows/win32/api/fileapi/nf-fileapi-definedosdevicew) lets database tools use an ASCII path. The database uses a fresh IPv4 loopback port with SCRAM authentication and distinct random credentials for migration and runtime. The browser uses separate one-time codes. There is no shared Windows identity gateway or managed identity here. The separate POSIX installation guide describes the customer deployment options.
 
 | Place | Handling |

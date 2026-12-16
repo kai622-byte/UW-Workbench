@@ -2,6 +2,12 @@
 
 CI writes a bill of materials for both lockfiles and scans the history for secrets (`.github/workflows/ci.yml`). The separate Workbench security workflow checks the versions against current advisories and tests application controls (`.github/workflows/security.yml`).
 
+## Private installation builds
+
+The dependency check includes the separate Apps lock. The pull request test builds a temporary Apps kit and exercises a local PostGIS cluster with synthetic workspace, file and identity services. It has no deployment credentials and publishes no package. Scan the complete expanded payload and the reachable history separately, including migration files, manifests and operators. Verify every checksum warning against the actual corresponding bytes and inspect all code findings. Keep unfiltered scanner results in the protected release record. Do not add release-wide exceptions.
+
+Require protected build inputs, independent archive and runtime approvals and verification after staging. The [Apps guide](../databricks.md) and [host guide](../installation.md) describe the detached proof. For [Windows](../windows.md), qualify native signing, provenance and offline installation independently. A change to main can trigger the existing Azure review deployment. Require the release owner's explicit approval of those effects and a tested database rollback before integration.
+
 ## Three security checks
 
 1. **Continuous monitoring.** GitHub Dependabot watches the default branch for newly published advisories. Check Security → Dependabot alerts in the repository. When moving to a new repository, enable the dependency graph and alerts there too. Confirm remediation on the default branch and let GitHub close fixed alerts.

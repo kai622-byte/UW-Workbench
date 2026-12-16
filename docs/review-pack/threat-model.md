@@ -4,6 +4,10 @@ What could go wrong at each boundary of the workbench, what the code does about 
 
 Every row was checked against the code on 23 November 2026. "Exists" names a file and a symbol that are there, and a test where one proves it. "Open" is written plainly, and a threat with no defence in the code says so. This page records the open points and closes none of them: each fix is a change to a file another lane or a contract step owns, and the owner decides the order (the list at the end).
 
+## Installation boundaries
+
+Separate admission of the [Apps and job](../databricks.md), [private host](../installation.md) and [Windows rehearsal](../windows.md) from the Azure review link. Use protected signers outside the build and service identities. Validate the gateway, effective grants, process sandbox, storage history, provider retention and endpoint quotas in the destination. Keep role changes and the release verifier under separate control. Send the redacted operation events to an independently protected collector. A service principal with write rights cannot independently attest to its own ledger. These controls require operational validation before shared use.
+
 ## Method
 
 **STRIDE on each boundary the diagrams cross**, then a second pass for what a model adds.
