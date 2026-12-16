@@ -35,7 +35,13 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     session.onUnauthorised(signOut);
     if (!installed || !me.data) return;
     let timer: number;
-    const verify = window.setInterval(() => { void api.me().catch(signOut); }, 60_000);
+    const verify = window.setInterval(() => {
+      const issued = session.token;
+      if (!issued) return;
+      void api.me().catch(() => {
+        if (session.token === issued) signOut();
+      });
+    }, 60_000);
     function reset() {
       window.clearTimeout(timer);
       timer = window.setTimeout(signOut, 15 * 60_000);
