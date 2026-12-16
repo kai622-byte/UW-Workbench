@@ -368,6 +368,7 @@ def _open_attached_emails(
         inner = parsed[document.id]
         attention.extend(_note(PARTLY_READ, _no_nul(note)) for note in inner.notes)
         added: list[Document] = []
+        omitted = 0
         for attachment in inner.attachments:
             child = by_sha.get(attachment.sha256)
             if child is None:
@@ -375,10 +376,8 @@ def _open_attached_emails(
                     number >= isolation.MAX_ATTACHMENTS
                     or total + len(attachment.data) > isolation.MAX_EXPANDED
                 ):
-                    attention.append(
-                        _note(PARTLY_READ, "The attachments exceed the combined reading limit")
-                    )
-                    return
+                    omitted += 1
+                    continue
                 number += 1
                 total += len(attachment.data)
                 child = _store_attachment(db, store, email, attachment, number)
@@ -402,6 +401,13 @@ def _open_attached_emails(
             seen.add(child.id)
             queue.append((child, depth + 1))
 
+        if omitted:
+            attention.append(
+                _note(
+                    PARTLY_READ,
+                    f"{document.filename}: {omitted} omitted at the combined reading limit",
+                )
+            )
         opened_now = not document.pages
         if not document.pages:
             document.pages.append(
@@ -432,6 +438,8 @@ def _open_attached_emails(
             sender = _no_nul(inner.sender)
             if added:
                 taken = f"{len(added)} document(s) taken from it"
+            elif omitted:
+                taken = "no documents were taken from it"
             elif inner.attachments:
                 taken = (
                     "no documents were taken from it: its attachments were already among the"
@@ -439,6 +447,8 @@ def _open_attached_emails(
                 )
             else:
                 taken = "no documents were taken from it: it has no attachments"
+            if omitted:
+                taken += f", {omitted} omitted at the combined reading limit"
             activity.record(
                 db,
                 organisation_id=email.organisation_id,
@@ -456,6 +466,7 @@ def _open_attached_emails(
                     "sender": sender,
                     "subject": _no_nul(inner.subject),
                     "document_ids": [str(d.id) for d in added],
+                    **({"omitted": omitted} if omitted else {}),
                 },
             )
     db.flush()

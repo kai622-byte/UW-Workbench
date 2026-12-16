@@ -29,6 +29,11 @@ def test_sheet_counts_and_redacted_omissions(monkeypatch: pytest.MonkeyPatch) ->
     output = io.BytesIO()
     wb.save(output)
     raw = output.getvalue()
+    from app.intake.text import extract_pages
+
+    pages = extract_pages("test.xlsx", "", raw)
+    assert len(pages) == 4
+    assert pages[1] == pages[3] == "" and "Included" in pages[2]
     portions = coverage.inspect_source("test.xlsx", "", raw)
     assert [p["status"] for p in portions] == ["read", "skipped", "partial", "empty"]
     assert [p["number"] for p in portions] == [1, 2, 3, 4]

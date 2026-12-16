@@ -50,19 +50,7 @@ def _extract(filename: str, content_type: str, data: bytes) -> list[str]:
             return result
         if is_spreadsheet(filename):
             book = sheets._load(data)
-            pages = [sheets.sheet_text(sheet) for sheet in book.worksheets]
-            # A formula without a stored result is indistinguishable from a blank in
-            # data-only mode. Keep a missing page so the review cannot claim coverage.
-            from openpyxl import load_workbook
-
-            formulas = load_workbook(io.BytesIO(data), data_only=False)
-            if len(formulas.sheetnames) != len(pages) or any(
-                cell.data_type == "f" and book[sheet.title][cell.coordinate].value is None
-                for sheet in formulas.worksheets
-                for cell in sheet._cells.values()
-            ):
-                pages.append("")
-            return pages
+            return [sheets.sheet_text(sheet) for sheet in book.worksheets]
     except Exception:  # pypdf and openpyxl raise many kinds for a damaged file
         log.warning("A document could not be read")
         return []
