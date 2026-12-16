@@ -2,14 +2,14 @@
 
 import hashlib
 
-from sqlalchemy import Connection, select
+from sqlalchemy import Connection, Text, cast, func, select
 
 from app import assurance, storage
 from app.databricks.volume import Volume
 from app.installation.base import Refused
 from app.models import (
-    ActivityEvent,
     AgentRun,
+    Base,
     ConfigMessage,
     Document,
     Erasure,
@@ -17,7 +17,6 @@ from app.models import (
     InboundEmail,
     IngestionDelivery,
     OutcomeImport,
-    User,
 )
 
 
@@ -60,21 +59,15 @@ def reconcile(sql: Connection, volume: Volume) -> str:
         .limit(1)
     ):
         raise Refused("Complete pending erasures before reopening.")
+    tables: dict[str, str] = {}
+    for table in Base.metadata.tables.values():
+        row = cast(func.to_jsonb(table.table_valued()), Text)
+        values = sql.scalars(select(row).where(table.c.organisation_id == org))
+        hashes = sorted(hashlib.sha256(value.encode()).digest() for value in values)
+        tables[table.name] = hashlib.sha256(b"".join(hashes)).hexdigest()
     snapshot = {
         "files": expected,
         "installation": hashlib.sha256(volume.marker).hexdigest(),
-        "active": sorted(
-            str(i)
-            for i in sql.scalars(select(User.id).where(User.organisation_id == org, User.is_active))
-        ),
-        "audit": sorted(
-            str(i)
-            for i in sql.scalars(
-                select(ActivityEvent.id).where(ActivityEvent.organisation_id == org)
-            )
-        ),
-        "removed": sorted(
-            str(i) for i in sql.scalars(select(Erasure.id).where(Erasure.organisation_id == org))
-        ),
+        "records": tables,
     }
     return hashlib.sha256(assurance.canonical(snapshot)).hexdigest()

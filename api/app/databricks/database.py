@@ -43,11 +43,47 @@ def fence(sql: Connection, ws: Workspace) -> None:
 
 
 def check_audit(sql: Connection, ws: Workspace) -> None:
+    triggers = sql.execute(
+        text("""
+        SELECT tgname,tgtype,proname,c.relname FROM pg_trigger t
+        JOIN pg_proc p ON p.oid=t.tgfoid JOIN pg_class c ON c.oid=t.tgrelid
+        WHERE c.relnamespace='public'::regnamespace AND NOT tgisinternal
+          AND tgenabled IN ('O','A') AND tgqual IS NULL AND tgnargs=0 AND tgattr=''::int2vector
+          AND p.pronamespace='public'::regnamespace AND p.prorettype='trigger'::regtype
+    """)
+    ).all()
+    expected_triggers = {
+        ("activity_event_no_update_delete", 27, "activity_event_append_only", "activity_event"),
+        ("activity_event_no_truncate", 34, "activity_event_append_only", "activity_event"),
+        ("check_email_redaction", 19, "check_email_redaction", "activity_event"),
+        ("event_no_update_delete", 27, "event_append_only", "event"),
+        ("event_no_truncate", 34, "event_append_only", "event"),
+    }
+    if {tuple(row) for row in triggers} != expected_triggers:
+        raise Refused("Check audit protections.")
+    trusted = [str(ws.target.runtime), str(ws.target.migrator)]
+    if ws.target.job:
+        trusted.append(str(ws.target.job))
+    if sql.scalar(
+        text("""
+        SELECT EXISTS (SELECT FROM pg_class c,
+            LATERAL aclexplode(coalesce(c.relacl,acldefault('r',c.relowner))) g
+            WHERE c.relnamespace='public'::regnamespace AND c.relname=ANY(:names)
+            AND (pg_get_userbyid(c.relowner)<>:owner OR g.grantee=0
+              OR NOT pg_get_userbyid(g.grantee)=ANY(:trusted)))
+        OR EXISTS (SELECT FROM pg_class c JOIN pg_attribute a ON a.attrelid=c.oid,
+            LATERAL aclexplode(a.attacl) g
+            WHERE c.relnamespace='public'::regnamespace AND c.relname=ANY(:names)
+            AND (g.grantee=0 OR NOT pg_get_userbyid(g.grantee)=ANY(:trusted)))
+    """),
+        {"names": list(grants()), "owner": str(ws.target.migrator), "trusted": trusted},
+    ):
+        raise Refused("Unexpected or stale installation grantee.")
     expected = {
         "activity_event_append_only": (
             "26278728a1837db5acc68ddc371f23928a5de2986b533afc4737d53f9bc9252f"
         ),
-        "check_email_redaction": "78ac0f5f0aeaaa13760c82d5df218eb851865581809a9e354ac78b1340f121ea",
+        "check_email_redaction": "9dbf1d5fc0361096255f0aad8303522c69c5a7d72cb257ed7fb779d4354ea5a9",
         "event_append_only": "286ebed58205c603118d52d6308172a12de3b97fa0363e2bdd97e0c5e00309c1",
     }
     rows = sql.execute(
@@ -161,7 +197,7 @@ def identity(sql: Connection, ws: Workspace) -> None:
     if version < 160000 or not extension or int(extension.split(".")[0]) < 3:
         raise Refused("Require PostgreSQL 16+ and PostGIS 3+ in public.")
     limited(sql, ws.target.runtime)
-    if ws.target.job and ws.principal != ws.target.runtime:
+    if ws.target.job:
         limited(sql, ws.target.job)
     if ws.principal == ws.target.migrator:
         if not sql.scalar(text("SELECT has_schema_privilege('public','CREATE')")):
@@ -300,18 +336,6 @@ def installed(sql: Connection, ws: Workspace) -> None:
         raise Refused("The installed agent requires web search off.")
     if (
         sql.scalar(
-            text("""
-        SELECT count(*) FROM pg_trigger WHERE tgenabled IN ('O','A') AND
-        ((tgrelid='activity_event'::regclass AND tgname IN
-            ('activity_event_no_update_delete','activity_event_no_truncate','check_email_redaction'))
-        OR (tgrelid='event'::regclass AND tgname IN ('event_no_update_delete','event_no_truncate')))
-    """)
-        )
-        != 5
-    ):
-        raise Refused("Check audit protections.")
-    if (
-        sql.scalar(
             select(TickSettings.standing_and_follow_ups).where(TickSettings.organisation_id == org)
         )
         is not False
@@ -319,7 +343,7 @@ def installed(sql: Connection, ws: Workspace) -> None:
         raise Refused("Disable file status and follow-ups before startup.")
     check_audit(sql, ws)
     check_grants(sql, ws.target.runtime)
-    if ws.target.job and ws.principal != ws.target.runtime:
+    if ws.target.job:
         check_grants(sql, ws.target.job, job=True)
 
 
@@ -335,6 +359,8 @@ def _watch(sql: Connection, pid: int, stop: threading.Event, ws: Workspace) -> N
                 identity(sql, ws)
                 check_grants(sql, ws.target.runtime)
                 check_audit(sql, ws)
+                if ws.target.job:
+                    check_grants(sql, ws.target.job, job=True)
                 if ws.approval["expires"] <= time.time():
                     raise Refused("Approval expired")
                 if (

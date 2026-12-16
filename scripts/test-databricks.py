@@ -173,6 +173,8 @@ def child(state, script, args):
         "owners": list(keys),
         "scope": measurement(Path.cwd(), action, os.environ[PROFILE], raw),
     }
+    if action == "serve":
+        proof["snapshot"] = (state / "snapshot").read_text()
     proof["signatures"] = {name: key.sign(canonical(proof)).hex() for name, key in keys.items()}
     os.environ["WORKBENCH_TRUST"] = json.dumps(
         {name: key.public_key().public_bytes_raw().hex() for name, key in keys.items()}
@@ -450,6 +452,9 @@ def exercise(state, kit, python):
 
     @contextlib.contextmanager
     def serving():
+        snapshot = re.search(r"Verified snapshot ([0-9a-f]{64})", command("check"))
+        assert snapshot
+        (state / "snapshot").write_text(snapshot[1])
         server = command("serve")
         try:
             deadline = time.monotonic() + 45
@@ -510,6 +515,9 @@ def exercise(state, kit, python):
     admin("CREATE FUNCTION unapproved() RETURNS int LANGUAGE SQL AS 'SELECT 1'")
     command("check", refuse="Unexpected executable")
     admin("DROP FUNCTION unapproved()")
+    admin("ALTER TABLE activity_event DISABLE TRIGGER check_email_redaction")
+    command("check", refuse="audit protections")
+    admin("ALTER TABLE activity_event ENABLE TRIGGER check_email_redaction")
     with serving():
         assert browser("restart") == file_id
         assert all(p.read_bytes() == data for p, data in files.items())
@@ -519,6 +527,11 @@ def exercise(state, kit, python):
 
     profile["job"] = EXAMPLE_JOB
     command("install")
+    command(
+        "check",
+        extra={PROFILE: json.dumps({**profile, "job": None})},
+        refuse="stale installation grantee",
+    )
     command("job", extra={"UW_JOB": "off"}, refuse="disabled")
     admin("UPDATE tick_settings SET brief_hour=0")
     lock_sql = "select pg_advisory_lock(582916345827::bigint); select pg_sleep(45)"

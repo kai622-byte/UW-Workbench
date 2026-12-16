@@ -79,6 +79,8 @@ def run(args: list[str]) -> str:
             snapshot = reconcile(sql, Volume(ws))
         if args == ["check"]:
             print("Verified snapshot", snapshot, flush=True)
+        elif ws.approval.get("snapshot") != snapshot:
+            raise Refused("The approved snapshot does not match. Reconcile the stopped pair.")
         if ws.target.ai:
             from app.databricks.serving import runner, verify
 
