@@ -888,9 +888,10 @@ def test_reassignment_withholds_entire_follow_up(
     client: TestClient, sign_in: SignIn, db: Session, where: Place, copied: bool
 ) -> None:
     from app.auth.cases import restrict
+    from app.queue.shapes import activity_events
     from app.tick import brief as briefs
     from app.tick import standing
-    from app.tick.shapes import brief_out
+    from app.tick.shapes import brief_out, submission_events
 
     user = next(u for u in db.scalars(select(User)) if u.name.startswith("Priya"))
     first, second = file_at(db, where, user), file_at(db, where, user)
@@ -911,12 +912,18 @@ def test_reassignment_withholds_entire_follow_up(
     assert second.reference in client.get(url, headers=headers).json()["body"]
     if copied:
         assert client.post(url + "/copied", headers=headers).status_code == 200
+        assert client.get(panel, headers=headers).json()["last_copied_at"] is not None
+        assert str(draft.id) in str(activity_events(db, user, first))
+        assert str(draft.id) in str(submission_events(db, user, first))
     second.assigned_underwriter_id = None
     db.flush()
     assert client.get(url, headers=headers).status_code == 404
     assert client.post(url + "/copied", headers=headers).status_code == 404
     assert str(draft.id) not in client.get("/api/follow-ups", headers=headers).text
-    assert client.get(panel, headers=headers).json()["follow_up"] is None
+    after = client.get(panel, headers=headers).json()
+    assert after["follow_up"] is None and after["last_copied_at"] is None
+    assert str(draft.id) not in str(activity_events(db, user, first))
+    assert str(draft.id) not in str(submission_events(db, user, first))
     response = brief_out(db, user, today, daily)
     brief = response.model_dump_json()
     assert str(draft.id) not in brief and second.reference not in brief

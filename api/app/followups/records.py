@@ -22,7 +22,7 @@ from sqlalchemy.orm import Session
 from sqlalchemy.sql import ColumnElement
 
 from app.followups.contact import Contact
-from app.models import AskItem, FollowUp, FollowUpFile, Submission
+from app.models import AskItem, FollowUp, FollowUpFile, Submission, User
 
 
 class Frozen(RuntimeError):
@@ -59,6 +59,21 @@ def readable(org: uuid.UUID) -> ColumnElement[bool]:
         (FollowUpFile.organisation_id != org) | FollowUpFile.submission_id.not_in(visible)
     )
     return FollowUp.id.not_in(hidden) & (FollowUp.id.in_(files) | FollowUp.removed_at.is_not(None))
+
+
+def hidden_references(db: Session, user: User, ids: set[uuid.UUID]) -> set[uuid.UUID]:
+    """Keep the copy on the visible file's timeline without exposing a shared draft."""
+    if not ids or not db.info.get("case_restricted"):
+        return set()
+    visible = db.scalars(
+        select(FollowUp.id).where(
+            FollowUp.id.in_(ids),
+            FollowUp.organisation_id == user.organisation_id,
+            FollowUp.user_id == user.id,
+            readable(user.organisation_id),
+        )
+    )
+    return ids.difference(visible)
 
 
 def files_of(db: Session, follow_up: FollowUp) -> list[FollowUpFile]:

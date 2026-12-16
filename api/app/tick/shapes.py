@@ -116,4 +116,12 @@ def submission_events(db: Session, user: User, submission: Submission) -> list[E
         .where(Event.organisation_id == user.organisation_id, Event.submission_id == submission.id)
         .order_by(Event.occurred_at, Event.id)
     ).all()
-    return [EventOut.model_validate(r, from_attributes=True) for r in rows]
+    hidden = records.hidden_references(
+        db, user, {r.subject_id for r in rows if r.subject_type == "follow_up" and r.subject_id}
+    )
+    events = [EventOut.model_validate(r, from_attributes=True) for r in rows]
+    for event in events:
+        if event.subject_type == "follow_up" and event.subject_id in hidden:
+            event.subject_id = None
+            event.measures = {k: v for k, v in event.measures.items() if k != "follow_up_id"}
+    return events
