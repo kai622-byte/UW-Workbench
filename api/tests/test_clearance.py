@@ -3055,3 +3055,31 @@ def test_match_open_means_only_that_a_match_is_open(db: Session, book: Book) -> 
     submission = _ofac_file(book, _unique("Ulverston Tannery"))
     assert not sanctions.match_open(submission)  # not screened is the hold's, not a match
     assert (holds.reason(submission) or "").startswith(holds.NOT_SCREENED)
+
+
+def test_reassignment_hides_cached_match_and_its_basis(db: Session, book: Book) -> None:
+    from app.auth.cases import restrict
+    from app.clearance.shapes import clearance
+    from app.models import User
+    from app.queue.shapes import activity_events
+
+    user = next(u for u in db.scalars(select(User)) if u.name.startswith("Priya"))
+    known = book.insured("Ironvale Heating and Air Inc.", "00-9100003")
+    other = book.submission(known, received=NOW - timedelta(days=30))
+    mine = book.submission(book.insured("Ironvail Heating & Air Inc", "00-9100003"))
+    mine.assigned_underwriter_id = other.assigned_underwriter_id = user.id
+    engine.run(db, mine)
+    db.flush()
+    restrict(db, user)
+    assert known.legal_name in clearance(db, user, mine).model_dump_json()
+    other.assigned_underwriter_id = None
+    db.flush()
+    result = clearance(db, user, mine)
+    assert known.legal_name not in str(activity_events(db, user, mine))
+    assert result.findings[0].finding.kind == ClearanceKind.SAME_INSURED
+    for secret in (known.legal_name, str(known.id), str(other.id), other.reference, known.street):
+        assert secret and secret not in result.model_dump_json()
+    [finding] = _open(db, mine)
+    finding.other_submission_id = None
+    db.flush()
+    assert known.legal_name not in clearance(db, user, mine).model_dump_json()

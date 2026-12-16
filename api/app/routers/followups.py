@@ -24,7 +24,7 @@ from app.auth.deps import CurrentUser, DbSession, require
 from app.auth.permissions import Permission, has_permission
 from app.config import get_settings
 from app.followups import contact as contacts
-from app.followups import copying, numbers, steps, switch
+from app.followups import copying, numbers, records, steps, switch
 from app.followups.shapes import (
     FileFollowUpOut,
     FollowUpOut,
@@ -54,7 +54,9 @@ def my_follow_ups(db: DbSession, user: Noter, response: Response) -> FollowUpsOu
     """The follow-ups prepared for you, and the last you copied."""
     no_store(response)
     mine = select(FollowUp).where(
-        FollowUp.organisation_id == user.organisation_id, FollowUp.user_id == user.id
+        records.readable(user.organisation_id),
+        FollowUp.organisation_id == user.organisation_id,
+        FollowUp.user_id == user.id,
     )
     ready = db.scalars(
         mine.where(FollowUp.copied_at.is_(None), FollowUp.removed_at.is_(None)).order_by(
@@ -137,6 +139,7 @@ def file_follow_up(
             FollowUp.copied_at.is_(None),
             FollowUp.removed_at.is_(None),
             FollowUpFile.submission_id == submission.id,
+            records.readable(user.organisation_id),
         )
     )
     return FileFollowUpOut(

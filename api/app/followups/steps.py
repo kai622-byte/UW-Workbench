@@ -24,6 +24,7 @@ from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
 from app.enums import DraftTemplate, EventKind, WaitingParty
+from app.followups import records
 from app.followups.contact import Contact, follow_ups_at, submissions_at
 from app.models import (
     AskItem,
@@ -173,6 +174,7 @@ def last_copy_to(
     a `draft` of template `follow_up` on any of the contact's files (F8)."""
     prepared = db.scalar(
         select(func.max(FollowUp.copied_at)).where(
+            records.readable(organisation_id),
             FollowUp.organisation_id == organisation_id,
             FollowUp.user_id == user_id,
             FollowUp.copied_at.is_not(None),

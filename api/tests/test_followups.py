@@ -881,3 +881,34 @@ def row_of(brief: Brief, s: Submission) -> dict[str, Any]:
     ]
     (entry,) = found
     return entry
+
+
+@pytest.mark.parametrize("copied", [False, True])
+def test_reassignment_withholds_entire_follow_up(
+    client: TestClient, sign_in: SignIn, db: Session, where: Place, copied: bool
+) -> None:
+    from app.auth.cases import restrict
+
+    user = next(u for u in db.scalars(select(User)) if u.name.startswith("Priya"))
+    first, second = file_at(db, where, user), file_at(db, where, user)
+    today = _today(db)
+    for case in (first, second):
+        asked(db, case, user, today - timedelta(days=10))
+    run(db, today)
+    (draft,) = ready(db, user, where)
+    headers = sign_in("priya")
+    url = f"/api/follow-ups/{draft.id}"
+    panel = f"/api/submissions/{first.id}/follow-up"
+    restrict(db, user)
+    assert second.reference in client.get(url, headers=headers).json()["body"]
+    if copied:
+        assert client.post(url + "/copied", headers=headers).status_code == 200
+    second.assigned_underwriter_id = None
+    db.flush()
+    assert client.get(url, headers=headers).status_code == 404
+    assert client.post(url + "/copied", headers=headers).status_code == 404
+    assert str(draft.id) not in client.get("/api/follow-ups", headers=headers).text
+    assert client.get(panel, headers=headers).json()["follow_up"] is None
+    second.assigned_underwriter_id = user.id
+    db.flush()
+    assert second.reference in client.get(url, headers=headers).json()["body"]

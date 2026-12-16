@@ -185,3 +185,36 @@ def lock(db: Session, user: User, ids: set[uuid.UUID | None]) -> None:
         .order_by(Submission.id)
         .with_for_update()
     )
+
+
+def counterpart(
+    db: Session, user: User, finding: ClearanceFinding
+) -> tuple[Submission | None, bool]:
+    """Query current visibility even when the matched file is in the identity map."""
+    other = (
+        db.scalar(
+            select(Submission).where(
+                Submission.id == finding.other_submission_id,
+                Submission.organisation_id == user.organisation_id,
+            )
+        )
+        if finding.other_submission_id
+        else None
+    )
+    hidden = bool(
+        finding.organisation_id != user.organisation_id
+        or (finding.other_submission_id and not other)
+        or (
+            finding.other_insured_id
+            and db.info.get("case_restricted")
+            and (
+                not other
+                or other.insured_id != finding.other_insured_id
+                or (finding.basis.get("other") or {}).get(
+                    "insured_id", str(finding.other_insured_id)
+                )
+                != str(finding.other_insured_id)
+            )
+        )
+    )
+    return other, hidden

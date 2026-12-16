@@ -20,6 +20,7 @@ from app.models import (
 def restrict(db: Session, user: User) -> None:
     if has_permission(user.role_keys, Permission.SUBMISSION_ASSIGN):
         return
+    db.info["case_restricted"] = True
     org = user.organisation_id
     person = user.id
     cases = Submission.__table__.alias()

@@ -19,6 +19,7 @@ from datetime import UTC, datetime
 
 from sqlalchemy import delete, func, select
 from sqlalchemy.orm import Session
+from sqlalchemy.sql import ColumnElement
 
 from app.followups.contact import Contact
 from app.models import AskItem, FollowUp, FollowUpFile, Submission
@@ -50,11 +51,24 @@ def _open(follow_up: FollowUp) -> None:
         raise Frozen(f"follow-up {follow_up.id} is copied or removed and never changes")
 
 
+def readable(org: uuid.UUID) -> ColumnElement[bool]:
+    """A draft's text covers all its files, even if only one led to this request."""
+    visible = select(Submission.id).where(Submission.organisation_id == org).correlate(None)
+    files = select(FollowUpFile.follow_up_id).correlate(None)
+    hidden = files.where(
+        (FollowUpFile.organisation_id != org) | FollowUpFile.submission_id.not_in(visible)
+    )
+    return FollowUp.id.not_in(hidden) & (FollowUp.id.in_(files) | FollowUp.removed_at.is_not(None))
+
+
 def files_of(db: Session, follow_up: FollowUp) -> list[FollowUpFile]:
     return list(
         db.scalars(
             select(FollowUpFile)
-            .where(FollowUpFile.follow_up_id == follow_up.id)
+            .where(
+                FollowUpFile.follow_up_id == follow_up.id,
+                FollowUpFile.organisation_id == follow_up.organisation_id,
+            )
             .order_by(FollowUpFile.id)
         )
     )

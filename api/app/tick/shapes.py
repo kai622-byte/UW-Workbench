@@ -10,7 +10,8 @@ from sqlalchemy.orm import Session
 from app import clock
 from app.auth.permissions import Permission, has_permission
 from app.config import get_settings
-from app.models import Brief, Event, Organisation, Submission, User
+from app.followups import records
+from app.models import Brief, Event, FollowUp, Organisation, Submission, User
 from app.tick.schemas import BriefItemOut, BriefOut, ClockOut, EventOut
 
 
@@ -36,7 +37,7 @@ def brief_out(db: Session, user: User, for_date: date, brief: Brief | None) -> B
     ).all()
     items = brief.items if brief else []
     standing = dict(brief.standing or {}) if brief else {}
-    if get_settings().installed_org and not has_permission(
+    if (db.info.get("case_restricted") or get_settings().installed_org) and not has_permission(
         user.role_keys, Permission.SUBMISSION_ASSIGN
     ):
         visible = {
@@ -48,16 +49,30 @@ def brief_out(db: Session, user: User, for_date: date, brief: Brief | None) -> B
                 )
             )
         }
+        drafts = {
+            str(key)
+            for key in db.scalars(
+                select(FollowUp.id).where(
+                    FollowUp.organisation_id == user.organisation_id,
+                    FollowUp.user_id == user.id,
+                    records.readable(user.organisation_id),
+                )
+            )
+        }
         items = [
             item
             for item in items
             if (not item.get("submission_id") or item["submission_id"] in visible)
             and set(item.get("submission_ids", [])) <= visible
+            and (not item.get("follow_up_id") or item["follow_up_id"] in drafts)
         ]
         standing.pop("team", None)
         if "files" in standing:
             standing["files"] = [
-                row for row in standing["files"] if row["submission_id"] in visible
+                row
+                for row in standing["files"]
+                if row["submission_id"] in visible
+                and (not (key := (row.get("follow_up") or {}).get("follow_up_id")) or key in drafts)
             ]
     return BriefOut(
         for_date=for_date,

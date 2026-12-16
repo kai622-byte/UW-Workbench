@@ -125,7 +125,18 @@ def _name(db: Session, user_id: uuid.UUID | None) -> str | None:
 def follow_up_out(db: Session, follow_up: FollowUp) -> FollowUpOut:
     files = records.files_of(db, follow_up)
     ids = [uuid.UUID(str(i)) for f in files for i in f.items or []]
-    items = {i.id: i for i in db.scalars(select(AskItem).where(AskItem.id.in_(ids)))} if ids else {}
+    items = (
+        {
+            i.id: i
+            for i in db.scalars(
+                select(AskItem).where(
+                    AskItem.organisation_id == follow_up.organisation_id, AskItem.id.in_(ids)
+                )
+            )
+        }
+        if ids
+        else {}
+    )
     out_files = []
     for row in files:
         submission = db.get(Submission, row.submission_id)
@@ -142,6 +153,7 @@ def follow_up_out(db: Session, follow_up: FollowUp) -> FollowUpOut:
                     FollowUpItemOut(id=item.id, label=item.label, asked_on=item.asked_on)
                     for i in row.items or []
                     if (item := items.get(uuid.UUID(str(i)))) is not None
+                    and item.submission_id == row.submission_id
                 ],
             )
         )

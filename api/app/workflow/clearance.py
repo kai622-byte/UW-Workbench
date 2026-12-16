@@ -210,7 +210,7 @@ def resolve_clearance(
     user: User,
 ) -> None:
     """Resolve one open flag on `submission` as `user`. Raises `Refused`."""
-    from app.clearance import engine, wording
+    from app.clearance import engine, queries, wording
     from app.workflow import moves
 
     reason = reason.strip()
@@ -229,9 +229,9 @@ def resolve_clearance(
     if resolution not in allowed:
         words = ", ".join(wording.RESOLUTION_LABELS[c].lower() for c in allowed)
         raise Refused(f"This flag is resolved with one of: {words}")
-    other = db.get(Submission, finding.other_submission_id) if finding.other_submission_id else None
-    if other is not None and other.organisation_id != submission.organisation_id:
-        other = None
+    other, hidden = queries.counterpart(db, user, finding)
+    if hidden:
+        raise Refused("The other file is unavailable")
     if other is not None:
         # Checked as it stands now, under a lock: it may have moved on since the flag.
         db.execute(select(Submission.id).where(Submission.id == other.id).with_for_update())
