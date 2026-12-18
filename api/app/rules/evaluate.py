@@ -38,6 +38,7 @@ from app.enums import (
     RuleSubject,
     VersionStatus,
 )
+from app.fact_reads import SubmissionFacts
 from app.models import ConfigVersion, Rule, RuleEvaluation, RuleResult, Submission, User
 from app.rules.catalogue import SUBJECT_LINE, CatalogueField
 from app.rules.values import Read, Reader, Subject
@@ -182,6 +183,19 @@ def evaluate(
     trigger: EvaluationTrigger,
     user: User | None = None,
 ) -> RuleEvaluation:
+    evaluation, _ = evaluate_with_results(db, submission, version, trigger, user)
+    return evaluation
+
+
+def evaluate_with_results(
+    db: Session,
+    submission: Submission,
+    version: ConfigVersion,
+    trigger: EvaluationTrigger,
+    user: User | None = None,
+    *,
+    facts: SubmissionFacts | None = None,
+) -> tuple[RuleEvaluation, list[RuleResult]]:
     """Run `version`'s confirmed rules on `submission` and keep the run as the current one
     of its kind; earlier runs are kept. Only an approved (or, for a re-run, superseded)
     version runs. Logged."""
@@ -195,16 +209,23 @@ def evaluate(
         raise NotRules(f"Version {version.number} is {version.status}; only an approved one runs")
     kind = _KINDS[ConfigKind(version.kind)]
     vocab = vocabulary(db, submission.organisation_id, version)
-    reader = Reader(db, submission, version if version.kind == ConfigKind.APPETITE_RULES else None)
+    reader = Reader(
+        db, submission, version if version.kind == ConfigKind.APPETITE_RULES else None, facts=facts
+    )
     rules = db.scalars(
         select(Rule)
-        .where(Rule.version_id == version.id, Rule.decision == Decision.CONFIRMED)
+        .where(
+            Rule.organisation_id == submission.organisation_id,
+            Rule.version_id == version.id,
+            Rule.decision == Decision.CONFIRMED,
+        )
         .order_by(Rule.ordinal)
     ).all()
 
     db.execute(
         update(RuleEvaluation)
         .where(
+            RuleEvaluation.organisation_id == submission.organisation_id,
             RuleEvaluation.submission_id == submission.id,
             RuleEvaluation.kind == kind,
             RuleEvaluation.is_current.is_(True),
@@ -223,11 +244,12 @@ def evaluate(
     )
     db.add(evaluation)
     db.flush()
+    results: list[RuleResult] = []
     counts: dict[str, int] = {}
     for rule in rules:
         outcome = run_rule(rule, reader, vocab)
         counts[outcome.result.value] = counts.get(outcome.result.value, 0) + 1
-        db.add(
+        results.append(
             RuleResult(
                 organisation_id=submission.organisation_id,
                 evaluation_id=evaluation.id,
@@ -238,6 +260,7 @@ def evaluate(
                 facts_read=outcome.facts,
             )
         )
+    db.add_all(results)
     db.flush()
     what = {
         EvaluationKind.APPETITE_RULES: "appetite rules",
@@ -260,7 +283,7 @@ def evaluate(
         actor_label=None if user else "Rules",
         details={"version_id": str(version.id), "trigger": trigger.value, "counts": counts},
     )
-    return evaluation
+    return evaluation, results
 
 
 def current_evaluation(

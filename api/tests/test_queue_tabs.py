@@ -213,3 +213,67 @@ def open_submission(db: Session, stage: Stage | None = None, index: int = 0) -> 
         found.stage = stage
         db.flush()
     return found
+
+
+def test_queue_default_uses_the_reader_and_the_first_tab_with_work(
+    client: TestClient, sign_in: SignIn
+) -> None:
+    headers = sign_in("priya")
+    user = client.get("/api/me", headers=headers).json()
+    result = client.get("/api/submissions/queue", headers=headers)
+    assert result.status_code == 200, result.text
+    view = result.json()
+    assert view["underwriter_id"] == user["id"]
+    assert view["filters"] == client.get("/api/submissions/filters", headers=headers).json()
+    assert (
+        view["industries"]
+        == client.get("/api/triage/industry-types", headers=headers).json()["items"]
+    )
+    params = {"underwriter_id": user["id"]}
+    assert (
+        view["tabs"] == client.get("/api/submissions/tabs", headers=headers, params=params).json()
+    )
+    assert view["tab"] == "to_work"
+    assert view["sort"] == "priority"
+    assert (
+        view["results"]
+        == client.get(
+            "/api/submissions",
+            headers=headers,
+            params={**params, "tab": "to_work", "sort": "priority"},
+        ).json()
+    )
+    assert view["results"]["total"] > 0
+
+    params = {"stage": "extracted", "anyone": "true"}
+    arriving = client.get("/api/submissions/queue", headers=headers, params=params).json()
+    assert arriving["tab"] == "arriving"
+    assert arriving["sort"] == "time_in_stage"
+    assert arriving["underwriter_id"] is None
+    assert arriving["results"]["total"] == _total(client, headers, stage="extracted")
+    empty = client.get(
+        "/api/submissions/queue", headers=headers, params={**params, "tab": "to_work"}
+    ).json()
+    assert empty["tab"] == "to_work"
+    assert empty["results"]["total"] == 0
+
+
+@pytest.mark.parametrize(
+    "params",
+    [
+        {"tab": "all", "sort": "broker", "order": "asc", "page": 2, "page_size": 3},
+        {"tab": "all", "unassigned": True, "sort": "office"},
+        {"tab": "bound", "sort": "underwriter", "line": "property"},
+        {"tab": "closed", "sort": "insured", "q": "no matches here"},
+    ],
+)
+def test_queue_respects_explicit_filters_sort_and_page(
+    client: TestClient, sign_in: SignIn, params: dict[str, Any]
+) -> None:
+    headers = sign_in("constance")
+    view = client.get("/api/submissions/queue", headers=headers, params=params).json()
+    assert view["underwriter_id"] is None
+    assert view["tab"] == params["tab"]
+    plain = {k: v for k, v in params.items() if v != "all"}
+    assert view["results"] == client.get("/api/submissions", headers=headers, params=plain).json()
+    assert view["tabs"] == client.get("/api/submissions/tabs", headers=headers, params=plain).json()

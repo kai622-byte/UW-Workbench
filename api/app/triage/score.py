@@ -50,6 +50,7 @@ from app.enums import (
     SpottedFlagStatus,
     Tier,
 )
+from app.fact_reads import SubmissionFacts
 from app.models import (
     BindModel,
     ConfigVersion,
@@ -236,7 +237,9 @@ def _amount(held: Any) -> Decimal | None:
         return None
 
 
-def premiums_of(db: Session, submission: Submission) -> dict[str, tiers.Premium]:
+def premiums_of(
+    db: Session, submission: Submission, *, source: SubmissionFacts | None = None
+) -> dict[str, tiers.Premium]:
     """Each requested line's expiring premium as held (depth contract T7), with where it
     came from, whether a person gave it as their estimate and whether a person has
     confirmed it; a line with none is left out. The facts are read once. Used as a weight
@@ -246,15 +249,25 @@ def premiums_of(db: Session, submission: Submission) -> dict[str, tiers.Premium]
     from app.models import Fact
 
     facts: dict[str, Fact] = {}
-    for fact in db.scalars(
-        select(Fact).where(
-            Fact.organisation_id == submission.organisation_id,
-            Fact.submission_id == submission.id,
-            Fact.subject_type == "submission",
-            Fact.subject_id == submission.id,
-            Fact.field.like("requested_coverage.%.expiring_premium"),
-        )
-    ):
+    if source is None:
+        candidates = db.scalars(
+            select(Fact).where(
+                Fact.organisation_id == submission.organisation_id,
+                Fact.submission_id == submission.id,
+                Fact.subject_type == "submission",
+                Fact.subject_id == submission.id,
+                Fact.field.like("requested_coverage.%.expiring_premium"),
+            )
+        ).all()
+    else:
+        candidates = source.for_submission(submission)
+    for fact in candidates:
+        if (
+            fact.subject_type != "submission"
+            or fact.subject_id != submission.id
+            or not fact.field.endswith(".expiring_premium")
+        ):
+            continue
         held = facts.get(fact.field)
         # A person's word over a proposal, then the latest.
         key = (fact.status != FactStatus.PROPOSED, fact.updated_at or fact.created_at)
@@ -270,16 +283,16 @@ def premiums_of(db: Session, submission: Submission) -> dict[str, tiers.Premium]
             continue
         given = facts.get(f"requested_coverage.{line}.expiring_premium")
         if given is None:
-            source = None
+            label = None
         elif given.source_type == FactSource.USER or given.status == FactStatus.OVERRIDDEN:
-            source = "given by a person"
+            label = "given by a person"
         else:
-            source = provider_words(given.provider)
+            label = provider_words(given.provider)
         confirmed = given is None or given.status != FactStatus.PROPOSED
         amount = _amount(held)
         found[line] = tiers.Premium(
             amount,
-            source,
+            label,
             bool(given and given.estimated),
             str(given.id) if given else None,
             confirmed=confirmed,
@@ -298,6 +311,7 @@ def work_out_from(
     as_of: date | None = None,
     playbook: Playbook | None = None,
     bind_model: tuple[ConfigVersion, BindModel] | None = None,
+    source: SubmissionFacts | None = None,
 ) -> Worked:
     """The readings from the results of `version`'s appetite rules, kept or worked out in
     memory (a replay). Writes nothing. Refused under settings of the earlier structure."""
@@ -309,7 +323,7 @@ def work_out_from(
     as_of = as_of or clock.today(db, submission.organisation_id)
     org = submission.organisation_id
     vocab = _cached(("vocab", version.id), lambda: vocabulary(db, org, version))
-    reader = Reader(db, submission, version)
+    reader = Reader(db, submission, version, facts=source)
     # The industry type follows from the SIC code under the version: read once per pair.
     industry: Industry | Missing = _cached(
         ("industry", version.id, submission.insured.sic_code),
@@ -410,7 +424,7 @@ def work_out_from(
     reads: list[tuple[str, uuid.UUID, str]] = []
     line_rows: list[dict[str, Any]] = []
     averaged: list[tiers.LineIn] = []
-    premiums = premiums_of(db, submission)
+    premiums = premiums_of(db, submission, source=source)
     for line in lines:
         subject = Subject(RuleSubject.LINE, line.value, line, LINE_LABELS[line.value])
         state_read = reader.read(subject, "governing_state")

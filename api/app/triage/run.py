@@ -33,8 +33,9 @@ from app.enums import (
     Stage,
     Tier,
 )
-from app.models import BindModel, ConfigVersion, RuleResult, Score, Submission, User
-from app.rules.evaluate import current_evaluation, evaluate
+from app.fact_reads import SubmissionFacts
+from app.models import BindModel, ConfigVersion, Fact, RuleResult, Score, Submission, User
+from app.rules.evaluate import current_evaluation, evaluate_with_results
 from app.rules.loader import current_version
 from app.triage import assignment, tiers
 from app.triage import bind_model as models
@@ -119,22 +120,38 @@ def score_submission(
     """Run `appetite`'s rules on `submission`, and `playbook`'s when there is one, work
     out the score under `settings`, keep it and record the values it rested on. Logged
     as `user`, or as triage."""
-    evaluation = evaluate(db, submission, appetite, trigger, user)
-    read_playbook = None
-    if playbook is not None:
-        run_of = evaluate(db, submission, playbook, trigger, user)
-        read_playbook = scoring.Playbook(playbook, scoring.results_of(db, run_of))
-    worked = scoring.work_out(
+    # Share only the input rows. The playbook and appetite guide resolve industry
+    # under their own versions, and each reader keeps its own calculated values.
+    facts = SubmissionFacts.load(
         db,
         submission,
-        evaluation,
+        Fact.value,
+        Fact.source_type,
+        Fact.provider,
+        Fact.estimated,
+        Fact.updated_at,
+        Fact.created_at,
+    )
+    evaluation, results = evaluate_with_results(
+        db, submission, appetite, trigger, user, facts=facts
+    )
+    read_playbook = None
+    if playbook is not None:
+        _, flags = evaluate_with_results(db, submission, playbook, trigger, user, facts=facts)
+        read_playbook = scoring.Playbook(playbook, flags)
+    worked = scoring.work_out_from(
+        db,
+        submission,
+        appetite,
+        results,
         settings,
         as_of=as_of,
         playbook=read_playbook,
         bind_model=bind_model,
+        source=facts,
     )
     score = scoring.store(db, submission, evaluation, settings, worked)
-    decisions.record_basis(db, submission, DecisionKind.TRIAGE, worked.reads, user)
+    decisions.record_basis(db, submission, DecisionKind.TRIAGE, worked.reads, user, source=facts)
     activity.record(
         db,
         organisation_id=submission.organisation_id,

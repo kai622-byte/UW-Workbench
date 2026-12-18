@@ -40,6 +40,7 @@ from app.enums import (
     RuleResultKind,
     RuleSubject,
 )
+from app.fact_reads import SubmissionFacts
 from app.models import ConfigVersion, Rule, RuleResult, Submission
 from app.property import values as property_values
 from app.risk import exposure
@@ -180,10 +181,10 @@ def _plural(n: int, word: str, many: str | None = None) -> str:
 class _Figures:
     """Puts the figures together for one submission."""
 
-    def __init__(self, db: Session, submission: Submission) -> None:
+    def __init__(self, db: Session, submission: Submission, facts: SubmissionFacts) -> None:
         self.db = db
         self.submission = submission
-        self.reader = Reader(db, submission, None)
+        self.reader = Reader(db, submission, None, facts=facts)
         self.rules = self._fired(db, submission)
 
     # -- facts -----------------------------------------------------------------------
@@ -537,8 +538,9 @@ class _Figures:
 
 def key_figures(db: Session, submission: Submission) -> KeyFiguresOut:
     """The submission's key figures, for the card on the overview."""
-    found = _Figures(db, submission)
-    view = exposure.view(db, submission)
+    facts = exposure.source_facts(db, submission)
+    found = _Figures(db, submission, facts)
+    view = exposure.view(db, submission, facts=facts)
     grid = loss_grid(submission)
     order = [x.value for x in Line]
     lines = []

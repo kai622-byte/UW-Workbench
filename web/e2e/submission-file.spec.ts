@@ -57,11 +57,11 @@ test("the names stay where they are; a chosen topic's boxes sit beside its name"
   await signIn(page, "Priya Venkataraman");
   await page.goto(everyonesQueue("tab=in_review"));
   // The list hears from Findings whether it needs a person (a line under its name).
-  const findings = page.waitForResponse((response) => /\/submissions\/[^/]+\/findings$/.test(new URL(response.url()).pathname));
+  const overview = page.waitForResponse((response) => /\/submissions\/[^/]+\/overview$/.test(new URL(response.url()).pathname));
   await page.getByRole("table").getByRole("link").first().click();
   const topics = page.getByRole("navigation", { name: "Topics" });
   await expect(page.getByRole("region", { name: "Overview" })).toBeVisible();
-  await findings;
+  await overview;
   await topics.getByRole("button", { name: /^More topics/ }).click();
 
   const namesAt = () =>

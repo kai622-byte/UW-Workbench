@@ -156,19 +156,22 @@ beforeEach(() => {
       const url = new URL(String(input), "http://localhost");
       // A part of Property exposures stays loading: what is drawn, and when, is the test.
       if (url.pathname.includes("/property/") || url.pathname.endsWith("/exposure")) return new Promise<Response>(() => {});
+      const waiting = {
+        current: {
+          party: "broker", party_words: "the broker", thing: "Asked for loss runs",
+          due_on: null, since: "2026-11-12T09:00:00Z", set_by: null, overdue: false,
+        },
+        parties: [],
+      };
       const body =
         url.pathname === "/api/submissions/s1"
           ? shown
-          : url.pathname.endsWith("/clearance")
-            ? { findings: [], earlier: [], cleared_at: null, cleared_by: null }
-            : url.pathname.endsWith("/waiting-on")
-              ? {
-                  current: {
-                    party: "broker", party_words: "the broker", thing: "Asked for loss runs",
-                    due_on: null, since: "2026-11-12T09:00:00Z", set_by: null, overdue: false,
-                  },
-                  parties: [],
-                } // prettier-ignore
+          : url.pathname.endsWith("/overview")
+            ? { submission: shown, key_figures: keyFigures, findings, waiting, triage: { score: null } }
+            : url.pathname.endsWith("/clearance")
+              ? { findings: [], earlier: [], cleared_at: null, cleared_by: null }
+              : url.pathname.endsWith("/waiting-on")
+              ? waiting
               : url.pathname.endsWith("/renewal")
               ? { is_renewal: true, renewal_of: null, comparison: null, largest: [], candidates: [] }
               : url.pathname.endsWith("/key-figures")
@@ -184,7 +187,7 @@ beforeEach(() => {
 });
 
 function renderFile(path = "/submissions/s1") {
-  const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+  const client = new QueryClient({ defaultOptions: { queries: { retry: false, staleTime: 15_000 } } });
   render(
     <QueryClientProvider client={client}>
       <MemoryRouter initialEntries={[path]}>
@@ -202,6 +205,7 @@ function renderFile(path = "/submissions/s1") {
       </MemoryRouter>
     </QueryClientProvider>,
   );
+  return client;
 }
 
 /** The address's query, for a test to read what the page wrote into it. */
@@ -230,7 +234,7 @@ describe("the submission file", () => {
     expect(await screen.findByRole("heading", { name: "Key figures" })).toBeInTheDocument();
     expect(screen.queryByRole("heading", { name: "Coverages requested" })).not.toBeInTheDocument();
     expect(screen.queryByRole("group", { name: "At a glance" })).not.toBeInTheDocument();
-    const insured = screen.getByRole("heading", { name: "First named insured" }).closest("section")!;
+    const insured = (await screen.findByRole("heading", { name: "First named insured" })).closest("section")!;
     expect(insured).not.toHaveTextContent(/Revenue/);
   });
 
@@ -495,14 +499,26 @@ describe("the submission file", () => {
       expect(screen.getByRole("textbox", { name: "Note" })).toHaveValue("Called the broker");
     });
 
+    it("refreshes previously cached key figures after opening a link to a different topic", async () => {
+      const user = userEvent.setup();
+      const client = renderFile("/submissions/s1?topic=coverages");
+      client.setQueryData(["key-figures", "s1"], { ...keyFigures, losses_basis: "Old figures" });
+      const topics = within(await screen.findByRole("navigation", { name: "Topics" }));
+      await user.click(topics.getByRole("button", { name: "Overview" }));
+      await screen.findByText(keyFigures.losses_basis);
+      expect(screen.queryByText("Old figures")).not.toBeInTheDocument();
+    });
+
     it("fetches nothing for a topic never chosen, except what the list needs to say it needs a person", async () => {
       const user = userEvent.setup();
       const asked = () => vi.mocked(fetch).mock.calls.map(([input]) => new URL(String(input), "http://localhost").pathname);
       renderFile();
       await screen.findByRole("heading", { name: "Key figures" });
       expect(asked()).not.toContain("/api/submissions/s1/activity");
-      // Findings' count of things for a person to look at, beside its name in the list.
-      await waitFor(() => expect(asked()).toContain("/api/submissions/s1/findings"));
+      expect(asked()).toContain("/api/submissions/s1/overview");
+      for (const path of ["", "/key-figures", "/findings", "/triage", "/waiting-on", "/renewal", "/property/grades"]) {
+        expect(asked()).not.toContain(`/api/submissions/s1${path}`);
+      }
       await user.click(screen.getByRole("button", { name: /^More topics/ }));
       await user.click(within(screen.getByRole("navigation", { name: "Topics" })).getByRole("button", { name: "Activity" }));
       await waitFor(() => expect(asked()).toContain("/api/submissions/s1/activity"));
@@ -974,7 +990,7 @@ describe("insured values", () => {
     });
     renderFile();
     await screen.findByRole("heading", { name: "Larchmere Kitchen LLC" });
-    const card = screen.getByRole("heading", { name: "Insured values" }).closest("section")!;
+    const card = (await screen.findByRole("heading", { name: "Insured values" })).closest("section")!;
     // The overview shows each figure once (depth contract 19, K8).
     expect(card).not.toHaveTextContent("$");
     expect(card).not.toHaveTextContent(/premises, \d+ building/);

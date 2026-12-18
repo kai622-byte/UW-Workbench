@@ -26,6 +26,7 @@ LETTER = "/api/submissions/{submission_id}/clearance/letters"
 # method, path, permission (or "public", "signed in"), roles, (action, needs a person)
 ROWS = [
     ("GET", "/api/clearance", READ, EVERYONE),
+    ("GET", "/api/clearance/waiting-count", READ, EVERYONE),
     ("GET", "/api/submissions/{submission_id}/clearance", READ, EVERYONE),
     ("GET", "/api/submissions/{submission_id}/renewal", READ, EVERYONE),
     (

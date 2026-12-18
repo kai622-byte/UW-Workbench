@@ -245,6 +245,7 @@ def test_another_organisations_submission_is_invisible(
     db.flush()
 
     assert client.get(f"/api/submissions/{row['id']}", headers=headers).status_code == 404
+    assert client.get(f"/api/submissions/{row['id']}/overview", headers=headers).status_code == 404
     assert client.get(f"/api/submissions/{row['id']}/activity", headers=headers).status_code == 404
     response = client.post(
         f"/api/submissions/{row['id']}/notes", headers=headers, json={"text": "x"}
@@ -297,3 +298,28 @@ def test_a_submission_without_buildings_has_no_insured_value(
     body = client.get(f"/api/submissions/{submission.id}", headers=sign_in("priya")).json()
     assert body["total_insured_value"] is None
     assert body["known_insured_value"] == "0"
+
+
+def test_overview_matches_the_individual_readers_and_guards_changes(
+    client: TestClient, sign_in: SignIn
+) -> None:
+    headers = sign_in("constance")
+    item = _first(client, headers, stage="triaged")
+    path = f"/api/submissions/{item['id']}"
+    response = client.get(f"{path}/overview", headers=headers)
+    assert response.status_code == 200, response.text
+    view = response.json()
+    for key, suffix in {
+        "submission": "",
+        "waiting": "/waiting-on",
+        "findings": "/findings",
+        "triage": "/triage",
+        "key_figures": "/key-figures",
+    }.items():
+        assert view[key] == client.get(path + suffix, headers=headers).json()
+    version = str(view["submission"]["version"])
+    guarded = {**headers, "X-Submission-Version": version}
+    assert client.post(f"{path}/triage/rescore", headers=guarded).status_code == 200
+    stale = client.post(f"{path}/triage/rescore", headers=guarded)
+    assert stale.status_code == 409
+    assert stale.json()["code"] == "file_changed"

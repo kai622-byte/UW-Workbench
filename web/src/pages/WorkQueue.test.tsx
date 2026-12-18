@@ -170,19 +170,24 @@ beforeEach(() => {
         deletedViews.push(id);
         views = views.filter((v) => v.id !== id);
         return new Response(null, { status: 204 });
-      } else if (url.pathname === "/api/submissions/filters" && filtersFail)
-        return new Response(JSON.stringify({ detail: "The filters are down" }), { status: 500 });
-      else if (url.pathname === "/api/me") body = currentMe;
-      else if (url.pathname === "/api/submissions/filters") body = filters;
-      else if (url.pathname === "/api/submissions/tabs") body = tabs;
+      } else if (url.pathname === "/api/me") body = currentMe;
       else if (url.pathname === "/api/views") body = views;
-      else if (url.pathname === "/api/triage/industry-types")
-        body = { items: [{ key: "hvac", name: "HVAC", segment: "Construction" }] };
       else {
-        const inTab = TAB_ROWS[url.searchParams.get("tab") ?? ""] ?? (() => false);
-        const broker = url.searchParams.get("broker_id");
+        const params = url.searchParams;
+        const options = params.get("include_filters") !== "false";
+        if (filtersFail && options) return new Response(JSON.stringify({ detail: "The filters are down" }), { status: 500 });
+        const tab = params.get("tab") ?? (tabs.find((t) => t.key === "to_work")?.count ? "to_work" : "arriving");
+        const inTab = TAB_ROWS[tab] ?? (() => false);
+        const broker = params.get("broker_id");
         const items = rows.filter((r) => inTab(r) && (!broker || r.broker.id === broker));
-        body = { items, total: items.length, page: 1, page_size: 50 } satisfies SubmissionPage;
+        const results = { items, total: items.length, page: 1, page_size: 50 } satisfies SubmissionPage;
+        const own = options && !params.has("anyone") && !params.has("unassigned") && filters.underwriters.some((u) => u.id === currentMe.id);
+        body = url.pathname === "/api/submissions/queue" ? {
+          filters: options ? filters : null, tabs, tab, results,
+          underwriter_id: params.get("underwriter_id") ?? (own ? currentMe.id : null),
+          sort: params.get("sort") ?? (tab === "to_work" ? "priority" : "time_in_stage"),
+          industries: [{ key: "hvac", name: "HVAC", segment: "Construction" }],
+        } : results;
       }
       return new Response(JSON.stringify(body), { status: 200 });
     }),
@@ -210,7 +215,7 @@ function renderQueue(path = "/queue") {
 }
 
 const lastQueueRequest = () =>
-  requests.filter((url) => url.pathname === "/api/submissions").at(-1)!.searchParams;
+  requests.filter((url) => url.pathname === "/api/submissions/queue").at(-1)!.searchParams;
 
 const optionsButton = () => screen.getByRole("button", { name: /^View options/ });
 const compactHidden = "office,underwriter,time_in_stage,industry_type,sic_code,stage";
@@ -220,7 +225,9 @@ describe("WorkQueuePage", () => {
     renderQueue();
     expect(await screen.findByText("Insured 1 LLC")).toBeInTheDocument();
     expect(screen.getByText("2 submissions")).toBeInTheDocument();
-    expect(lastQueueRequest().get("tab")).toBe("to_work");
+    expect(lastQueueRequest().has("tab")).toBe(false);
+    expect(requests.filter((url) => url.pathname.startsWith("/api/submissions")).map((url) => url.pathname))
+      .toEqual(["/api/submissions/queue"]);
     expect(screen.getByRole("button", { name: "To work 2" })).toHaveAttribute("aria-current", "page");
     // A tab whose rows wait on a person shows its count with the waiting mark; others do not.
     expect(screen.getByRole("button", { name: "Arriving 1" }).querySelector('[data-mark="waiting"]')).not.toBeNull();
@@ -288,20 +295,18 @@ describe("WorkQueuePage", () => {
     const user = userEvent.setup();
     renderQueue();
     await screen.findByText("Insured 1 LLC");
-    // The first request already asks for their own work: nothing is fetched before the
-    // list of underwriters says who is one.
-    const asked = requests.filter((url) => url.pathname === "/api/submissions");
-    expect(asked.every((url) => url.searchParams.get("underwriter_id") === "u1")).toBe(true);
+    expect(lastQueueRequest().has("anyone")).toBe(false);
+    expect(lastQueueRequest().has("underwriter_id")).toBe(false);
     const select = screen.getByRole("combobox", { name: "Assigned to" });
     expect(select).toHaveValue("u1");
     expect(address().get("underwriter")).toBeNull();
 
     await user.selectOptions(select, "anyone");
-    await waitFor(() => expect(lastQueueRequest().get("underwriter_id")).toBeNull());
+    await waitFor(() => expect(lastQueueRequest().get("anyone")).toBe("true"));
     expect(address().get("underwriter")).toBe("anyone");
     // Back to their own work: the default, so the address says nothing.
     await user.selectOptions(select, "u1");
-    await waitFor(() => expect(lastQueueRequest().get("underwriter_id")).toBe("u1"));
+    await waitFor(() => expect(lastQueueRequest().has("anyone")).toBe(false));
     expect(address().get("underwriter")).toBeNull();
   });
 
@@ -410,11 +415,11 @@ describe("WorkQueuePage", () => {
     const user = userEvent.setup();
     renderQueue();
     await screen.findByText("Insured 1 LLC");
-    expect(lastQueueRequest().get("sort")).toBe("priority");
+    expect(lastQueueRequest().has("sort")).toBe(false);
     expect(lastQueueRequest().get("order")).toBe("desc");
     await user.click(screen.getByRole("button", { name: "Arriving 1" }));
     await waitFor(() => expect(lastQueueRequest().get("tab")).toBe("arriving"));
-    expect(lastQueueRequest().get("sort")).toBe("time_in_stage");
+    expect(lastQueueRequest().has("sort")).toBe(false);
     expect(lastQueueRequest().get("order")).toBe("desc");
   });
 
@@ -581,7 +586,7 @@ describe("WorkQueuePage", () => {
     try {
       renderQueue();
       expect(await screen.findByText("Insured 3 LLC")).toBeInTheDocument();
-      expect(lastQueueRequest().get("tab")).toBe("arriving");
+      expect(lastQueueRequest().has("tab")).toBe(false);
       expect(screen.getByRole("button", { name: "Arriving 1" })).toHaveAttribute(
         "aria-current",
         "page",
@@ -618,7 +623,7 @@ describe("WorkQueuePage", () => {
       expect(lastQueueRequest().get("tab")).toBe("bound");
       expect(select).toHaveDisplayValue("Bound 3");
       await user.selectOptions(select, "all");
-      expect(lastQueueRequest().has("tab")).toBe(false);
+      expect(lastQueueRequest().get("tab")).toBe("all");
       expect(address().get("tab")).toBe("all");
       expect(select).toHaveDisplayValue("All 12");
       await user.click(screen.getByRole("button", { name: "To work 2" }));
@@ -703,7 +708,7 @@ describe("WorkQueuePage", () => {
     await new Promise((resolve) => setTimeout(resolve, 400));
     await waitFor(() => expect(lastQueueRequest().get("q")).toBe("Insured 1"));
     expect(box).toHaveValue("Insured 1");
-    const searched = requests.filter((url) => url.pathname === "/api/submissions").map((url) => url.searchParams.get("q"));
+    const searched = requests.filter((url) => url.pathname === "/api/submissions/queue").map((url) => url.searchParams.get("q"));
     expect(searched).not.toContain("zz");
   });
 
@@ -806,7 +811,7 @@ describe("WorkQueuePage", () => {
     expect(savedViews).toHaveValue("v-board");
     expect(screen.getByRole("button", { name: "Delete view" })).toBeInTheDocument();
     const searched = requests
-      .filter((url) => url.pathname === "/api/submissions")
+      .filter((url) => url.pathname === "/api/submissions/queue")
       .map((url) => url.searchParams.get("q"));
     expect(searched).not.toContain("zz");
   });

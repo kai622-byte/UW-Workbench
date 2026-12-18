@@ -58,4 +58,15 @@ TABS: tuple[Tab, ...] = (
     ),
 )
 
+# With no explicit tab, prefer work ready for a decision, then the first nonempty tab.
+OPENING_ORDER = (
+    QueueTab.TO_WORK,
+    QueueTab.IN_REVIEW,
+    QueueTab.ARRIVING,
+    QueueTab.WAITING,
+    QueueTab.READY_FOR_RATING,
+    QueueTab.BOUND,
+    QueueTab.CLOSED,
+)
+
 BY_KEY: dict[QueueTab, Tab] = {tab.key: tab for tab in TABS}

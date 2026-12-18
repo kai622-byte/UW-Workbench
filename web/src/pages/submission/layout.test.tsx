@@ -1,10 +1,10 @@
-import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
+import { QueryClient, QueryClientProvider, useQuery } from "@tanstack/react-query";
 import { render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { MemoryRouter, Route, Routes, useLocation, useParams } from "react-router";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
-import { session } from "@/lib/api";
+import { api, session } from "@/lib/api";
 import { topicSearch, UrlScope, useUrlState } from "@/lib/url-state";
 
 import { FileTabs, useFileTabs } from "./layout";
@@ -26,6 +26,7 @@ function stub(statuses: Record<string, number> = {}) {
 function File() {
   const { id = "" } = useParams();
   const tabs = useFileTabs(id);
+  useQuery({ queryKey: ["submission", id], queryFn: () => api.submission(id) });
   const location = useLocation();
   return (
     <>

@@ -269,8 +269,8 @@ function LinesTable({ data, submission }: { data: KeyFigures; submission: Submis
   );
 }
 
-function KeyFiguresCard({ submission: s }: PanelProps) {
-  const found = useQuery(keyFiguresQuery(s.id));
+function KeyFiguresCard({ submission: s, openedWithFigures }: PanelProps) {
+  const found = useQuery({ ...keyFiguresQuery(s.id), refetchOnMount: !openedWithFigures });
   useReadAgainWithItsSources(s.id);
   const data = found.data;
   return (

@@ -348,7 +348,17 @@ def triage_out(db: Session, user: User, submission: Submission) -> TriageOut:
         )
     )
     earlier_rows = db.execute(
-        select(Score, RuleEvaluation)
+        select(
+            Score.id,
+            Score.state,
+            Score.value,
+            Score.tier,
+            Score.structure,
+            Score.computed_at,
+            RuleEvaluation.trigger,
+            Score.factors["appetite_version"]["number"].as_integer().label("appetite_version"),
+            Score.factors["settings_version"]["number"].as_integer().label("settings_version"),
+        )
         .select_from(Score)
         .outerjoin(
             RuleEvaluation,
@@ -412,11 +422,11 @@ def triage_out(db: Session, user: User, submission: Submission) -> TriageOut:
                 tier=s.tier,
                 structure=s.structure,
                 computed_at=s.computed_at,
-                trigger=e.trigger if e else None,
-                appetite_version=(s.factors or {}).get("appetite_version", {}).get("number"),
-                settings_version=(s.factors or {}).get("settings_version", {}).get("number"),
+                trigger=s.trigger,
+                appetite_version=s.appetite_version,
+                settings_version=s.settings_version,
             )
-            for s, e in earlier_rows
+            for s in earlier_rows
         ],
     )
 

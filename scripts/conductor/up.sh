@@ -9,6 +9,7 @@
 # in .context/ for down.sh, and the output goes to .context/api.log and web.log.
 # Settings, optional:
 #   UP_TIMEOUT   seconds to wait for both to answer (default 120)
+#   PREVIEW=1    build production assets and run without reload
 source "$(dirname "$0")/common.sh"
 cd "$ROOT"
 use_workspace_ports
@@ -53,11 +54,13 @@ mkdir -p "$STATE"
 # can stop each with everything it started. nohup and no terminal input keep them
 # running after this script and the agent's shell end; disown keeps bash from
 # reporting them when they are stopped.
+suffix=""
+if [ "${PREVIEW:-}" = 1 ]; then suffix="-preview"; fi
 set -m
-nohup make api </dev/null >"$STATE/api.log" 2>&1 &
+nohup make "api$suffix" </dev/null >"$STATE/api.log" 2>&1 &
 echo "$!" >"$STATE/api.pgid"
 disown
-nohup make web </dev/null >"$STATE/web.log" 2>&1 &
+nohup make "web$suffix" </dev/null >"$STATE/web.log" 2>&1 &
 echo "$!" >"$STATE/web.pgid"
 disown
 set +m

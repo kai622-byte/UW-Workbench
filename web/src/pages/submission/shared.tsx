@@ -9,6 +9,7 @@ import type { SubmissionDetail } from "@/lib/api";
 /** What each panel on the submission page is given. */
 export interface PanelProps {
   submission: SubmissionDetail;
+  openedWithFigures?: boolean;
   /** Whether the API allows the signed-in person this action now. */
   can: (action: string) => boolean;
   /** Call after an action, with the updated submission if it answered with one. */

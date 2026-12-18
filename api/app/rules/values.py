@@ -19,6 +19,7 @@ from sqlalchemy.orm import Session
 
 from app import measures
 from app.enums import ExposureMeasure, Line, RuleSubject
+from app.fact_reads import SubmissionFacts
 from app.measures import present
 from app.models import (
     Building,
@@ -136,12 +137,19 @@ def periods_cover(periods: list[tuple[date, date]], start: date, end: date) -> b
 class Reader:
     """Reads values off one submission. Facts are loaded once."""
 
-    def __init__(self, db: Session, submission: Submission, version: ConfigVersion | None):
+    def __init__(
+        self,
+        db: Session,
+        submission: Submission,
+        version: ConfigVersion | None,
+        *,
+        facts: SubmissionFacts | None = None,
+    ):
         self.db = db
         self.submission = submission
         self.version = version
         self._facts: dict[tuple[str, uuid.UUID, str], Fact] = {}
-        for fact in db.scalars(select(Fact).where(Fact.submission_id == submission.id)):
+        for fact in (facts or SubmissionFacts.load(db, submission)).for_submission(submission):
             key = (fact.subject_type, fact.subject_id, fact.field)
             known = self._facts.get(key)
             if known is None or _RANK[fact.status] >= _RANK[known.status]:

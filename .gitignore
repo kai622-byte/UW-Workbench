@@ -10,6 +10,7 @@ dist/
 .local/
 **/synth/out/
 *.log
+.context/*.pgid
 web/test-results/
 evals/out/
 web/playwright-report/

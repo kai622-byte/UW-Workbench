@@ -1,6 +1,9 @@
 /** The work queue and what can be done to a submission at any stage. */
 
 import type { UserSummary } from "./account";
+import type { KeyFigures } from "./key-figures";
+import type { Findings, WaitingView } from "./risk";
+import type { Triage } from "./triage";
 import type {
   IndustryType,
   LossPeriod,
@@ -9,7 +12,7 @@ import type {
   Tier,
   VehicleGroup,
 } from "./contract";
-import { post, queryString, request } from "./client";
+import { ApiError, post, queryString, request } from "./client";
 
 export type Line =
   | "general_liability" | "commercial_auto" | "workers_compensation" | "excess"
@@ -359,17 +362,42 @@ export interface QueueQuery {
   page_size?: number;
 }
 
+interface SubmissionOverview {
+  submission: SubmissionDetail;
+  findings: Findings;
+  waiting: WaitingView;
+  triage: Triage;
+  key_figures: KeyFigures;
+}
+
+interface QueueView {
+  filters: QueueFilters | null;
+  industries: IndustryType[];
+  underwriter_id: string | null;
+  tabs: QueueTabCount[];
+  tab: QueueTab | "all";
+  sort: string;
+  results: SubmissionPage;
+}
+
+async function workQueue(query: QueueQuery & { anyone: boolean }) {
+  try {
+    const view = await request<QueueView>(`/submissions/queue${queryString(query)}`);
+    return { ...view, filterError: null };
+  } catch (error) {
+    // If filter options are unavailable, keep explicit assignments and show the warning.
+    if (!(error instanceof ApiError) || error.status < 500) throw error;
+    const view = await request<QueueView>(`/submissions/queue${queryString({ ...query, include_filters: "false" })}`);
+    return { ...view, filterError: error.message };
+  }
+}
+
 export const submissionApi = {
+  workQueue,
   submissions: (query: QueueQuery) =>
     request<SubmissionPage>(`/submissions${queryString(query)}`),
   queueFilters: () => request<QueueFilters>("/submissions/filters"),
-  /** Each tab's count under the same filters as the queue (the tab itself is ignored). */
-  queueTabs: (query: QueueQuery) => {
-    const { tab: _tab, sort: _sort, order: _order, page: _page, page_size: _size, ...filters } =
-      query;
-    void [_tab, _sort, _order, _page, _size];
-    return request<QueueTabCount[]>(`/submissions/tabs${queryString(filters)}`);
-  },
+  overview: (id: string) => request<SubmissionOverview>(`/submissions/${id}/overview`),
   submission: (id: string) => request<SubmissionDetail>(`/submissions/${id}`),
   activity: (id: string) =>
     request<ActivityEvent[]>(`/submissions/${id}/activity`),

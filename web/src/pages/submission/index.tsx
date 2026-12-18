@@ -1,11 +1,11 @@
 import { useQueries, useQuery, useQueryClient } from "@tanstack/react-query";
 import { FileText } from "lucide-react";
-import { useEffect } from "react";
+import { useEffect, useState } from "react";
 import { Link, useParams } from "react-router";
 
 import { StageBadge } from "@/components/StageBadge";
 import { Notice, Tag, Working } from "@/components/ui/marks";
-import { api, type SubmissionDetail } from "@/lib/api";
+import { api, ApiError, type SubmissionDetail } from "@/lib/api";
 import { formatDate, formatDuration, label, plural } from "@/lib/format";
 import { useOpenFile } from "@/lib/open-file";
 import { useUrlState } from "@/lib/url-state";
@@ -21,6 +21,7 @@ import { RequestedLines } from "./lines";
 import { BackLink, byKey, hasDataFor, type OverviewCard, type PanelProps, type Topic, type TopicPart } from "./shared";
 import { PROPERTY_CARD, PROPERTY_EXPOSURES_TOPIC } from "./property";
 import { RISK_TOPICS, WAITING_CARD } from "./risk";
+import { known } from "./risk/pieces";
 import { WaitingLine } from "./risk/waiting";
 import { AGENT_TOPIC } from "./agent";
 import { DRAFTS_TOPIC } from "./drafts";
@@ -38,6 +39,12 @@ import { SCORE_CARD, TRIAGE_TOPIC } from "./triage";
 const OVERVIEW_CARDS: OverviewCard[] = byKey([SCORE_CARD, KEY_FIGURES_CARD, SUMMARY_CARD, ...FILE_CARDS, PROPERTY_CARD, RENEWAL_CARD, WAITING_CARD]);
 
 function Overview(props: PanelProps) {
+  // Give the first cards a frame before mounting the summary and the other cards.
+  const [ready, setReady] = useState(false);
+  useEffect(() => {
+    const frame = requestAnimationFrame(() => setReady(true));
+    return () => cancelAnimationFrame(frame);
+  }, []);
   const cards = OVERVIEW_CARDS.filter((c) => !c.shows || c.shows(props.submission));
   const leading = (c: OverviewCard) => c.key === SCORE_CARD.key || c.key === KEY_FIGURES_CARD.key;
   const firstCards = cards.filter(leading);
@@ -55,11 +62,10 @@ function Overview(props: PanelProps) {
       <div className={firstCards.length > 1 ? "columns-[340px_2] gap-4" : undefined}>
         {firstCards.map(card)}
       </div>
-      {rest.length > 0 && <div className="columns-[340px_3] gap-4">{rest.map(card)}</div>}
+      {ready && rest.length > 0 && <div className="columns-[340px_3] gap-4">{rest.map(card)}</div>}
     </div>
   );
 }
-Overview.queries = (id: string) => OVERVIEW_CARDS.flatMap((c) => c.card.queries?.(id) ?? []);
 
 /**
  * The file's topics, in the order used within each disclosure. A lane adds its stage's
@@ -96,7 +102,29 @@ export function SubmissionPage() {
   const { id = "" } = useParams();
   const url = useUrlState();
   const queryClient = useQueryClient();
-  const submission = useQuery({ queryKey: ["submission", id], queryFn: () => api.submission(id) });
+  const overview = !url.get("topic") || url.get("topic") === "overview";
+  const [openedWithFigures, setOpenedWithFigures] = useState<SubmissionDetail>();
+  const submission = useQuery({
+    queryKey: ["submission", id],
+    queryFn: async ({ client, queryKey }) => {
+      // Deep links and refetches keep their own query lifetimes and version checks.
+      if (!overview || client.getQueryData(queryKey)) return api.submission(id);
+      try {
+        const result = await api.overview(id);
+        known.set(`findings:${id}`, result.findings.needs_attention);
+        client.setQueryData(["findings", id], result.findings);
+        client.setQueryData(["waiting", id], result.waiting);
+        client.setQueryData(["triage", id], result.triage);
+        client.setQueryData(["key-figures", id], result.key_figures);
+        setOpenedWithFigures(result.submission);
+        return result.submission;
+      } catch (error) {
+        // A failed card must not prevent opening the rest of the file.
+        if (!(error instanceof ApiError) || error.status < 500) throw error;
+        return api.submission(id);
+      }
+    },
+  });
   useOpenFile(id, submission);
   const tabs = useFileTabs(id);
   const { ref: headerRef, height: headerHeight } = useHeight<HTMLElement>();
@@ -165,7 +193,12 @@ export function SubmissionPage() {
   const actionError = assignment.error;
   const attention = (topic: Topic) => (available(topic) ? (topic.attention?.(s) ?? null) : null);
   const where = address(s);
-  const panel = { submission: s, can, onChanged: changed };
+  // Only the initial combined read replaces the card's on-mount refresh. A link to
+  // another topic may already have older figures in the cache when Overview is chosen.
+  const panel = {
+    submission: s, can, onChanged: changed,
+    openedWithFigures: submission.isFetchedAfterMount && openedWithFigures === s,
+  };
 
   function choose(key: string) {
     // The address names the topic or its part, so a link or a reload comes back to it.
