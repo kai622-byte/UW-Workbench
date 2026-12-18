@@ -377,12 +377,12 @@ function useBesideBand(reading: string, navRef: RefObject<HTMLElement | null>): 
 
 /** A brief pointer pause previews the list. Activating the disclosure pins it until closed. */
 function TopicGroup({
-  label,
+  unavailable = false,
   topics,
   reading,
   choice,
 }: {
-  label: string;
+  unavailable?: boolean;
   topics: Topic[];
   reading: string;
   choice: (topic: Topic) => ReactNode;
@@ -427,7 +427,7 @@ function TopicGroup({
         <button
           type="button"
           ref={trigger}
-          className="link flex items-center gap-1 px-3 py-2 md:mr-3"
+          className={cn("link flex items-center gap-1 px-3 py-2 md:mr-3", unavailable && "text-faint")}
           aria-expanded={open}
           aria-controls={id}
           onClick={() => {
@@ -435,7 +435,7 @@ function TopicGroup({
             setMode(mode === "pinned" ? "closed" : "pinned");
           }}
         >
-          {label} ({topics.length})
+          {unavailable ? "Unavailable" : "More topics"} ({topics.length})
           <Chevron className="size-4" aria-hidden />
         </button>
         <ul
@@ -502,7 +502,7 @@ export function TopicList(props: {
             "flex flex-col items-start gap-0.5 rounded-md px-3 py-2 text-left",
             joined ? "md:mr-0 md:rounded-r-none md:pr-6" : "md:mr-3",
             current ? "bg-reading font-semibold text-foreground" : "text-body",
-            "hover:text-foreground disabled:cursor-default disabled:text-disabled",
+            "enabled:hover:text-foreground disabled:cursor-default disabled:text-faint",
           )}
         >
           {/* A name that can be chosen takes the room of its chosen, heavier form, so
@@ -535,10 +535,10 @@ export function TopicList(props: {
       <ul className="max-md:flex max-md:flex-wrap max-md:items-start max-md:gap-0.5 md:space-y-0.5">
         {main.map(choice)}
         {more.length > 0 && (
-          <TopicGroup label="More topics" topics={more} reading={props.reading} choice={choice} />
+          <TopicGroup topics={more} reading={props.reading} choice={choice} />
         )}
         {unavailable.length > 0 && (
-          <TopicGroup label="Unavailable" topics={unavailable} reading={props.reading} choice={choice} />
+          <TopicGroup unavailable topics={unavailable} reading={props.reading} choice={choice} />
         )}
       </ul>
     </nav>
