@@ -4,6 +4,7 @@ source a person asks, feedback on an agent's finding, and a simulated submission
 
 from __future__ import annotations
 
+import hashlib
 import uuid
 from collections.abc import Callable, Iterator
 from datetime import UTC, datetime
@@ -593,7 +594,8 @@ def test_the_header_counts_only_on_an_email_a_person_uploaded(
 ) -> None:
     """A sender writes the header; the cases are only ever uploaded by a person."""
     key = f"test/simulated-{uuid.uuid4().hex}.eml"
-    storage.get_store().put(key, _email(**{SIMULATED_HEADER: "yes"}), "message/rfc822")
+    raw = _email(**{SIMULATED_HEADER: "yes"})
+    storage.get_store().put(key, raw, "message/rfc822")
     email = InboundEmail(
         organisation_id=_org(db),
         source=source,
@@ -602,10 +604,14 @@ def test_the_header_counts_only_on_an_email_a_person_uploaded(
         body="Attached.",
         received_at=datetime.now(UTC),
         storage_key=key,
-        size_bytes=1,
-        sha256="1" * 64,
+        size_bytes=len(raw),
+        sha256=hashlib.sha256(raw).hexdigest(),
     )
     assert pipeline._is_simulated(email) is read
+    if read:
+        email.sha256 = "1" * 64
+        with pytest.raises(ValueError, match="integrity verification"):
+            pipeline._is_simulated(email)
 
 
 @pytest.fixture

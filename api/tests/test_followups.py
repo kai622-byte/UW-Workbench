@@ -723,8 +723,8 @@ def test_the_email_deletion_calls_forget() -> None:
     from pathlib import Path
 
     source = (Path(__file__).resolve().parents[1] / "app/intake/deletion.py").read_text()
-    call = source.index("forgetting.forget(db, email.organisation_id, opened)")
-    assert call < source.index("db.execute(delete(Submission).where(Submission.id.in_(opened)))")
+    call = source.index("forgetting.forget(db, org, affected)")
+    assert call < source.index("delete(Submission).where(")
 
 
 # -- the tick's numbers --------------------------------------------------------------------
@@ -881,3 +881,55 @@ def row_of(brief: Brief, s: Submission) -> dict[str, Any]:
     ]
     (entry,) = found
     return entry
+
+
+@pytest.mark.parametrize("copied", [False, True])
+def test_reassignment_withholds_entire_follow_up(
+    client: TestClient, sign_in: SignIn, db: Session, where: Place, copied: bool
+) -> None:
+    from app.auth.cases import restrict
+    from app.queue.shapes import activity_events
+    from app.tick import brief as briefs
+    from app.tick import standing
+    from app.tick.shapes import brief_out, submission_events
+
+    user = next(u for u in db.scalars(select(User)) if u.name.startswith("Priya"))
+    first, second = file_at(db, where, user), file_at(db, where, user)
+    today = _today(db)
+    for case in (first, second):
+        asked(db, case, user, today - timedelta(days=10))
+    run(db, today)
+    (draft,) = ready(db, user, where)
+    org = organisation_of(db)
+    daily = briefs.write_brief(db, org, user, today)
+    standing.standing_job(db, org, today)
+    db.refresh(daily)
+    assert str(draft.id) in str(daily.standing)
+    headers = sign_in("priya")
+    url = f"/api/follow-ups/{draft.id}"
+    panel = f"/api/submissions/{first.id}/follow-up"
+    restrict(db, user)
+    assert second.reference in client.get(url, headers=headers).json()["body"]
+    if copied:
+        assert client.post(url + "/copied", headers=headers).status_code == 200
+        assert client.get(panel, headers=headers).json()["last_copied_at"] is not None
+        assert str(draft.id) in str(activity_events(db, user, first))
+        assert str(draft.id) in str(submission_events(db, user, first))
+    second.assigned_underwriter_id = None
+    db.flush()
+    assert client.get(url, headers=headers).status_code == 404
+    assert client.post(url + "/copied", headers=headers).status_code == 404
+    assert str(draft.id) not in client.get("/api/follow-ups", headers=headers).text
+    after = client.get(panel, headers=headers).json()
+    assert after["follow_up"] is None and after["last_copied_at"] is None
+    assert str(draft.id) not in str(activity_events(db, user, first))
+    assert str(draft.id) not in str(submission_events(db, user, first))
+    response = brief_out(db, user, today, daily)
+    brief = response.model_dump_json()
+    assert str(draft.id) not in brief and second.reference not in brief
+    assert first.reference in str(response.standing["files"])
+    assert sum(response.standing["counts"].values()) == len(response.standing["files"])
+    second.assigned_underwriter_id = user.id
+    db.flush()
+    assert str(draft.id) in brief_out(db, user, today, daily).model_dump_json()
+    assert second.reference in client.get(url, headers=headers).json()["body"]

@@ -26,7 +26,7 @@ jobs:
   api:
     name: API and generator
     if: github.event_name != 'workflow_dispatch'
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     # A job is billed until it ends: nothing stalled may run for hours.
     timeout-minutes: 30
     services:
@@ -166,6 +166,50 @@ jobs:
         env:
           DATABASE_URL: ${{ env.TEST_DATABASE_URL }}
         run: uv run alembic check
+
+  # A separate runner keeps the socket-only rehearsal apart from the API service database
+  # and gives the installed browser and restore tests their own bounded time.
+  apps:
+    name: Restricted Apps package
+    if: github.event_name != 'workflow_dispatch'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: pnpm/action-setup@v4
+        with:
+          package_json_file: web/package.json
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24.22.3
+      - uses: astral-sh/setup-uv@v5
+        with:
+          version: 0.13.7
+      - name: Exercise restricted grants and the private Apps package with synthetic services
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y postgresql-16 postgresql-16-postgis-3
+          pg_bin=/usr/lib/postgresql/16/bin
+          export PATH="$pg_bin:$PATH"
+          for tool in postgres initdb pg_ctl psql; do
+            test "$(command -v "$tool")" = "$pg_bin/$tool"
+            "$tool" --version | grep -E '\(PostgreSQL\) 16\.'
+          done
+          test -r /usr/share/postgresql/16/extension/postgis.control
+          unset UV_CACHE_DIR UV_PYTHON_INSTALL_DIR
+          uv python install 3.13.18 3.15.2
+          uv sync --project infra/databricks --frozen --no-dev --no-build
+          uv lock --check --project infra/databricks
+          # Match build_web's clean environment so setup-pnpm's PNPM_HOME
+          # cannot redirect the warm-up to a different content store.
+          env -i PATH="$PATH" HOME="$HOME" CI=true TZ=UTC COREPACK_ENABLE_NETWORK=0 LC_ALL=C \
+            pnpm --dir web install --frozen-lockfile --ignore-scripts
+          pnpm --dir web exec playwright install --with-deps chromium
+          out=$(mktemp -d)
+          uv run --no-project --python 3.15.2 python -I scripts/build-databricks.py "$out"
+          uv run --no-project --python 3.15.2 python -I -u scripts/test-databricks.py "$out"/*.tar.gz
 
   web:
     name: Web app

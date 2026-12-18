@@ -6,6 +6,8 @@ export default defineConfig({
   testDir: "./e2e",
   timeout: 90_000,
   expect: { timeout: 30_000 },
+  // These projects share a mutable book. A second writer changes portfolio counts mid-read.
+  workers: 1,
   retries: 1,
   reporter: [["list"], ["html", { open: "never" }]],
   use: {

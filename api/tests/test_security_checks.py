@@ -36,7 +36,7 @@ def test_both_registries_must_answer_cleanly(
         text=True,
     )
     assert (result.returncode == 0) == (python_status == lock_status == npm_status == 0)
-    assert "python audit" in result.stdout
+    assert result.stdout.count("python audit") == 2
     if not lock_status:
         assert "web audit" in result.stdout
 

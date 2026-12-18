@@ -142,6 +142,55 @@ def test_the_uploader_deletes_an_email_and_its_files(
     assert received.details["deletion_event_id"] == str(deleted.id)
 
 
+def test_held_mail_and_interrupted_erasure(
+    upload: Upload,
+    unrelated: AnswerKeyModel,
+    inbox: Inbox,
+    db: Session,
+    client: TestClient,
+    sign_in: SignIn,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    from app.intake import erasure
+    from app.models import Erasure
+
+    email = upload(inbox.standard, who="dexter")
+    stored = db.get_one(InboundEmail, uuid.UUID(email["id"]))
+    org, key = stored.organisation_id, stored.storage_key
+    stored.retention_hold = True
+    db.commit()
+    headers = sign_in("dexter")
+    assert _delete(client, headers, email["id"]).status_code == 403
+    assert _stored(key)
+    stored.retention_hold = False
+    db.commit()
+
+    def outage(row: Erasure) -> None:
+        raise OSError("private storage exception")
+
+    with monkeypatch.context() as patch:
+        patch.setattr(erasure, "_remove", outage)
+        result = _delete(client, headers, email["id"])
+        assert result.status_code == 503 and "private storage" not in result.text
+    assert _stored(key)
+    assert client.get("/api/intake/emails/" + email["id"], headers=headers).status_code == 404
+    rows = db.scalars(select(Erasure).where(Erasure.organisation_id == org)).all()
+    assert len(rows) == 5 and all(r.attempts == 1 and r.target for r in rows)
+    from app.config import get_settings
+
+    with pytest.raises(ValueError):
+        erasure.retry(db, uuid.uuid4(), uuid.UUID(email["id"]))
+    with monkeypatch.context() as patch:
+        patch.setattr(get_settings(), "installed_org", str(org))
+        with pytest.raises(ValueError):
+            erasure.retry(db, org, uuid.UUID(email["id"]))
+    assert _stored(key)
+    storage.get_store().delete(key)
+    assert erasure.retry(db, org, uuid.UUID(email["id"])) == 0
+    assert erasure.retry(db, org, uuid.UUID(email["id"])) == 0
+    assert all(r.attempts == 2 and not r.target and r.completed_at for r in rows)
+
+
 def test_only_the_uploader_or_a_manager_may_delete(
     upload: Upload,
     unrelated: AnswerKeyModel,
@@ -256,7 +305,14 @@ def test_deleting_the_first_email_also_clears_its_follow_ups_documents(
     first, follow_up = inbox.late_pair
     opened = upload(first, who="dexter")
     late = upload(follow_up, who="dexter")
-    late_keys = [d.storage_key for d in db.get_one(InboundEmail, uuid.UUID(late["id"])).documents]
+    later = db.get_one(InboundEmail, uuid.UUID(late["id"]))
+    late_keys = [d.storage_key for d in later.documents]
+    later.retention_hold = True
+    db.commit()
+    assert _delete(client, sign_in("dexter"), opened["id"]).status_code == 409
+    assert all(_stored(k) for k in late_keys)
+    later.retention_hold = False
+    db.commit()
 
     detail = client.get(f"/api/intake/emails/{opened['id']}", headers=sign_in("dexter")).json()
     assert detail["deletion"]["other_emails"] == 1
@@ -287,7 +343,7 @@ def test_the_log_exception_is_only_redaction_during_a_deletion(db: Session) -> N
         with pytest.raises(DBAPIError, match="append-only"), db.begin_nested():
             db.execute(text("SELECT set_config('workbench.redacting', :s, true)"), {"s": switch})
             db.execute(text(statement), {"id": event_id})
-    with db.begin_nested():
+    with pytest.raises(DBAPIError, match="append-only"), db.begin_nested():
         db.execute(text("SELECT set_config('workbench.redacting', 'on', true)"))
         db.execute(
             text(
@@ -301,3 +357,95 @@ def test_the_log_exception_is_only_redaction_during_a_deletion(db: Session) -> N
 def test_background_work_on_a_deleted_email_or_document_does_nothing() -> None:
     jobs.process_in_new_session(uuid.uuid4())
     jobs.reread_in_new_session(uuid.uuid4())
+
+
+def test_held_link_without_documents_protects_origin(
+    upload: Upload,
+    model: AnswerKeyModel,
+    inbox: Inbox,
+    db: Session,
+    client: TestClient,
+    sign_in: SignIn,
+) -> None:
+    from app.models import Erasure
+
+    first, follow_up = inbox.late_pair
+    origin = upload(first, who="dexter")
+    late = upload(follow_up, who="dexter")
+    later = db.get_one(InboundEmail, uuid.UUID(late["id"]))
+    assert later.links and later.documents
+    for document in later.documents:
+        document.submission_id = None
+    later.retention_hold = True
+    db.commit()
+    headers = sign_in("dexter")
+    before = _count(db, ActivityEvent)
+    assert _delete(client, headers, origin["id"]).status_code == 409
+    assert _count(db, ActivityEvent) == before
+    assert later.links and _stored(later.storage_key) and _count(db, Erasure) == 0
+    later.retention_hold = False
+    db.commit()
+    assert _delete(client, headers, origin["id"]).status_code == 200
+    db.refresh(later)
+    assert not later.links and later.attention[0]["code"] == "submission_deleted"
+
+
+def test_concurrent_hold_on_documentless_link_serializes_with_removal(
+    upload: Upload,
+    model: AnswerKeyModel,
+    inbox: Inbox,
+    db: Session,
+) -> None:
+    from app.enums import EmailLinkRole, EmailSource
+    from app.intake import deletion
+    from app.models import EmailSubmission, User
+    from sqlalchemy import delete, update
+
+    first = upload(inbox.late_pair[0], who="dexter")
+    origin = db.get_one(InboundEmail, uuid.UUID(first["id"]))
+    user = db.get_one(User, origin.uploaded_by_user_id)
+    org = origin.organisation_id
+    identifier = uuid.uuid4()
+    engine = db.connection().engine
+    with Session(engine) as setup:
+        setup.add(
+            InboundEmail(
+                id=identifier,
+                organisation_id=org,
+                source=EmailSource.MAILBOX,
+                sender="nobody@broker.example",
+                subject="Reply",
+                body="Pending",
+                received_at=origin.received_at,
+                storage_key=str(identifier),
+                size_bytes=7,
+                sha256=identifier.hex * 2,
+            )
+        )
+        setup.commit()
+    save = db.begin_nested()
+    try:
+        db.add(
+            EmailSubmission(
+                organisation_id=org,
+                inbound_email_id=identifier,
+                submission_id=origin.links[0].submission_id,
+                role=EmailLinkRole.FOLLOW_UP,
+            )
+        )
+        db.flush()
+        with engine.begin() as concurrent:
+            concurrent.execute(
+                update(InboundEmail)
+                .where(InboundEmail.id == identifier)
+                .values(retention_hold=True)
+            )
+            with pytest.raises(DBAPIError, match="lock timeout"), db.begin_nested():
+                db.execute(text("SET LOCAL lock_timeout = '100ms'"))
+                deletion.delete_email(db, origin, user, "Synthetic")
+        with pytest.raises(deletion.Protected):
+            deletion.delete_email(db, origin, user, "Synthetic")
+    finally:
+        save.rollback()
+        with engine.begin() as cleanup:
+            cleanup.execute(delete(InboundEmail).where(InboundEmail.id == identifier))

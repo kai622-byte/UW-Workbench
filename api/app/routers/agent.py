@@ -4,7 +4,7 @@ runs and findings, start a run, hide or show a finding of the agent's."""
 from __future__ import annotations
 
 import uuid
-from typing import Annotated
+from typing import Annotated, Any, Literal
 
 from fastapi import APIRouter, Depends, HTTPException, status
 from pydantic import BaseModel
@@ -41,6 +41,15 @@ def agent_view(db: DbSession, user: Reader, submission_id: uuid.UUID) -> shapes.
     return shapes.view(db, user, submission)
 
 
+@router.get(f"{SUBMISSION}/agent/review-scope")
+def review_scope(db: DbSession, user: Runner, submission_id: uuid.UUID) -> dict[str, Any]:
+    submission = submission_for(db, user, submission_id, actions.RUN_AGENT)
+    try:
+        return work.requested_scope(db, submission, user)
+    except work.Refused as exc:
+        raise conflict(exc) from None
+
+
 @router.post(f"{SUBMISSION}/agent/runs", status_code=status.HTTP_202_ACCEPTED)
 def run_agent(
     db: DbSession,
@@ -64,6 +73,22 @@ def run_agent(
     shown.not_started = [{"agent": str(kind), "reason": words} for kind, words in started.refused]
     scheduler.run([run.id for run in started.runs])
     return shown
+
+
+class ReviewIn(BaseModel):
+    decision: Literal["accept", "cancel"]
+
+
+@router.post(f"{SUBMISSION}/agent/runs/{{run_id}}/review")
+def review_run(
+    db: DbSession, user: Runner, submission_id: uuid.UUID, run_id: uuid.UUID, body: ReviewIn
+) -> shapes.AgentViewOut:
+    submission = submission_for(db, user, submission_id, actions.RUN_AGENT)
+    try:
+        work.review_result(db, submission, user, run_id, cancel=body.decision == "cancel")
+    except work.Refused as exc:
+        raise conflict(exc) from None
+    return shapes.view(db, user, submission)
 
 
 @router.post(f"{SUBMISSION}/agent/findings/{{finding_id}}/hide")

@@ -12,7 +12,7 @@ from sqlalchemy.orm import Session
 from app import storage
 from app.auth.deps import DbSession, require
 from app.auth.permissions import Permission
-from app.intake import pipeline, shapes, text
+from app.intake import coverage, pipeline, shapes, text
 from app.intake.extraction_runs import is_extractable
 from app.intake.jobs import IntakeScheduler
 from app.models import Document, Submission, User
@@ -58,12 +58,17 @@ def get_document(db: DbSession, user: Reader, document_id: uuid.UUID) -> Documen
     return shapes.document_out(_get_document(db, user, document_id))
 
 
+@router.get("/documents/{document_id}/coverage")
+def reading_coverage(db: DbSession, user: Reader, document_id: uuid.UUID) -> coverage.Coverage:
+    return coverage.report(_get_document(db, user, document_id))
+
+
 @router.get("/documents/{document_id}/content")
 def document_content(db: DbSession, user: Reader, document_id: uuid.UUID) -> Response:
     """The original file, byte for byte as it was received."""
     document = _get_document(db, user, document_id)
     try:
-        data = storage.get_store().get(document.storage_key)
+        data = storage.verified(storage.get_store(), document.storage_key, document.sha256)
     except Exception as exc:
         raise HTTPException(
             status.HTTP_503_SERVICE_UNAVAILABLE, "The stored file could not be read"
@@ -73,9 +78,10 @@ def document_content(db: DbSession, user: Reader, document_id: uuid.UUID) -> Res
         content=data,
         media_type=document.content_type or "application/octet-stream",
         headers={
-            "Content-Disposition": f'inline; filename="{name}"',
+            "Content-Disposition": f'attachment; filename="{name}"',
             "X-Content-Type-Options": "nosniff",
-            "Cache-Control": "private, max-age=3600",
+            "Cache-Control": "no-store",
+            "Content-Security-Policy": "sandbox; default-src 'none'",
         },
     )
 

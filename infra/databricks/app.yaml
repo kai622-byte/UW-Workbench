@@ -1,0 +1,17 @@
+command: ["uv", "run", "--frozen", "--offline", "python", "-I", "-B", "api/entry.py", "serve"]
+health_check:
+  path: /ready
+  timeout_seconds: 60
+env:
+  - name: WORKBENCH_CUSTODY_TOKEN
+    valueFrom: custody-client
+  - name: WORKBENCH_TRUST
+    valueFrom: release-trust
+  - name: WORKBENCH_APPROVAL
+    valueFrom: release-approval
+  - name: UW_PROFILE
+    valueFrom: workbench-profile
+  - name: UW_ENDPOINT
+    valueFrom: records
+  - name: UW_VOLUME
+    valueFrom: originals

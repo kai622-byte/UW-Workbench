@@ -19,8 +19,6 @@ from datetime import UTC, datetime
 
 from sqlalchemy import func, select
 from sqlalchemy.orm import Session
-from uw_synth import generate
-from uw_synth.cli import sample_inbox
 
 from app.config import get_settings
 from app.db import get_sessionmaker
@@ -39,6 +37,9 @@ SAMPLE_COUNT = 40
 def load_sample_inbox(db: Session, seed: int = 20261114) -> int:
     """Store the sample emails for the first organisation if it has received none yet.
     Returns how many were stored. They are worked afterwards, like any received email."""
+    from uw_synth import generate
+    from uw_synth.cli import sample_inbox
+
     organisation = db.scalars(select(Organisation).order_by(Organisation.created_at)).first()
     if organisation is None:
         return 0

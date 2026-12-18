@@ -107,10 +107,24 @@ def item(
     """One flag with the submission it clashes with, its wording and its choices."""
     org = finding.organisation_id
     submission = submission or db.get_one(Submission, finding.submission_id)
-    other = _same_org(
-        db.get(Submission, finding.other_submission_id) if finding.other_submission_id else None,
-        org,
-    )
+    other, hidden = queries.counterpart(db, user, finding)
+    if hidden:
+        # The stored basis and free-form resolution may repeat the other party's details.
+        out = ClearanceFindingOut.model_validate(finding)
+        out.other_submission_id = out.other_insured_id = None
+        out.basis = {}
+        out.reason = None
+        return FindingItemOut(
+            finding=out,
+            raised_at=finding.created_at,
+            why="A possible conflict with another file",
+            submission=brief(submission),
+            other=None,
+            other_insured=None,
+            choices=[],
+            resolution_label=None,
+            can_resolve=False,
+        )
     other_insured = _same_org(
         db.get(Insured, finding.other_insured_id) if finding.other_insured_id else None, org
     )
@@ -346,10 +360,11 @@ def clearance(db: Session, user: User, submission: Submission) -> ClearanceOut:
         .limit(1)
     ).first()
     others = {f.other_submission_id for f in findings if f.other_submission_id is not None}
-    clashing = [
-        s for i in sorted(others, key=str)
-        if (s := _same_org(db.get(Submission, i), submission.organisation_id)) is not None
-    ]  # fmt: skip
+    clashing = db.scalars(
+        select(Submission)
+        .where(Submission.organisation_id == user.organisation_id, Submission.id.in_(others))
+        .order_by(Submission.id)
+    )
     broker_ids = dict.fromkeys(engine.retailer_id(s) for s in clashing)
     broker_ids.pop(engine.retailer_id(submission), None)
     screened = sanctions.last(db, submission)

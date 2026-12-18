@@ -135,6 +135,12 @@ def run(context: SeedContext) -> None:
     db.flush()
 
     planted = {s.id for s in context.dataset.submissions if s.planted_claim is not None}
+    # A pending letter only blocks displacement while the other broker still holds clearance.
+    planted.update(
+        source.planted_with
+        for source in context.dataset.submissions
+        if source.planted == "competing_broker" and source.letter and source.planted_with
+    )
     candidates = [
         s
         for s in in_review[STAY_IN_REVIEW:]

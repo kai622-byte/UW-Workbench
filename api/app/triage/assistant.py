@@ -17,6 +17,7 @@ it (depth contract T15).
 
 from __future__ import annotations
 
+import hashlib
 import logging
 import uuid
 from typing import Annotated, Any
@@ -52,7 +53,7 @@ from app.rules import versions
 from app.rules.loader import current_version, next_number
 from app.rules.vocabulary import vocabulary
 from app.rules.wording import word_rule
-from app.storage import get_store, safe_name
+from app.storage import get_store, safe_name, verified
 from app.triage import replay, tiers
 from app.triage import settings as score_settings
 
@@ -221,7 +222,14 @@ def post(
         key = f"{version.organisation_id}/assistant/{version.id}/{uuid.uuid4()}/{safe_name(name)}"
         pdf = name.lower().endswith(".pdf")
         get_store().put(key, data, "application/pdf" if pdf else "text/plain")
-        kept.append({"name": name, "key": key, "bytes": len(data)})
+        kept.append(
+            {
+                "name": name,
+                "key": key,
+                "bytes": len(data),
+                "sha256": hashlib.sha256(data).hexdigest(),
+            }
+        )
     message.proposed = {"files": kept}
     db.flush()
     return message
@@ -361,7 +369,7 @@ def _parts(db: Session, version: ConfigVersion, message: ConfigMessage) -> list[
         )
     ]
     for f in (message.proposed or {}).get("files", []):
-        data = get_store().get(f["key"])
+        data = verified(get_store(), f["key"], f.get("sha256", ""))
         if f["name"].lower().endswith(".pdf"):
             parts.append(llm.Part.of_text(f"A file they sent: {f['name']}"))
             parts.append(llm.Part.of_pdf(data))

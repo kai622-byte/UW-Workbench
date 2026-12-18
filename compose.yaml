@@ -45,6 +45,10 @@ services:
       ANTHROPIC_API_KEY: ${ANTHROPIC_API_KEY:-}
       MODEL_NAME: ${MODEL_NAME:-claude-opus-5-5}
       MODEL_MODE: ${MODEL_MODE:-live}
+      MODEL_EFFORT: ${MODEL_EFFORT:-high}
+      AGENT_RUNNER: ${AGENT_RUNNER:-managed}
+      AGENT_INPUT_USD_PER_MILLION: ${AGENT_INPUT_USD_PER_MILLION:-}
+      AGENT_OUTPUT_USD_PER_MILLION: ${AGENT_OUTPUT_USD_PER_MILLION:-}
       # The route to the model: anthropic unless set (docs/lanes/bg-foundry-route.md).
       MODEL_ROUTE: ${MODEL_ROUTE:-anthropic}
       FOUNDRY_API_KEY: ${FOUNDRY_API_KEY:-}

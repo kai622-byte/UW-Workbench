@@ -36,6 +36,7 @@ class Definition:
     web_enabled: bool
     system: str
     tools: list[dict[str, Any]]
+    resource_host: str | None = None
 
     @property
     def name(self) -> str:
@@ -49,6 +50,7 @@ class Definition:
             and row.model == self.model
             and row.effort == self.effort
             and row.web_enabled == self.web_enabled
+            and (self.resource_host is None or row.remote_environment_id == self.resource_host)
         )
 
 

@@ -24,6 +24,8 @@ from app.followups import contact as contacts
 from app.followups.job import STAGES, follow_up_job
 from app.models import Draft, Submission
 from app.risk import ask, drafts
+from app.routers.submissions import assign
+from app.schemas import AssignRequest
 from app.seed.context import SeedContext
 from app.tick.brief import write_briefs
 from app.tick.standing import standing_job
@@ -31,7 +33,7 @@ from app.tick.standing import standing_job
 log = logging.getLogger(__name__)
 
 
-def _pair(context: SeedContext) -> list[Submission]:
+def _pair(context: SeedContext, *, include_free: bool = False) -> list[Submission]:
     """Two open files of the seeded underwriter at one contact, with something missing:
     the risk step's file first when it is theirs."""
     db, org = context.db, context.organisation
@@ -40,7 +42,8 @@ def _pair(context: SeedContext) -> list[Submission]:
         select(Submission)
         .where(
             Submission.organisation_id == org.id,
-            Submission.assigned_underwriter_id == underwriter.id,
+            (Submission.assigned_underwriter_id == underwriter.id)
+            | (Submission.assigned_underwriter_id.is_(None) & include_free),
             Submission.stage.in_(STAGES),
         )
         .order_by(Submission.reference)
@@ -73,6 +76,14 @@ def run(context: SeedContext) -> None:
     db, org = context.db, context.organisation
     underwriter = context.holder(RoleKey.UNDERWRITER)
     pair = _pair(context)
+    if not pair and context.dataset.seed == 20261114 and len(context.dataset.submissions) == 56:
+        pair = _pair(context, include_free=True)
+        if not pair:
+            raise RuntimeError("Default book requires two eligible files at one contact")
+        manager = context.holder(RoleKey.UNDERWRITING_MANAGER)
+        for submission in pair:
+            if submission.assigned_underwriter_id is None:
+                assign(db, manager, submission.id, AssignRequest(underwriter_id=underwriter.id))
     if not pair:
         log.warning("no two open files of one underwriter at one contact: no follow-up seeded")
     for submission in pair:

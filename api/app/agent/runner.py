@@ -6,8 +6,8 @@ a tool call and a function that takes each event, and returns how the run ended.
 speaks a small vocabulary of its own (a tool call, a search with its results, a page read
 with its address and text or its failure, the cost so far, the session opened) and
 passes each raw event through for the record. Nothing in the tools, the checks or the
-records knows which implementation ran: `managed.py` on Managed Agents, or, in tests
-only, the replay stand-in kept with the recordings under `evals/`.
+records knows which implementation ran: `managed.py` on Managed Agents, `foundry.py` on Responses,
+or the test replay kept with the recordings under `evals/`.
 """
 
 from __future__ import annotations
@@ -42,7 +42,7 @@ def dollars(amount: str) -> Decimal:
 
 @dataclass(frozen=True)
 class Remote:
-    """What the platform holds for one agent: the agent, its version, the environment."""
+    """A hosted agent, version and environment, or an Azure deployment, protocol and host."""
 
     agent_id: str
     agent_version: int
@@ -87,7 +87,14 @@ class PageRead:
 
 @dataclass(frozen=True)
 class Cost:
-    amount: Decimal  # dollars at list prices, as the platform reported it
+    amount: Decimal | None  # unknown during an unmetered request
+
+
+@dataclass(frozen=True)
+class CheckActive:
+    """Recheck the run and caller before transmitting any more case data."""
+
+    outbound: bool = False
 
 
 @dataclass(frozen=True)
@@ -97,7 +104,7 @@ class Raw:
     event: dict[str, Any]
 
 
-Event = SessionOpened | Search | PageRead | Cost | Raw
+Event = SessionOpened | Search | PageRead | Cost | Raw | CheckActive
 
 
 @dataclass
@@ -113,7 +120,8 @@ class RunnerError(Exception):
 
 
 class Runner(Protocol):
-    model: str
+    @property
+    def model(self) -> str: ...
 
     def define(
         self, definition: Definition, known: Remote | None, environment_id: str | None = None
@@ -125,6 +133,7 @@ class Runner(Protocol):
     def run(
         self,
         *,
+        definition: Definition,
         remote: Remote,
         title: str,
         first_message: str,

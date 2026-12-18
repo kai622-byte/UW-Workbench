@@ -24,6 +24,7 @@ from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
 from app.enums import DraftTemplate, EventKind, WaitingParty
+from app.followups import records
 from app.followups.contact import Contact, follow_ups_at, submissions_at
 from app.models import (
     AskItem,
@@ -208,6 +209,7 @@ def last_copied_at(db: Session, organisation_id: uuid.UUID, contact: Contact) ->
     prepared = db.scalar(
         select(func.max(FollowUp.copied_at)).where(
             FollowUp.organisation_id == organisation_id,
+            records.readable(organisation_id),
             FollowUp.copied_at.is_not(None),
             follow_ups_at(contact),
         )

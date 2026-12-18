@@ -1,0 +1,70 @@
+{
+  "schema_version": "uw-intelligence-selection-v1",
+  "kind": "synthetic",
+  "organisation_id": null,
+  "release": "synthetic-reference-1",
+  "catalog_version": "synthetic-1",
+  "catalog_sha256": "68ae3d1839bd912c3820c9ffecca65349ef0f8d40715655aef16a86fd415117d",
+  "approval": {
+    "status": "simulated",
+    "reviewer": "synthetic-reviewer",
+    "record": "example-review",
+    "approved_on": "2026-12-01"
+  },
+  "review_by": "2099-12-31",
+  "editions": {
+    "synthetic-review-notes": {
+      "source_version": "1",
+      "rights": {
+        "status": "simulated",
+        "holder": "synthetic-author",
+        "record": "example-permission",
+        "use": "offline-reference",
+        "limits": "Synthetic test material only. No live use.",
+        "valid_through": "2099-12-31"
+      }
+    }
+  },
+  "references": [
+    {
+      "line": "property",
+      "topic": "repairs",
+      "note": "Match the building on the repair invoice to the building named in the loss record.",
+      "source": "synthetic-review-notes",
+      "locator": "property-repairs",
+      "criterion": "EXAMPLE-1"
+    },
+    {
+      "line": "general_liability",
+      "topic": "event-operations",
+      "note": "Compare the event operations in the application with the description of what the operator actually did.",
+      "source": "synthetic-review-notes",
+      "locator": "gl-event-operations",
+      "criterion": "EXAMPLE-2"
+    },
+    {
+      "line": "commercial_auto",
+      "topic": "fleet",
+      "note": "Compare the vehicle schedule and dispatch records for the same operating period.",
+      "source": "synthetic-review-notes",
+      "locator": "auto-fleet",
+      "criterion": "EXAMPLE-3"
+    },
+    {
+      "line": "workers_compensation",
+      "topic": "temporary-crew",
+      "note": "Check who employed the temporary crew during the payroll period under review.",
+      "source": "synthetic-review-notes",
+      "locator": "wc-temporary-crew",
+      "criterion": "EXAMPLE-4"
+    },
+    {
+      "line": "excess",
+      "topic": "underlying-limits",
+      "note": "Compare the requested layer and the underlying limits with the supplied underlying schedule.",
+      "source": "synthetic-review-notes",
+      "locator": "excess-underlying-limits",
+      "criterion": "EXAMPLE-5"
+    }
+  ]
+}

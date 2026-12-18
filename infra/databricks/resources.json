@@ -1,0 +1,41 @@
+{
+  "name": "uw-workbench",
+  "compute_min_instances": 1,
+  "compute_max_instances": 1,
+  "user_api_scopes": ["iam.current-user:read"],
+  "forward_user_access_token": true,
+  "resources": [
+    {
+      "name": "custody-client",
+      "secret": {"scope": "workbench-app-custody", "key": "client", "permission": "READ"}
+    },
+    {
+      "name": "release-trust",
+      "secret": {"scope": "workbench-trust", "key": "public-keys", "permission": "READ"}
+    },
+    {
+      "name": "release-approval",
+      "secret": {"scope": "workbench-approval", "key": "attestation", "permission": "READ"}
+    },
+    {
+      "name": "workbench-profile",
+      "secret": {"scope": "workbench-profile", "key": "profile", "permission": "READ"}
+    },
+    {
+      "name": "records",
+      "postgres": {
+        "branch": "projects/workbench/branches/main",
+        "database": "projects/workbench/branches/main/databases/workbench",
+        "permission": "CAN_CONNECT_AND_CREATE"
+      }
+    },
+    {
+      "name": "originals",
+      "uc_securable": {
+        "securable_full_name": "workbench.private.originals",
+        "securable_type": "VOLUME",
+        "permission": "WRITE_VOLUME"
+      }
+    }
+  ]
+}

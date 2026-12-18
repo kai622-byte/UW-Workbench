@@ -79,6 +79,7 @@ def record(
         run_id=run.id,
         submission_id=run.submission_id,
         kind=kind,
+        is_current=run.input_digest is None,
         line=line,
         field=field,
         sides=[side.stored() for side in sides],
@@ -88,6 +89,14 @@ def record(
         if any(side.source.get("changed_since_read") for side in sides)
         else None,
     )
+    if ledger.pending is not None:
+        ledger.pending.append(finding)
+    else:
+        save(db, run, finding, model)
+    return finding, sides
+
+
+def save(db: Session, run: AgentRun, finding: AgentFinding, model: str) -> None:
     db.add(finding)
     db.flush()
     activity.record(
@@ -98,20 +107,20 @@ def record(
         subject_id=finding.id,
         submission_id=run.submission_id,
         summary=(
-            f"The {run.agent} agent recorded a finding ({kind.value}, {finding.evidence.value})"
+            f"The {run.agent} agent recorded a finding "
+            f"({finding.kind.value}, {finding.evidence.value})"
         ),
         actor_type=ActorType.MODEL,
         actor_label=model[:100],
         details={"run_id": str(run.id), "started_by": str(run.requested_by_user_id)},
     )
-    return finding, sides
 
 
 def retire_earlier(db: Session, run: AgentRun) -> int:
     """A run that finished retires the findings of the same agent's earlier runs on the
     submission; they are kept (A16, amendment point 2). A run that failed or stopped at
     its cap retires nothing."""
-    if run.status != AgentRunStatus.FINISHED:
+    if run.status != AgentRunStatus.FINISHED or (run.input_digest and not run.accepted_at):
         return 0
     earlier = select(AgentRun.id).where(
         AgentRun.submission_id == run.submission_id,

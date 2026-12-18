@@ -19,6 +19,21 @@ from app.models.base import Base, IdMixin, TenantMixin, text_enum
 from app.models.org import User
 
 
+class Erasure(Base, IdMixin, TenantMixin):
+    """A pending deletion or its receipt, independent of the deleted records."""
+
+    __tablename__ = "erasure"
+    email_id: Mapped[uuid.UUID] = mapped_column(index=True)
+    destination: Mapped[str] = mapped_column(String(20))
+    target: Mapped[str | None] = mapped_column(Text)
+    fingerprint: Mapped[str] = mapped_column(String(64))
+    attempts: Mapped[int] = mapped_column(default=0, server_default="0")
+    requested_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), server_default=func.now()
+    )
+    completed_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+
+
 class ActivityEvent(Base, IdMixin, TenantMixin):
     __tablename__ = "activity_event"
     __table_args__ = (Index("ix_activity_event_submission", "submission_id", "occurred_at"),)

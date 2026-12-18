@@ -20,18 +20,30 @@ export class ApiError extends Error {
   }
 }
 
+export const installed = import.meta.env.MODE === "databricks"
+  ? "databricks"
+  : typeof document !== "undefined" && document.documentElement.dataset.workbench;
+let memoryToken: string | null = null;
 const TOKEN_KEY = "uw.session.token";
 let onUnauthorised: (() => void) | null = null;
 
 export const session = {
   get token(): string | null {
-    return localStorage.getItem(TOKEN_KEY);
+    return installed ? memoryToken : localStorage.getItem(TOKEN_KEY);
   },
   set(token: string) {
-    localStorage.setItem(TOKEN_KEY, token);
+    if (installed) memoryToken = token;
+    else localStorage.setItem(TOKEN_KEY, token);
   },
   clear() {
-    localStorage.removeItem(TOKEN_KEY);
+    opened = null;
+    try {
+      sessionStorage.removeItem("uw.open-files");
+    } catch {
+      // Storage may be unavailable in a restricted browser.
+    }
+    if (installed) memoryToken = null;
+    else localStorage.removeItem(TOKEN_KEY);
   },
   /** Called when the API rejects the session, so the app can return to sign-in. */
   onUnauthorised(handler: () => void) {
@@ -145,7 +157,9 @@ export async function request<T>(path: string, init: RequestInit = {}): Promise<
 
 /** Sends a request and returns the response, or throws what the API said went wrong. */
 async function send(path: string, init: RequestInit): Promise<Response> {
-  const response = await fetch(`/api${path}`, init);
+  const issued = session.token;
+  const response = await fetch(`/api${path}`, { ...init, cache: "no-store" });
+  if (issued && issued !== session.token) throw new ApiError(401, "Session ended");
   if (!response.ok) {
     let message = response.statusText;
     let code: string | null = null;

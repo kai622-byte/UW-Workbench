@@ -7,7 +7,7 @@
  */
 
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { Link } from "react-router";
 
 import { DocumentView } from "@/components/DocumentView";
@@ -225,7 +225,7 @@ function FindingItem({
         {finding.line && <span className="text-xs text-muted-foreground">{label(finding.line)}</span>}
         {finding.as_reported && <Tag>Premium, as the submission reports it</Tag>}
         {finding.hidden && <Tag>Hidden</Tag>}
-        {!finding.is_current && <Tag>From an earlier run</Tag>}
+        {!finding.is_current && <Tag>Not current</Tag>}
         {finding.stale_since && (
           <Marked kind="waiting" className="text-xs">
             Out of date: a value it cites changed {formatDateTime(finding.stale_since)}
@@ -404,7 +404,7 @@ function RunNotice({ run, latest }: { run: AgentRun; latest: boolean }) {
   return (
     <Notice kind="failed" role={latest ? "alert" : undefined}>
       {sentence(run.failure ?? STATUS_WORDS[run.status])}
-      {ended && " What it wrote before is kept."}
+      {ended && run.findings.length > 0 && " Its earlier findings are kept."}
     </Notice>
   );
 }
@@ -427,7 +427,7 @@ function RunCard({
   return (
     <div className="space-y-3">
       <div className="flex flex-wrap items-center gap-2">
-        {run.status === "working" ? <Working>Working</Working> : <span className="type-label">{STATUS_WORDS[run.status]}</span>}
+        {run.status === "working" ? <Working>Working</Working> : <span className="type-label">{run.needs_review ? "Awaiting review" : STATUS_WORDS[run.status]}</span>}
       </div>
       <RunMeta run={run} />
       <RunNotice run={run} latest={latest} />
@@ -439,6 +439,8 @@ function RunCard({
 
 function SectionCard({
   section,
+  reviewedVersion,
+  refreshing,
   submissionId,
   canRun,
   canHide,
@@ -448,6 +450,8 @@ function SectionCard({
   onChanged,
 }: {
   section: AgentSection;
+  reviewedVersion: number;
+  refreshing: boolean;
   submissionId: string;
   canRun: boolean;
   canHide: boolean;
@@ -457,6 +461,13 @@ function SectionCard({
   onChanged: (next: AgentView) => void;
 }) {
   const [latest, ...earlier] = section.runs;
+  const review = useMutation({
+    mutationFn: (decision: "accept" | "cancel") => {
+      if (!latest) throw new Error("Review not available");
+      return api.reviewRun(submissionId, latest.id, decision, reviewedVersion);
+    },
+    onSuccess: onChanged,
+  });
   return (
     <Card>
       <CardHeader className="flex flex-row flex-wrap items-baseline justify-between gap-2">
@@ -476,6 +487,16 @@ function SectionCard({
         ) : (
           <p className="text-muted-foreground">Not run yet.</p>
         )}
+        {latest?.needs_review && (
+          <Notice kind="waiting">Review the sources and line of each finding before replacing earlier evidence.</Notice>
+        )}
+        {canRun && (latest?.needs_review || latest?.can_stop) && (
+          <Button variant="outline" size="sm" disabled={review.isPending || (latest.needs_review && refreshing)}
+            onClick={() => review.mutate(latest.can_stop ? "cancel" : "accept")}>
+            {latest.can_stop ? "Stop review" : "Accept reviewed evidence"}
+          </Button>
+        )}
+        {review.error && <Notice kind="failed">{review.error.message}</Notice>}
         {earlier.length > 0 && (
           <details className="space-y-3">
             <summary className="cursor-pointer text-sm text-link underline">{plural(earlier.length, "earlier run")}</summary>
@@ -504,6 +525,15 @@ export function AgentPanel({ submission: s, can }: PanelProps) {
     queryFn: () => loadAgent(s.id),
     refetchInterval: (query) => (working(query.state.data) ? 3000 : false),
   });
+  const reviewedVersion = view.data?.submission_version;
+  const awaiting = view.data?.agents.some((a) => a.runs[0]?.needs_review);
+  useEffect(() => {
+    if (!awaiting || reviewedVersion === undefined || reviewedVersion === s.version) return;
+    // Completion is recorded by a worker. Fetch the older half of the screen before
+    // asking the person to decide. A subsequent edit still meets the version guard.
+    const key = reviewedVersion > s.version ? "submission" : "agent";
+    void queryClient.invalidateQueries({ queryKey: [key, s.id] });
+  }, [awaiting, reviewedVersion, s.version, s.id, queryClient]);
   const set = (next: AgentView) => {
     seen.set(s.id, next.has_runs);
     queryClient.setQueryData(["agent", s.id], next);
@@ -544,6 +574,8 @@ export function AgentPanel({ submission: s, can }: PanelProps) {
           <SectionCard
             key={section.agent}
             section={section}
+            reviewedVersion={data.submission_version}
+            refreshing={s.version !== data.submission_version}
             submissionId={s.id}
             canRun={canRun}
             canHide={canHide}

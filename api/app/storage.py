@@ -9,6 +9,7 @@ tests run without any storage service.
 from __future__ import annotations
 
 import contextlib
+import hashlib
 import logging
 import shutil
 import uuid
@@ -34,6 +35,17 @@ class Store(Protocol):
     def delete_prefix(self, prefix: str) -> None: ...
 
 
+class IntegrityError(ValueError):
+    """The bytes at a write-once key differ from the expected contents."""
+
+
+def verified(store: Store, key: str, expected: str) -> bytes:
+    data = store.get(key)
+    if hashlib.sha256(data).hexdigest() != expected:
+        raise IntegrityError("Stored original failed integrity verification")
+    return data
+
+
 def email_prefix(organisation_id: uuid.UUID, email_id: uuid.UUID) -> str:
     """Where an email and every file taken from it are stored."""
     return f"{organisation_id}/emails/{email_id}/"
@@ -56,7 +68,7 @@ class BlobStore:
                 key, data, content_settings=ContentSettings(content_type=content_type)
             )
         except ResourceExistsError:
-            log.info("blob %s already stored", key)
+            verified(self, key, hashlib.sha256(data).hexdigest())
 
     def get(self, key: str) -> bytes:
         return self._container.download_blob(key).readall()
@@ -64,10 +76,15 @@ class BlobStore:
     def delete(self, key: str) -> None:
         with contextlib.suppress(ResourceNotFoundError):
             self._container.delete_blob(key, delete_snapshots="include")
+        if self._container.get_blob_client(key).exists():
+            raise ValueError("Could not verify removal of the original")
 
     def delete_prefix(self, prefix: str) -> None:
-        for name in self._container.list_blob_names(name_starts_with=_checked_prefix(prefix)):
+        names = list(self._container.list_blob_names(name_starts_with=_checked_prefix(prefix)))
+        for name in names:
             self.delete(name)
+        if any(self._container.list_blob_names(name_starts_with=prefix)):
+            raise ValueError("The email folder still contains objects")
 
 
 class LocalStore:
@@ -82,10 +99,12 @@ class LocalStore:
 
     def put(self, key: str, data: bytes, content_type: str) -> None:
         path = self._path(key)
-        if path.exists():
-            return
         path.parent.mkdir(parents=True, exist_ok=True)
-        path.write_bytes(data)
+        try:
+            with path.open("xb") as stream:
+                stream.write(data)
+        except FileExistsError:
+            verified(self, key, hashlib.sha256(data).hexdigest())
 
     def get(self, key: str) -> bytes:
         return self._path(key).read_bytes()
@@ -120,6 +139,11 @@ def get_container() -> ContainerClient | None:
 
 
 def get_store() -> Store:
+    if get_settings().auth_mode == "databricks":
+        from app.databricks.volume import Volume
+        from app.databricks.workspace import current
+
+        return Volume(current())
     container = get_container()
     if container is not None:
         return BlobStore(container)
@@ -146,6 +170,14 @@ def ensure_container() -> None:
 
 def status() -> str:
     """ "ok", "unavailable" or "local", for the health endpoint."""
+    if get_settings().auth_mode == "databricks":
+        from app.databricks.volume import Volume
+        from app.databricks.workspace import current
+
+        try:
+            return "ok" if Volume(current()).state() == "complete" else "unavailable"
+        except Exception:
+            return "unavailable"
     container = get_container()
     if container is None:
         return "local"

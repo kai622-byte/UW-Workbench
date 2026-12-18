@@ -129,6 +129,7 @@ NOT_ACTIONS = {
     "document.classify", "document.id", "endorsement.id", "guide.ask", "guide.draft",
     "guide.reply", "outcome.id", "outside_finding.id", "profitability.csv", "rule.id",
     "rules.xlsx", "submission.effective_date",
+    "installation.id", "installation.complete",  # paired store marker filenames
     "submission.id", "submission.lines", "submission.prior_carrier",
     "playbook.draft", "playbook.spot",  # model tasks
     "triage.assistant",

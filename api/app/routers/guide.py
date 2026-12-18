@@ -28,7 +28,7 @@ from app.models import ConfigVersion, CustomField, GuideDocument, GuidePassage, 
 from app.routers.common import no_store
 from app.rules import versions
 from app.schemas import CustomFieldOut, MessageIn, PassageOut, RuleOut
-from app.storage import get_store, safe_name
+from app.storage import get_store, safe_name, verified
 
 router = APIRouter(prefix="/guide", tags=["guide"], dependencies=[Depends(no_store)])
 
@@ -193,7 +193,7 @@ def get_file(db: DbSession, user: Reader, document_id: uuid.UUID) -> Response:
     )
     if document is None:
         raise HTTPException(status.HTTP_404_NOT_FOUND, "No such file")
-    data = get_store().get(document.storage_key)
+    data = verified(get_store(), document.storage_key, document.sha256)
     return Response(
         content=data,
         media_type=document.content_type,

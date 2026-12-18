@@ -6,15 +6,15 @@ import logging
 import uuid
 from typing import Annotated
 
-from fastapi import APIRouter, Depends, HTTPException, Query, UploadFile, status
+from fastapi import APIRouter, Depends, HTTPException, Query, Request, UploadFile, status
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
-from app import storage
 from app.auth.deps import DbSession, require
 from app.auth.permissions import Permission
+from app.config import get_settings
 from app.enums import EmailKind, EmailSource, EmailStatus
-from app.intake import brokers, deletion, pipeline, shapes
+from app.intake import brokers, deletion, erasure, isolation, pipeline, shapes
 from app.intake.emails import NotAnEmail
 from app.intake.jobs import IntakeScheduler
 from app.models import Broker, InboundEmail, Submission, User
@@ -59,13 +59,17 @@ def intake_config(db: DbSession, user: Reader) -> IntakeConfig:
 
 @router.post("/emails", status_code=status.HTTP_201_CREATED)
 async def upload_email(
-    db: DbSession, user: Manager, schedule: IntakeScheduler, file: UploadFile
+    db: DbSession, user: Manager, schedule: IntakeScheduler, file: UploadFile, request: Request
 ) -> EmailDetail:
     """Upload a broker's email as an .eml file. The email and its attachments are stored
     unchanged; reading, classifying and extracting carry on after this answers."""
     raw = await file.read(MAX_EMAIL_BYTES + 1)
     if len(raw) > MAX_EMAIL_BYTES:
         raise HTTPException(status.HTTP_413_CONTENT_TOO_LARGE, "The email is larger than 40 MB")
+    if get_settings().auth_mode in ("gateway", "databricks"):
+        receipts = request.headers.getlist("x-workbench-clearance")
+        if len(receipts) != 1 or not isolation.cleared(raw, str(user.organisation_id), receipts[0]):
+            raise HTTPException(403, "The email needs clearance before upload")
     try:
         email, created = pipeline.receive_email(
             db, user.organisation_id, raw, EmailSource.UPLOAD, user
@@ -190,24 +194,29 @@ def delete_email(
             status.HTTP_409_CONFLICT,
             "Intake is reading an email right now. Try again in a minute.",
         )
+    from app.installation import recovery
+
+    record_change = recovery.writer(db)
     removal = deletion.plan(db, email)
+    change: dict[str, object] = {
+        "kind": "remove",
+        "uploader": str(email.uploaded_by_user_id) if email.uploaded_by_user_id else None,
+        "target": str(email.id),
+        "digest": email.sha256,
+        "actor": str(user.id),
+    }
     result = shapes.email_deleted(removal)
-    prefix = storage.email_prefix(email.organisation_id, email.id)
-    keys = deletion.delete_email(db, email, user, body.reason.strip())
-    db.commit()
-    # Files go once the records are gone; one that fails to go is reported, not retried.
-    store = storage.get_store()
-    for key in keys:
-        try:
-            store.delete(key)
-        except Exception:
-            log.exception("could not delete stored file %s", key)
-    # Files a pass stored before it was rolled back, or before its process died, have no
-    # rows to name them; they are under the email's own folder.
+    org = user.organisation_id
     try:
-        store.delete_prefix(prefix)
-    except Exception:
-        log.exception("could not delete stored files under %s", prefix)
+        proof: dict[str, str | None] = {}
+        deletion.delete_email(db, email, user, body.reason.strip(), proof=proof)
+        change["objects"] = proof
+    except deletion.Protected as exc:
+        raise HTTPException(409, str(exc)) from exc
+    record_change(change)
+    db.commit()
+    if erasure.drain(db, org, email_id):
+        raise HTTPException(503, "Records removed. File cleanup is pending an operator retry.")
     return result
 
 

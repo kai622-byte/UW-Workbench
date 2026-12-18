@@ -21,7 +21,7 @@ import {
 import { Link, useLocation, useNavigate, useSearchParams } from "react-router";
 
 import { Marked, Notice } from "@/components/ui/marks";
-import { api, ApiError, type Stage } from "@/lib/api";
+import { api, ApiError, installed, type Stage } from "@/lib/api";
 import { UrlScope } from "@/lib/url-state";
 import { cn } from "@/lib/utils";
 
@@ -35,6 +35,7 @@ const FILES_PARAM = "files";
 const STORE = "uw.open-files";
 
 function remembered(): string[] {
+  if (installed) return [];
   try {
     const value: unknown = JSON.parse(sessionStorage.getItem(STORE) ?? "[]");
     return Array.isArray(value) ? value.filter((v): v is string => typeof v === "string") : [];
@@ -44,6 +45,7 @@ function remembered(): string[] {
 }
 
 function remember(ids: string[]) {
+  if (installed) return;
   try {
     if (ids.length) sessionStorage.setItem(STORE, JSON.stringify(ids));
     else sessionStorage.removeItem(STORE);

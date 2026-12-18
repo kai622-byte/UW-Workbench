@@ -21,6 +21,7 @@ from sqlalchemy.orm import Session
 from app import activity
 from app.enums import AgentKind, ApprovalDecision, ConfigKind, VersionStatus
 from app.guide import chat as guide_chat
+from app.installation import recovery
 from app.models import Approval, BindModel, ConfigVersion, ScoreSettings, SkillFile, User
 from app.rules import versions
 
@@ -148,6 +149,7 @@ def submit(db: Session, user: User, version: ConfigVersion, note: str | None = N
     if reasons:
         raise ApprovalRefused(reasons)
     last = db.scalar(select(func.max(Approval.round)).where(Approval.version_id == version.id))
+    record_change = recovery.writer(db)
     approval = Approval(
         organisation_id=version.organisation_id,
         version_id=version.id,
@@ -167,6 +169,7 @@ def submit(db: Session, user: User, version: ConfigVersion, note: str | None = N
         f"Submitted {name(version)} for approval",
         approval.submitter_note,
     )
+    record_change({"kind": "policy", "target": str(approval.id)})
     return approval
 
 
@@ -190,6 +193,7 @@ def approve(
         reasons = READY[ConfigKind.SCORE_SETTINGS](db, version)
         if reasons:
             raise ApprovalRefused(reasons)
+    record_change = recovery.writer(db)
     now = datetime.now(UTC)
     approval.decision = ApprovalDecision.APPROVED
     approval.decided_by_user_id = user.id
@@ -215,6 +219,7 @@ def approve(
         f"Approved {name(version)}; it is now current",
         approval.comment,
     )
+    record_change({"kind": "policy", "target": str(approval.id)})
     return approval
 
 
@@ -226,12 +231,14 @@ def return_version(
     if not text:
         raise ApprovalRefused("Say why it is returned")
     approval = _decidable(db, user, version)
+    record_change = recovery.writer(db)
     approval.decision = ApprovalDecision.RETURNED
     approval.decided_by_user_id = user.id
     approval.decided_at = datetime.now(UTC)
     approval.comment = text
     version.status = VersionStatus.DRAFT
     _log(db, user, version, "config.returned", f"Returned {name(version)}: {text}", text)
+    record_change({"kind": "policy", "target": str(approval.id)})
     return approval
 
 

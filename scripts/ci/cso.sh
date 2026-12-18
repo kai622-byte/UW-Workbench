@@ -30,7 +30,8 @@ scan ghcr.io/gitleaks/gitleaks:v8.30.1@sha256:c00b6bd0aeb3071cbcb79009cb16a60dd9
 echo "Checking Python for unsafe execution, deserialization, SQL construction and disabled TLS checks"
 scan ghcr.io/astral-sh/ruff:0.17.5@sha256:3abcaeec575bf06baac8e28f2462e75d7093a7740ecf61c5f833b0a827abac10 \
   check --isolated --no-cache --no-respect-gitignore --ignore-noqa --target-version py313 \
-  --select S102,S301,S307,S501,S506,S602,S608,S701 api/app synth/uw_synth evals/uw_evals
+  --select S102,S301,S307,S501,S506,S602,S608,S701 api/app synth/uw_synth evals/uw_evals \
+  infra/databricks scripts/build-databricks.py scripts/verify-release.py
 
 echo "Checking GitHub Actions workflows"
 cd "$snapshot"

@@ -21,6 +21,7 @@ from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.orm import Session
 
 from app import activity
+from app.config import get_settings
 from app.models import ActivityEvent, AgentSettings, User
 
 DEFAULT_RUN_CAP = Decimal("3.00")
@@ -110,6 +111,8 @@ def change(
     Raises `Refused`. To what they already are, nothing is written, not even the row of
     defaults an organisation that never changed anything lacks; returns whether anything
     changed."""
+    if web_enabled and get_settings().installed_org:
+        raise Refused("Web search is disabled for this installation.")
     wanted: dict[str, Decimal | bool] = {}
     if run_cap is not None:
         wanted["run_cap"] = checked_cap(run_cap)

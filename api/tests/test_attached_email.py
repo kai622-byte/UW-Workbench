@@ -1018,3 +1018,41 @@ def test_the_email_detail_reads_no_stored_file_and_parses_no_email(
     assert shown.status_code == 200, shown.text
     truth, _insured = inbox.truth(inbox.standard.submission_references[0])
     assert shown.json()["suggested_broker"]["id"] == str(truth.broker_id)
+
+
+@pytest.mark.parametrize("limit", ["count", "bytes"])
+def test_combined_limit_keeps_current_and_queued_bodies(
+    db: Session,
+    monkeypatch: pytest.MonkeyPatch,
+    limit: str,
+) -> None:
+    from app.intake import isolation
+
+    nested = _written_by("note@broker.example", "Queued note")
+    parent = _referral_with(
+        _attached_eml("inner.eml", nested),
+        ("large.txt", "text/plain", b"Over budget"),
+    )
+    org = db.scalars(select(User)).first()
+    assert org
+    mail, _ = pipeline.receive_email(
+        db,
+        org.organisation_id,
+        _referral_with(_attached_eml("parent.eml", parent)),
+        EmailSource.UPLOAD,
+    )
+    if limit == "count":
+        monkeypatch.setattr(isolation, "MAX_ATTACHMENTS", 2)
+    else:
+        monkeypatch.setattr(isolation, "MAX_EXPANDED", len(parent) + len(nested))
+    for _attempt in range(2):
+        notes: list[dict[str, str]] = []
+        pipeline._open_attached_emails(db, mail, notes)
+        assert [note["code"] for note in notes] == [pipeline.PARTLY_READ]
+        docs = {d.filename: d for d in mail.documents}
+        assert sorted(docs) == ["inner.eml", "parent.eml"]
+        assert all(pipeline.was_opened(d) and d.page_count == 1 for d in docs.values())
+        assert "Queued note" in docs["inner.eml"].pages[0].text
+        assert "Dexter" in docs["parent.eml"].pages[0].text
+    events = _opened_events(db, mail.id)
+    assert len(events) == 2 and any(e.details.get("omitted") == 1 for e in events)

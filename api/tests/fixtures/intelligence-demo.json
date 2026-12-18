@@ -1,0 +1,102 @@
+{
+  "approval": {
+    "approved_on": "2026-12-01",
+    "record": "example-review",
+    "reviewer": "synthetic-reviewer",
+    "status": "simulated"
+  },
+  "catalog_sha256": "68ae3d1839bd912c3820c9ffecca65349ef0f8d40715655aef16a86fd415117d",
+  "catalog_version": "synthetic-1",
+  "kind": "synthetic",
+  "organisation_id": null,
+  "references": [
+    {
+      "criterion": "EXAMPLE-3",
+      "line": "commercial_auto",
+      "locator": "auto-fleet",
+      "note": "Compare the vehicle schedule and dispatch records for the same operating period.",
+      "rights": {
+        "holder": "synthetic-author",
+        "limits": "Synthetic test material only. No live use.",
+        "record": "example-permission",
+        "status": "simulated",
+        "use": "offline-reference",
+        "valid_through": "2099-12-31"
+      },
+      "source": "synthetic-review-notes",
+      "source_version": "1",
+      "topic": "fleet"
+    },
+    {
+      "criterion": "EXAMPLE-5",
+      "line": "excess",
+      "locator": "excess-underlying-limits",
+      "note": "Compare the requested layer and the underlying limits with the supplied underlying schedule.",
+      "rights": {
+        "holder": "synthetic-author",
+        "limits": "Synthetic test material only. No live use.",
+        "record": "example-permission",
+        "status": "simulated",
+        "use": "offline-reference",
+        "valid_through": "2099-12-31"
+      },
+      "source": "synthetic-review-notes",
+      "source_version": "1",
+      "topic": "underlying-limits"
+    },
+    {
+      "criterion": "EXAMPLE-2",
+      "line": "general_liability",
+      "locator": "gl-event-operations",
+      "note": "Compare the event operations in the application with the description of what the operator actually did.",
+      "rights": {
+        "holder": "synthetic-author",
+        "limits": "Synthetic test material only. No live use.",
+        "record": "example-permission",
+        "status": "simulated",
+        "use": "offline-reference",
+        "valid_through": "2099-12-31"
+      },
+      "source": "synthetic-review-notes",
+      "source_version": "1",
+      "topic": "event-operations"
+    },
+    {
+      "criterion": "EXAMPLE-1",
+      "line": "property",
+      "locator": "property-repairs",
+      "note": "Match the building on the repair invoice to the building named in the loss record.",
+      "rights": {
+        "holder": "synthetic-author",
+        "limits": "Synthetic test material only. No live use.",
+        "record": "example-permission",
+        "status": "simulated",
+        "use": "offline-reference",
+        "valid_through": "2099-12-31"
+      },
+      "source": "synthetic-review-notes",
+      "source_version": "1",
+      "topic": "repairs"
+    },
+    {
+      "criterion": "EXAMPLE-4",
+      "line": "workers_compensation",
+      "locator": "wc-temporary-crew",
+      "note": "Check who employed the temporary crew during the payroll period under review.",
+      "rights": {
+        "holder": "synthetic-author",
+        "limits": "Synthetic test material only. No live use.",
+        "record": "example-permission",
+        "status": "simulated",
+        "use": "offline-reference",
+        "valid_through": "2099-12-31"
+      },
+      "source": "synthetic-review-notes",
+      "source_version": "1",
+      "topic": "temporary-crew"
+    }
+  ],
+  "release": "synthetic-reference-1",
+  "review_by": "2099-12-31",
+  "schema_version": "uw-intelligence-reference-v2"
+}

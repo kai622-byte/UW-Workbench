@@ -10,6 +10,11 @@ from app.config import get_settings
 @lru_cache
 def get_engine() -> Engine:
     settings = get_settings()
+    if settings.auth_mode == "databricks":
+        from app.databricks.database import engine
+        from app.databricks.workspace import current
+
+        return engine(current())
     return create_engine(
         settings.database_url,
         pool_pre_ping=True,

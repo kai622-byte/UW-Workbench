@@ -38,8 +38,12 @@ def configure(monkeypatch: pytest.MonkeyPatch) -> Iterator[Configure]:
 
 
 def test_each_slot_has_the_built_in_function_and_the_placeholder() -> None:
-    for slot in ExtractionSlot:
-        assert set(registry.PROVIDERS[slot]) == {"builtin", "in-house"}
+    assert set(registry.PROVIDERS[ExtractionSlot.LOSS_RUNS]) == {"builtin", "in-house"}
+    assert set(registry.PROVIDERS[ExtractionSlot.SUBMISSION_DOCUMENTS]) == {
+        "builtin",
+        "in-house",
+        "application-cells",
+    }
     assert registry.provider_for(ExtractionSlot.SUBMISSION_DOCUMENTS) == (
         "builtin",
         submission_documents.extract,

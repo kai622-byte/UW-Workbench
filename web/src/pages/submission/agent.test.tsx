@@ -115,7 +115,7 @@ let refuse: string | null;
 beforeEach(() => {
   session.set("test-token");
   refuse = null;
-  answer = { agents: [{ agent: "casualty", label: "The casualty agent", lines: ["commercial_auto"], runs: [] }], has_runs: false, not_available_steps: [3, 5, 6], not_started: [] };
+  answer = { submission_version: 1, agents: [{ agent: "casualty", label: "The casualty agent", lines: ["commercial_auto"], runs: [] }], has_runs: false, not_available_steps: [3, 5, 6], not_started: [] };
   vi.stubGlobal(
     "fetch",
     vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
@@ -138,6 +138,14 @@ function renderPanel(allowed: string[] = ["run_agent", "hide_agent_finding"]) {
 }
 
 describe("the Underwriter agent topic", () => {
+  it("waits for the file to catch up with a completed review before accepting", async () => {
+    answer.submission_version = 2;
+    answer.agents[0]!.runs = [run({ needs_review: true })];
+    renderPanel();
+    expect(await screen.findByRole("button", { name: "Accept reviewed evidence" })).toBeDisabled();
+    expect(vi.mocked(fetch).mock.calls.some(([path]) => String(path).endsWith("/review"))).toBe(false);
+  });
+
   it("with no run offers the run, and a refusal is said in words", async () => {
     refuse = "No model is configured for the agents (set ANTHROPIC_API_KEY)";
     renderPanel();

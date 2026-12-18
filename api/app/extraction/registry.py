@@ -13,7 +13,7 @@ from __future__ import annotations
 
 from app.config import get_settings
 from app.enums import DocumentType, ExtractionSlot
-from app.extraction import placeholder
+from app.extraction import application_cells, placeholder
 from app.extraction.builtin import loss_runs, submission_documents
 from app.extraction.interface import Provider
 
@@ -23,6 +23,7 @@ IN_HOUSE = "in-house"
 PROVIDERS: dict[ExtractionSlot, dict[str, Provider]] = {
     ExtractionSlot.SUBMISSION_DOCUMENTS: {
         BUILTIN: submission_documents.extract,
+        application_cells.NAME: application_cells.extract,
         IN_HOUSE: placeholder.extract_submission_document,
     },
     ExtractionSlot.LOSS_RUNS: {

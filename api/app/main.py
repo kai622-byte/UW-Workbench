@@ -11,6 +11,8 @@ from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse
 from sqlalchemy import text
 from sqlalchemy.exc import SQLAlchemyError
+from starlette.middleware.base import RequestResponseEndpoint
+from starlette.responses import Response
 
 from app import llm, storage
 from app.agent import work as agent_work
@@ -82,8 +84,7 @@ def _log_to_stderr() -> None:
         workbench.addHandler(handler)
 
 
-@asynccontextmanager
-async def lifespan(app: FastAPI) -> AsyncIterator[None]:
+async def _start_development_services() -> None:
     _log_to_stderr()
     # Storage may still be starting. Do not block start-up on it.
     for attempt in range(5):
@@ -94,17 +95,38 @@ async def lifespan(app: FastAPI) -> AsyncIterator[None]:
             log.warning("object storage not ready (attempt %d): %s", attempt + 1, exc)
             await asyncio.sleep(1)
     intake_startup.start_in_background()
+
+
+@asynccontextmanager
+async def lifespan(app: FastAPI) -> AsyncIterator[None]:
+    if not get_settings().installed_org:
+        await _start_development_services()
     await asyncio.to_thread(agent_work.reap_in_new_session)  # runs a stop left working (A11)
     yield
 
 
 def create_app() -> FastAPI:
     app = FastAPI(
+        openapi_url=None if get_settings().installed_org else "/openapi.json",
         title="Underwriting workbench API",
         version="0.1.0",
         lifespan=lifespan,
         dependencies=[Depends(version_guard.read_expected_version)],
     )
+
+    @app.middleware("http")
+    async def upload_bound(request: Request, call_next: RequestResponseEndpoint) -> Response:
+        if any("multipart/" in value.lower() for value in request.headers.getlist("content-type")):
+            lengths = request.headers.getlist("content-length")
+            if (
+                len(lengths) != 1
+                or len(lengths[0]) > 10
+                or not lengths[0].isdecimal()
+                or "transfer-encoding" in request.headers
+                or int(lengths[0]) > 41 * 1024**2
+            ):
+                return JSONResponse({"detail": "Upload requires a bounded length"}, 413)
+        return await call_next(request)
 
     @app.exception_handler(version_guard.FileChanged)
     def file_changed(request: Request, exc: version_guard.FileChanged) -> JSONResponse:
@@ -129,10 +151,11 @@ def create_app() -> FastAPI:
 
     @api.get("/health", tags=["health"])
     def health(database: DatabaseStatus) -> Health:
+        store = storage.status()
         return Health(
-            status="ok" if database == "ok" else "degraded",
+            status="ok" if database == "ok" and store in ("local", "ok") else "degraded",
             database=database,
-            storage=storage.status(),
+            storage=store,
             model=llm.status(),
             model_route=llm.route(),
             suggestion_mail=suggestion_mail.status(),

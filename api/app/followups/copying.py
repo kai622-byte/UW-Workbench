@@ -48,6 +48,7 @@ def own(db: Session, user: User, follow_up_id: uuid.UUID, *, lock: bool = False)
     organisation's record."""
     query = select(FollowUp).where(
         FollowUp.id == follow_up_id,
+        records.readable(user.organisation_id),
         FollowUp.organisation_id == user.organisation_id,
         FollowUp.user_id == user.id,
     )

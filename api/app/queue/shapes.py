@@ -11,7 +11,9 @@ from sqlalchemy import ColumnElement, SQLColumnExpression, and_, case, func, sel
 from sqlalchemy.orm import Session, selectinload
 
 from app import decisions, workflow
+from app.clearance import queries as clearance_queries
 from app.enums import FactStatus, Line, QueueTab, RoleKey, ScoreState, Stage, Tier
+from app.followups import records as follow_ups
 from app.models import (
     ActivityEvent,
     Broker,
@@ -418,6 +420,22 @@ def activity_events(db: Session, user: User, submission: Submission) -> list[Act
         )
         .order_by(ActivityEvent.occurred_at.desc(), ActivityEvent.id)
     ).all()
+
+    drafts = follow_ups.hidden_references(
+        db, user, {e.subject_id for e in events if e.subject_type == "follow_up" and e.subject_id}
+    )
+    hidden = {
+        e.id: "A follow-up was copied"
+        for e in events
+        if e.subject_type == "follow_up" and e.subject_id in drafts
+    }
+    hidden.update(
+        {
+            e.id: "Clearance recorded"
+            for e in events
+            if not clearance_queries.visible_activity(db, user, e)
+        }
+    )
     return [
         ActivityEventOut(
             id=e.id,
@@ -425,8 +443,8 @@ def activity_events(db: Session, user: User, submission: Submission) -> list[Act
             actor_type=e.actor_type,
             actor_name=e.actor_user.name if e.actor_user else (e.actor_label or "System"),
             action=e.action,
-            summary=e.summary,
-            details=e.details,
+            summary=hidden.get(e.id, e.summary),
+            details={} if e.id in hidden else e.details,
         )
         for e in events
     ]

@@ -26,6 +26,7 @@ from app.agent.tools.base import (
 )
 from app.auth.permissions import Permission
 from app.clearance.shapes import clearance, renewal_out
+from app.config import get_settings
 from app.guide.flags import flags_out
 from app.intake.review import fact_list
 from app.intake.shapes import document_out
@@ -54,6 +55,14 @@ EMAIL_KEY = "email"
 def get_standing(ctx: ToolContext, args: dict[str, Any]) -> str:
     user = ctx.user(READ)
     submission = ctx.submission(user)
+    if get_settings().installed_org:
+        return text(
+            {
+                "stage": str(submission.stage),
+                "lines": submission.lines,
+                "renewal": submission.is_renewal,
+            }
+        )
     detail = submission_detail(ctx.db, user, submission)
     triage = triage_out(ctx.db, user, submission)
     waiting = waiting_out(ctx.db, submission).current
@@ -175,10 +184,13 @@ def _rule(rule: Any, line: str) -> dict[str, Any]:
 # -- step 2: documents and pages --------------------------------------------------------------
 
 
-def _email_text(submission: Submission) -> str | None:
+def email_text(submission: Submission) -> str | None:
     email = submission.originating_email
     if not email:
         return None
+    if get_settings().installed_org:
+        body = email.get("body")
+        return body if isinstance(body, str) and body.strip() else None
     return "\n".join(
         [
             f"From: {email.get('sender') or ''}",
@@ -199,7 +211,7 @@ def list_documents(ctx: ToolContext, args: dict[str, Any]) -> str:
     user = ctx.user(READ)
     submission = ctx.submission(user)
     items: list[dict[str, Any]] = []
-    if _email_text(submission) is not None:
+    if email_text(submission) is not None:
         ref = ctx.ledger.issue("document", EMAIL_KEY, "The broker's email")
         items.append({"document": ref, "name": "The broker's email", "type": "email", "pages": 1})
     for document in submission.documents:
@@ -208,7 +220,7 @@ def list_documents(ctx: ToolContext, args: dict[str, Any]) -> str:
         items.append(
             {
                 "document": ref,
-                "name": shown.filename,
+                "name": ref if get_settings().installed_org else shown.filename,
                 "type": str(shown.type),
                 "pages": known(shown.page_count),
             }
@@ -225,7 +237,7 @@ def read_page(ctx: ToolContext, args: dict[str, Any]) -> str:
     if served is None or served.kind != "document":
         raise Refused(f"No document {ref} was given to this run. Call list_documents first")
     if served.record_id is None:  # the broker's email
-        page_text = _email_text(submission)
+        page_text = email_text(submission)
         pages = 1
         if page_text is None or number != 1:
             raise Refused(f"{ref} has 1 page; there is no page {number}")

@@ -17,10 +17,12 @@ from typing import Any
 
 from sqlalchemy.orm import Session
 
+from app.agent import kinds
 from app.agent.ledger import Ledger
 from app.auth.permissions import Permission, has_permission
-from app.enums import AgentKind
-from app.models import ConfigVersion, Submission, User
+from app.enums import AgentKind, AgentRunStatus
+from app.models import AgentRun, ConfigVersion, Submission, User
+from app.workflow import agent as agent_actions
 
 # Items in one page of a tool's answer. A constant: the cost of a run, not its safety.
 PAGE_ITEMS = 20
@@ -68,6 +70,27 @@ class ToolContext:
         submission = self.db.get(Submission, self.submission_id)
         if submission is None or submission.organisation_id != user.organisation_id:
             raise Refused("Submission not found")
+        return submission
+
+    def active_submission(self, run: AgentRun | None) -> Submission:
+        """Stateless turns resend earlier answers, so access must still cover this run."""
+        if (
+            run is None
+            or run.id != self.run_id
+            or run.organisation_id != self.organisation_id
+            or run.requested_by_user_id != self.user_id
+            or run.submission_id != self.submission_id
+            or run.skill_version_id != self.skill_version_id
+            or run.agent != self.agent
+            or run.status != AgentRunStatus.WORKING
+        ):
+            raise Refused("The agent run is no longer available")
+        self.user(Permission.AGENT_RUN)
+        submission = self.submission(self.user(Permission.SUBMISSION_READ))
+        if submission.stage not in agent_actions.STAGES or not kinds.lines_for(
+            self.agent, submission.lines
+        ):
+            raise Refused("The submission is no longer available for this review")
         return submission
 
     def skill_version(self) -> ConfigVersion:

@@ -403,6 +403,12 @@ function DocumentBar(props: {
 }) {
   const { document, canManage, busy } = props;
   const run = document.latest_run;
+  const coverage = useQuery({
+    queryKey: ["reading-coverage", document.id],
+    queryFn: () => api.documentCoverage(document.id),
+    enabled: false,
+    retry: false,
+  });
   const changed = () => props.onChanged(run?.id ?? null);
   const reread = useMutation({
     mutationFn: () => api.rereadDocument(document.id),
@@ -475,6 +481,26 @@ function DocumentBar(props: {
           </div>
         )}
       </div>
+      <Button size="sm" variant="outline" disabled={coverage.isFetching} onClick={() => void coverage.refetch()}>
+        Check source coverage
+      </Button>
+      {coverage.isFetching && <Working>Checking the stored source</Working>}
+      {coverage.isError && <Notice kind="failed">Could not check this source.</Notice>}
+      {coverage.data && !coverage.isError && (
+        <div className="max-h-36 space-y-1 overflow-y-auto" aria-label="Source coverage" role="region">
+          {coverage.data.complete
+            ? <p>All supported text matches the stored source.</p>
+            : <Notice kind="held">Reading incomplete. Check the original before relying on it.</Notice>}
+          {coverage.data.portions.map((part) => (
+            <p key={part.number ?? "file"}>
+              {part.number === null ? "File" : label(coverage.data.unit) + " " + part.number}
+              {part.through && part.through !== part.number ? "–" + part.through : ""}
+              {" · "}{label(part.status)}
+              {part.missing > 0 && ` · ${part.missing} cells to check (${part.cells.join(", ")}${part.missing > part.cells.length ? ", …" : ""})`}
+            </p>
+          ))}
+        </div>
+      )}
       {document.type_set_by_user_id && document.classified_as && document.classified_as !== document.type && (
         <p className="text-faint">
           Set by a person; the model read it as {label(document.classified_as).toLowerCase()}.

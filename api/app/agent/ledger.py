@@ -12,7 +12,10 @@ from __future__ import annotations
 import uuid
 from dataclasses import dataclass, field
 from datetime import UTC, datetime
-from typing import Any
+from typing import TYPE_CHECKING, Any
+
+if TYPE_CHECKING:
+    from app.models import AgentFinding
 
 # A reference's letter says what it names.
 PREFIX = {
@@ -62,6 +65,7 @@ class Ledger:
     reads: list[dict[str, Any]] = field(default_factory=list)
     calls: list[Call] = field(default_factory=list)
     flags_spotted: int = 0
+    pending: list[AgentFinding] | None = None
 
     def issue(
         self,

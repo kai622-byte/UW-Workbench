@@ -208,6 +208,13 @@ test("the agent's topic offers the run, and with no model it is refused in words
   const answered = page.waitForResponse((r) => r.request().method() === "POST" && r.url().endsWith("/agent/runs"));
   await run.click();
   expect((await answered).status()).toBe(409);
-  await expect(panel.getByRole("alert")).toHaveText(/No model is configured|No version of the skill files is approved/);
+  const health = await page.request.get("/api/health");
+  expect(health.ok()).toBe(true);
+  const replay = (await health.json()).model === "replay";
+  await expect(panel.getByRole("alert")).toHaveText(
+    replay
+      ? /The underwriter agents need the live model; MODEL_MODE is replay/
+      : /No model is configured|No version of the skill files is approved/,
+  );
   await expect(panel.getByText("Not run yet.").first()).toBeVisible();
 });

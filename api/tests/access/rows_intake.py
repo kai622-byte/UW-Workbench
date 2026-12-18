@@ -25,6 +25,7 @@ ROWS = [
     ("POST", "/api/intake/brokers", MANAGE, WORKERS),
     ("GET", "/api/submissions/{submission_id}/documents", READ, EVERYONE),
     ("GET", "/api/documents/{document_id}", READ, EVERYONE),
+    ("GET", "/api/documents/{document_id}/coverage", READ, EVERYONE),
     ("GET", "/api/documents/{document_id}/content", READ, EVERYONE),
     ("GET", "/api/documents/{document_id}/sheets", READ, EVERYONE),
     ("POST", "/api/documents/{document_id}/type", MANAGE, WORKERS, ("manage_documents", True)),

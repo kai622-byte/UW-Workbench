@@ -129,6 +129,8 @@ export interface AgentRun {
   id: string;
   agent: AgentKind;
   status: AgentRunStatus;
+  needs_review?: boolean;
+  can_stop?: boolean;
   steps: Record<string, AgentStep>;
   requested_by: { name: string } | null;
   requested_at: string;
@@ -155,6 +157,7 @@ export interface AgentSection {
 }
 
 export interface AgentView {
+  submission_version: number;
   agents: AgentSection[];
   has_runs: boolean;
   not_available_steps: number[];
@@ -176,6 +179,8 @@ export const agentApi = {
   setAgentSettings: (changes: { run_cap?: string; web_enabled?: boolean }) =>
     request<AgentSettings>("/agent/settings", { method: "PUT", body: JSON.stringify(changes) }),
   agentView: (id: string) => request<AgentView>(base(id)),
+  reviewRun: (id: string, run: string, decision: "accept" | "cancel", version: number) =>
+    post<AgentView>(`${base(id)}/runs/${run}/review`, { decision }, version),
   runAgent: (id: string, agent?: AgentKind) => post<AgentView>(`${base(id)}/runs`, agent ? { agent } : {}),
   hideAgentFinding: (id: string, findingId: string, hidden: boolean, reason: string) =>
     post<AgentView>(`${base(id)}/findings/${findingId}/hide`, { hidden, reason }),

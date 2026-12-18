@@ -1,0 +1,14 @@
+{
+  "name": "workbench-daily-brief",
+  "run_as": {"service_principal_name": "55555555-5555-4555-8555-555555555555"},
+  "max_concurrent_runs": 1,
+  "schedule": {"quartz_cron_expression": "0 15 * * * ?", "timezone_id": "UTC", "pause_status": "PAUSED"},
+  "tasks": [{
+    "task_key": "daily_brief",
+    "existing_cluster_id": "0000-000000-example",
+    "spark_python_task": {"source": "WORKSPACE", "python_file": "/Workspace/Shared/restricted-workbench/lakeflow.py"},
+    "timeout_seconds": 600,
+    "max_retries": 1,
+    "min_retry_interval_millis": 60000
+  }]
+}
