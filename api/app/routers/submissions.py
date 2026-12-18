@@ -4,17 +4,21 @@ import uuid
 from typing import Annotated, Literal
 
 from fastapi import APIRouter, Depends, HTTPException, Query, status
+from pydantic import BaseModel
 from sqlalchemy.orm import Session
 
 from app import activity
 from app.auth.deps import DbSession, require
 from app.auth.permissions import Permission
 from app.enums import ActorType, QueueTab
+from app.key_figures import KeyFiguresOut, key_figures
 from app.models import Submission, User
 from app.queue import filters as filtering
 from app.queue import shapes
 from app.queue.filters import QueueFilterParams
 from app.queue.shapes import SortKey
+from app.risk import shapes as risk_shapes
+from app.risk.schemas import FindingsOut, WaitingViewOut
 from app.routers.common import check_allowed, get_submission_or_404
 from app.schemas import (
     ActivityEventOut,
@@ -25,6 +29,8 @@ from app.schemas import (
     SubmissionDetail,
     SubmissionPage,
 )
+from app.triage import shapes as triage_shapes
+from app.triage.schemas import TriageOut
 from app.workflow import submission as submission_actions
 
 router = APIRouter(prefix="/submissions", tags=["submissions"])
@@ -50,6 +56,25 @@ def list_submissions(
     return shapes.submission_page(db, user, conditions, tab, sort, order, page, page_size)
 
 
+@router.get("/queue")
+def work_queue(
+    db: DbSession,
+    user: Reader,
+    filters: QueueFilterQuery,
+    tab: QueueTab | Literal["all"] | None = None,
+    sort: SortKey | None = None,
+    order: Literal["asc", "desc"] = "desc",
+    page: Annotated[int, Query(ge=1)] = 1,
+    page_size: Annotated[int, Query(ge=1, le=200)] = 50,
+    anyone: bool = False,
+    include_filters: bool = True,
+) -> shapes.QueueView:
+    """The resolved queue. Without filter options, only explicit assignments apply."""
+    return shapes.queue_view(
+        db, user, filters, tab, sort, order, page, page_size, anyone, include_filters
+    )
+
+
 @router.get("/tabs")
 def queue_tabs(db: DbSession, user: Reader, filters: QueueFilterQuery) -> list[QueueTabCount]:
     """Each tab of the work queue with how many submissions it holds under the same filters."""
@@ -70,6 +95,27 @@ def submission_detail(db: Session, user: User, submission: Submission) -> Submis
 def get_submission(db: DbSession, user: Reader, submission_id: uuid.UUID) -> SubmissionDetail:
     """One submission, with its stage and the actions allowed next."""
     return submission_detail(db, user, get_submission_or_404(db, user, submission_id))
+
+
+class SubmissionOverview(BaseModel):
+    submission: SubmissionDetail
+    findings: FindingsOut
+    waiting: WaitingViewOut
+    triage: TriageOut
+    key_figures: KeyFiguresOut
+
+
+@router.get("/{submission_id}/overview")
+def get_overview(db: DbSession, user: Reader, submission_id: uuid.UUID) -> SubmissionOverview:
+    """Read the file, its attention items and the two leading cards in one session."""
+    submission = get_submission_or_404(db, user, submission_id)
+    return SubmissionOverview(
+        submission=submission_detail(db, user, submission),
+        waiting=risk_shapes.waiting_out(db, submission),
+        findings=risk_shapes.findings_out(db, submission),
+        triage=triage_shapes.triage_out(db, user, submission),
+        key_figures=key_figures(db, submission),
+    )
 
 
 @router.get("/{submission_id}/activity")

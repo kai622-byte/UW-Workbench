@@ -113,7 +113,8 @@ export function useFileTabs(current: string) {
 /** The tabs above the header: one per open file, named by its insured. */
 export function FileTabs({ current, tabs }: { current: string; tabs: ReturnType<typeof useFileTabs> }) {
   const files = useQueries({
-    queries: tabs.ids.map((id) => ({ queryKey: ["submission", id], queryFn: () => api.submission(id) })),
+    // The page owns the current file's initial read, which may include the overview.
+    queries: tabs.ids.map((id) => ({ queryKey: ["submission", id], queryFn: () => api.submission(id), enabled: id !== current })),
   });
   // A file the API says is not there (deleted, or not this person's) leaves the tabs; a
   // passing fault (the network, a server error) does not. The file shown says why itself

@@ -13,7 +13,7 @@ from dataclasses import dataclass, field
 from typing import Any
 
 from sqlalchemy import func, select
-from sqlalchemy.orm import Session
+from sqlalchemy.orm import Session, load_only
 
 from app.enums import DocumentType, EvaluationKind, FactSource, FactStatus, Line, RuleOutcome
 from app.extraction import fields
@@ -108,13 +108,13 @@ def _proposed_read(db: Session, submission: Submission) -> list[Fact]:
     if evaluation is None:
         return []
     ids: set[uuid.UUID] = set()
-    for result in db.scalars(
-        select(RuleResult).where(
+    for cited in db.scalars(
+        select(RuleResult.facts_read).where(
             RuleResult.organisation_id == submission.organisation_id,
             RuleResult.evaluation_id == evaluation.id,
         )
     ):
-        for read in result.facts_read or []:
+        for read in cited or []:
             if read.get("fact_id"):
                 ids.add(uuid.UUID(read["fact_id"]))
     if not ids:
@@ -122,6 +122,7 @@ def _proposed_read(db: Session, submission: Submission) -> list[Fact]:
     return list(
         db.scalars(
             select(Fact)
+            .options(load_only(Fact.field, Fact.subject_type))
             .where(
                 Fact.organisation_id == submission.organisation_id,
                 Fact.submission_id == submission.id,

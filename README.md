@@ -229,6 +229,10 @@ make api         # API with reload, http://localhost:8000/docs
 make web         # web app, http://localhost:5173 (in a second terminal)
 ```
 
+For local timing, run `make api-preview` and `make web-preview` in two terminals. They use the same database and ports as development. The API runs without reload and Vite builds and serves the production bundle, forwarding `/api` to `API_PORT`. Restart after changes to rebuild. Use `make api` and `make web` for live editing.
+
+In a configured workspace with local PostgreSQL, stop the workspace stack with `bash scripts/conductor/down.sh`, then run `PREVIEW=1 bash scripts/conductor/up.sh` for a detached preview. Stop it the same way. Omit `PREVIEW=1` to return to development.
+
 Without Docker, `scripts/local-postgres.sh start` runs a PostgreSQL 16 that is installed on the machine (it needs PostGIS). With `AZURE_STORAGE_CONNECTION_STRING` empty, files are kept in `.local/documents/` instead of Blob Storage.
 
 ### Conductor workspaces

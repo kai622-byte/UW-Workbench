@@ -588,6 +588,8 @@ def test_the_clearance_queue_shows_each_flag_beside_its_other_submission(
     # and two flags on each of the two submissions against a planted renewal (0.6.1); the
     # one held as too early waits on its day, in a tab of its own.
     assert tabs["waiting"] == body["total"] == len(body["items"]) == 8
+    count = client.get("/api/clearance/waiting-count", headers=sign_in("ignatius"))
+    assert count.json() == tabs["waiting"]
     assert tabs["too_early"] == 1
     assert tabs["cleared_today"] > 0
     kinds = set()

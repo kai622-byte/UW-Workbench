@@ -241,6 +241,7 @@ export interface Renewal {
 }
 
 export const clearanceApi = {
+  clearanceWaitingCount: () => request<number>("/clearance/waiting-count"),
   clearanceQueue: (query: ClearanceQuery) =>
     request<ClearancePage>(`/clearance${queryString(query)}`),
   clearance: (id: string) => request<SubmissionClearance>(`/submissions/${id}/clearance`),

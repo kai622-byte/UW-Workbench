@@ -23,6 +23,7 @@ from sqlalchemy.orm import Session
 
 from app import listeners
 from app.enums import DecisionKind
+from app.fact_reads import SubmissionFacts
 from app.models import DecisionBasis, Fact, Submission, User
 
 # Work a lane does when facts on a submission change, as "module:function"; each is
@@ -101,6 +102,8 @@ def record_basis(
     decision: DecisionKind,
     reads: list[tuple[str, uuid.UUID, str]],
     user: User | None = None,
+    *,
+    source: SubmissionFacts | None = None,
 ) -> DecisionBasis:
     """Record that `decision` completed, resting on the current values of `reads`
     (subject type, subject id, field). A value with no fact is recorded as missing."""
@@ -114,7 +117,9 @@ def record_basis(
         earlier.current = False
     facts = {
         (f.subject_type, f.subject_id, f.field): f.value
-        for f in db.scalars(select(Fact).where(Fact.submission_id == submission.id))
+        for f in (source or SubmissionFacts.load(db, submission, Fact.value)).for_submission(
+            submission
+        )
     }
     basis = DecisionBasis(
         organisation_id=submission.organisation_id,

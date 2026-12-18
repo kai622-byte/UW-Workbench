@@ -79,14 +79,8 @@ function portfolioWords(key: (typeof PORTFOLIO_KEYS)[number], value: string): st
 const helper = columnHelper<SubmissionListItem>();
 const NO_ROWS: SubmissionListItem[] = [];
 const PAGE_SIZE = 50;
-/** An underwriter's home: what is ready to be worked. When it is empty, the queue opens
- * on the first tab, in this order, that has something in it. */
-const DEFAULT_TAB: QueueTab = "to_work";
 /** Tabs whose rows wait on a person (the file marks them the same way). */
 const WAITING_TABS: QueueTab[] = ["arriving", "waiting"];
-const OPENING_ORDER: QueueTab[] = [
-  "to_work", "in_review", "arriving", "waiting", "ready_for_rating", "bound", "closed",
-]; // prettier-ignore
 
 function EarlierStructure() {
   return <span className="ml-1.5 whitespace-nowrap text-xs text-muted-foreground">{EARLIER}</span>;
@@ -501,20 +495,17 @@ export function WorkQueuePage() {
   // Any change of filter starts again from the first page.
   const filter = (changes: Record<string, string>) => update({ ...changes, page: "" });
 
-  // An underwriter's queue opens on their own work. Who is an
-  // underwriter is the API's to say: the queue's filters list them.
-  const filters = useQuery({ queryKey: ["queue-filters"], queryFn: api.queueFilters });
-  const isUnderwriter = Boolean(user && filters.data?.underwriters.some((u) => u.id === user.id));
   const chosenUnderwriter = get("underwriter");
-  const underwriter =
-    chosenUnderwriter === ANYONE ? "" : chosenUnderwriter || (isUnderwriter && user ? user.id : "");
-  const filtersOnly: QueueQuery = {
+  const unassigned = chosenUnderwriter === "unassigned";
+  const query = {
+    tab: chosenTab,
+    anyone: chosenUnderwriter === ANYONE,
+    underwriter_id: unassigned || chosenUnderwriter === ANYONE ? "" : chosenUnderwriter,
+    unassigned,
     line: get("line"),
     broker_id: get("broker"),
     office_id: get("office"),
     sic_code: get("sic"),
-    underwriter_id: underwriter === "unassigned" ? "" : underwriter,
-    unassigned: underwriter === "unassigned",
     q,
     score_state: get("score_state"),
     tier: get("tier"),
@@ -534,40 +525,27 @@ export function WorkQueuePage() {
     and_state: get("and_state"),
     lacking: get("lacking"),
     cut: get("cut"),
-  };
-  const industries = useQuery({ queryKey: ["industry-types"], queryFn: api.industryTypes });
-  const tabs = useQuery({
-    queryKey: ["submissions", "tabs", filtersOnly],
-    queryFn: () => api.queueTabs(filtersOnly),
-    placeholderData: keepPreviousData,
-    // The default "Assigned to" waits on the list of underwriters; if that list cannot
-    // be had, the queue goes ahead without the default and says so.
-    enabled: !filters.isPending,
-  });
-  const opening =
-    OPENING_ORDER.find((key) => (tabs.data?.find((t) => t.key === key)?.count ?? 0) > 0) ??
-    DEFAULT_TAB;
-  const tab: QueueTab | "all" = chosenTab || opening;
-  const query: QueueQuery = {
-    ...filtersOnly,
-    tab: tab === "all" ? undefined : tab,
-    sort: get("sort") || defaultSortFor(tab),
+    sort: get("sort"),
     order: get("order") === "asc" ? "asc" : "desc",
     page,
     page_size: PAGE_SIZE,
-  };
+  } satisfies QueueQuery & { anyone: boolean };
   const queue = useQuery({
-    queryKey: ["submissions", query],
-    queryFn: () => api.submissions(query),
+    queryKey: ["submissions", "queue", query],
+    queryFn: () => api.workQueue(query),
     placeholderData: keepPreviousData,
-    // Without a tab in the address, wait for the counts to know which tab to open.
-    enabled: !filters.isPending && (Boolean(chosenTab) || tabs.isSuccess),
   });
+  const view = queue.data;
+  const filters = view?.filters;
+  const tabs = view?.tabs;
+  const tab = chosenTab || view?.tab || "to_work";
+  const isUnderwriter = Boolean(user && filters?.underwriters.some((u) => u.id === user.id));
+  const underwriter = chosenUnderwriter || view?.underwriter_id || ANYONE;
 
   // Bulk assigning: a person who may assign chooses rows, then an underwriter.
   const canAssign = user?.permissions.includes("submission:assign") ?? false;
   const [chosen, setChosen] = useState<string[]>([]);
-  const rows = queue.data?.items ?? NO_ROWS;
+  const rows = view?.results.items ?? NO_ROWS;
   const narrow = useSyncExternalStore(watchWidth, () => narrowScreen?.matches ?? false);
   const orderedColumns = narrow ? narrowColumns : columns;
   const withChoice = !canAssign
@@ -632,19 +610,27 @@ export function WorkQueuePage() {
     setSeenValues(hiddenValues);
     if (hiddenActive > 0) setMoreOpen(true);
   }
-  const total = queue.data?.total;
+  const total = view?.results.total;
   const tabLabel =
-    tab === "all" ? "All" : (tabs.data?.find((t) => t.key === tab)?.label ?? "");
-  const allCount = tabs.data?.reduce((sum, t) => sum + t.count, 0);
+    tab === "all" ? "All" : (tabs?.find((t) => t.key === tab)?.label ?? "");
+  const allCount = tabs?.reduce((sum, t) => sum + t.count, 0);
   const history = tab === "bound" || tab === "closed" || tab === "all";
   const selectTab = (key: string) => update({ tab: key, page: "" });
   const portfolioFilters = PORTFOLIO_KEYS.filter((key) => get(key));
 
+  // Freeze the resolved assignment, tab and order across every page of an export.
   const exportRows = () =>
     matchingRows({
       pageSize: 200,
       page: async (next, page_size) => {
-        const result = await api.submissions({ ...query, page: next, page_size });
+        const result = await api.submissions({
+          ...query,
+          tab: tab === "all" ? undefined : tab,
+          underwriter_id: underwriter === ANYONE || unassigned ? undefined : underwriter,
+          sort: query.sort || defaultSortFor(tab),
+          page: next,
+          page_size,
+        });
         return { rows: result.items, matching: result.total };
       },
       header: [
@@ -681,13 +667,13 @@ export function WorkQueuePage() {
       </header>
       <PortfolioReturn />
 
-      {tabs.data && (
+      {tabs && (
         <div className="mt-4 flex flex-wrap items-center gap-2">
           <TabNav
             label="Queue tabs"
             current={tab}
             onSelect={selectTab}
-            items={tabs.data
+            items={tabs
               .filter((t) => t.key !== "bound" && t.key !== "closed")
               .map((t) => ({ ...t, waiting: WAITING_TABS.includes(t.key) }))}
           />
@@ -698,7 +684,7 @@ export function WorkQueuePage() {
             onChange={(event) => selectTab(event.target.value)}
           >
             <option value="" disabled>History and all files</option>
-            {tabs.data.filter((t) => t.key === "bound" || t.key === "closed").map((t) => (
+            {tabs.filter((t) => t.key === "bound" || t.key === "closed").map((t) => (
               <option key={t.key} value={t.key}>{t.label} {t.count}</option>
             ))}
             <option value="all">All {allCount}</option>
@@ -714,10 +700,10 @@ export function WorkQueuePage() {
         </p>
       )}
 
-      {filters.isError && (
+      {view?.filterError && (
         <Notice kind="failed" role="alert" className="mt-3">
           Could not load the filters
-          {chosenUnderwriter ? "" : ", so the queue shows everyone\u2019s work"}: {filters.error.message}
+          {chosenUnderwriter ? "" : ", so the queue shows everyone\u2019s work"}: {view.filterError}
         </Notice>
       )}
 
@@ -741,7 +727,7 @@ export function WorkQueuePage() {
           onChange={(event) => filter({ line: event.target.value })}
         >
           <option value="">All lines</option>
-          {filters.data?.lines.map((line) => (
+          {filters?.lines.map((line) => (
             <option key={line} value={line}>
               {label(line)}
             </option>
@@ -772,7 +758,7 @@ export function WorkQueuePage() {
           <option value={ANYONE}>Anyone</option>
           {isUnderwriter && user && <option value={user.id}>Assigned to me</option>}
           <option value="unassigned">Unassigned</option>
-          {filters.data?.underwriters
+          {filters?.underwriters
             .filter((u) => !(isUnderwriter && u.id === user?.id))
             .map((u) => (
               <option key={u.id} value={u.id}>
@@ -826,7 +812,7 @@ export function WorkQueuePage() {
           onChange={(event) => filter({ industry_type: event.target.value })}
         >
           <option value="">All industry types</option>
-          {industries.data?.items.map((industry) => (
+          {view?.industries.map((industry) => (
             <option key={industry.key} value={industry.key}>
               {industry.name}
             </option>
@@ -858,7 +844,7 @@ export function WorkQueuePage() {
           onChange={(event) => filter({ broker: event.target.value })}
         >
           <option value="">All brokers</option>
-          {filters.data?.brokers.map((broker) => (
+          {filters?.brokers.map((broker) => (
             <option key={broker.id} value={broker.id}>
               {broker.name}
             </option>
@@ -870,7 +856,7 @@ export function WorkQueuePage() {
           onChange={(event) => filter({ office: event.target.value })}
         >
           <option value="">All offices</option>
-          {filters.data?.offices.map((office) => (
+          {filters?.offices.map((office) => (
             <option key={office.id} value={office.id}>
               {office.name}
               {office.state ? `, ${office.state}` : ""}
@@ -892,7 +878,7 @@ export function WorkQueuePage() {
         {canAssign && (
           <BulkAssign
             chosen={rows.filter((r) => chosen.includes(r.id))}
-            underwriters={filters.data?.underwriters ?? []}
+            underwriters={filters?.underwriters ?? []}
             onDone={setChosen}
           />
         )}

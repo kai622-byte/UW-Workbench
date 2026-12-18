@@ -36,6 +36,7 @@ from app.enums import (
     VehicleType,
     VehicleUnit,
 )
+from app.fact_reads import SubmissionFacts
 from app.facts import provider_words
 from app.intake.apply import class_row_for
 from app.models import (
@@ -140,6 +141,21 @@ ClassCache = dict[tuple[uuid.UUID, str, str | None, str], "ClassInfoOut | None"]
 read: the portfolio views the whole book's rows with one, so a code is looked up once."""
 
 
+def source_facts(db: Session, submission: Submission) -> SubmissionFacts:
+    return SubmissionFacts.load(
+        db,
+        submission,
+        Fact.flags,
+        Fact.source_type,
+        Fact.source_user_id,
+        Fact.document_id,
+        Fact.page,
+        Fact.cell,
+        Fact.quote,
+        Fact.provider,
+    )
+
+
 @dataclass
 class _Lookup:
     """The facts, documents and people a submission's rows were read from, and the class
@@ -152,15 +168,15 @@ class _Lookup:
 
     @classmethod
     def load(
-        cls, db: Session, submission: Submission, classes: ClassCache | None = None
+        cls,
+        db: Session,
+        submission: Submission,
+        classes: ClassCache | None = None,
+        *,
+        facts: SubmissionFacts | None = None,
     ) -> _Lookup:
         by_row: dict[tuple[str, uuid.UUID], dict[str, Fact]] = defaultdict(dict)
-        for fact in db.scalars(
-            select(Fact).where(
-                Fact.organisation_id == submission.organisation_id,
-                Fact.submission_id == submission.id,
-            )
-        ):
+        for fact in (facts or source_facts(db, submission)).for_submission(submission):
             by_row[(fact.subject_type, fact.subject_id)][fact.field] = fact
         documents = {
             d.id: d
@@ -740,10 +756,16 @@ def _lines(submission: Submission) -> list[Line]:
     return [Line(x) for x in wanted if x != Line.PROPERTY.value or x in submission.lines]
 
 
-def view(db: Session, submission: Submission, classes: ClassCache | None = None) -> ExposureViewOut:
+def view(
+    db: Session,
+    submission: Submission,
+    classes: ClassCache | None = None,
+    *,
+    facts: SubmissionFacts | None = None,
+) -> ExposureViewOut:
     """The Exposure topic for `submission`. `classes` keeps the class tables' answers
     across views made in one read (the portfolio's whole book)."""
-    lookup = _Lookup.load(db, submission, classes)
+    lookup = _Lookup.load(db, submission, classes, facts=facts)
     effective = submission.effective_date or clock.today(db, submission.organisation_id)
     premises = {loc.id: f"Premises {loc.number}" for loc in submission.locations}
     auto = Line.COMMERCIAL_AUTO.value in submission.lines or bool(submission.vehicle_groups)

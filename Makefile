@@ -8,7 +8,7 @@ WEB_PORT ?= $(or $(call dotenv,WEB_PORT),5173)
 # The model's route, as the API reads it; a Foundry route's report has a folder of its own.
 MODEL_ROUTE ?= $(or $(call dotenv,MODEL_ROUTE),anthropic)
 EVAL_OUT = evals/out$(if $(filter anthropic,$(MODEL_ROUTE)),,/$(MODEL_ROUTE))
-.PHONY: help up down reset install services api web seed reseed inbox real-inbox agent-cases deliver poll tick hazards-check ofac-lists eval eval-record bombadil lint typecheck test check fmt
+.PHONY: help up down reset install services api web api-preview web-preview seed reseed inbox real-inbox agent-cases deliver poll tick hazards-check ofac-lists eval eval-record bombadil lint typecheck test check fmt
 
 help: ## List the commands
 	@grep -E '^[a-z-]+:.*##' $(MAKEFILE_LIST) | awk -F ':.*## ' '{printf "  make %-10s %s\n", $$1, $$2}'
@@ -38,6 +38,12 @@ api: ## Run the API with reload (http://localhost:8000/docs, or API_PORT)
 
 web: ## Run the web app (http://localhost:5173, or WEB_PORT)
 	cd web && API_PROXY_TARGET=http://localhost:$(API_PORT) pnpm dev --port $(WEB_PORT) --strictPort
+
+api-preview: ## Run the local API without the reload watcher
+	cd api && uv run uvicorn app.main:app --port $(API_PORT)
+
+web-preview: ## Build and preview production assets locally on WEB_PORT
+	cd web && pnpm build && API_PROXY_TARGET=http://localhost:$(API_PORT) pnpm preview --port $(WEB_PORT) --strictPort
 
 seed: ## Migrate, then seed the database if it is empty
 	cd api && uv run python -m app.seed --ground-truth ../synth/out/ground_truth.json

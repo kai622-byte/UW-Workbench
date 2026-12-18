@@ -7,8 +7,9 @@ import uuid
 from decimal import Decimal
 from typing import Any, Literal
 
+from pydantic import BaseModel
 from sqlalchemy import ColumnElement, SQLColumnExpression, and_, case, func, select
-from sqlalchemy.orm import Session, selectinload
+from sqlalchemy.orm import Session, contains_eager, lazyload, load_only, selectinload
 
 from app import decisions, workflow
 from app.clearance import queries as clearance_queries
@@ -18,6 +19,7 @@ from app.models import (
     ActivityEvent,
     Broker,
     BrokerOffice,
+    ConfigVersion,
     Fact,
     IndustryType,
     Insured,
@@ -49,6 +51,7 @@ from app.schemas import (
     SubmissionPage,
     UserSummary,
 )
+from app.triage import score as scoring
 from app.triage import tiers
 
 SortKey = Literal[
@@ -63,6 +66,17 @@ SortKey = Literal[
     "sic_code",
     "office",
 ]
+
+
+class QueueView(BaseModel):
+    filters: QueueFilters | None
+    industries: list[IndustryOut]
+    underwriter_id: uuid.UUID | None
+    tabs: list[QueueTabCount]
+    tab: QueueTab | Literal["all"]
+    sort: SortKey
+    results: SubmissionPage
+
 
 _STAGE_ORDER = case({stage.value: i for i, stage in enumerate(Stage)}, value=Submission.stage)
 # Priority: scored submissions, then those that need information, then those whose decline
@@ -117,7 +131,14 @@ def _joined() -> Any:
         .join(Submission.insured)
         .join(Submission.broker)
         .outerjoin(Submission.assigned_underwriter)
-        .outerjoin(Score, and_(Score.submission_id == Submission.id, Score.is_current))
+        .outerjoin(
+            Score,
+            and_(
+                Score.organisation_id == Submission.organisation_id,
+                Score.submission_id == Submission.id,
+                Score.is_current,
+            ),
+        )
     )
 
 
@@ -130,22 +151,47 @@ def submission_page(
     order: Literal["asc", "desc"],
     page: int,
     page_size: int,
+    *,
+    total: int | None = None,
 ) -> SubmissionPage:
-    """One page of the work queue, or of one of its tabs, under the filters' conditions."""
-    if tab is not None:
-        conditions.append(tabs.BY_KEY[tab].condition)
+    """One page under the same filters as its tab count, or a standalone page for export."""
     base = _joined().where(*conditions)
-    total = db.scalar(select(func.count()).select_from(base.subquery())) or 0
-    rows = db.scalars(
-        base.options(
-            selectinload(Submission.office), selectinload(Submission.producer, Producer.office)
+    if tab is not None:
+        base = base.where(tabs.BY_KEY[tab].condition)
+    if total is None:
+        total = db.scalar(select(func.count()).select_from(base.subquery())) or 0
+    rows = db.execute(
+        base.add_columns(Score)
+        .options(
+            load_only(
+                Submission.id,
+                Submission.reference,
+                Submission.version,
+                Submission.lines,
+                Submission.effective_date,
+                Submission.stage,
+                Submission.stage_entered_at,
+                Submission.received_at,
+                Submission.is_renewal,
+                Submission.simulated,
+                Submission.office_id,
+                Submission.producer_id,
+            ),
+            contains_eager(Submission.insured).load_only(Insured.legal_name, Insured.sic_code),
+            contains_eager(Submission.broker).load_only(Broker.name),
+            contains_eager(Submission.assigned_underwriter)
+            .load_only(User.name, User.title)
+            .lazyload("*"),
+            selectinload(Submission.office),
+            selectinload(Submission.producer).selectinload(Producer.office),
+            load_only(Score.value, Score.tier, Score.state, Score.factors, Score.structure),
         )
         .order_by(*_sort(sort, order), Submission.reference)
         .limit(page_size)
         .offset((page - 1) * page_size)
     ).all()
     return SubmissionPage(
-        items=_list_items(db, user, list(rows)),
+        items=_list_items(db, user, [(s, score) for s, score in rows]),
         total=total,
         page=page,
         page_size=page_size,
@@ -166,9 +212,10 @@ def tab_counts(db: Session, conditions: list[ColumnElement[bool]]) -> list[Queue
     ]
 
 
-def _industries(db: Session, organisation_id: uuid.UUID, codes: set[str]) -> dict[str, IndustryOut]:
+def _industries(
+    db: Session, version: ConfigVersion | None, codes: set[str]
+) -> dict[str, IndustryOut]:
     """The industry type of each SIC code under the current appetite version."""
-    version = current_appetite_version(db, organisation_id)
     if version is None or not codes:
         return {}
     rows = db.execute(
@@ -180,23 +227,25 @@ def _industries(db: Session, organisation_id: uuid.UUID, codes: set[str]) -> dic
                 IndustryType.key == SicMapping.industry_type_key,
             ),
         )
-        .where(SicMapping.version_id == version.id, SicMapping.sic_code.in_(codes))
+        .where(
+            SicMapping.organisation_id == version.organisation_id,
+            IndustryType.organisation_id == version.organisation_id,
+            SicMapping.version_id == version.id,
+            SicMapping.sic_code.in_(codes),
+        )
     ).all()
     return {r.sic_code: IndustryOut(key=r.key, name=r.name, segment=r.segment) for r in rows}
 
 
-def _list_items(db: Session, user: User, submissions: list[Submission]) -> list[SubmissionListItem]:
-    ids = [s.id for s in submissions]
-    scores = {
-        score.submission_id: score
-        for score in db.scalars(
-            select(Score).where(Score.submission_id.in_(ids), Score.is_current)
-        )
-    } if ids else {}  # fmt: skip
-    codes = {s.insured.sic_code for s in submissions if s.insured.sic_code}
-    industries = _industries(db, user.organisation_id, codes)
-    has_version = current_appetite_version(db, user.organisation_id) is not None
-    return [_to_list_item(s, scores.get(s.id), industries, has_version) for s in submissions]
+def _list_items(
+    db: Session, user: User, rows: list[tuple[Submission, Score | None]]
+) -> list[SubmissionListItem]:
+    if not rows:
+        return []
+    codes = {s.insured.sic_code for s, _ in rows if s.insured.sic_code}
+    version = current_appetite_version(db, user.organisation_id)
+    industries = _industries(db, version, codes)
+    return [_to_list_item(s, score, industries, version is not None) for s, score in rows]
 
 
 def _to_list_item(
@@ -278,6 +327,7 @@ def underwriters(db: Session, organisation_id: uuid.UUID) -> list[User]:
     return list(
         db.scalars(
             select(User)
+            .options(lazyload("*"))
             .join(UserRole, UserRole.user_id == User.id)
             .join(Role, Role.id == UserRole.role_id)
             .where(
@@ -304,7 +354,11 @@ def filter_options(db: Session, user: User) -> QueueFilters:
         select(Broker)
         .where(
             Broker.organisation_id == user.organisation_id,
-            Broker.id.in_(select(Submission.broker_id)),
+            Broker.id.in_(
+                select(Submission.broker_id).where(
+                    Submission.organisation_id == user.organisation_id
+                )
+            ),
         )
         .order_by(Broker.name)
     ).all()
@@ -334,6 +388,62 @@ def filter_options(db: Session, user: User) -> QueueFilters:
                 .order_by(BrokerOffice.name)
             )
         ],
+    )
+
+
+def queue_view(
+    db: Session,
+    user: User,
+    params: filters.QueueFilterParams,
+    tab: QueueTab | Literal["all"] | None,
+    sort: SortKey | None,
+    order: Literal["asc", "desc"],
+    page: int,
+    page_size: int,
+    anyone: bool,
+    include_filters: bool,
+) -> QueueView:
+    from app.triage import shapes as triage_shapes
+
+    options = filter_options(db, user) if include_filters else None
+    if params.unassigned:
+        params.underwriter_id = None
+    elif (
+        options
+        and not anyone
+        and params.underwriter_id is None
+        and any(u.id == user.id for u in options.underwriters)
+    ):
+        params.underwriter_id = user.id
+    conditions = filters.conditions(db, user, params)
+    counts = tab_counts(db, conditions)
+    totals = {t.key: t.count for t in counts}
+    selected: QueueTab | Literal["all"] = (
+        tab
+        if tab is not None
+        else next((key for key in tabs.OPENING_ORDER if totals[key]), QueueTab.TO_WORK)
+    )
+    if sort is None:
+        sort = "priority" if selected == QueueTab.TO_WORK else "time_in_stage"
+    results = submission_page(
+        db,
+        user,
+        conditions,
+        None if selected == "all" else selected,
+        sort,
+        order,
+        page,
+        page_size,
+        total=sum(totals.values()) if selected == "all" else totals[selected],
+    )
+    return QueueView(
+        filters=options,
+        industries=triage_shapes.industry_types(db, user).items if options else [],
+        underwriter_id=params.underwriter_id,
+        tabs=counts,
+        tab=selected,
+        sort=sort,
+        results=results,
     )
 
 
@@ -368,9 +478,9 @@ def submission_detail(db: Session, user: User, submission: Submission) -> Submis
         else None
     )
     return SubmissionDetail(
-        **_list_items(db, user, [submission])[0].model_dump(
-            exclude={"insured", "broker", "office"}
-        ),
+        **_list_items(db, user, [(submission, scoring.current_score(db, submission))])[
+            0
+        ].model_dump(exclude={"insured", "broker", "office"}),
         insured=submission.insured,
         broker=submission.broker,
         producer=submission.producer,

@@ -60,7 +60,7 @@ export function AppShell() {
   // How many clearance flags wait on a person, beside the clearance link.
   const flags = useQuery({
     queryKey: ["clearance", "waiting-count"],
-    queryFn: () => api.clearanceQueue({ tab: "waiting", page_size: 1 }),
+    queryFn: api.clearanceWaitingCount,
     enabled: readsSubmissions,
     refetchInterval: 30_000,
   });
@@ -69,7 +69,7 @@ export function AppShell() {
   if (!user) return null;
   const counts: Record<string, number | undefined> = {
     "/intake": waiting.data?.needs_review,
-    "/clearance": flags.data?.tabs?.find((t) => t.key === "waiting")?.count,
+    "/clearance": flags.data,
     "/brief": briefWaits(brief.data) ? 1 : undefined,
   };
   const canSuggest = user.permissions.includes("suggestion:give");

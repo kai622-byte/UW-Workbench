@@ -107,6 +107,11 @@ def _letter(db: DbSession, submission: Submission, letter_id: uuid.UUID) -> Brok
     return found
 
 
+@router.get("/clearance/waiting-count")
+def waiting_count(db: DbSession, user: Reader) -> int:
+    return queries.count(db, queries.findings_query(user.organisation_id, "waiting", None))
+
+
 @router.get("/clearance")
 def clearance_queue(
     db: DbSession,

@@ -42,6 +42,7 @@ beforeEach(() => {
       const path = new URL(String(input), "http://localhost").pathname;
       requested.push(path);
       if (path === "/api/me") return new Response(JSON.stringify(me));
+      if (path === "/api/clearance/waiting-count") return new Response("3");
       if (path === "/api/brief") {
         return new Response(
           JSON.stringify({ for_date: "2026-11-20", items: [], written_at: null, earlier: [], ...brief }),
@@ -116,6 +117,14 @@ describe("the shell", () => {
       "Undesirable",
       "N/A",
     ]);
+  });
+
+  it("asks only for the waiting count to label Clearance", async () => {
+    me = underwriter;
+    renderShell();
+    const link = await screen.findByRole("link", { name: /Clearance/ });
+    expect(await within(link).findByLabelText("3 waiting")).toBeInTheDocument();
+    expect(requested.filter((path) => path.startsWith("/api/clearance"))).toEqual(["/api/clearance/waiting-count"]);
   });
 
   it("puts a waiting count on Brief while today's brief is written and unopened", async () => {

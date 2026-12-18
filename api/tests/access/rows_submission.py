@@ -11,9 +11,11 @@ READ = P.SUBMISSION_READ
 # method, path, permission (or "public", "signed in"), roles, (action, needs a person)
 ROWS = [
     ("GET", "/api/submissions", READ, EVERYONE),
+    ("GET", "/api/submissions/queue", READ, EVERYONE),
     ("GET", "/api/submissions/filters", READ, EVERYONE),
     ("GET", "/api/submissions/tabs", READ, EVERYONE),
     ("GET", "/api/submissions/{submission_id}", READ, EVERYONE),
+    ("GET", "/api/submissions/{submission_id}/overview", READ, EVERYONE),
     ("GET", "/api/submissions/{submission_id}/activity", READ, EVERYONE),
     (
         "POST",
