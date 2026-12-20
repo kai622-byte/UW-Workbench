@@ -147,10 +147,32 @@ test("follow-ups to one contact, copied twice, then none: the owner's path", asy
 });
 
 test("a person who assigns reads the team's files, each opening the work queue", async ({ browser }) => {
+  async function readOnBrief(page: Page, endpoint: "brief" | "clock") {
+    const [response] = await Promise.all([page.waitForResponse(`**/api/${endpoint}`), page.goto("/brief")]);
+    expect(response.status()).toBe(200);
+    return response.json();
+  }
+
   const manager = await asPerson(browser, "Constance Achterberg");
-  const brief = await api<{ written: boolean }>(manager, "/brief");
-  expect(brief.written).toBe(true);
-  await manager.goto("/brief");
+  const brief = await readOnBrief(manager, "brief") as { written: boolean; earlier: string[] };
+  const priya = await asPerson(browser, "Priya Venkataraman");
+  if (brief.written === false && !process.env.CI) {
+    // Only the administrator's clock distinguishes a local stack from a review link.
+    const admin = await asPerson(browser, "Rowan Castellane");
+    const clock = await readOnBrief(admin, "clock");
+    expect(clock.can_set, "Today's brief is required when the review clock is enabled").toBe(false);
+    await priya.goto("/brief");
+    const [date] = brief.earlier;
+    for (const page of [manager, priya]) {
+      await expect(page.getByText("Today's brief has not been written yet.")).toBeVisible();
+      if (date === undefined) return test.skip(true, "No earlier brief on this local stack");
+      await page.getByLabel("Brief for").selectOption(date);
+      await expect(page.getByRole("region", { name: "Where your files stand" })).toBeVisible();
+    }
+  } else {
+    expect(brief.written).toBe(true);
+    await openBrief(priya);
+  }
   const team = manager.getByRole("region", { name: "Where the team's files stand" });
   const table = team.getByRole("table", { name: "The team's files" });
   await expect(table).toBeVisible();
@@ -159,8 +181,6 @@ test("a person who assigns reads the team's files, each opening the work queue",
   await row.getByRole("link", { name: "Priya Venkataraman" }).click();
   await expect(manager).toHaveURL(/\/queue\?underwriter=[0-9a-f-]{36}/);
   // An underwriter has no team section.
-  const priya = await asPerson(browser, "Priya Venkataraman");
-  await openBrief(priya);
   await expect(priya.getByRole("region", { name: "Where the team's files stand" })).toHaveCount(0);
 });
 
