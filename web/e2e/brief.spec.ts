@@ -20,6 +20,7 @@ async function api<T>(page: Page, path: string): Promise<T> {
   return page.evaluate(async (path) => {
     const token = localStorage.getItem("uw.session.token") ?? "";
     const response = await fetch(`/api${path}`, { headers: { "X-Workbench-Session": token } });
+    if (response.status !== 200) throw new Error(`GET /api${path} returned HTTP ${response.status}`);
     return (await response.json()) as T;
   }, path);
 }
@@ -147,25 +148,20 @@ test("follow-ups to one contact, copied twice, then none: the owner's path", asy
 });
 
 test("a person who assigns reads the team's files, each opening the work queue", async ({ browser }) => {
-  async function readOnBrief(page: Page, endpoint: "brief" | "clock") {
-    const [response] = await Promise.all([page.waitForResponse(`**/api/${endpoint}`), page.goto("/brief")]);
-    expect(response.status()).toBe(200);
-    return response.json();
-  }
-
   const manager = await asPerson(browser, "Constance Achterberg");
-  const brief = await readOnBrief(manager, "brief") as { written: boolean; earlier: string[] };
+  await manager.goto("/brief");
+  const brief = await api<{ written: boolean; earlier: string[] }>(manager, "/brief");
   const priya = await asPerson(browser, "Priya Venkataraman");
   if (brief.written === false && !process.env.CI) {
     // Only the administrator's clock distinguishes a local stack from a review link.
     const admin = await asPerson(browser, "Rowan Castellane");
-    const clock = await readOnBrief(admin, "clock");
+    const clock = await api<{ can_set: boolean }>(admin, "/clock");
     expect(clock.can_set, "Today's brief is required when the review clock is enabled").toBe(false);
-    await priya.goto("/brief");
     const [date] = brief.earlier;
+    if (!date) throw new Error("The seed's brief is missing on this stack");
+    await priya.goto("/brief");
     for (const page of [manager, priya]) {
       await expect(page.getByText("Today's brief has not been written yet.")).toBeVisible();
-      if (date === undefined) return test.skip(true, "No earlier brief on this local stack");
       await page.getByLabel("Brief for").selectOption(date);
       await expect(page.getByRole("region", { name: "Where your files stand" })).toBeVisible();
     }
