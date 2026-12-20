@@ -71,7 +71,7 @@ def _tell_the_configuration_owners(
             continue
         brief = db.scalar(select(Brief).where(Brief.user_id == person.id, Brief.for_date == as_of))
         if brief is None:
-            continue  # no brief that day (a weekend): the memo waits on its panel
+            continue
         if any(item.get("kind") == kind for item in brief.items or []):
             continue
         brief.items = [*(brief.items or []), {"kind": kind, "text": text, "source": "triage"}]
@@ -109,10 +109,7 @@ def _stale(db: Session, submission: Submission) -> bool:
 
 def refresh_stale(db: Session, organisation: Organisation, as_of: date) -> dict[str, Any]:
     """Score again, under the versions triaged under, each scored submission whose values
-    changed since its score. Safe to run again: a fresh score is no longer stale. Not on
-    a Saturday or Sunday, which have no brief to say so in (DP16): Monday's tick does it."""
-    if as_of.weekday() >= 5:
-        return {"refreshed": 0, "not_a_working_day": 1}
+    changed since its score. Safe to run again: a fresh score is no longer stale."""
     refreshed = 0
     for submission in db.scalars(
         select(Submission)

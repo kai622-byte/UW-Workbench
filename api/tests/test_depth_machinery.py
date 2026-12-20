@@ -6,8 +6,10 @@ from __future__ import annotations
 
 import ast
 import re
+import sys
 from collections.abc import Callable, Iterator
-from datetime import UTC, date, datetime, timedelta
+from contextlib import nullcontext
+from datetime import UTC, date, datetime, time, timedelta
 from pathlib import Path
 from typing import Any
 
@@ -34,6 +36,7 @@ from app.models import (
     Organisation,
     Submission,
     TickRun,
+    TickSettings,
     User,
     WaitingOn,
 )
@@ -91,14 +94,6 @@ def _events(db: Session, submission: Submission) -> list[Event]:
             select(Event).where(Event.submission_id == submission.id).order_by(Event.occurred_at)
         )
     )
-
-
-def _working(day: date) -> date:
-    """`day`, or the Monday after it when it falls on a weekend: briefs are written on
-    working days only."""
-    while day.weekday() >= 5:
-        day += timedelta(days=1)
-    return day
 
 
 @pytest.fixture
@@ -515,7 +510,7 @@ def outcome_allowed(db: Session, day: date) -> bool:
 
 def test_the_tick_is_safe_to_run_twice(db: Session) -> None:
     organisation = _organisation(db)
-    day = _working(clock.today(db, organisation))
+    day = clock.today(db, organisation)
     tick.run(db, organisation, day)
     priya = _person(db, RoleKey.UNDERWRITER, 1)
     first = db.scalars(select(Brief).where(Brief.user_id == priya.id, Brief.for_date == day)).one()
@@ -539,7 +534,7 @@ def test_a_failing_job_does_not_stop_the_brief(
 ) -> None:
     monkeypatch.setattr(tick, "JOBS", ("tests.test_depth_machinery:boom", *tick.JOBS))
     organisation = _organisation(db)
-    day = _working(clock.today(db, organisation) + timedelta(days=40))
+    day = clock.today(db, organisation) + timedelta(days=40)
     run = tick.run(db, organisation, day)
     assert run.status == TickStatus.FAILED
     assert "error" in run.jobs["boom"]
@@ -561,10 +556,9 @@ def test_a_brief_holds_only_its_own_persons_files(
     waiting.set_waiting(db, submission, WaitingParty.BROKER, "Loss runs", None, priya, summary="w")
     wait = submission.waiting
     assert wait is not None
-    wait.since = datetime.now(UTC) - timedelta(days=10)  # past the follow-up days
+    day = clock.today(db, organisation)
+    wait.since = datetime.combine(day - timedelta(days=10), time(12), clock.zone(db, organisation))
     db.flush()
-    today = clock.today(db, organisation)
-    day = _working(today)
     tick.run(db, organisation, day)
     mine = client.get(f"/api/brief/{day.isoformat()}", headers=sign_in("priya")).json()
     assert mine["written"] is True
@@ -580,8 +574,7 @@ def test_a_brief_holds_only_its_own_persons_files(
     assert not [i for i in mine["items"] if i["kind"] in ("attention", "waiting", "unassigned")]
     rows = {f["submission_id"]: f for f in mine["standing"]["files"]}
     assert set(rows) <= assigned
-    waited = 10 + (day - today).days
-    assert f"waiting on the broker for Loss runs, {waited} days" in rows[str(submission.id)]["line"]
+    assert "waiting on the broker for Loss runs, 10 days" in rows[str(submission.id)]["line"]
     others = client.get(f"/api/brief/{day.isoformat()}", headers=sign_in("halima")).json()
     assert all(i.get("submission_id") != str(submission.id) for i in others["items"])
     assert all(f["submission_id"] != str(submission.id) for f in others["standing"]["files"])
@@ -605,7 +598,7 @@ def test_a_manager_is_told_of_triaged_work_nobody_has(db: Session) -> None:
     submission.stage = Stage.TRIAGED
     submission.assigned_underwriter_id = None
     db.flush()
-    day = _working(clock.today(db, organisation))
+    day = clock.today(db, organisation)
     briefs.write_briefs(db, organisation, day)
     standing.standing_job(db, organisation, day)
     manager = _person(db, RoleKey.UNDERWRITING_MANAGER)
@@ -670,9 +663,11 @@ def test_each_days_brief_counts_from_its_own_day(db: Session) -> None:
     submission.assigned_underwriter_id = priya.id
     waiting.set_waiting(db, submission, WaitingParty.BROKER, "Loss runs", None, priya, summary="w")
     assert submission.waiting is not None
-    submission.waiting.since = datetime.now(UTC) - timedelta(days=5)
-    db.flush()
     today = clock.today(db, organisation)
+    submission.waiting.since = datetime.combine(
+        today - timedelta(days=5), time(12), clock.zone(db, organisation)
+    )
+    db.flush()
 
     def said(as_of: date) -> str:
         briefs.write_briefs(db, organisation, as_of)
@@ -683,10 +678,8 @@ def test_each_days_brief_counts_from_its_own_day(db: Session) -> None:
         (row,) = [f for f in brief.standing["files"] if f["submission_id"] == str(submission.id)]
         return str(row["line"])
 
-    first = _working(today)
-    later = _working(first + timedelta(days=3))
-    assert f"waiting on the broker for Loss runs, {5 + (first - today).days} days" in said(first)
-    assert f"waiting on the broker for Loss runs, {5 + (later - today).days} days" in said(later)
+    assert "waiting on the broker for Loss runs, 5 days" in said(today)
+    assert "waiting on the broker for Loss runs, 8 days" in said(today + timedelta(days=3))
 
 
 def test_a_person_added_after_the_first_seed_is_added_to_an_existing_database(
@@ -703,11 +696,103 @@ def test_a_person_added_after_the_first_seed_is_added_to_an_existing_database(
     assert RoleKey.TECHNICAL_LEAD in _person(db, RoleKey.TECHNICAL_LEAD).role_keys
 
 
-def test_no_brief_is_written_on_a_weekend(db: Session) -> None:
-    organisation = _organisation(db)
-    saturday = clock.today(db, organisation) + timedelta(days=60)
-    while saturday.weekday() != 5:
-        saturday += timedelta(days=1)
-    run = tick.run(db, organisation, saturday)
-    assert run.jobs["write_briefs"]["briefs"] == 0
-    assert db.scalar(select(func.count()).select_from(Brief).where(Brief.for_date == saturday)) == 0
+def test_seed_writes_a_brief_with_the_assigned_files(
+    client: TestClient, sign_in: SignIn, db: Session
+) -> None:
+    day = db.scalars(select(Brief.for_date).distinct()).one()
+    brief = client.get(f"/api/brief/{day}", headers=sign_in("priya")).json()
+    assert brief["for_date"] == day.isoformat()
+    assert brief["written"] and brief["standing"]["files"]
+
+
+def test_scheduled_brief_every_local_day(
+    client: TestClient, sign_in: SignIn, db: Session, monkeypatch: pytest.MonkeyPatch, monday: date
+) -> None:
+    from unittest.mock import Mock
+
+    from app.tick import __main__ as schedule
+
+    org = _organisation(db)
+    priya = next(u for u in db.scalars(select(User)) if u.name.startswith("Priya"))
+    case = _open(db)
+    case.assigned_underwriter_id = priya.id
+    settings = db.scalars(select(TickSettings).where(TickSettings.organisation_id == org.id)).one()
+    settings.brief_hour = 8
+    _person(db, RoleKey.TECHNICAL_LEAD).is_active = False
+    db.flush()
+    headers = sign_in("priya")
+    people = set(db.scalars(select(User.id).where(User.is_active)))
+    zone = clock.zone(db, org)
+    friday = monday - timedelta(days=3)
+    monkeypatch.setattr(sys, "argv", ["app.tick", "--if-due"])
+    monkeypatch.setattr(schedule, "get_sessionmaker", lambda: lambda: nullcontext(db))
+
+    at_check = Mock()
+    monkeypatch.setattr(schedule, "datetime", at_check)
+    monkeypatch.setattr(clock, "datetime", at_check)
+    monkeypatch.setattr(briefs, "datetime", at_check)
+
+    def check_at(day: date, hour: int) -> None:
+        instant = datetime.combine(day, time(hour, 7), zone).astimezone(UTC)
+        at_check.now.side_effect = instant.astimezone
+        schedule.main()
+
+    def today() -> dict[str, Any]:
+        response = client.get("/api/brief", headers=headers)
+        assert response.status_code == 200
+        return dict(response.json())
+
+    monkeypatch.setattr(get_settings(), "tick_on_schedule", False)
+    check_at(friday, 8)
+    assert not today()["written"]
+    monkeypatch.setattr(get_settings(), "tick_on_schedule", True)
+    expected_replies: list[datetime] = []
+    for offset in range(7):
+        day = friday + timedelta(days=offset)
+        check_at(day, 7)
+        pending = today()
+        assert pending["for_date"] == day.isoformat()
+        assert pending["working_day"] and not pending["written"]
+        assert pending["items"] == [] and not pending["standing"]
+        if offset:
+            assert pending["earlier"][0] == (day - timedelta(days=1)).isoformat()
+        check_at(day, 8)
+        written = today()
+        assert written["written"] and written["for_date"] == day.isoformat()
+        assert datetime.fromisoformat(written["written_at"]) == datetime.combine(
+            day, time(8, 7), zone
+        )
+        assert written["standing"]["files"] and "team" not in written["standing"]
+        assert set(db.scalars(select(Brief.user_id).where(Brief.for_date == day))) == people
+        assert client.get(f"/api/brief/{day}", headers=headers).json() == written
+        replies = [
+            item["at"]
+            for item in written["items"]
+            if item["kind"] == "broker_replied" and item["submission_id"] == str(case.id)
+        ]
+        assert [datetime.fromisoformat(at) for at in replies] == expected_replies
+
+        # A reply after the cutoff belongs only to the next local day's brief.
+        replied_at = datetime.combine(day, time(23), zone).astimezone(UTC)
+        expected_replies = [replied_at]
+        activity.record(
+            db,
+            organisation_id=org.id,
+            action="submission.broker_replied",
+            subject_type="submission",
+            subject_id=case.id,
+            submission_id=case.id,
+            summary="The broker replied",
+            actor_type=ActorType.SYSTEM,
+            actor_label="intake",
+            details={"ended_by": "reply"},
+            occurred_at=replied_at,
+        )
+        db.flush()
+        check_at(day, 23)  # Already tomorrow in UTC.
+        assert today() == written
+        receipt = db.scalars(select(TickRun).where(TickRun.as_of == day)).one()
+        assert receipt.status == TickStatus.DONE
+        assert receipt.jobs["write_briefs"]["briefs"] == len(people)
+        assert receipt.jobs["standing_job"]["pictures"] == len(people)
+        assert receipt.jobs["weekly_job"]["memo"] == int(day in (friday, monday))

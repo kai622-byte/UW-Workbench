@@ -67,7 +67,7 @@ export interface StandingFile {
   last_copy?: string | null;
   marks: StandingMark[];
   group: "needs_you" | "waiting" | "moving";
-  /** Worded by code: the stage and its working days, then the wait. */
+  /** Worded by code: the stage and its calendar days, then the wait. */
   line: string;
   /** Worded by code: what was asked, the follow-up step, the effective date. */
   detail: string;
@@ -106,7 +106,7 @@ export interface Brief {
   for_date: string;
   /** False until the scheduled work has written the brief for that day. */
   written: boolean;
-  /** Briefs are written Monday to Friday; on a weekend there is none to wait for. */
+  /** Kept for earlier clients. Every day is eligible for a brief. */
   working_day: boolean;
   items: BriefItem[];
   written_at: string | null;

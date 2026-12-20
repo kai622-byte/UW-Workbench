@@ -39,7 +39,7 @@ LABELS: dict[str, str] = {
     "follow_up_days": "Days after asking before a follow-up is prepared",
     "broker_contact_days": "Days between two follow-ups to one broker contact",
     "follow_up_limit": "Follow-ups for one thing asked, before the brief says to call",
-    "quiet_days": "Working days with nothing moving before a file says so",
+    "quiet_days": "Calendar days with nothing moving before a file says so",
     "effective_soon_days": "Days to the effective date within which a file is effective soon",
     "quote_no_outcome_days": "Days after a quote with no outcome before the brief lists it",
     "brief_hour": "Hour of the day the brief is written",
@@ -52,7 +52,7 @@ HELP: dict[str, str] = {
     "follow_up_limit": "After this many copied follow-ups name a thing, no more is prepared "
     "for it, and the brief says to call the broker or close the file.",
     "quiet_days": "A file of yours that waits on nobody says nothing has moved after this "
-    "many working days (Monday to Friday) with nothing done and nothing arrived.",
+    "many calendar days with nothing done and nothing arrived. Weekends count.",
     "effective_soon_days": "A file not yet ready for rating says it is effective soon when "
     "its effective date is this close.",
     "quote_no_outcome_days": "A quote with no outcome recorded this long is listed in its "
@@ -64,7 +64,7 @@ UNITS: dict[str, str] = {
     "follow_up_days": "days",
     "broker_contact_days": "days",
     "follow_up_limit": "follow-ups",
-    "quiet_days": "working days",
+    "quiet_days": "calendar days",
     "effective_soon_days": "days",
     "quote_no_outcome_days": "days",
     "brief_hour": "hour",

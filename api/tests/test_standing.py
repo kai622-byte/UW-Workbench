@@ -352,12 +352,35 @@ def test_nothing_has_moved_after_the_quiet_days_across_a_weekend(
     friday = monday - timedelta(days=3)
     s = file_at(db, where, uw)
     moved(db, s, uw, friday)
-    assert "nothing_moved" not in kinds(row(stand(db, uw, friday + timedelta(days=6)), s))
-    entry = row(stand(db, uw, friday + timedelta(days=7)), s)
-    assert {"kind": "nothing_moved", "text": "nothing has moved for 5 working days"} in entry[
+    assert "nothing_moved" not in kinds(row(stand(db, uw, friday + timedelta(days=4)), s))
+    entry = row(stand(db, uw, friday + timedelta(days=5)), s)
+    assert {"kind": "nothing_moved", "text": "nothing has moved for 5 calendar days"} in entry[
         "marks"
     ]
     assert entry["group"] == "needs_you"
+
+
+@pytest.mark.parametrize("friday", [date(2027, 3, 12), date(2027, 11, 5)])
+def test_stage_and_quiet_days_cross_local_midnights_over_dst(
+    db: Session, uw: User, where: Place, friday: date
+) -> None:
+    from zoneinfo import ZoneInfo
+
+    zone = ZoneInfo("America/New_York")
+    s = file_at(db, where, uw)
+    # Friday evening here is already Saturday in UTC.
+    s.stage_entered_at = datetime.combine(friday, time(23, 30), zone).astimezone(UTC)
+    s.received_at = s.stage_entered_at
+    settings_of(db).quiet_days = 2
+    db.flush()
+    for days in range(4):
+        brief = stand(db, uw, friday + timedelta(days=days))
+        entry = row(brief, s)
+        assert entry["stage_days"] == entry["quiet_days"] == days
+        unit = "calendar day" if days == 1 else "calendar days"
+        assert f"{days} {unit}" in entry["line"]
+        assert ("nothing_moved" in kinds(entry)) == (days >= 2)
+        assert len(items_of(brief, s, "nothing_moved")) == int(days == 2)
 
 
 def test_opening_a_file_and_what_the_system_did_are_not_movement(
@@ -427,7 +450,7 @@ def test_a_changed_number_is_followed_by_the_next_brief(
     friday = monday - timedelta(days=3)
     s = file_at(db, where, uw)
     moved(db, s, uw, friday)
-    day = friday + timedelta(days=5)  # three working days on
+    day = monday
     assert "nothing_moved" not in kinds(row(stand(db, uw, day), s))
     settings_of(db).quiet_days = 3
     db.flush()

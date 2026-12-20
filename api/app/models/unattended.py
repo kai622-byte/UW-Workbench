@@ -99,7 +99,7 @@ class TickSettings(Base, IdMixin, TenantMixin, TimestampMixin):
     follow_up_limit: Mapped[int] = mapped_column(Integer, default=2, server_default="2")
     # Days after a follow-up is copied to a contact before the next to that contact.
     broker_contact_days: Mapped[int] = mapped_column(Integer, default=7, server_default="7")
-    # Working days with no movement before a file says "nothing has moved".
+    # Calendar days with no movement before a file says "nothing has moved".
     quiet_days: Mapped[int] = mapped_column(Integer, default=5, server_default="5")
     # Days to the effective date within which a file is "effective soon".
     effective_soon_days: Mapped[int] = mapped_column(Integer, default=14, server_default="14")

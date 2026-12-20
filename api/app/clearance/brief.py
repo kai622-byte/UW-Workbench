@@ -39,9 +39,7 @@ def _item(kind: str, text: str, submission: Submission) -> dict[str, Any]:
 
 
 def _since(db: Session, user: User, as_of: date) -> datetime:
-    """When the person's previous brief was written, as the brief itself counts (so a
-    weekend's lapse comes in Monday's brief, and something after the day's run in the
-    next one); the day before, for a first brief."""
+    """Count from the previous brief's write time, or a day back for a first brief."""
     previous = db.scalar(
         select(Brief)
         .where(Brief.user_id == user.id, Brief.for_date < as_of)

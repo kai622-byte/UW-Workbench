@@ -317,10 +317,17 @@ def test_who_reads_it_and_who_changes_it(
 # -- off, in the tick ---------------------------------------------------------------------
 
 
+@pytest.mark.parametrize("offset", [1, 5, 6], ids=["tuesday", "saturday", "sunday"])
 def test_off_the_tick_prepares_nothing_writes_no_picture_and_keeps_other_items(
-    db: Session, uw: User, owner: User, where: Place, today_is: Callable[[date], None], monday: date
+    db: Session,
+    uw: User,
+    owner: User,
+    where: Place,
+    today_is: Callable[[date], None],
+    monday: date,
+    offset: int,
 ) -> None:
-    tuesday = monday + timedelta(days=1)
+    later = monday + timedelta(days=offset)
     org = organisation_of(db)
     today_is(monday)
     due_file(db, uw, where, monday - timedelta(days=14))
@@ -335,8 +342,8 @@ def test_off_the_tick_prepares_nothing_writes_no_picture_and_keeps_other_items(
     assert ready(db, uw, where) == []
     monday_brief = brief_of(db, uw, monday)
     monday_items, monday_standing = list(monday_brief.items), dict(monday_brief.standing)
-    # The tick, the next day, off.
-    run = tick.run(db, org, tuesday)
+    today_is(later)
+    run = tick.run(db, org, later)
     assert run.jobs["follow_up_job"]["written"] == 0
     assert run.jobs["standing_job"]["switched_off"] == 1
     assert ready(db, uw, where) == []
@@ -345,17 +352,17 @@ def test_off_the_tick_prepares_nothing_writes_no_picture_and_keeps_other_items(
     assert records.files_of(db, copied)
     monday_brief = brief_of(db, uw, monday)  # an earlier day keeps what it said
     assert monday_brief.items == monday_items and monday_brief.standing == monday_standing
-    brief = brief_of(db, uw, tuesday)
+    brief = brief_of(db, uw, later)
     assert brief.standing == switch.OFF_PICTURE
     assert not kinds(brief) & set(briefs.SAID_ONCE)
     # The daily lines section 15 retired are not brought back (S4).
     assert not kinds(brief) & {"attention", "waiting", "unassigned"}
     # Another job's item, added after the brief is written, stays through the standing job.
-    with_other_item(db, uw, tuesday)
-    standing.standing_job(db, org, tuesday)
-    assert OTHER_JOBS_ITEM in brief_of(db, uw, tuesday).items
+    with_other_item(db, uw, later)
+    standing.standing_job(db, org, later)
+    assert OTHER_JOBS_ITEM in brief_of(db, uw, later).items
     # A person who assigns gets no team picture either.
-    for b in db.scalars(select(Brief).where(Brief.for_date == tuesday)):
+    for b in db.scalars(select(Brief).where(Brief.for_date == later)):
         assert "team" not in (b.standing or {}) and "files" not in (b.standing or {})
 
 

@@ -157,9 +157,6 @@ function TodayLine({ clock }: { clock: Clock }) {
 }
 
 function BriefBody({ brief, isToday }: { brief: Brief; isToday: boolean }) {
-  if (!brief.written && !brief.working_day) {
-    return <p className="text-muted-foreground">No brief is written on a weekend; Monday's takes in what happened since Friday.</p>;
-  }
   if (!brief.written) {
     return (
       <p className="text-muted-foreground">

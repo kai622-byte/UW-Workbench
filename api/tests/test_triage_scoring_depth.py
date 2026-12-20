@@ -434,8 +434,10 @@ def test_the_calibration_memo_equals_the_counts_behind_it(db: Session) -> None:
             assert row["bound"] == sum(r.factors["outcome"] == "bound" for r in behind)
 
 
-def test_a_stale_score_is_worked_out_again_under_its_versions(db: Session) -> None:
-    from app.models import DecisionBasis, Organisation
+@pytest.mark.parametrize("day", [date(2026, 11, d) for d in (20, 21, 22)])
+def test_a_stale_score_is_worked_out_again_under_its_versions(db: Session, day: date) -> None:
+    from app.models import Brief, DecisionBasis, Organisation
+    from app.tick.brief import write_briefs
     from app.triage import memo
 
     organisation = db.scalars(select(Organisation)).one()
@@ -452,12 +454,24 @@ def test_a_stale_score_is_worked_out_again_under_its_versions(db: Session) -> No
     basis.facts = [{**basis.facts[0], "value": "a value no longer held"}, *basis.facts[1:]]
     db.flush()
     before = current_score(db, submission)
-    saturday = date(2026, 11, 21)
-    assert memo.refresh_stale(db, organisation, saturday)["refreshed"] == 0, "no brief to tell"
-    assert memo.refresh_stale(db, organisation, date(2026, 11, 16)) == {"refreshed": 1}
+    write_briefs(db, organisation, day)
+    assert memo.refresh_stale(db, organisation, day) == {"refreshed": 1}
     after = current_score(db, submission)
     assert after is not None and before is not None and after.id != before.id
-    assert memo.refresh_stale(db, organisation, date(2026, 11, 16)) == {"refreshed": 0}
+    assert after.settings_version_id == before.settings_version_id
+    assert after.playbook_version_id == before.playbook_version_id
+    assert after.bind_model_version_id == before.bind_model_version_id
+    assert (
+        db.get_one(RuleEvaluation, after.evaluation_id).version_id
+        == db.get_one(RuleEvaluation, before.evaluation_id).version_id
+    )
+    assert memo.refresh_stale(db, organisation, day) == {"refreshed": 0}
+    written = db.scalars(select(Brief).where(Brief.for_date == day)).all()
+    assert written
+    for brief in written:
+        changes = [i for i in brief.items if i["kind"] == "scores_refreshed"]
+        roles = db.get_one(User, brief.user_id).role_keys
+        assert len(changes) == int(RoleKey.CONFIGURATION_OWNER in roles)
 
 
 # -- the triage design assistant ------------------------------------------------------------
