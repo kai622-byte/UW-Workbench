@@ -135,6 +135,8 @@ A report holds one route and says so in its first line, with the model, the effo
 
 The test set is 72 documents from 24 synthetic submissions (2,710 labelled values), with every layout in rotation. The report (`evals/out/report.md`) gives accuracy per field for each provider and document type, by layout, how much evidence was verified, and the first mistakes. CI runs `make eval` on every push and puts the report in the run summary.
 
+If accuracy falls on loss runs or applications, use the [PDF difficulty ranks](docs/pdf-difficulty.md) for a manual comparison alongside the report's layout breakdown.
+
 **No baseline has been measured yet, on purpose.** Measuring and tuning extraction is saved for a later milestone, once the provider for each slot is settled (it may be a third-party one). Until then the report shows the built-in provider as "not measured" (it never guesses) and the placeholder at 0%. When the time comes, GitHub Actions → "Measure extraction accuracy" → Run workflow, naming the providers to measure: it takes your key from Key Vault, runs the test set (about $25–45 for the built-in provider's first full run, 30–60 minutes), commits the responses under `evals/recordings/`, and CI reports the same numbers from then on. `make eval-record` does the same on your computer with your key.
 
 ## Review links
