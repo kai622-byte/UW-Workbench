@@ -269,3 +269,58 @@ def test_concurrent_requests_write_one_round_or_decision(
         assert events.count("config.approved") + events.count("config.returned") == int(
             not submitting
         )
+
+
+@pytest.mark.parametrize("stale", [False, True])
+def test_installed_apps_configure_uses_each_submitted_round(
+    client: TestClient, sign_in: SignIn, db: Session, stale: bool
+) -> None:
+    import json
+    import runpy
+    from pathlib import Path
+
+    # A new installation has no approved score settings to replay against.
+    seeded = db.scalars(
+        select(ConfigVersion).where(
+            ConfigVersion.kind == ConfigKind.SCORE_SETTINGS,
+            ConfigVersion.status == VersionStatus.APPROVED,
+        )
+    ).one()
+    seeded.status = VersionStatus.SUPERSEDED
+    db.flush()
+    script = Path(__file__).resolve().parents[2] / "scripts" / "apps_review.py"
+    configure = runpy.run_path(str(script))["configure"]
+    identities = {"459": sign_in("margarethe"), "460": sign_in("silas")}
+    attempts: list[int | None] = []
+    decisions: list[str] = []
+
+    def request(url: str, headers: dict[str, str], data: str | bytes) -> tuple[int, bytes]:
+        headers = {"Content-Type": "application/json", **headers}
+        response = client.post(url, headers=headers, content=data)
+        if url.endswith("/submit"):
+            assert response.status_code == 200, (url, response.text)
+            path = url.removesuffix("/submit")
+            shown = response.json()["approvals"][-1]
+            returned = client.post(
+                path + "/return",
+                headers=identities["460"],
+                json={"round": shown["round"], "comment": "Revisit"},
+            )
+            assert returned.status_code == 200, returned.text
+            current = client.post(url, headers=headers, json={})
+            assert current.json()["approvals"][-1]["round"] == 2
+            if not stale:
+                response = current
+        if url.endswith("/approve") and response.status_code != 403:
+            attempts.append(json.loads(data).get("round"))
+            state = client.get(url.removesuffix("/approve"), headers=identities["460"]).json()
+            decisions.append(state["approvals"][-1]["decision"])
+        return response.status_code, response.content
+
+    if stale:
+        with pytest.raises(AssertionError, match="409"):
+            configure(request, identities.__getitem__)
+        assert attempts == [1] and decisions == ["pending"]
+    else:
+        configure(request, identities.__getitem__)
+        assert attempts == [2] * 3 and decisions == ["approved"] * 3
