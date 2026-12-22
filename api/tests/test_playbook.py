@@ -258,7 +258,9 @@ def test_an_undecided_passage_blocks_submitting_and_the_submitter_cannot_approve
     with pytest.raises(approval.ApprovalRefused):
         approval.approve(db, submitter, version)
     approved = client.post(
-        f"/api/config/versions/{version_id}/approve", headers=sign_in("silas"), json={}
+        f"/api/config/versions/{version_id}/approve",
+        headers=sign_in("silas"),
+        json={"round": submitted.json()["approvals"][-1]["round"]},
     )
     assert approved.status_code == 200, approved.text
     db.refresh(version)
@@ -507,8 +509,8 @@ def test_a_new_approved_version_does_not_rewrite_earlier_flags(
     )
     playbook.load_expected(db, owner, second, PLAYBOOK_FLAGS.read_bytes(), PLAYBOOK_FLAGS.name)
     versions.decide_all(db, owner, second, Decision.CONFIRMED)
-    approval.submit(db, owner, second)
-    approval.approve(db, approver, second)
+    submitted_round = approval.submit(db, owner, second)
+    approval.approve(db, approver, second, expected_round=submitted_round.round)
     db.flush()
     db.refresh(flag)
     # Nothing is read again by the new version alone.

@@ -317,10 +317,10 @@ def test_the_person_who_submitted_cannot_approve_and_a_second_approval_retires_t
     approver = person(RoleKey.CONFIGURATION_APPROVER)
     seeded = _seeded(db)
     version = skills.load(db, owner, _tree(), origin=VersionOrigin.UPLOAD, source="test")
-    approval.submit(db, owner, version)
+    submitted_round = approval.submit(db, owner, version)
     with pytest.raises(approval.ApprovalRefused, match="someone else"):
         approval.approve(db, owner, version)
-    approval.approve(db, approver, version)
+    approval.approve(db, approver, version, expected_round=submitted_round.round)
     db.flush()
     db.refresh(seeded)
     assert seeded.status == VersionStatus.SUPERSEDED
@@ -357,8 +357,8 @@ def test_list_skills_and_read_skill_read_the_version_they_are_given(
         skills.read_skill(db, first, AgentKind.CASUALTY, "reading", "SKILL.md")
     approver = person(RoleKey.CONFIGURATION_APPROVER)
     for version in (first, second):
-        approval.submit(db, owner, version)
-        approval.approve(db, approver, version)
+        submitted_round = approval.submit(db, owner, version)
+        approval.approve(db, approver, version, expected_round=submitted_round.round)
     db.flush()
     db.refresh(first)
     # The first is superseded and still read, for a run that started under it.
@@ -491,7 +491,11 @@ def test_uploading_a_zip_makes_a_draft_with_its_figure_lines(
     refused = client.post(f"/api/config/versions/{body['id']}/approve", headers=owner, json={})
     assert refused.status_code == 403  # the approver's permission
     approver = sign_in("silas")
-    approved = client.post(f"/api/config/versions/{body['id']}/approve", headers=approver, json={})
+    approved = client.post(
+        f"/api/config/versions/{body['id']}/approve",
+        headers=approver,
+        json={"round": submitted.json()["approvals"][-1]["round"]},
+    )
     assert approved.status_code == 200, approved.text
     assert (
         client.get(f"/api/agent/skill-files/{body['id']}", headers=approver).json()["status"]

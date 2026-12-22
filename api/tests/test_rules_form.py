@@ -239,8 +239,12 @@ def test_an_added_field_is_offered_to_rules_and_cannot_be_retired_in_use(
     client.post(
         f"/api/config/versions/{vid}/decide-all", headers=owner, json={"decision": "confirmed"}
     )
-    client.post(f"/api/config/versions/{vid}/submit", headers=owner, json={})
-    client.post(f"/api/config/versions/{vid}/approve", headers=approver, json={})
+    submitted = client.post(f"/api/config/versions/{vid}/submit", headers=owner, json={})
+    client.post(
+        f"/api/config/versions/{vid}/approve",
+        headers=approver,
+        json={"round": submitted.json()["approvals"][-1]["round"]},
+    )
 
     refused = client.post(f"/api/config/fields/{made['id']}/retire", headers=owner)
     assert refused.status_code == 409 and "Liquor" in refused.json()["detail"]

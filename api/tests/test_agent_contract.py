@@ -493,14 +493,20 @@ def test_approving_skill_files_supersedes_the_last_and_returning_keeps_the_files
     approver = person(RoleKey.CONFIGURATION_APPROVER)
     first, second, third = _ready(db), _ready(db), _ready(db)
     for version in (first, second):
-        approval.submit(db, owner, version)
-        approval.approve(db, approver, version)
+        submitted_round = approval.submit(db, owner, version)
+        approval.approve(db, approver, version, expected_round=submitted_round.round)
     db.flush()
     db.refresh(first)
     assert (first.status, second.status) == (VersionStatus.SUPERSEDED, VersionStatus.APPROVED)
 
-    approval.submit(db, owner, third)
-    approval.return_version(db, approver, third, "Name the property skill more plainly")
+    submitted_round = approval.submit(db, owner, third)
+    approval.return_version(
+        db,
+        approver,
+        third,
+        "Name the property skill more plainly",
+        expected_round=submitted_round.round,
+    )
     db.flush()
     assert third.status == VersionStatus.DRAFT
     kept = db.scalar(select(func.count()).where(SkillFile.version_id == third.id))

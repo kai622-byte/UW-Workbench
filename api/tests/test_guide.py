@@ -347,7 +347,9 @@ def test_one_changed_cell_carries_89_rules_and_offers_one_change_then_submits(
     submitted = client.post(f"/api/config/versions/{version_id}/submit", headers=owner, json={})
     assert submitted.status_code == 200, submitted.text
     approved = client.post(
-        f"/api/config/versions/{version_id}/approve", headers=sign_in("silas"), json={}
+        f"/api/config/versions/{version_id}/approve",
+        headers=sign_in("silas"),
+        json={"round": submitted.json()["approvals"][-1]["round"]},
     )
     assert approved.status_code == 200, approved.text
     assert approved.json()["status"] == "approved"

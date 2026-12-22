@@ -352,7 +352,7 @@ def approve_version(
     """Approve a submitted version: it becomes current. Not your own submission."""
     version = _version(db, user, version_id)
     try:
-        approval.approve(db, user, version, body.comment)
+        approval.approve(db, user, version, body.comment, expected_round=body.round)
     except approval.ApprovalRefused as exc:
         raise _conflict(exc) from None
     db.commit()  # before answering, so the next read sees it
@@ -366,7 +366,7 @@ def return_version(
     """Return a submitted version with a comment: it is a draft again."""
     version = _version(db, user, version_id)
     try:
-        approval.return_version(db, user, version, body.comment)
+        approval.return_version(db, user, version, body.comment, expected_round=body.round)
     except approval.ApprovalRefused as exc:
         raise _conflict(exc) from None
     db.commit()  # before answering, so the next read sees it

@@ -60,8 +60,10 @@ def _approved_playbook(db: Session, person: Person) -> ConfigVersion:
         db, owner, ConfigKind.PLAYBOOK, PLAYBOOK_FLAGS.read_bytes(), PLAYBOOK_FLAGS.name
     )
     versions.decide_all(db, owner, version, Decision.CONFIRMED)
-    approval.submit(db, owner, version)
-    approval.approve(db, person(RoleKey.CONFIGURATION_APPROVER), version)
+    submitted_round = approval.submit(db, owner, version)
+    approval.approve(
+        db, person(RoleKey.CONFIGURATION_APPROVER), version, expected_round=submitted_round.round
+    )
     db.flush()
     return version
 
@@ -290,10 +292,12 @@ def test_a_model_gives_the_likelihood_to_bind_only_once_approved(
     assert draft_score.factors["likelihood_to_bind"]["level"] == level
     # Approved by someone else, it gives the likelihood to bind and names the version; the score,
     # which ticks only the flag score, does not move.
-    approval.submit(db, owner, version)
+    submitted_round = approval.submit(db, owner, version)
     with pytest.raises(approval.ApprovalRefused):
         approval.approve(db, owner, version)
-    approval.approve(db, person(RoleKey.CONFIGURATION_APPROVER), version)
+    approval.approve(
+        db, person(RoleKey.CONFIGURATION_APPROVER), version, expected_round=submitted_round.round
+    )
     run.rescore(db, submission)
     after = current_score(db, submission)
     assert after is not None
@@ -573,7 +577,9 @@ def test_the_assistants_draft_goes_through_the_usual_decision_and_approval(
         submitted = client.post(f"/api/config/versions/{version_id}/submit", headers=owner, json={})
         assert submitted.status_code == 200, submitted.text
         approved = client.post(
-            f"/api/config/versions/{version_id}/approve", headers=sign_in("silas"), json={}
+            f"/api/config/versions/{version_id}/approve",
+            headers=sign_in("silas"),
+            json={"round": submitted.json()["approvals"][-1]["round"]},
         )
         assert approved.status_code == 200, approved.text
         # The manager reads the conversation but cannot write to it.

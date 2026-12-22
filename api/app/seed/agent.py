@@ -24,8 +24,8 @@ SKILLS = HERE / "skills"
 
 def _approve_repository_files(db: Session, owner: User, approver: User) -> ConfigVersion:
     version = skills.load_folder(db, owner, SKILLS)
-    approval.submit(db, owner, version, "The workbench's own skill files, as written")
-    approval.approve(db, approver, version)
+    submitted = approval.submit(db, owner, version, "The workbench's own skill files, as written")
+    approval.approve(db, approver, version, expected_round=submitted.round)
     db.flush()
     return version
 

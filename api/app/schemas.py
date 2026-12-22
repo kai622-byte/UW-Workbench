@@ -921,6 +921,8 @@ class VersionOut(Out):
 
 
 class ApprovalDecisionIn(BaseModel):
+    # Older clients omit the round. They receive a reload instruction (409).
+    round: int | None = Field(default=None, strict=True)
     comment: str | None = Field(default=None, max_length=4000)
 
 

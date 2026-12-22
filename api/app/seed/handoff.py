@@ -121,8 +121,8 @@ def run(context: SeedContext) -> None:
         origin=VersionOrigin.SEED,
     )
     versions.decide_all(db, owner, version, Decision.CONFIRMED)
-    approval.submit(db, owner, version, "The expected rules from the endorsement grid")
-    approval.approve(db, approver, version)
+    submitted = approval.submit(db, owner, version, "The expected rules from the endorsement grid")
+    approval.approve(db, approver, version, expected_round=submitted.round)
     db.flush()
 
     in_review = db.scalars(
