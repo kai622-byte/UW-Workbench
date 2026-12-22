@@ -23,27 +23,49 @@ export class ApiError extends Error {
 export const installed = import.meta.env.MODE === "databricks"
   ? "databricks"
   : typeof document !== "undefined" && document.documentElement.dataset.workbench;
-let memoryToken: string | null = null;
 const TOKEN_KEY = "uw.session.token";
+// A request belongs to the account that drew the page, even before a storage event arrives.
+let loadedToken = installed || typeof localStorage === "undefined" ? null : localStorage.getItem(TOKEN_KEY);
+let onChanged: (() => void) | null = null;
+let leaving = false;
 let onUnauthorised: (() => void) | null = null;
 
 export const session = {
   get token(): string | null {
-    return installed ? memoryToken : localStorage.getItem(TOKEN_KEY);
+    return loadedToken;
   },
   set(token: string) {
-    if (installed) memoryToken = token;
-    else localStorage.setItem(TOKEN_KEY, token);
+    if (!installed) localStorage.setItem(TOKEN_KEY, token);
+    loadedToken = token;
+    leaving = false;
   },
-  clear() {
+  current() {
+    if (leaving) return false;
+    if (installed || loadedToken === localStorage.getItem(TOKEN_KEY)) return true;
+    session.leave();
+    return false;
+  },
+  leave() {
+    if (!onChanged || leaving) return;
+    leaving = true;
+    onChanged();
+  },
+  onChanged(handler: () => void) {
+    onChanged = handler;
+    return () => { onChanged = null; };
+  },
+  forgetFiles() {
     opened = null;
     try {
       sessionStorage.removeItem("uw.open-files");
     } catch {
       // Storage may be unavailable in a restricted browser.
     }
-    if (installed) memoryToken = null;
-    else localStorage.removeItem(TOKEN_KEY);
+  },
+  clear() {
+    session.forgetFiles();
+    if (!installed && session.current()) localStorage.removeItem(TOKEN_KEY);
+    loadedToken = null;
   },
   /** Called when the API rejects the session, so the app can return to sign-in. */
   onUnauthorised(handler: () => void) {
@@ -144,23 +166,36 @@ export async function request<T>(path: string, init: RequestInit = {}): Promise<
   if (changing && !headers.has(VERSION_HEADER) && file?.version != null) {
     headers.set(VERSION_HEADER, String(file.version));
   }
+  const issued = session.token;
   const response = await send(path, { ...init, headers });
   // 204 No Content (a deletion) has no body to read.
   const body = response.status === 204 ? undefined : ((await response.json()) as T);
+  checkSession(issued);
   const noted = noteVersion(body);
   if (changing && file && opened?.id === file.id && !noted) {
     // Further edits use the last displayed version until the refreshed file arrives.
     await Promise.all(Array.from(touchedListeners, (refresh) => refresh(file.id)));
+    checkSession(issued);
   }
   return body as T;
+}
+
+function checkSession(issued: string | null) {
+  if (issued !== session.token || !session.current()) throw new ApiError(401, "Session ended");
 }
 
 /** Sends a request and returns the response, or throws what the API said went wrong. */
 async function send(path: string, init: RequestInit): Promise<Response> {
   const issued = session.token;
+  checkSession(issued);
   const response = await fetch(`/api${path}`, { ...init, cache: "no-store" });
-  if (issued && issued !== session.token) throw new ApiError(401, "Session ended");
+  checkSession(issued);
   if (!response.ok) {
+    if (response.status === 403 && issued && (
+      path.startsWith("/config/") || path.startsWith("/agent/skill-files")
+    ) && ["/approvals", "/cuo/skills"].includes(window.location.pathname)) {
+      session.leave();
+    }
     let message = response.statusText;
     let code: string | null = null;
     let submissionId: unknown;
@@ -172,8 +207,10 @@ async function send(path: string, init: RequestInit): Promise<Response> {
     } catch {
       // not JSON; keep the status text
     }
-    if (response.status === 401 && session.token) {
+    checkSession(issued);
+    if (response.status === 401 && issued) {
       session.clear();
+      if (!installed) session.leave();
       onUnauthorised?.();
     }
     if (response.status === 409 && code === FILE_CHANGED && typeof submissionId === "string") {
@@ -198,7 +235,10 @@ export async function postReading(path: string): Promise<void> {
 export async function download(path: string): Promise<ArrayBuffer> {
   const headers = new Headers();
   if (session.token) headers.set(SESSION_HEADER, session.token);
-  return (await send(path, { headers })).arrayBuffer();
+  const issued = session.token;
+  const bytes = await (await send(path, { headers })).arrayBuffer();
+  checkSession(issued);
+  return bytes;
 }
 
 export function post<T>(path: string, body?: unknown, version?: number): Promise<T> {

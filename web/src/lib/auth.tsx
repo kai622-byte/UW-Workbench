@@ -1,5 +1,5 @@
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { createContext, useCallback, useContext, useEffect, useMemo, type ReactNode } from "react";
+import { createContext, useCallback, useContext, useEffect, useLayoutEffect, useMemo, type ReactNode } from "react";
 
 import { api, installed, session, type Me } from "@/lib/api";
 
@@ -20,6 +20,35 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     retry: false,
     staleTime: Infinity,
   });
+
+  useLayoutEffect(() => {
+    const root = document.getElementById("root");
+    function shield() {
+      if (root) root.hidden = true;
+    }
+    const unsubscribe = session.onChanged(() => {
+      shield();
+      session.forgetFiles();
+      queryClient.clear();
+      // A new document also discards drafts outside the query cache. The index
+      // chooses the new account's authorized start page after loading /me.
+      window.location.replace("/");
+    });
+    if (installed) return unsubscribe;
+    function check() {
+      if (session.current() && root) root.hidden = false;
+    }
+    window.addEventListener("storage", check);
+    window.addEventListener("pagehide", shield);
+    window.addEventListener("pageshow", check);
+    check();
+    return () => {
+      unsubscribe();
+      window.removeEventListener("storage", check);
+      window.removeEventListener("pagehide", shield);
+      window.removeEventListener("pageshow", check);
+    };
+  }, [queryClient]);
 
   const signOut = useCallback(() => {
     if (installed && session.token) void api.logout().catch(() => undefined);

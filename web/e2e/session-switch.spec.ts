@@ -1,0 +1,56 @@
+import { expect, test } from "@playwright/test";
+import { pendingSkill } from "./approval-fixture";
+import { signIn } from "./helpers";
+
+for (const trigger of ["Approve", "storage", "page restore"]) {
+  test("an account switch protects a stale tab on " + trigger, async ({ context, page }) => {
+    if (trigger !== "storage") {
+      await page.addInitScript(() => window.addEventListener("storage", (event) => event.stopImmediatePropagation()));
+    }
+    await pendingSkill(page);
+    await page.goto("/approvals");
+    const comment = page.getByRole("textbox", { name: "Comment" });
+    await comment.fill("First account only");
+    await page.evaluate(() => sessionStorage.setItem("uw.open-files", '["private"]'));
+    let attempts = 0;
+    await page.route("**/api/config/versions/*/approve", (route) => {
+      attempts++;
+      return route.fulfill({ status: 409, json: { detail: "Unexpected request" } });
+    });
+    if (trigger === "page restore") {
+      expect(await page.evaluate(() => {
+        window.dispatchEvent(new PageTransitionEvent("pagehide", { persisted: true }));
+        return document.getElementById("root")?.hidden;
+      })).toBe(true);
+    }
+    const second = await context.newPage();
+    await second.goto("/api/auth/dev-users");
+    await signIn(second, "Priya Venkataraman", { signOutFirst: true });
+    if (trigger === "Approve") await page.getByRole("button", { name: "Approve", exact: true }).click();
+    if (trigger === "page restore") {
+      await page.evaluate(() => window.dispatchEvent(new PageTransitionEvent("pageshow", { persisted: true })));
+    }
+    await expect(page.getByRole("button", { name: /Account settings for Priya/ })).toBeVisible({ timeout: 5000 });
+    await expect(page).toHaveURL(/\/queue/);
+    expect(attempts).toBe(0);
+    await expect(comment).toHaveCount(0);
+    expect(await page.evaluate(() => sessionStorage.getItem("uw.open-files"))).toBeNull();
+  });
+}
+
+for (const status of [401, 403]) {
+  test("a rejected session or lost approval access clears the open file " + status, async ({ page }) => {
+    await pendingSkill(page);
+    await page.goto("/approvals");
+    const comment = page.getByRole("textbox", { name: "Comment" });
+    await comment.fill("This must disappear");
+    await page.evaluate(() => sessionStorage.setItem("uw.open-files", '["private"]'));
+    await page.route("**/api/config/versions/*/approve", (route) => route.fulfill({ status, json: { detail: "Access lost" } }));
+    await page.getByRole("button", { name: "Approve", exact: true }).press("Enter");
+    if (status === 401) await expect(page.getByRole("button", { name: "More roles" })).toBeVisible();
+    else await expect(page).toHaveURL(/\/(queue|brief|portfolio)/, { timeout: 3000 });
+    await expect(comment).toHaveCount(0);
+    expect(await page.evaluate(() => sessionStorage.getItem("uw.open-files"))).toBeNull();
+    await expect(page.getByText("This must disappear")).toHaveCount(0);
+  });
+}

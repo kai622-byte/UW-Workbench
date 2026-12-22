@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
-import { ApiError, FILE_CHANGED, openFile, post, request, session, VERSION_HEADER } from "@/lib/api";
+import { ApiError, download, FILE_CHANGED, openFile, post, request, session, VERSION_HEADER } from "@/lib/api";
 
 let sent: { path: string; method: string; version: string | null }[];
 let answer: (path: string) => Response;
@@ -111,4 +111,77 @@ describe("the version guard", () => {
     second();
     expect(openFile.current).toBeNull();
   });
+});
+
+describe("the account that loaded this tab", () => {
+  it("blocks a change before a storage event can arrive", async () => {
+    localStorage.setItem("uw.session.token", "someone-else");
+    await expect(post("/config/versions/v/approve", { round: 1 })).rejects.toMatchObject({ status: 401 });
+    expect(sent).toEqual([]);
+    expect(localStorage.getItem("uw.session.token")).toBe("someone-else");
+  });
+
+  it.each([200, 401])("ignores a delayed %i body without clearing the new session", async (status) => {
+    let ready!: () => void;
+    let finish!: (data: unknown) => void;
+    const started = new Promise<void>((resolve) => { ready = resolve; });
+    const body = new Promise<unknown>((resolve) => { finish = resolve; });
+    answer = () => {
+      const response = new Response(null, { status });
+      response.json = () => { ready(); return body; };
+      return response;
+    };
+    const expired = vi.fn();
+    session.onUnauthorised(expired);
+    const pending = request("/me");
+    await started;
+    session.set("next");
+    finish({ id: "private", detail: "Old account" });
+    await expect(pending).rejects.toThrow("Session ended");
+    expect(session.token).toBe("next");
+    expect(expired).not.toHaveBeenCalled();
+  });
+
+  it("rejects a response when another tab switches accounts during the body read", async () => {
+    const response = new Response(null);
+    response.json = async () => {
+      localStorage.setItem("uw.session.token", "other");
+      return { id: "old" };
+    };
+    answer = () => response;
+    await expect(request("/me")).rejects.toThrow("Session ended");
+  });
+});
+
+it("ignores a document after a switch while reading its bytes", async () => {
+  const response = new Response(null);
+  response.arrayBuffer = async () => {
+    session.set("second");
+    return new ArrayBuffer(1);
+  };
+  answer = () => response;
+  await expect(download("/documents/first")).rejects.toThrow("Session ended");
+});
+
+it("does not return the old result after refreshing a touched file", async () => {
+  const close = openFile.open("s1");
+  const stop = openFile.onTouched(() => session.set("second"));
+  try {
+    await expect(post("/facts/f1/confirm")).rejects.toThrow("Session ended");
+  } finally {
+    stop();
+    close();
+  }
+});
+
+it("does not start to read a late answer from the previous account", async () => {
+  const read = vi.fn(async () => ({}));
+  answer = () => {
+    const response = new Response(null);
+    response.json = read;
+    session.set("second");
+    return response;
+  };
+  await expect(request("/me")).rejects.toThrow("Session ended");
+  expect(read).not.toHaveBeenCalled();
 });
