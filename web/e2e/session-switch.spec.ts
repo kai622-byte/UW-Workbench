@@ -2,6 +2,37 @@ import { expect, test } from "@playwright/test";
 import { pendingSkill } from "./approval-fixture";
 import { signIn } from "./helpers";
 
+for (const path of ["/approvals", "/cuo/skills"]) {
+  test("installed access loss on " + path + " allows a new session after landing", async ({ page }) => {
+    await pendingSkill(page);
+    await page.route("**/*", async route => {
+      if (route.request().resourceType() !== "document") return route.fallback();
+      const response = await route.fetch();
+      await route.fulfill({ response, body: (await response.text()).replace("<html", '<html data-workbench="gateway"') });
+    });
+    await page.route("**/api/auth/session", async route => {
+      const response = await page.request.post("/api/auth/dev-login", {
+        data: { email: "silas.thorvaldsen@quillfeather.example" },
+      });
+      await route.fulfill({ response });
+    });
+    await page.goto(path);
+    const enter = page.getByRole("button", { name: "Continue" });
+    await enter.click({ timeout: 5000 });
+    const comment = page.getByRole("textbox", { name: "Comment" });
+    await comment.fill("In memory only", { timeout: 5000 });
+    await page.route("**/api/config/versions/*/approve", route => route.fulfill({ status: 403, json: {} }));
+    await page.getByRole("button", { name: "Approve", exact: true }).press("Enter");
+    await expect(enter).toBeVisible({ timeout: 5000 });
+    await expect(page).toHaveURL(/\/$/);
+    await expect(comment).toHaveCount(0);
+    await enter.click();
+    await expect(page.getByRole("navigation", { name: "Main" })).toBeVisible({ timeout: 5000 });
+    await expect(page.getByText("Session ended")).toHaveCount(0);
+    await expect(page.getByText("In memory only")).toHaveCount(0);
+  });
+}
+
 for (const trigger of ["Approve", "storage", "page restore"]) {
   test("an account switch protects a stale tab on " + trigger, async ({ context, page }) => {
     if (trigger !== "storage") {
