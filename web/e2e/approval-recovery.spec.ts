@@ -9,6 +9,18 @@ const refused = "Your decision wasn’t applied.";
 const oldNote = "Please verify the old wording";
 type Surface = "approvals" | "skills";
 
+async function outsideField(page: Page) {
+  await page.evaluate(() => {
+    const field = document.createElement("input");
+    field.id = "outside";
+    field.value = "draft elsewhere";
+    document.body.prepend(field);
+    field.focus();
+    field.setSelectionRange(2, 7);
+  });
+  return page.locator("#outside");
+}
+
 async function open(page: Page, surface: Surface) {
   const fixture = await pendingSkill(page);
   const id = fixture.version.id;
@@ -31,6 +43,71 @@ async function open(page: Page, surface: Surface) {
 test.describe("deciding the round shown", () => {
   test.use({ actionTimeout: 5000 });
   for (const surface of ["approvals", "skills"] as const) {
+    test(surface + " passive removal preserves another field and announces only once", async ({ page }) => {
+      const card = await open(page, surface);
+      const field = await outsideField(page);
+      const scroll = await page.evaluate(() => window.scrollY);
+      card.version.status = "draft";
+      card.version.approvals[0]!.decision = "returned";
+      await page.clock.fastForward(61_000);
+      await expect(card.heading).toHaveText(ended, { timeout: 3000 });
+      const status = page.locator('[aria-live="polite"]').filter({ hasText: ended });
+      await expect(status).toHaveCount(1);
+      await status.evaluate(el => new MutationObserver(() => el.setAttribute("data-repeated", "true"))
+        .observe(el, { childList: true, characterData: true, subtree: true }));
+      await page.clock.fastForward(61_000);
+      await expect(field).toBeFocused();
+      expect(await field.evaluate((el: HTMLInputElement) => [el.selectionStart, el.selectionEnd, window.scrollY]))
+        .toEqual([2, 7, scroll]);
+      await expect(status).not.toHaveAttribute("data-repeated");
+      expect(card.attempts).toEqual([]);
+    });
+
+    test(surface + " passive read that loses access clears the card and never decides", async ({ page }) => {
+      const card = await open(page, surface);
+      card.version.status = "draft";
+      await page.route("**/api" + card.read, route => route.fulfill({ status: 404, json: {} }));
+      await page.clock.fastForward(61_000);
+      await expect(page).toHaveURL(/\/(queue|brief|portfolio)/, { timeout: 5000 });
+      await expect(card.heading).toHaveCount(0);
+      await expect(card.comment).toHaveCount(0);
+      await expect(page.getByText(oldNote)).toHaveCount(0);
+      expect(card.attempts).toEqual([]);
+    });
+
+    for (const recovered of [false, true]) {
+      test(surface + " passive removal while typing " + (recovered ? "after recovery" : "initially"), async ({ page }) => {
+        const card = await open(page, surface);
+        if (recovered) {
+          card.advance();
+          await page.clock.fastForward(61_000);
+          await page.getByRole("button", { name: "Review round 2" }).press("Enter");
+          await card.comment.fill("Second draft");
+        }
+        card.version.status = "draft";
+        card.version.approvals.at(-1)!.decision = "returned";
+        await page.clock.fastForward(61_000);
+        await expect(card.heading).toHaveText(ended, { timeout: 3000 });
+        await expect(card.heading).toBeFocused();
+        await expect(page.getByText(recovered ? "Second draft" : oldNote, { exact: true })).toBeVisible();
+        await expect(card.approve).toHaveCount(0);
+        await expect(card.sendBack).toHaveCount(0);
+        await expect(page.getByRole("link", { name: /^Approvals \d/ })).toHaveCount(0);
+        if (surface === "skills")
+          await expect(page.getByRole("combobox", { name: "Version of the skill files" }).locator("option:checked"))
+            .toHaveText("v" + card.version.number + " (draft)", { timeout: 2000 });
+        await page.keyboard.press("Enter");
+        await page.keyboard.press("Tab");
+        const next = surface === "approvals" ? page.getByRole("link", { name: "Open", exact: true })
+          : page.getByRole("navigation", { name: "Skills" }).getByRole("button").first();
+        await expect(next).toBeFocused({ timeout: 2000 });
+        await page.clock.fastForward(61_000);
+        await expect(next).toBeFocused();
+        await expect(card.heading).toHaveText(ended);
+        expect(card.attempts).toEqual([]);
+      });
+    }
+
     for (const action of ["approve", "return"]) {
       test(surface + " stale keyboard " + action + " recovers once in place", async ({ page }) => {
         const card = await open(page, surface);
@@ -75,14 +152,7 @@ test.describe("deciding the round shown", () => {
     for (const inside of [true, false]) {
       test(surface + " automatic change preserves typing " + (inside ? "inside" : "outside"), async ({ page }) => {
         const card = await open(page, surface);
-        const outside = await page.evaluate(() => {
-          const field = document.createElement("input");
-          field.id = "outside";
-          field.value = "draft elsewhere";
-          document.body.prepend(field);
-          return "#outside";
-        });
-        if (!inside) await page.locator(outside).evaluate((el: HTMLInputElement) => { el.focus(); el.setSelectionRange(2, 7); });
+        const outside = inside ? null : await outsideField(page);
         const scroll = await page.evaluate(() => window.scrollY);
         card.advance();
         await page.clock.fastForward(61_000);
@@ -94,8 +164,8 @@ test.describe("deciding the round shown", () => {
           await page.keyboard.press("Tab");
           await expect(page.getByRole("button", { name: "Review round 2" })).toBeFocused();
         } else {
-          await expect(page.locator(outside)).toBeFocused();
-          expect(await page.locator(outside).evaluate((el: HTMLInputElement) => [el.selectionStart, el.selectionEnd, window.scrollY])).toEqual([2, 7, scroll]);
+          await expect(outside!).toBeFocused();
+          expect(await outside!.evaluate((el: HTMLInputElement) => [el.selectionStart, el.selectionEnd, window.scrollY])).toEqual([2, 7, scroll]);
           await expect(page.locator('[aria-live="polite"]').filter({ hasText: changed })).toHaveCount(1);
         }
         await page.clock.fastForward(61_000);

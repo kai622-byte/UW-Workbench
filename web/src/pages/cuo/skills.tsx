@@ -133,8 +133,10 @@ function UploadSkillFiles({ sending, onFile }: { sending: boolean; onFile: (file
 }
 
 function SkillVersionView({ versionId, canEdit, pin }: { versionId: string; canEdit: boolean; pin: () => void }) {
+  const client = useQueryClient();
+  const key = ["config", "skill-files"];
   const version = useQuery({
-    queryKey: ["config", "skill-files", versionId],
+    queryKey: [...key, versionId],
     queryFn: () => api.skillVersion(versionId),
     refetchInterval: 60_000,
   });
@@ -147,10 +149,20 @@ function SkillVersionView({ versionId, canEdit, pin }: { versionId: string; canE
   }
   if (!version.data) return <Working>Loading</Working>;
   return (
-    <ApprovalDecision version={version.data} read={api.skillVersion} onStart={pin}>
-      {(shown, controls, recovering) => (
+    <ApprovalDecision version={version.data} read={api.skillVersion} onStart={pin} readError={version.error}
+      onConfirmed={shown => {
+        pin();
+        void client.cancelQueries({ queryKey: key, exact: true });
+        client.setQueryData<SkillVersionSummary[]>(key, all => all?.map(item =>
+          item.id === shown.id ? { ...item, status: shown.status, approvals: shown.approvals } : item));
+        const detailKey = [...key, versionId];
+        void client.cancelQueries({ queryKey: detailKey, exact: true });
+        client.setQueryData(detailKey, shown);
+      }}
+    >
+      {(shown, controls, statusOnly) => (
         <div className="space-y-4">
-          <Summary version={shown} canEdit={canEdit} recovering={recovering}>{controls}</Summary>
+          <Summary version={shown} canEdit={canEdit} statusOnly={statusOnly}>{controls}</Summary>
           <FigureLines version={shown} />
           <Skills version={shown} />
         </div>
@@ -159,8 +171,8 @@ function SkillVersionView({ versionId, canEdit, pin }: { versionId: string; canE
   );
 }
 
-function Summary({ version, canEdit, children, recovering }: {
-  version: SkillVersion; canEdit: boolean; children: React.ReactNode; recovering: boolean;
+function Summary({ version, canEdit, children, statusOnly }: {
+  version: SkillVersion; canEdit: boolean; children: React.ReactNode; statusOnly: boolean;
 }) {
   const { user } = useAuth();
   const queryClient = useQueryClient();
@@ -181,7 +193,7 @@ function Summary({ version, canEdit, children, recovering }: {
   const draft = version.status === "draft";
   const lastReturned = version.approvals.filter((a) => a.decision === "returned").at(-1);
 
-  if (recovering && !waiting) return (
+  if (statusOnly) return (
     <section data-approval-card aria-label={`Skill files v${version.number}`} className="space-y-3 rounded-lg border bg-card p-4">
       <p className="type-subheading">Skill files v{version.number}</p>
       {children}

@@ -2,10 +2,12 @@ import { useQueryClient } from "@tanstack/react-query";
 import { Component, createRef, type ReactNode } from "react";
 
 import { Button } from "@/components/ui/button";
-import { Notice } from "@/components/ui/marks";
+import { Notice, Working } from "@/components/ui/marks";
 import { api, ApiError, session, type VersionDetail } from "@/lib/api";
-import { SettingsChange } from "@/pages/cuo/score";
 import { useAuth } from "@/lib/auth";
+import { VERSION_STATUS_WORDS } from "@/lib/format";
+import { reconcileWaiting } from "./approval-queue";
+import { SettingsChange } from "@/pages/cuo/score";
 
 const CHANGED = "An approval changed. Review the new round before deciding.";
 const ENDED = "This version is no longer awaiting a decision.";
@@ -14,15 +16,19 @@ type Recovery = { cause: Cause; failed: boolean; note?: { id: string; round: num
 interface Props<V extends VersionDetail> {
   version: V;
   read: (id: string) => Promise<V>;
+  missing?: boolean;
+  readError?: Error | null;
+  onConfirmed?: (version: V) => void;
   onStart?: () => void;
-  onSuccess?: () => void;
-  children: (version: V, controls: ReactNode, recovering: boolean) => ReactNode;
+  onSuccess?: (version: VersionDetail) => void;
+  children: (version: V, controls: ReactNode, statusOnly: boolean) => ReactNode;
 }
 interface State<V extends VersionDetail> {
   shown: V;
   received: V;
   comment: string;
   busy: boolean;
+  checking: boolean;
   reviewed: boolean;
   recovery: Recovery | null;
 }
@@ -33,6 +39,12 @@ function pending(version: VersionDetail) {
     ? latest : undefined;
 }
 
+function confirmsStatus(shown: VersionDetail, next: VersionDetail) {
+  if (next.id !== shown.id || next.kind !== shown.kind || !Array.isArray(next.approvals)) return false;
+  if (next.status === "submitted") return !!pending(next);
+  return Object.hasOwn(VERSION_STATUS_WORDS, next.status) && next.approvals.at(-1)?.decision !== "pending";
+}
+
 function recovered<V extends VersionDetail>(state: State<V>, shown: V, cause: Cause, failed = false) {
   const previous = pending(state.shown);
   const note = state.comment && previous
@@ -40,7 +52,7 @@ function recovered<V extends VersionDetail>(state: State<V>, shown: V, cause: Ca
     : state.recovery?.note;
   const entitled = note && shown.approvals.some(a => a.id === note.id && a.round === note.round);
   return {
-    shown, comment: "", busy: false, reviewed: false,
+    shown, comment: "", busy: false, checking: false, reviewed: false,
     recovery: { cause, failed, note: entitled ? note : undefined },
   };
 }
@@ -48,7 +60,7 @@ function recovered<V extends VersionDetail>(state: State<V>, shown: V, cause: Ca
 function explanation({ cause, failed }: Recovery, round: number | undefined) {
   if (cause === "unconfirmed" && failed)
     return "We couldn’t confirm your decision or refresh the status. Don’t submit again.";
-  if (cause === "background" && round) return `An approval changed. Review round ${round} before deciding.`;
+  if (cause === "background" && round && !failed) return `An approval changed. Review round ${round} before deciding.`;
   const lead = cause === "refused" ? "Your decision wasn’t applied. " :
     cause === "unconfirmed" && round ? "We couldn’t confirm your decision. " : "";
   if (failed) return lead + "We couldn’t refresh the status.";
@@ -60,8 +72,12 @@ export function ApprovalDecision<V extends VersionDetail>(props: Props<V>) {
   const client = useQueryClient();
   const viewer = user?.permissions.includes("config:approve") ? user.id : null;
   if (!viewer) return props.children(props.version, null, false);
-  return <Decision key={viewer} {...props} viewer={viewer} onSuccess={() => {
-    props.onSuccess?.();
+  return <Decision key={viewer} {...props} viewer={viewer} onConfirmed={version => {
+    reconcileWaiting(client, version);
+    props.onConfirmed?.(version);
+  }} onSuccess={version => {
+    props.onSuccess?.(version);
+    reconcileWaiting(client, version);
     void client.invalidateQueries({ queryKey: ["config"] });
   }} />;
 }
@@ -74,7 +90,7 @@ type Focus = { inside: boolean; scroll: number } | null;
 class Decision<V extends VersionDetail> extends Component<CardProps<V>, State<V>, Focus> {
   state: State<V> = {
     shown: this.props.version, received: this.props.version, comment: "",
-    busy: false, reviewed: true, recovery: null,
+    busy: false, checking: false, reviewed: true, recovery: null,
   };
   private card = createRef<HTMLDivElement>();
   private heading = createRef<HTMLParagraphElement>();
@@ -124,13 +140,31 @@ class Decision<V extends VersionDetail> extends Component<CardProps<V>, State<V>
   getSnapshotBeforeUpdate(_: CardProps<V>, previous: State<V>): Focus {
     const { recovery } = this.state;
     if (!recovery || previous.recovery === recovery || document.visibilityState === "hidden") return null;
-    const inside = recovery.cause === "background"
+    const inside = recovery.cause === "background" && !previous.busy
       ? this.contains(document.activeElement) : !this.moved;
     return { inside, scroll: window.scrollY };
   }
 
-  componentDidUpdate(_: CardProps<V>, previous: State<V>, focus: Focus) {
+  componentDidUpdate(before: CardProps<V>, previous: State<V>, focus: Focus) {
+    const { shown, recovery } = this.state;
+    const { readError, missing } = this.props;
+    if (readError && readError !== before.readError) {
+      if (readError instanceof ApiError && readError.status === 404) {
+        session.leave();
+        return;
+      }
+      if (!this.running && pending(shown) && !recovery?.failed) {
+        this.setState(recovered(this.state, shown, "background", true));
+        return;
+      }
+    }
+    if (missing && !before.missing && !this.running && pending(shown) && !recovery?.failed) {
+      this.start(true);
+      void this.refresh("background");
+      return;
+    }
     if (this.state.recovery === previous.recovery) return;
+    if (recovery && !recovery.failed) this.props.onConfirmed?.(shown);
     const live = this.live.current;
     live?.replaceChildren();
     if (!focus) return;
@@ -142,12 +176,12 @@ class Decision<V extends VersionDetail> extends Component<CardProps<V>, State<V>
     }
   }
 
-  private start() {
+  private start(checking = false) {
     this.running = true;
-    this.moved = false;
+    this.moved = checking && !this.contains(document.activeElement);
     document.addEventListener("focusin", this.trackFocus);
     this.props.onStart?.();
-    this.setState({ busy: true });
+    this.setState({ busy: true, checking });
   }
 
   private finish() {
@@ -176,7 +210,7 @@ class Decision<V extends VersionDetail> extends Component<CardProps<V>, State<V>
     if (this.left || !session.current()) return;
     this.finish();
     this.setState({ shown: { ...shown, ...result }, comment: "", recovery: null, reviewed: true, busy: false });
-    this.props.onSuccess?.();
+    this.props.onSuccess?.(result);
   };
 
   private async refresh(cause: Cause) {
@@ -184,8 +218,7 @@ class Decision<V extends VersionDetail> extends Component<CardProps<V>, State<V>
     let next: V;
     try {
       next = await this.props.read(shown.id);
-      if (next.id !== shown.id || (next.status === "submitted" && !pending(next)))
-        throw new Error("Incomplete version");
+      if (!confirmsStatus(shown, next)) throw new Error("Incomplete version");
     } catch (error) {
       if (this.left || !session.current()) return;
       if (error instanceof ApiError && error.status === 404) {
@@ -251,7 +284,9 @@ class Decision<V extends VersionDetail> extends Component<CardProps<V>, State<V>
     return (
       <div ref={this.card}>
         <span ref={this.live} aria-live="polite" className="sr-only" />
-        {this.props.children(shown, controls, !!recovery)}
+        {this.state.checking
+          ? <Working>Checking status</Working>
+          : this.props.children(shown, controls, !!recovery && (recovery.failed || !round))}
       </div>
     );
   }

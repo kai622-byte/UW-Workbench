@@ -9,7 +9,7 @@ export async function pendingSkill(page: Page) {
   const [skill] = await (await page.request.get("/api/agent/skill-files", { headers })).json() as SkillVersionSummary[];
   if (!skill) throw new Error("Missing seeded skill file");
   const detail = await (await page.request.get("/api/agent/skill-files/" + skill.id, { headers })).json() as SkillVersion;
-  const version: SkillVersion = { ...detail, status: "submitted", approvals: [] };
+  const version: SkillVersion = { ...detail, number: detail.number + 1, status: "submitted", approvals: [] };
   const advance = () => {
     const previous = version.approvals.at(-1);
     if (previous) previous.decision = "returned";
@@ -23,7 +23,9 @@ export async function pendingSkill(page: Page) {
   advance();
   await page.route("**/api/config/approvals", (route) =>
     route.fulfill({ json: version.status === "submitted" ? [version] : [] }));
-  await page.route("**/api/agent/skill-files", (route) => route.fulfill({ json: [version] }));
+  await page.route("**/api/agent/skill-files", (route) => route.fulfill({
+    json: [version, { ...detail, id: "previous", status: "superseded" }],
+  }));
   for (const path of ["agent/skill-files", "config/versions"]) {
     await page.route("**/api/" + path + "/" + version.id, (route) => route.fulfill({ json: version }));
   }

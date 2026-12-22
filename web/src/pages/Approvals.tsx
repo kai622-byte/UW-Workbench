@@ -4,24 +4,16 @@
  * the list without the two buttons, since someone else must decide.
  */
 
-import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useState } from "react";
 import { Link } from "react-router";
 
 import { ApprovalDecision } from "./ApprovalDecision";
+import { useWaiting } from "./approval-queue";
 import { Notice, WaitingCount } from "@/components/ui/marks";
 import { api, type VersionDetail } from "@/lib/api";
 import { useAuth } from "@/lib/auth";
 import { formatDate } from "@/lib/format";
 import { versionName } from "@/pages/cuo/rules";
-
-function useWaiting() {
-  return useQuery({
-    queryKey: ["config", "approvals"],
-    queryFn: api.waitingForApproval,
-    refetchInterval: 60_000,
-  });
-}
 
 /** "Approvals" in the main navigation, with how many versions wait. */
 export function ApprovalsNavLabel() {
@@ -40,12 +32,16 @@ export function ApprovalsNavLabel() {
 export function ApprovalsPage() {
   const waiting = useWaiting();
   const count = waiting.data?.length;
-  const client = useQueryClient();
-  // Keep attempts in their original positions even after a poll removes a row.
-  const [held, hold] = useState(new Map<string, { version: VersionDetail; index: number }>());
-  const rows = [...(waiting.data ?? [])];
-  for (const { version, index } of held.values()) {
-    if (!rows.some(v => v.id === version.id)) rows.splice(index, 0, version);
+  // A disappearing row can still own the reader's focus and unsent comment.
+  // Keep its component mounted in place until exit or our own confirmed decision.
+  const [display, setDisplay] = useState({ source: waiting.data, rows: waiting.data ?? [] });
+  const listed = new Set(waiting.data?.map(version => version.id));
+  if (waiting.data && display.source !== waiting.data) {
+    const rows = [...waiting.data];
+    display.rows.forEach((version, index) => {
+      if (!listed.has(version.id)) rows.splice(index, 0, version);
+    });
+    setDisplay({ source: waiting.data, rows });
   }
   return (
     <div>
@@ -60,26 +56,22 @@ export function ApprovalsPage() {
           Could not load what waits: {waiting.error.message}
         </Notice>
       )}
-      {count === 0 && rows.length === 0 && <p className="mt-4 text-muted-foreground">Nothing waits for approval.</p>}
+      {count === 0 && display.rows.length === 0 && <p className="mt-4 text-muted-foreground">Nothing waits for approval.</p>}
       <ul className="mt-4 max-w-4xl space-y-3">
-        {rows.map((version, index) => (
+        {display.rows.map(version => (
           <li key={version.id} className="rounded-lg border p-4 animate-enter">
             <ApprovalDecision
               version={version}
               read={api.version}
-              onStart={() => hold(previous => new Map(previous).set(version.id, { version, index }))}
+              missing={!!waiting.data && !listed.has(version.id)}
               onSuccess={() => {
-                hold(previous => {
-                  const next = new Map(previous);
-                  next.delete(version.id);
-                  return next;
-                });
-                client.setQueryData<VersionDetail[]>(["config", "approvals"], list =>
-                  list?.filter(item => item.id !== version.id));
+                setDisplay(previous => ({
+                  ...previous, rows: previous.rows.filter(item => item.id !== version.id),
+                }));
               }}
             >
-              {(shown, controls, recovering) =>
-                <Waiting version={shown} recovering={recovering}>{controls}</Waiting>}
+              {(shown, controls, statusOnly) =>
+                <Waiting version={shown} statusOnly={statusOnly}>{controls}</Waiting>}
             </ApprovalDecision>
           </li>
         ))}
@@ -88,14 +80,28 @@ export function ApprovalsPage() {
   );
 }
 
-function Waiting({ version, recovering, children }: {
-  version: VersionDetail; recovering: boolean; children: React.ReactNode;
+function Waiting({ version, statusOnly, children }: {
+  version: VersionDetail; statusOnly: boolean; children: React.ReactNode;
 }) {
   const { user } = useAuth();
   const round = version.approvals.at(-1);
   const mine = round?.submitted_by.id === user?.id;
-  if (recovering && version.status !== "submitted")
-    return <div className="space-y-3"><p className="type-section-header">{versionName(version)}</p>{children}</div>;
+  const href = {
+    appetite_rules: `/cuo/rules?version=${version.id}`,
+    playbook: `/cuo/playbook?guide=${version.id}`,
+    score_settings: "/cuo/score",
+    skill_files: `/cuo/skills?version=${version.id}`,
+    bind_model: "/cuo/likelihood",
+    endorsement_rules: null,
+  }[version.kind];
+  const open = href && <Link to={href} className="link ml-auto">Open</Link>;
+  if (statusOnly) return (
+    <div className="space-y-3">
+      <p className="type-section-header">{versionName(version)}</p>
+      {children}
+      {version.status !== "submitted" && open}
+    </div>
+  );
   return (
     <div className="space-y-3">
       <div className="flex flex-wrap items-baseline gap-x-3 gap-y-1">
@@ -114,31 +120,7 @@ function Waiting({ version, recovering, children }: {
             {version.sic_codes > 0 && ` · ${version.sic_codes} SIC codes`}
           </span>
         )}
-        {version.kind === "appetite_rules" && (
-          <Link to={`/cuo/rules?version=${version.id}`} className="link ml-auto">
-            Open
-          </Link>
-        )}
-        {version.kind === "playbook" && (
-          <Link to={`/cuo/playbook?guide=${version.id}`} className="link ml-auto">
-            Open
-          </Link>
-        )}
-        {version.kind === "score_settings" && (
-          <Link to="/cuo/score" className="link ml-auto">
-            Open
-          </Link>
-        )}
-        {version.kind === "skill_files" && (
-          <Link to={`/cuo/skills?version=${version.id}`} className="link ml-auto">
-            Open
-          </Link>
-        )}
-        {version.kind === "bind_model" && (
-          <Link to="/cuo/likelihood" className="link ml-auto">
-            Open
-          </Link>
-        )}
+        {open}
       </div>
       {round?.submitter_note && <p>“{round.submitter_note}”</p>}
       {mine && <p className="text-faint">You submitted it, so someone else decides.</p>}

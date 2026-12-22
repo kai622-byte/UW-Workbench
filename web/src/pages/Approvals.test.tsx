@@ -4,7 +4,7 @@ import { MemoryRouter } from "react-router";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 
 import { session } from "@/lib/api";
-import { ApprovalsPage } from "./Approvals";
+import { ApprovalsNavLabel, ApprovalsPage } from "./Approvals";
 import { SkillFilesPanel } from "./cuo/skills";
 
 vi.mock("@/lib/auth", () => ({
@@ -30,12 +30,18 @@ let attempts: unknown[];
 let numbers = 1;
 let settingsId = "v";
 let listed = true;
+let readStatus = 200;
+let holdRead: Promise<void> | undefined;
+let reads = 0;
 const clientForPage = () => new QueryClient({ defaultOptions: { queries: { retry: false } } });
 
 beforeEach(() => {
   session.set("viewer");
   current = version(1);
   listed = true;
+  readStatus = 200;
+  holdRead = undefined;
+  reads = 0;
   numbers = 1;
   settingsId = "v";
   status = 409;
@@ -47,11 +53,16 @@ beforeEach(() => {
       if (status === 200) return Response.json(current);
       return Response.json({ detail: "Reload" }, { status });
     }
-    if (url.endsWith("/skill-files") || url.endsWith("/approvals")) return Response.json(listed ? [current] : []);
+    if (url.endsWith("/skill-files"))
+      return Response.json([current, { ...version(0), id: "old", status: "approved", number: 3 }]);
+    if (url.endsWith("/approvals")) return Response.json(listed ? [current] : []);
     if (url.endsWith("/triage/settings")) return Response.json({
       waiting: { version: { ...version(numbers), id: settingsId }, settings: { version_id: settingsId, structure: 1, weight_hit_ratio: String(numbers * 10) } },
     });
     if (url.endsWith("/agent/settings")) return Response.json({ run_cap: "1", can_edit: false });
+    reads++;
+    await holdRead;
+    if (readStatus !== 200) return Response.json({}, { status: readStatus });
     if (unavailable) throw new Error("read failed");
     return Response.json(current);
   }));
@@ -65,7 +76,7 @@ afterEach(() => {
 function show(skill: boolean) {
   const client = clientForPage();
   const view = render(<QueryClientProvider client={client}>
-    <MemoryRouter>{skill ? <SkillFilesPanel /> : <ApprovalsPage />}</MemoryRouter>
+    <MemoryRouter><ApprovalsNavLabel />{skill ? <SkillFilesPanel /> : <ApprovalsPage />}</MemoryRouter>
   </QueryClientProvider>);
   return { ...view, client };
 }
@@ -73,8 +84,301 @@ function show(skill: boolean) {
 const approve = () => screen.queryByRole("button", { name: "Approve" });
 const note = () => screen.findByRole("textbox", { name: "Comment" });
 
+function returned() {
+  listed = false;
+  current.status = "draft";
+  current.approvals.at(-1)!.decision = "returned";
+}
+
+async function poll(client: QueryClient, skill = false) {
+  await act(async () => {
+    await client.invalidateQueries({ queryKey: skill ? ["config", "skill-files", "v"] : ["config", "approvals"] });
+  });
+}
+
+it("hides the draft and choices while confirming a missing row, then restores only a visible round", async () => {
+  const { client } = show(false);
+  const field = await note();
+  field.focus();
+  fireEvent.change(field, { target: { value: "private" } });
+  let resolve!: () => void;
+  holdRead = new Promise<void>(done => { resolve = done; });
+  returned();
+  await poll(client);
+  await waitFor(() => expect(reads).toBe(1));
+  expect(screen.queryByText("private")).toBeNull();
+  expect(screen.queryByDisplayValue("private")).toBeNull();
+  expect(approve()).toBeNull();
+  expect(screen.queryByText(/no longer awaiting/)).toBeNull();
+  resolve();
+  const notice = await screen.findByRole("heading", { name: /^This version is no longer/ });
+  expect(notice).toHaveFocus();
+  expect(screen.getByText("private")).toBeVisible();
+  expect(screen.getByText("0 waiting")).toBeVisible();
+  expect(screen.queryByText(/Nothing waits/)).toBeNull();
+  screen.getByRole("link", { name: "Open" }).focus();
+  await poll(client);
+  expect(notice).not.toHaveFocus();
+  expect(reads).toBe(1);
+  expect(attempts).toEqual([]);
+});
+
+it("does not display a removed round's note after the direct read omits it", async () => {
+  const { client } = show(false);
+  fireEvent.change(await note(), { target: { value: "secret" } });
+  returned();
+  current.approvals = [];
+  await poll(client);
+  await screen.findByRole("heading", { name: /no longer awaiting/ });
+  expect(screen.queryByText("secret")).toBeNull();
+  expect(approve()).toBeNull();
+});
+
+it.each(["wrong version", "wrong kind", "invalid history", "no status", "contradictory status", "no pending round"])(
+  "withholds private text for a missing row with %s", async problem => {
+    const { client } = show(false);
+    fireEvent.change(await note(), { target: { value: "secret" } });
+    returned();
+    if (problem === "wrong version") current.id = "other";
+    if (problem === "wrong kind") current.kind = "playbook";
+    if (problem === "invalid history") Object.assign(current, { approvals: "" });
+    if (problem === "no status") Reflect.deleteProperty(current, "status");
+    if (problem === "contradictory status") current.approvals[0]!.decision = "pending";
+    if (problem === "no pending round") current.status = "submitted";
+    await poll(client);
+    await screen.findByRole("button", { name: "Check status" });
+    expect(screen.queryByText(/secret|no longer awaiting/)).toBeNull();
+    expect(approve()).toBeNull();
+  },
+);
+
+it("leaves focus outside a missing row when the reader moves during its direct read", async () => {
+  const { client, container } = show(false);
+  const field = await note();
+  field.focus();
+  fireEvent.change(field, { target: { value: "old" } });
+  const elsewhere = document.createElement("input");
+  elsewhere.value = "working elsewhere";
+  container.prepend(elsewhere);
+  let resolve!: () => void;
+  holdRead = new Promise<void>(done => { resolve = done; });
+  returned();
+  await poll(client);
+  await waitFor(() => expect(reads).toBe(1));
+  elsewhere.focus();
+  elsewhere.setSelectionRange(1, 5);
+  resolve();
+  await screen.findByRole("heading", { name: /no longer awaiting/ });
+  expect(elsewhere).toHaveFocus();
+  expect([elsewhere.selectionStart, elsewhere.selectionEnd]).toEqual([1, 5]);
+  expect(container.querySelector('[aria-live="polite"]')).toHaveTextContent("This version is no longer awaiting a decision.");
+});
+
+it("checks current score facts when a missing row is confirmed as a new pending round", async () => {
+  current.kind = "score_settings";
+  const { client } = show(false);
+  await screen.findByText(/Hit ratio none → 10/);
+  fireEvent.change(await note(), { target: { value: "old" } });
+  current = { ...version(2), kind: "score_settings" };
+  listed = false;
+  await poll(client);
+  await screen.findByRole("button", { name: "Check settings" });
+  expect(screen.queryByText(/Hit ratio none → 10/)).toBeNull();
+  expect(approve()).toBeNull();
+  numbers = 2;
+  fireEvent.click(screen.getByRole("button", { name: "Check settings" }));
+  await screen.findByText(/Hit ratio none → 20/);
+  expect(approve()).toBeDisabled();
+  fireEvent.click(screen.getByRole("button", { name: "Review round 2" }));
+  expect(await note()).toHaveValue("");
+  expect(approve()).toBeEnabled();
+  expect(attempts).toEqual([]);
+});
+
+it("keeps a passive missing row unresolved on read failure and checks status without deciding", async () => {
+  const { client } = show(false);
+  fireEvent.change(await note(), { target: { value: "private" } });
+  listed = false;
+  unavailable = true;
+  await poll(client);
+  await screen.findByRole("heading", { name: /^We couldn’t refresh the status\.$/ });
+  expect(screen.queryByText(/private|no longer awaiting|wasn’t applied/)).toBeNull();
+  expect(screen.queryByText(/Maker|revision 1/)).toBeNull();
+  expect(approve()).toBeNull();
+  unavailable = false;
+  current = version(2);
+  fireEvent.click(screen.getByRole("button", { name: "Check status" }));
+  await screen.findByRole("button", { name: "Review round 2" });
+  expect(await note()).toHaveValue("");
+  expect(approve()).toBeDisabled();
+  expect(screen.getByText("private")).toBeVisible();
+  expect(screen.getByText("1 waiting")).toBeVisible();
+  expect(attempts).toEqual([]);
+});
+
+it("uses the access-loss exit if the missing version cannot be seen", async () => {
+  const leave = vi.fn();
+  const unsubscribe = session.onChanged(leave);
+  try {
+    const { client } = show(false);
+    fireEvent.change(await note(), { target: { value: "private" } });
+    listed = false;
+    readStatus = 404;
+    await poll(client);
+    await waitFor(() => expect(leave).toHaveBeenCalledOnce());
+    expect(screen.queryByText(/private|no longer awaiting/)).toBeNull();
+  } finally {
+    unsubscribe();
+  }
+});
+
+it("does not expose a stale skill draft or allow a decision after the detail poll fails", async () => {
+  const { client } = show(true);
+  const input = await note();
+  input.focus();
+  fireEvent.change(input, { target: { value: "private" } });
+  returned();
+  unavailable = true;
+  await poll(client);
+  await poll(client, true);
+  const status = await screen.findByRole("heading", { name: /^We couldn’t refresh the status\.$/ });
+  expect(status).toHaveFocus();
+  expect(screen.queryByText("private")).toBeNull();
+  expect(screen.queryByDisplayValue("private")).toBeNull();
+  expect(screen.queryByText(/Maker|revision 1/)).toBeNull();
+  expect(approve()).toBeNull();
+  unavailable = false;
+  fireEvent.click(screen.getByRole("button", { name: "Check status" }));
+  await screen.findByText(/no longer awaiting/);
+  expect(screen.getByText("private")).toBeVisible();
+  expect(attempts).toEqual([]);
+});
+
+it("exits on a skill poll losing access even with a delayed decision response", async () => {
+  const leave = vi.fn();
+  const unsubscribe = session.onChanged(leave);
+  try {
+    const { client } = show(true);
+    fireEvent.change(await note(), { target: { value: "private" } });
+    let finish!: (response: Response) => void;
+    vi.mocked(fetch).mockReturnValueOnce(new Promise<Response>(resolve => { finish = resolve; }));
+    fireEvent.click(approve()!);
+    readStatus = 404;
+    await poll(client, true);
+    await waitFor(() => expect(leave).toHaveBeenCalledOnce());
+    const count = reads;
+    await act(async () => { finish(Response.json({}, { status: 409 })); });
+    expect(reads).toBe(count);
+    expect(screen.queryByText(/wasn’t applied|no longer awaiting/)).toBeNull();
+  } finally {
+    unsubscribe();
+  }
+});
+
+it.each(["summary", "detail"])("keeps the skill selector current when an earlier %s arrives late", async response => {
+  const { client } = show(true);
+  await note();
+  let resolve!: (response: Response) => void;
+  vi.mocked(fetch).mockReturnValueOnce(new Promise<Response>(done => { resolve = done; }));
+  const key = response === "summary" ? ["config", "skill-files"] : ["config", "skill-files", "v"];
+  const oldList = Response.json(client.getQueryData(key));
+  const late = client.invalidateQueries({ queryKey: key, exact: true });
+  returned();
+  fireEvent.click(approve()!);
+  await screen.findByRole("heading", { name: /no longer awaiting/ });
+  await act(async () => { resolve(oldList); await late; });
+  expect(client.getQueryData(key)).toMatchObject(response === "summary"
+    ? [{ status: "draft" }, { id: "old" }] : { status: "draft" });
+  await waitFor(() => expect(screen.getByRole("combobox")).toHaveDisplayValue("v4 (draft)"));
+});
+
 for (const skill of [false, true]) {
   const page = skill ? "skill" : "approvals";
+
+  it(page + " ignores a late status read after leaving the page", async () => {
+    const { client, unmount } = show(skill);
+    fireEvent.change(await note(), { target: { value: "private" } });
+    const before = reads;
+    let resolve!: () => void;
+    holdRead = new Promise<void>(done => { resolve = done; });
+    returned();
+    fireEvent.click(approve()!);
+    await waitFor(() => expect(reads).toBe(before + 1));
+    unmount();
+    client.clear();
+    await act(async () => { resolve(); await holdRead; });
+    expect(client.getQueryCache().getAll()).toHaveLength(0);
+    expect(screen.queryByText(/private|no longer awaiting/)).toBeNull();
+    expect(attempts).toHaveLength(1);
+  });
+
+  it(page + " is silent on passive removal in a hidden tab", async () => {
+    const { client, container } = show(skill);
+    (await note()).focus();
+    const visibility = vi.spyOn(document, "visibilityState", "get").mockReturnValue("hidden");
+    try {
+      returned();
+      await poll(client, skill);
+      const notice = await screen.findByRole("heading", { name: /no longer awaiting/ });
+      visibility.mockReturnValue("visible");
+      document.dispatchEvent(new Event("visibilitychange"));
+      expect(notice).not.toHaveFocus();
+      expect(container.querySelector('[aria-live="polite"]')).toBeEmptyDOMElement();
+      expect(attempts).toEqual([]);
+    } finally {
+      visibility.mockRestore();
+    }
+  });
+
+  it(page + " keeps place when a recovered round disappears without a decision", async () => {
+    const { client } = show(skill);
+    fireEvent.change(await note(), { target: { value: "earlier" } });
+    current = version(2);
+    await poll(client, skill);
+    fireEvent.click(await screen.findByRole("button", { name: "Review round 2" }));
+    fireEvent.change(await note(), { target: { value: "later" } });
+    returned();
+    await poll(client, skill);
+    const status = await screen.findByRole("heading", { name: /^This version is no longer/ });
+    expect(status).toHaveFocus();
+    expect(screen.getByText("later")).toBeVisible();
+    expect(screen.queryByText("earlier")).toBeNull();
+    expect(approve()).toBeNull();
+    expect(attempts).toEqual([]);
+    if (skill) expect(screen.getByRole("combobox")).toHaveDisplayValue("v4 (draft)");
+  });
+
+  it.each([409, 503])(page + " reconciles counts and the version after a %i and a confirmed read", async code => {
+    show(skill);
+    await note();
+    await screen.findByLabelText("1 waiting");
+    status = code;
+    returned();
+    fireEvent.click(approve()!);
+    await screen.findByText(/no longer awaiting/);
+    await waitFor(() => expect(screen.queryByLabelText("1 waiting")).toBeNull());
+    if (skill) expect(screen.getByRole("combobox")).toHaveDisplayValue("v4 (draft)");
+    else expect(screen.getByText("0 waiting")).toBeVisible();
+    expect(attempts).toHaveLength(1);
+  });
+
+  it(page + " ignores a late pending list after a confirmed return", async () => {
+    const { client } = show(skill);
+    await note();
+    await screen.findByLabelText("1 waiting");
+    let resolve!: (response: Response) => void;
+    const delayed = new Promise<Response>(done => { resolve = done; });
+    vi.mocked(fetch).mockReturnValueOnce(delayed);
+    const oldList = Response.json([current]);
+    const poll = client.invalidateQueries({ queryKey: ["config", "approvals"] });
+    returned();
+    fireEvent.click(approve()!);
+    await screen.findByRole("heading", { name: /no longer awaiting/ });
+    await act(async () => { resolve(oldList); await poll; });
+    expect(client.getQueryData(["config", "approvals"])).toEqual([]);
+    await waitFor(() => expect(screen.queryByLabelText("1 waiting")).toBeNull());
+    expect(approve()).toBeNull();
+  });
 
   it(page + " offers no decision without a displayed pending round", async () => {
     current = version(0);
