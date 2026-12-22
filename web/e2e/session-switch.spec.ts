@@ -24,7 +24,6 @@ for (const trigger of ["Approve", "storage", "page restore"]) {
       })).toBe(true);
     }
     const second = await context.newPage();
-    await second.goto("/api/auth/dev-users");
     await signIn(second, "Priya Venkataraman", { signOutFirst: true });
     if (trigger === "Approve") await page.getByRole("button", { name: "Approve", exact: true }).click();
     if (trigger === "page restore") {
