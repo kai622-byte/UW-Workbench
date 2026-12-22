@@ -264,6 +264,12 @@ Approvals     waiting 2
 
 The person who submitted sees the list without the two buttons.
 
+Approvals and the skill file show the round being decided. A pending round is required. Approve and Return are disabled while a request runs. A refusal says “Your decision wasn’t applied.” The card checks the version itself even if it has left the list. A successful read with no pending version says “This version is no longer awaiting a decision.” If a refusal is known but the read fails, add “We couldn’t refresh the status.” If both the answer and the read are lost, say “We couldn’t confirm your decision or refresh the status. Don’t submit again.” Check status only reads. Unresolved and completed versions offer neither decision.
+
+A new round keeps the card in place, with the current facts and a blank comment. The previous unsent note is read only while its round is still visible. It stays in memory until the reader leaves. Review round 2 (using the actual round number) opens the fresh controls. Score settings must match the displayed version and round. A stale action focuses the notice once unless the reader moved elsewhere. Automatic changes focus it only from inside the active card. Otherwise the active page announces “An approval changed. Review the new round before deciding.” Hidden tabs and unchanged polls stay quiet.
+
+A demo tab checks the account before sending. A switch or lost access covers the old page, clears its open files and drafts, and opens the current account’s start page or sign-in, without a landing notice.
+
 ## 10. Portfolio (m2g)
 
 Effective date, Underwriter and Line of business stay visible. More filters holds the other eight selectors. Show every additional active filter with a way to remove it. Overview leads with counts and rates, followed by current status, appetite tier and score status. Keep synthetic history, future dates and unknowns visible. A submission without a recorded tier reads “No tier recorded”. Expand Stages reached, Reported premiums or How we count quotes and binds when needed.
