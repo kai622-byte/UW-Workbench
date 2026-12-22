@@ -10,10 +10,18 @@ for (const path of ["/approvals", "/cuo/skills"]) {
       const response = await route.fetch();
       await route.fulfill({ response, body: (await response.text()).replace("<html", '<html data-workbench="gateway"') });
     });
+    let issued = "";
+    const logouts: boolean[] = [];
+    page.on("request", request => {
+      if (request.url().endsWith("/api/auth/logout") && request.method() === "POST") {
+        logouts.push(!!issued && request.headers()["x-workbench-session"] === issued);
+      }
+    });
     await page.route("**/api/auth/session", async route => {
       const response = await page.request.post("/api/auth/dev-login", {
         data: { email: "silas.thorvaldsen@quillfeather.example" },
       });
+      issued = (await response.json()).access_token;
       await route.fulfill({ response });
     });
     await page.goto(path);
@@ -26,6 +34,7 @@ for (const path of ["/approvals", "/cuo/skills"]) {
     await expect(enter).toBeVisible({ timeout: 5000 });
     await expect(page).toHaveURL(/\/$/);
     await expect(comment).toHaveCount(0);
+    expect(logouts).toEqual([true]);
     await enter.click();
     await expect(page.getByRole("navigation", { name: "Main" })).toBeVisible({ timeout: 5000 });
     await expect(page.getByText("Session ended")).toHaveCount(0);

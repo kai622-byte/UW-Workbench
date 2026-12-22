@@ -62,3 +62,37 @@ it.each(["idle", "hide", "broadcast", "unauthorised"])("keeps installed sessions
   expect(session.token).toBeNull();
   expect(localStorage.getItem("uw.session.token")).toBe("demo");
 });
+
+
+it("attempts logout with the current installed token before leaving on access loss", async () => {
+  const attempts: (string | null)[] = [];
+  let respond!: (response: Response) => void;
+  const old = new Promise<Response>((resolve) => { respond = resolve; });
+  const unsubscribe = session.onChanged(() => session.forgetFiles());
+  const original = window.location.pathname;
+  try {
+    window.history.replaceState(null, "", "/approvals");
+    vi.stubGlobal("fetch", vi.fn(async (url: string, init: RequestInit) => {
+      const token = new Headers(init.headers).get("X-Workbench-Session");
+      if (url === "/api/auth/logout") {
+        if (init.keepalive && init.method === "POST") attempts.push(token);
+        return new Response(null, { status: 204 });
+      }
+      return token === "old" ? old : new Response(null, { status: 403 });
+    }));
+    session.set("old");
+    const delayed = request("/config/approvals");
+    session.set("current");
+    respond(new Response(null, { status: 403 }));
+    await expect(delayed).rejects.toThrow("Session ended");
+    expect(attempts).toEqual([]);
+    expect(session.token).toBe("current");
+    await expect(request("/config/approvals")).rejects.toThrow("Session ended");
+    expect(session.token).toBeNull();
+    expect(attempts).toEqual(["current"]);
+    expect(session.current()).toBe(false);
+  } finally {
+    unsubscribe();
+    window.history.replaceState(null, "", original);
+  }
+});

@@ -47,6 +47,11 @@ export const session = {
   },
   leave() {
     if (!onChanged || leaving) return;
+    // The page-hide handler cannot issue a request once the tab is leaving.
+    if (installed && loadedToken) {
+      void logout().catch(() => undefined);
+      loadedToken = null;
+    }
     leaving = true;
     onChanged();
   },
@@ -239,6 +244,10 @@ export async function download(path: string): Promise<ArrayBuffer> {
   const bytes = await (await send(path, { headers })).arrayBuffer();
   checkSession(issued);
   return bytes;
+}
+
+export function logout(): Promise<void> {
+  return request("/auth/logout", { method: "POST", keepalive: true });
 }
 
 export function post<T>(path: string, body?: unknown, version?: number): Promise<T> {
