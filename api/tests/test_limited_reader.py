@@ -213,7 +213,6 @@ def tax_id() -> str:
 @dataclass
 class Case:
     file_id: uuid.UUID  # the reader's own submission
-    hidden_id: uuid.UUID  # the one they cannot open
     # What only the hidden submission, a typed reason or the person who decided may say.
     secrets: tuple[str, ...]
     # The addresses the case reaches, each with what a manager reads of those there.
@@ -243,7 +242,6 @@ def blocked_case(client: TestClient, db: Session, book: Book, reader: User) -> C
     file = f"/submissions/{mine.id}"
     return Case(
         mine.id,
-        hidden.id,
         (
             hidden.reference,
             str(hidden.id),
@@ -315,7 +313,6 @@ def lapsed_case(client: TestClient, db: Session, book: Book, reader: User) -> Ca
     file = f"/submissions/{mine.id}"
     return Case(
         mine.id,
-        hidden.id,
         (
             hidden.reference,
             str(hidden.id),
@@ -369,7 +366,6 @@ def cleared_case(client: TestClient, db: Session, book: Book, reader: User) -> C
     file = f"/submissions/{mine.id}"
     return Case(
         mine.id,
-        hidden.id,
         (
             hidden.reference,
             str(hidden.id),

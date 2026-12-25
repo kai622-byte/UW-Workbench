@@ -521,43 +521,6 @@ def submission_detail(db: Session, user: User, submission: Submission) -> Submis
     )
 
 
-def activity_events(db: Session, user: User, submission: Submission) -> list[ActivityEventOut]:
-    """Everything that has happened to the submission, newest first."""
-    events = db.scalars(
-        select(ActivityEvent)
-        .where(
-            ActivityEvent.submission_id == submission.id,
-            ActivityEvent.organisation_id == user.organisation_id,
-        )
-        .order_by(ActivityEvent.occurred_at.desc(), ActivityEvent.id)
-    ).all()
-
-    drafts = follow_ups.hidden_references(
-        db, user, {e.subject_id for e in events if e.subject_type == "follow_up" and e.subject_id}
-    )
-    hidden = {
-        e.id: "A follow-up was copied"
-        for e in events
-        if e.subject_type == "follow_up" and e.subject_id in drafts
-    }
-    entries = [
-        ActivityEventOut(
-            id=e.id,
-            occurred_at=e.occurred_at,
-            actor_type=e.actor_type,
-            actor_name=e.actor_user.name if e.actor_user else (e.actor_label or "System"),
-            action=e.action,
-            summary=hidden.get(e.id, e.summary),
-            details={} if e.id in hidden else e.details,
-        )
-        for e in events
-        if clearance_queries.visible_activity(db, user, e)
-    ]
-    if db.info.get("case_restricted"):
-        return [_without_reasons(entry) for entry in entries]
-    return entries
-
-
 # Entries whose stored words can name another broker's submission, or a file of theirs.
 _FIXED_WORDS = {
     "clearance.letter_recorded": "Broker of record letter recorded",
@@ -596,3 +559,40 @@ def _without_reasons(entry: ActivityEventOut) -> ActivityEventOut:
     else:
         return entry
     return entry.model_copy(update=changes)
+
+
+def activity_events(db: Session, user: User, submission: Submission) -> list[ActivityEventOut]:
+    """Everything that has happened to the submission, newest first."""
+    events = db.scalars(
+        select(ActivityEvent)
+        .where(
+            ActivityEvent.submission_id == submission.id,
+            ActivityEvent.organisation_id == user.organisation_id,
+        )
+        .order_by(ActivityEvent.occurred_at.desc(), ActivityEvent.id)
+    ).all()
+
+    drafts = follow_ups.hidden_references(
+        db, user, {e.subject_id for e in events if e.subject_type == "follow_up" and e.subject_id}
+    )
+    hidden = {
+        e.id: "A follow-up was copied"
+        for e in events
+        if e.subject_type == "follow_up" and e.subject_id in drafts
+    }
+    entries = [
+        ActivityEventOut(
+            id=e.id,
+            occurred_at=e.occurred_at,
+            actor_type=e.actor_type,
+            actor_name=e.actor_user.name if e.actor_user else (e.actor_label or "System"),
+            action=e.action,
+            summary=hidden.get(e.id, e.summary),
+            details={} if e.id in hidden else e.details,
+        )
+        for e in events
+        if clearance_queries.visible_activity(db, user, e)
+    ]
+    if db.info.get("case_restricted"):
+        return [_without_reasons(entry) for entry in entries]
+    return entries
