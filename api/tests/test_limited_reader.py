@@ -1,27 +1,27 @@
 """What a person limited to their own submissions is told about a submission they cannot
 open: nothing, at any address that could carry it. An installation limits every role but
 the underwriting manager and the CUO; the local app limits nobody, so these tests sign the
-reader in through the gateway.
-
-A request through the gateway limits the database session the tests share, and it stays
-limited: set everything up, and read as anyone else, before the limited person signs in."""
+reader in through the gateway."""
 
 from __future__ import annotations
 
 import sys
 import uuid
-from collections.abc import Sequence
+from collections.abc import Iterator, Sequence
 from dataclasses import dataclass
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
-from typing import Any
+from typing import Any, get_args
 
 import pytest
 from app import activity
 from app.auth.deps import SESSION_HEADER
 from app.clearance import engine, window
+from app.clearance.schemas import ClearanceTab
 from app.config import get_settings
-from app.enums import ActorType, RoleKey, Stage
+from app.db import get_db
+from app.enums import ActorType, QueueTab, RoleKey, Stage
+from app.main import app
 from app.models import (
     ActivityEvent,
     Broker,
@@ -99,10 +99,22 @@ def acting(client: TestClient, user: User) -> Headers:
 
 
 def through_gateway(
-    client: TestClient, monkeypatch: pytest.MonkeyPatch, db: Session, user_id: uuid.UUID
+    client: TestClient, monkeypatch: pytest.MonkeyPatch, db: Session, user: User
 ) -> Headers:
-    """Sign a person in as an installation does, so that the app limits what they may read."""
-    user = db.get_one(User, user_id)
+    """Sign a person in as an installation does, so that the app limits what they may read.
+    From here on each request has a session of its own inside the test's transaction, as in
+    an installation: what one loads, and the limit on what it reads, end with it."""
+
+    def own_session() -> Iterator[Session]:
+        with Session(
+            bind=db.connection(),
+            join_transaction_mode="create_savepoint",
+            expire_on_commit=False,
+        ) as session:
+            yield session
+            session.commit()
+
+    monkeypatch.setitem(app.dependency_overrides, get_db, own_session)
     tenant, object_id = str(uuid.uuid4()), str(uuid.uuid4())
     user.external_subject = f"{tenant}:{object_id}"
     db.flush()
@@ -204,6 +216,11 @@ class Case:
     hidden_id: uuid.UUID  # the one they cannot open
     # What only the hidden submission, a typed reason or the person who decided may say.
     secrets: tuple[str, ...]
+    # The addresses the case reaches, each with what a manager reads of those there.
+    shows: dict[str, tuple[str, ...]]
+
+
+CLEARED_TODAY = "/clearance?tab=cleared_today&page_size=100"
 
 
 def blocked_case(client: TestClient, db: Session, book: Book, reader: User) -> Case:
@@ -222,6 +239,8 @@ def blocked_case(client: TestClient, db: Session, book: Book, reader: User) -> C
     resolve(client, acting(client, decider), mine.id, "the_other_proceeds", f"BLOCK-{token}")
     assert mine.stage == Stage.BLOCKED
     broker = book.brokers[theirs]
+    reason = f"BLOCK-{token}"
+    file = f"/submissions/{mine.id}"
     return Case(
         mine.id,
         hidden.id,
@@ -230,10 +249,15 @@ def blocked_case(client: TestClient, db: Session, book: Book, reader: User) -> C
             str(hidden.id),
             broker.name,
             str(broker.id),
-            f"BLOCK-{token}",
+            reason,
             decider.name,
             str(decider.id),
         ),
+        {
+            f"{file}/activity": (hidden.reference, broker.name, reason, decider.name),
+            f"{file}/clearance": (hidden.reference, reason),
+            f"{file}/events": (str(decider.id),),
+        },
     )
 
 
@@ -287,6 +311,8 @@ def lapsed_case(client: TestClient, db: Session, book: Book, reader: User) -> Ca
         json={"document_id": str(rescinding.id), "received_on": "2026-11-19"},
     )
     assert answer.status_code == 200, answer.text
+    signer, rejected, filed = f"SIGNER-{token}", f"REJECT-{token}", f"HIDDEN-{token}.pdf"
+    file = f"/submissions/{mine.id}"
     return Case(
         mine.id,
         hidden.id,
@@ -295,11 +321,15 @@ def lapsed_case(client: TestClient, db: Session, book: Book, reader: User) -> Ca
             str(hidden.id),
             broker.name,
             str(broker.id),
-            f"SIGNER-{token}",
-            f"REJECT-{token}",
-            f"HIDDEN-{token}.pdf",
+            signer,
+            rejected,
+            filed,
             decider.name,
         ),
+        {
+            f"{file}/activity": (hidden.reference, str(hidden.id), broker.name, filed),
+            f"{file}/clearance": (hidden.reference, broker.name, signer, rejected),
+        },
     )
 
 
@@ -334,6 +364,9 @@ def cleared_case(client: TestClient, db: Session, book: Book, reader: User) -> C
         answer = client.put(f"/api/submissions/{mine.id}/renewal", headers=clears, json=body)
         assert answer.status_code == 200, answer.text
     broker = book.brokers[theirs]
+    carried, minimum = f"CARRY-{token}", f"MINIMUM-{token}"
+    marks = (f"MARK-{token}", f"UNMARK-{token}", f"AGAIN-{token}")
+    file = f"/submissions/{mine.id}"
     return Case(
         mine.id,
         hidden.id,
@@ -342,18 +375,116 @@ def cleared_case(client: TestClient, db: Session, book: Book, reader: User) -> C
             str(hidden.id),
             broker.name,
             str(broker.id),
-            f"CARRY-{token}",
-            f"MINIMUM-{token}",
-            f"MARK-{token}",
-            f"UNMARK-{token}",
-            f"AGAIN-{token}",
+            carried,
+            minimum,
+            *marks,
             decider.name,
             str(decider.id),
         ),
+        {
+            file: (str(hidden.id),),
+            f"{file}/overview": (str(hidden.id),),
+            f"{file}/activity": (hidden.reference, broker.name, carried, minimum, *marks),
+            f"{file}/clearance": (hidden.reference, carried),
+            f"{file}/renewal": (hidden.reference,),
+            f"{file}/events": (str(decider.id),),
+            CLEARED_TODAY: (minimum,),
+        },
     )
 
 
 CASES = {"blocked": blocked_case, "lapsed": lapsed_case, "cleared": cleared_case}
+
+
+# -- everything they can read ----------------------------------------------------------
+
+# Entries that in all three cases could only be about the hidden submission.
+ABOUT_ANOTHER = {
+    "clearance.reply_after_lapse",
+    "submission.renewal_marked",
+    "clearance.flag_raised",
+    "clearance.flag_resolved",
+    "clearance.flag_withdrawn",
+    "clearance.same_insured_matched",
+    "clearance.same_insured_confirmed",
+}
+
+
+def every_address(file_id: uuid.UUID) -> list[str]:
+    """Each GET that takes only a submission, from the app's own routes, then the queues,
+    their tabs and filters, the brief and the follow-ups."""
+    taken = [
+        path.removeprefix("/api").format(submission_id=file_id)
+        for path, operations in app.openapi()["paths"].items()
+        if "get" in operations
+        and [p["name"] for p in operations["get"].get("parameters", []) if p["in"] == "path"]
+        == ["submission_id"]
+    ]
+    queues = [
+        f"/submissions{view}?tab={tab}&page_size=100{more}"
+        for tab in QueueTab
+        for view, more in (("", ""), ("/queue", "&anyone=true&include_filters=true"))
+    ]
+    clearance = [f"/clearance?tab={tab}&page_size=100" for tab in get_args(ClearanceTab)]
+    return [
+        *taken,
+        *queues,
+        "/submissions/tabs",
+        "/submissions/filters",
+        *clearance,
+        "/clearance/waiting-count",
+        "/brief",
+        "/follow-ups",
+    ]
+
+
+@pytest.mark.parametrize("name", CASES)
+def test_a_limited_person_receives_nothing_from_a_hidden_submission(
+    name: str,
+    client: TestClient,
+    db: Session,
+    book: Book,
+    on_day: Any,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    reader = person(db, book, RoleKey.UNDERWRITER)
+    case = CASES[name](client, db, book, reader)
+    db.flush()
+
+    # There is something to withhold: a manager reads it at each of these addresses.
+    manager = acting(client, seeded(db, "Constance"))
+    for address, secrets in case.shows.items():
+        response = client.get(f"/api{address}", headers=manager)
+        assert response.status_code == 200, f"{address}: {response.text}"
+        assert [s for s in secrets if s not in response.text] == [], address
+
+    headers = through_gateway(client, monkeypatch, db, reader)
+    leaks: list[str] = []
+    answered: set[str] = set()
+    # The event record is open to a pricing actuary and not to an underwriter.
+    for role in (RoleKey.UNDERWRITER, RoleKey.PRICING_ACTUARY):
+        give_role(db, reader, role)
+        for address in every_address(case.file_id):
+            response = client.get(f"/api{address}", headers=headers)
+            assert response.status_code < 500, f"{address}: {response.text}"
+            leaks += [f"{role}: {address}: {s}" for s in case.secrets if s in response.text]
+            if response.status_code != 200:
+                continue
+            answered.add(address)
+            if address.endswith("/activity"):
+                leaks += [
+                    f"{role}: {address}: {entry['action']} {entry['summary']!r}"
+                    for entry in response.json()
+                    if entry["action"] in ABOUT_ANOTHER or entry["summary"] == "Clearance recorded"
+                ]
+            if address.endswith("/events"):
+                leaks += [
+                    f"{role}: {address}: {event['kind']}"
+                    for event in response.json()
+                    if event["kind"].startswith("clearance_flag")
+                ]
+    assert leaks == []
+    assert set(case.shows) - answered == set()
 
 
 # -- a block ---------------------------------------------------------------------------
@@ -400,10 +531,8 @@ def test_every_block_reads_the_same(
                 other.assigned_underwriter_id = reader.id
             blocked.append(mine.id)
     db.flush()
-    reader_id = reader.id
-    db.expunge_all()
 
-    headers = through_gateway(client, monkeypatch, db, reader_id)
+    headers = through_gateway(client, monkeypatch, db, reader)
     entries = []
     for file_id in blocked:
         [entry] = [
@@ -464,9 +593,7 @@ def test_a_clearing_says_who_and_never_why(
         "nothing to flag",
     ]
 
-    reader_id = reader.id
-    db.expunge_all()
-    headers = through_gateway(client, monkeypatch, db, reader_id)
+    headers = through_gateway(client, monkeypatch, db, reader)
     for file_id in files:
         entries = activity_of(client, headers, file_id)
         [was] = [e for e in before[file_id] if e["details"].get("to_stage") == "cleared"]
@@ -635,12 +762,8 @@ def test_entries_about_submissions_they_can_open_stay(
     left_out = (against.id, hidden_match.id, hidden_confirmed.id)
     for file_id in left_out:
         assert told(activity_of(client, manager, file_id)), file_id
-    ids = (reader.id, replaced.id, newer.id)
-    replaced_broker, hidden_reference = book.brokers[0].name, hidden_policy.reference
-    db.expunge_all()
 
-    reader_id, replaced_id, newer_id = ids
-    headers = through_gateway(client, monkeypatch, db, reader_id)
+    headers = through_gateway(client, monkeypatch, db, reader)
     for file_id, entries in before.items():
         assert told(activity_of(client, headers, file_id)) == [
             entry for entry in entries if entry[0] != "clearance.not_yet_known"
@@ -648,10 +771,10 @@ def test_entries_about_submissions_they_can_open_stay(
     for file_id in left_out:
         entries = activity_of(client, headers, file_id)
         assert told(entries) == [], file_id
-        assert hidden_reference not in str(entries)
-    for file_id in (replaced_id, newer_id):
+        assert hidden_policy.reference not in str(entries)
+    for file_id in (replaced.id, newer.id):
         [letter] = letters_of(client, headers, file_id)
-        assert letter["from_broker"] == replaced_broker
+        assert letter["from_broker"] == book.brokers[0].name
 
 
 # -- what a manager reads, and what is stored ----------------------------------------------
@@ -677,10 +800,8 @@ def test_a_manager_reads_everything_and_the_log_is_unchanged(
     log = ActivityEvent.__table__
     events = Event.__table__
     letters = BrokerOfRecordLetter.__table__
-    reader_id, manager_id = reader.id, seeded(db, "Constance").id
-    db.expunge_all()
 
-    manager = through_gateway(client, monkeypatch, db, manager_id)
+    manager = through_gateway(client, monkeypatch, db, seeded(db, "Constance"))
     for case in cases:
         entries = activity_of(client, manager, case.file_id)
         rows = db.execute(select(log).where(log.c.submission_id == case.file_id)).all()
@@ -712,9 +833,9 @@ def test_a_manager_reads_everything_and_the_log_is_unchanged(
     how = cleared_today(client, manager)[str(cases[2].file_id)]["how"]
     assert how.startswith("without the minimum: MINIMUM-")
 
-    headers = through_gateway(client, monkeypatch, db, reader_id)
+    headers = through_gateway(client, monkeypatch, db, reader)
     for role in (RoleKey.UNDERWRITER, RoleKey.PRICING_ACTUARY):
-        give_role(db, db.get_one(User, reader_id), role)
+        give_role(db, reader, role)
         for case in cases:
             for suffix in ("", "/overview", "/activity", "/clearance", "/renewal"):
                 read(client, headers, f"/submissions/{case.file_id}{suffix}")
@@ -749,14 +870,12 @@ def test_choices_and_counts_do_not_change(
     assert answer.status_code == 200, answer.text
     db.flush()
     pending = f"A broker of record letter for {book.brokers[1].name} is pending"
-    reader_id, mine_id, policy_id = reader.id, mine.id, policy.id
-    db.expunge_all()
 
-    headers = through_gateway(client, monkeypatch, db, reader_id)
-    found = read(client, headers, f"/submissions/{mine_id}/clearance")["findings"]
+    headers = through_gateway(client, monkeypatch, db, reader)
+    found = read(client, headers, f"/submissions/{mine.id}/clearance")["findings"]
     [shown] = [f for f in found if f["other"]]
     [masked] = [f for f in found if not f["other"]]
-    assert shown["finding"]["other_submission_id"] == str(policy_id)
+    assert shown["finding"]["other_submission_id"] == str(policy.id)
     assert [(c["resolution"], c["allowed"], c["waits_for"]) for c in shown["choices"]] == [
         ("the_other_proceeds", True, None),
         (
