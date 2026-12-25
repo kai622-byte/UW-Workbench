@@ -53,6 +53,15 @@ const dateTimeFormat = new Intl.DateTimeFormat("en-US", {
   minute: "2-digit",
 });
 
+/** A role's own title as it reads inside a sentence: "an underwriting manager", "a CUO". */
+export function aRole(title: string): string {
+  const acronym = /^[A-Z]{2}/.test(title);
+  const words = acronym ? title : title.charAt(0).toLowerCase() + title.slice(1);
+  // An acronym is said letter by letter; "unit" and "user" begin with a "you".
+  const vowel = acronym ? /^[AEFHILMNORSX]/.test(words) : /^(?!uni|use|usu|eu)[aeiou]/i.test(words);
+  return `${vowel ? "an" : "a"} ${words}`;
+}
+
 /** A calendar date ("2026-12-01") shown without shifting it across time zones. */
 export function formatDate(value: string | null | undefined): string {
   if (!value) return "-";

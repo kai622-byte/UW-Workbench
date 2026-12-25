@@ -191,7 +191,7 @@ Clearance  [Waiting on a person 8] [Not qualifying 0] [Too early 1] [Escalated 0
 
 Clearance topic
  Cleared until Jan 13, 2027: any reply from the broker moves the date on.          ▸ Escalate: kept alive without substance
- ⚠ Clearance lapsed: no reply from the broker since it was cleared until Nov 11, 2026. It no longer holds the insured; a reply clears it again.
+ ⚠ Clearance lapsed: no reply from the broker since it was cleared until Nov 11, 2026. It no longer holds the insured. A reply from the broker may clear it again; if it doesn’t, an underwriting manager can say why.
  ⚠ Incumbent protected: Lodestar holds the expiring policy … needs a broker of record letter
    [Incumbent keeps the account] [The new broker proceeds (disabled)] [Carry on]     reason: [        ]
    ⚠ The new broker proceeds: a broker of record letter for Birchline is pending: it takes effect on Nov 27, 2026 unless rescinded

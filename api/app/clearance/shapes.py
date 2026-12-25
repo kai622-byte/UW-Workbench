@@ -36,7 +36,7 @@ from app.clearance.schemas import (
     SettingOut,
     SubmissionBrief,
 )
-from app.enums import ClearanceKind, FindingStatus, Line, SanctionsResolution
+from app.enums import ClearanceKind, FindingStatus, Line, RoleKey, SanctionsResolution
 from app.models import (
     ActivityEvent,
     Broker,
@@ -46,6 +46,7 @@ from app.models import (
     Insured,
     OutsideDataResult,
     OutsideFinding,
+    Role,
     Submission,
     SubmissionLink,
     User,
@@ -431,11 +432,17 @@ def status_out(db: Session, submission: Submission) -> ClearanceStatusOut:
     today = clock.today(db, org)
     settings = clearance_settings.current(db, org)
     held = window.too_early(submission, settings, today) and submission.stage.value == "extracted"
+    manager = db.scalar(
+        select(Role.name).where(
+            Role.organisation_id == org, Role.key == RoleKey.UNDERWRITING_MANAGER
+        )
+    )
     return ClearanceStatusOut(
         cleared_until=submission.cleared_until,
         status=window.status(submission, today),
         lapsed=window.is_lapsed(submission, today),
         revoked=window.is_revoked(submission),
+        manager_role=manager or "manager",
         opens_on=window.opens_on(submission, settings) if held else None,
         escalated_at=submission.clearance_escalated_at,
         escalated_by=_name(db, submission.clearance_escalated_by_user_id, org),

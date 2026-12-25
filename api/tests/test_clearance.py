@@ -22,6 +22,7 @@ from app.enums import (
     FactSource,
     FactStatus,
     FindingStatus,
+    RoleKey,
     Stage,
 )
 from app.models import (
@@ -32,6 +33,7 @@ from app.models import (
     Fact,
     Insured,
     Organisation,
+    Role,
     Submission,
     SubmissionLink,
 )
@@ -3090,3 +3092,19 @@ def test_reassignment_hides_cached_match_and_its_basis(db: Session, book: Book) 
     db.flush()
     assert known.legal_name not in clearance(db, user, mine).model_dump_json()
     assert known.legal_name not in str(activity_events(db, user, mine))
+
+
+def test_the_clearance_read_names_the_managers_role_by_its_title(
+    client: TestClient, db: Session, book: Book, sign_in: SignIn
+) -> None:
+    submission = book.submission(book.insured(_unique("Harbor Kiln")))
+    role = db.scalars(
+        select(Role).where(
+            Role.organisation_id == book.org.id, Role.key == RoleKey.UNDERWRITING_MANAGER
+        )
+    ).one()
+    role.name = "Portfolio lead"
+    db.flush()
+    path = f"/api/submissions/{submission.id}/clearance"
+    status = client.get(path, headers=sign_in("priya")).json()["status"]
+    assert status["manager_role"] == "Portfolio lead"

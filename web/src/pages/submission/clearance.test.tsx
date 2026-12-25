@@ -4,9 +4,10 @@ import userEvent from "@testing-library/user-event";
 import { MemoryRouter } from "react-router";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
-import { session, type ClearanceItem, type SubmissionBrief } from "@/lib/api";
+import { session, type ClearanceItem, type SubmissionBrief, type SubmissionClearance, type SubmissionDetail } from "@/lib/api";
 
 import { ResolveForm } from "./clearance";
+import { ClearanceStatus, LettersCard } from "./clearance-depth";
 
 const brief = (id: string, reference: string, broker: string): SubmissionBrief => ({
   id,
@@ -116,4 +117,36 @@ describe("resolving a clearance flag", () => {
     expect(screen.getByRole("button", { name: "Carry on" })).toBeEnabled();
     expect(screen.getByText(/takes effect on Nov 26, 2026/)).toBeInTheDocument();
   });
+});
+
+const lapsed = (manager: string) => ({
+  status: {
+    cleared_until: "2026-12-24", status: "clearance lapsed", lapsed: true, revoked: false, manager_role: manager,
+    escalated_at: null,
+  },
+  letters: [], letter_documents: [], file_documents: [], brokers: [],
+}) as unknown as SubmissionClearance;
+
+const inPage = (node: React.ReactNode) => render(
+  <QueryClientProvider client={new QueryClient()}><MemoryRouter>{node}</MemoryRouter></QueryClientProvider>,
+);
+
+it.each([
+  ["Underwriting manager", "an underwriting manager"],
+  ["Portfolio lead", "a portfolio lead"],
+  ["Unit head", "a unit head"],
+  ["MGA supervisor", "an MGA supervisor"],
+  ["CUO", "a CUO"],
+])("says a lapse may need a person, by the role's title %s", (title, said) => {
+  inPage(<ClearanceStatus submission={{} as SubmissionDetail} clearance={lapsed(title)} can={() => false} onDone={vi.fn()} />);
+  expect(screen.getByText(/Clearance lapsed/)).toHaveTextContent(
+    "Clearance lapsed: no reply from the broker since it was cleared until Dec 24, 2026. It no longer holds " +
+    `the insured. A reply from the broker may clear it again; if it doesn’t, ${said} can say why.`,
+  );
+});
+
+it("says only that no letter is recorded on this submission", () => {
+  inPage(<LettersCard submission={{ lines: [] } as unknown as SubmissionDetail} clearance={lapsed("CUO")}
+    can={action => action === "record_letter"} onDone={vi.fn()} />);
+  expect(screen.getByText("No letter recorded on this submission.")).toBeVisible();
 });
