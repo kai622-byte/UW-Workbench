@@ -404,8 +404,8 @@ def test_the_first_settings_of_structure_2_are_replayed_against_kept_scores_then
     )
 
     submitted_round = approval.submit(db, owner, draft, "The first settings of structure 2")
-    with pytest.raises(approval.ApprovalRefused):
-        approval.approve(db, owner, draft)
+    with pytest.raises(approval.ApprovalRefused, match="someone else"):
+        approval.approve(db, owner, draft, expected_round=submitted_round.round)
     approval.approve(
         db, person(RoleKey.CONFIGURATION_APPROVER), draft, expected_round=submitted_round.round
     )

@@ -255,8 +255,9 @@ def test_an_undecided_passage_blocks_submitting_and_the_submitter_cannot_approve
     # The CUO holds no approval permission; with it, the database still refuses the submitter.
     version = db.get_one(ConfigVersion, uuid.UUID(version_id))
     submitter = db.get_one(User, version.created_by_user_id)
-    with pytest.raises(approval.ApprovalRefused):
-        approval.approve(db, submitter, version)
+    shown = submitted.json()["approvals"][-1]["round"]
+    with pytest.raises(approval.ApprovalRefused, match="someone else"):
+        approval.approve(db, submitter, version, expected_round=shown)
     approved = client.post(
         f"/api/config/versions/{version_id}/approve",
         headers=sign_in("silas"),

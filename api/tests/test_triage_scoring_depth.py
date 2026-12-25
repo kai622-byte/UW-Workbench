@@ -293,8 +293,8 @@ def test_a_model_gives_the_likelihood_to_bind_only_once_approved(
     # Approved by someone else, it gives the likelihood to bind and names the version; the score,
     # which ticks only the flag score, does not move.
     submitted_round = approval.submit(db, owner, version)
-    with pytest.raises(approval.ApprovalRefused):
-        approval.approve(db, owner, version)
+    with pytest.raises(approval.ApprovalRefused, match="someone else"):
+        approval.approve(db, owner, version, expected_round=submitted_round.round)
     approval.approve(
         db, person(RoleKey.CONFIGURATION_APPROVER), version, expected_round=submitted_round.round
     )
