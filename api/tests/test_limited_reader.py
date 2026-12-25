@@ -21,7 +21,15 @@ from app.clearance import engine, window
 from app.clearance.schemas import ClearanceTab
 from app.config import get_settings
 from app.db import get_db
-from app.enums import ActorType, QueueTab, RoleKey, Stage
+from app.enums import (
+    ActorType,
+    EventActor,
+    EventKind,
+    LetterStatus,
+    QueueTab,
+    RoleKey,
+    Stage,
+)
 from app.intake.pipeline import next_reference
 from app.main import app
 from app.models import (
@@ -408,6 +416,10 @@ ABOUT_ANOTHER = {
     "clearance.same_insured_confirmed",
 }
 
+# The only address no role here is answered at: it answers only where an agent may be run
+# on the file. Any other that never answers 200 would pass with its real answer unread.
+NEVER_ANSWERS = "/submissions/{}/agent/review-scope"
+
 
 def every_address(file_id: uuid.UUID) -> list[str]:
     """Each GET that takes only a submission, from the app's own routes, then the queues,
@@ -489,6 +501,7 @@ def test_a_limited_person_receives_nothing_from_a_hidden_submission(
                 ]
     assert leaks == []
     assert set(case.shows) - answered == set()
+    assert set(every_address(case.file_id)) - answered == {NEVER_ANSWERS.format(case.file_id)}
 
 
 # -- a block ---------------------------------------------------------------------------
@@ -536,6 +549,18 @@ def test_every_block_reads_the_same(
             blocked.append(mine.id)
     db.flush()
 
+    def block_events(headers: Headers) -> list[tuple[str, str | None]]:
+        return [
+            (e["actor_type"], e["actor_user_id"])
+            for file_id in blocked
+            for e in read(client, headers, f"/submissions/{file_id}/events")
+            if e["kind"] == "blocked"
+        ]
+
+    # A manager is told that a person made each block, so there is a name to leave out.
+    told_manager = block_events(acting(client, seeded(db, "Constance")))
+    assert [actor for actor, _ in told_manager] == ["person"] * len(blocked)
+
     headers = through_gateway(client, monkeypatch, db, reader)
     entries = []
     for file_id in blocked:
@@ -556,6 +581,9 @@ def test_every_block_reads_the_same(
             "details": {"from_stage": "extracted", "to_stage": "blocked"},
         }
     ] * len(blocked)
+    # The event record, which a pricing actuary reads, names nobody either.
+    give_role(db, reader, RoleKey.PRICING_ACTUARY)
+    assert block_events(headers) == [("system", None)] * len(blocked)
 
 
 # -- a clearing ------------------------------------------------------------------------
@@ -1162,3 +1190,78 @@ def test_a_renewal_mark_reads_the_same_whatever_it_names(
         assert marked(headers, file) == [
             {**entry, "summary": "Marked as a renewal", "details": {}} for entry in before[file.id]
         ]
+
+
+def test_a_record_that_does_not_show_what_it_is_about_is_not_sent(
+    client: TestClient, db: Session, book: Book, on_day: Any, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    reader = person(db, book, RoleKey.UNDERWRITER)
+    insured = book.insured(_unique("Sorrel Dairy"), tax_id())
+    mine = book.submission(insured)
+    mine.assigned_underwriter_id = reader.id
+
+    def entry(action: str, words: str, details: dict[str, Any]) -> None:
+        activity.record(
+            db,
+            organisation_id=book.org.id,
+            action=action,
+            subject_type="submission",
+            subject_id=mine.id,
+            submission_id=mine.id,
+            summary=words,
+            actor_type=ActorType.SYSTEM,
+            actor_label="Clearance",
+            details=details,
+        )
+
+    # One that does show it, a submission the reader can open: it is sent.
+    entry("clearance.reply_after_lapse", "Shown", {"held_by": str(mine.id)})
+    competing = {"kind": "competing_broker", "basis": {}}
+    entry("clearance.reply_after_lapse", "No holder", {})
+    entry("clearance.same_insured_matched", "No insured", {"basis": {}})
+    entry("clearance.flag_raised", "Nothing named", competing)
+    entry("clearance.flag_resolved", "The flag is gone", {"finding_id": str(uuid.uuid4())})
+    entry("clearance.flag_resolved", "No flag named", {})
+    entry("clearance.an_action_added_later", "Not known", {})
+    # A flag's record that points to no entry, and a letter recorded on no submission.
+    db.add(
+        Event(
+            organisation_id=book.org.id,
+            submission_id=mine.id,
+            kind=EventKind.CLEARANCE_FLAG_OPENED,
+            actor_type=EventActor.SYSTEM,
+            subject_type="submission",
+            subject_id=mine.id,
+            measures={"finding_kind": "competing_broker"},
+        )
+    )
+    db.add(
+        BrokerOfRecordLetter(
+            organisation_id=book.org.id,
+            insured_id=insured.id,
+            from_broker_id=book.brokers[0].id,
+            to_broker_id=book.brokers[1].id,
+            lines=[],
+            on_letterhead=True,
+            received_at=NOW,
+            effective_on=DAY,
+            status=LetterStatus.PENDING,
+            recorded_by_user_id=reader.id,
+        )
+    )
+    db.flush()
+
+    def flag_records(headers: Headers) -> list[str]:
+        events = read(client, headers, f"/submissions/{mine.id}/events")
+        return [e["kind"] for e in events if e["kind"].startswith("clearance_flag")]
+
+    manager = acting(client, seeded(db, "Constance"))
+    assert len(told(activity_of(client, manager, mine.id))) == 7
+    assert len(flag_records(manager)) == 4
+    assert len(letters_of(client, manager, mine.id)) == 1
+
+    headers = through_gateway(client, monkeypatch, db, reader)
+    assert [words for _, words, _ in told(activity_of(client, headers, mine.id))] == ["Shown"]
+    assert letters_of(client, headers, mine.id) == []
+    give_role(db, reader, RoleKey.PRICING_ACTUARY)
+    assert flag_records(headers) == []
