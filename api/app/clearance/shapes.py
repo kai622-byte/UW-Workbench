@@ -36,7 +36,7 @@ from app.clearance.schemas import (
     SettingOut,
     SubmissionBrief,
 )
-from app.enums import ClearanceKind, FindingStatus, Line, SanctionsResolution
+from app.enums import ClearanceKind, FindingStatus, Line, RoleKey, SanctionsResolution
 from app.models import (
     ActivityEvent,
     Broker,
@@ -46,6 +46,7 @@ from app.models import (
     Insured,
     OutsideDataResult,
     OutsideFinding,
+    Role,
     Submission,
     SubmissionLink,
     User,
@@ -312,7 +313,11 @@ def queue(
                     item=None,
                     cleared_at=event.occurred_at,
                     cleared_by=_actor(event),
-                    how=(event.details or {}).get("reason"),
+                    # A limited person is not told why: the reason can name a submission
+                    # they cannot open.
+                    how=None
+                    if db.info.get("case_restricted")
+                    else (event.details or {}).get("reason"),
                 )
             )
     else:
@@ -382,7 +387,7 @@ def clearance(db: Session, user: User, submission: Submission) -> ClearanceOut:
         cleared_at=cleared.occurred_at if cleared else None,
         cleared_by=_actor(cleared) if cleared else None,
         status=status_out(db, submission),
-        letters=[letter_out(db, x, submission) for x in letters.letters_for(db, submission)],
+        letters=_letters_out(db, submission),
         letter_documents=[_document(d) for d in letters.documents(db, submission)],
         file_documents=[_document(d) for d in letters.file_documents(db, submission)],
         brokers=[
@@ -427,11 +432,17 @@ def status_out(db: Session, submission: Submission) -> ClearanceStatusOut:
     today = clock.today(db, org)
     settings = clearance_settings.current(db, org)
     held = window.too_early(submission, settings, today) and submission.stage.value == "extracted"
+    manager = db.scalar(
+        select(Role.name).where(
+            Role.organisation_id == org, Role.key == RoleKey.UNDERWRITING_MANAGER
+        )
+    )
     return ClearanceStatusOut(
         cleared_until=submission.cleared_until,
         status=window.status(submission, today),
         lapsed=window.is_lapsed(submission, today),
         revoked=window.is_revoked(submission),
+        manager_role=manager or "manager",
         opens_on=window.opens_on(submission, settings) if held else None,
         escalated_at=submission.clearance_escalated_at,
         escalated_by=_name(db, submission.clearance_escalated_by_user_id, org),
@@ -440,6 +451,34 @@ def status_out(db: Session, submission: Submission) -> ClearanceStatusOut:
         revoked_by=_name(db, submission.clearance_revoked_by_user_id, org),
         revocation_reason=submission.clearance_revocation_reason,
     )
+
+
+def _letters_out(db: Session, submission: Submission) -> list[LetterOut]:
+    """The insured's letters. A limited person is sent those recorded on a submission they
+    can open, with the broker one replaces only where they see that broker on a submission
+    of the insured. `letters.letters_for` itself stays whole: whether a choice waits for a
+    letter is worked out from every one of them."""
+    found = letters.letters_for(db, submission)
+    if not db.info.get("case_restricted"):
+        return [letter_out(db, x, submission) for x in found]
+    opens = set(
+        db.scalars(
+            select(Submission.id).where(
+                Submission.organisation_id == submission.organisation_id,
+                Submission.id.in_([x.submission_id for x in found if x.submission_id]),
+            )
+        )
+    )
+    seen = {engine.retailer_id(s) for s in (submission, *engine.same_insured_all(db, submission))}
+    sent = []
+    for letter in found:
+        if letter.submission_id not in opens:
+            continue
+        out = letter_out(db, letter, submission)
+        if letter.from_broker_id not in seen:
+            out.from_broker = None
+        sent.append(out)
+    return sent
 
 
 def letter_out(db: Session, letter: BrokerOfRecordLetter, submission: Submission) -> LetterOut:
@@ -544,12 +583,7 @@ def settings_out(db: Session, user: User) -> ClearanceSettingsOut:
 
 def renewal_out(db: Session, submission: Submission) -> RenewalOut:
     """Whether it is a renewal, of which submission, and each earlier value beside the new."""
-    earlier = _same_org(
-        db.get(Submission, submission.renewal_of_submission_id)
-        if submission.renewal_of_submission_id
-        else None,
-        submission.organisation_id,
-    )
+    earlier = queries.visible_renewal(db, submission)
     comparison = renewal.compare(db, submission, earlier) if earlier else None
     candidates = db.scalars(
         select(Submission)

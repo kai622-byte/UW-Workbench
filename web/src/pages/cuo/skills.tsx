@@ -22,7 +22,10 @@ import {
   type AgentSettings,
   type SkillVersion,
   type SkillVersionSummary,
+  type VersionDetail,
 } from "@/lib/api";
+import { useDecided } from "@/pages/approval-decided";
+import { ApprovalDecision } from "@/pages/ApprovalDecision";
 import { useAuth } from "@/lib/auth";
 import { formatDate, formatDateTime, VERSION_STATUS_WORDS } from "@/lib/format";
 import { VERSION_STATUS_MARK } from "@/lib/status";
@@ -50,12 +53,15 @@ export function SkillFilesPanel() {
   const url = useUrlState();
   const canEdit = user?.permissions.includes("config:edit") ?? false;
   const versions = useQuery({ queryKey: ["config", "skill-files"], queryFn: api.skillVersions });
-  const current = chosen(versions.data ?? [], url.get("version"));
+  const [pinned, pin] = useState<SkillVersionSummary>();
+  const current = pinned ?? chosen(versions.data ?? [], url.get("version"));
   const queryClient = useQueryClient();
+  const { heading, notice, clear, done } = useDecided();
   const send = useMutation({
     mutationFn: (file: File) => api.uploadSkillFiles(file),
     onSuccess: (uploaded) => {
       void queryClient.invalidateQueries({ queryKey: ["config"] });
+      pin(undefined);
       url.update({ version: uploaded.id, file: "" });
     },
   });
@@ -64,12 +70,12 @@ export function SkillFilesPanel() {
     <div className="space-y-6">
       <div className="space-y-3">
         <div className="flex flex-wrap items-center gap-2">
-          <h2 className="type-section-header">Skill files</h2>
+          <h2 ref={heading} tabIndex={-1} className="type-section-header">Skill files</h2>
           {versions.data && versions.data.length > 1 && (
             <NativeSelect
               aria-label="Version of the skill files"
               value={current?.id ?? ""}
-              onChange={(event) => url.update({ version: event.target.value, file: "" })}
+              onChange={(event) => { pin(undefined); url.update({ version: event.target.value, file: "" }); }}
             >
               {versions.data.map((v) => (
                 <option key={v.id} value={v.id}>
@@ -98,7 +104,11 @@ export function SkillFilesPanel() {
         {versions.data && !current && (
           <p className="text-muted-foreground">No skill files yet. Upload a zip of the two agents' folders.</p>
         )}
-        {current && <SkillVersionView key={current.id} versionId={current.id} canEdit={canEdit} />}
+        {notice}
+        {current && (
+          <SkillVersionView key={current.id} versionId={current.id} canEdit={canEdit}
+            pin={() => { clear(); pin(current); }} onDecided={done} />
+        )}
       </div>
       <AgentSettingsCard />
     </div>
@@ -129,12 +139,18 @@ function UploadSkillFiles({ sending, onFile }: { sending: boolean; onFile: (file
   );
 }
 
-function SkillVersionView({ versionId, canEdit }: { versionId: string; canEdit: boolean }) {
+function SkillVersionView({ versionId, canEdit, pin, onDecided }: {
+  versionId: string; canEdit: boolean; pin: () => void;
+  onDecided: (version: VersionDetail, focus: boolean) => void;
+}) {
+  const client = useQueryClient();
+  const key = ["config", "skill-files"];
   const version = useQuery({
-    queryKey: ["config", "skill-files", versionId],
+    queryKey: [...key, versionId],
     queryFn: () => api.skillVersion(versionId),
+    refetchInterval: 60_000,
   });
-  if (version.isError) {
+  if (version.isError && !version.data) {
     return (
       <Notice kind="failed" role="alert">
         Could not load this version: {version.error.message}
@@ -143,28 +159,42 @@ function SkillVersionView({ versionId, canEdit }: { versionId: string; canEdit: 
   }
   if (!version.data) return <Working>Loading</Working>;
   return (
-    <div className="space-y-4">
-      <Summary version={version.data} canEdit={canEdit} />
-      <FigureLines version={version.data} />
-      <Skills version={version.data} />
-    </div>
+    <ApprovalDecision version={version.data} read={api.skillVersion} onStart={pin} readError={version.error}
+      onSuccess={onDecided}
+      onConfirmed={shown => {
+        pin();
+        void client.cancelQueries({ queryKey: key, exact: true });
+        client.setQueryData<SkillVersionSummary[]>(key, all => all?.map(item =>
+          item.id === shown.id ? { ...item, status: shown.status, approvals: shown.approvals } : item));
+        const detailKey = [...key, versionId];
+        void client.cancelQueries({ queryKey: detailKey, exact: true });
+        client.setQueryData(detailKey, shown);
+      }}
+    >
+      {(shown, controls, statusOnly) => (
+        <div className="space-y-4">
+          <Summary version={shown} canEdit={canEdit} statusOnly={statusOnly}>{controls}</Summary>
+          <FigureLines version={shown} />
+          <Skills version={shown} />
+        </div>
+      )}
+    </ApprovalDecision>
   );
 }
 
-function Summary({ version, canEdit }: { version: SkillVersion; canEdit: boolean }) {
+function Summary({ version, canEdit, children, statusOnly }: {
+  version: SkillVersion; canEdit: boolean; children: React.ReactNode; statusOnly: boolean;
+}) {
   const { user } = useAuth();
   const queryClient = useQueryClient();
   const [comment, setComment] = useState("");
   const round = version.approvals.at(-1);
   const waiting = version.status === "submitted";
   const mine = waiting && round?.submitted_by.id === user?.id;
-  const canDecide = waiting && (user?.permissions.includes("config:approve") ?? false) && !mine;
   const act = useMutation({
-    mutationFn: async (what: "submit" | "discard" | "approve" | "return"): Promise<void> => {
+    mutationFn: async (what: "submit" | "discard"): Promise<void> => {
       if (what === "submit") await api.submitVersion(version.id, comment);
-      else if (what === "discard") await api.discardVersion(version.id);
-      else if (what === "approve") await api.approveVersion(version.id, comment);
-      else await api.returnVersion(version.id, comment);
+      else await api.discardVersion(version.id);
     },
     onSuccess: () => {
       setComment("");
@@ -174,8 +204,14 @@ function Summary({ version, canEdit }: { version: SkillVersion; canEdit: boolean
   const draft = version.status === "draft";
   const lastReturned = version.approvals.filter((a) => a.decision === "returned").at(-1);
 
+  if (statusOnly) return (
+    <section data-approval-card aria-label={`Skill files v${version.number}`} className="space-y-3 rounded-lg border bg-card p-4">
+      <p className="type-subheading">Skill files v{version.number}</p>
+      {children}
+    </section>
+  );
   return (
-    <section aria-label={`Skill files v${version.number}`} className="space-y-3 rounded-lg border bg-card p-4">
+    <section data-approval-card aria-label={`Skill files v${version.number}`} className="space-y-3 rounded-lg border bg-card p-4">
       <div className="flex flex-wrap items-baseline gap-x-3 gap-y-1">
         <p className="type-subheading">Skill files v{version.number}</p>
         <Tag kind={VERSION_STATUS_MARK[version.status]}>{VERSION_STATUS_WORDS[version.status]}</Tag>
@@ -187,7 +223,7 @@ function Summary({ version, canEdit }: { version: SkillVersion; canEdit: boolean
       </div>
       {round && version.status !== "draft" && (
         <p className="text-muted-foreground">
-          Submitted by {round.submitted_by.name} {formatDate(round.submitted_at)}
+          Submitted by {round.submitted_by.name} {formatDate(round.submitted_at)}, round {round.round}
           {round.decided_by && ` · ${round.decision} by ${round.decided_by.name}`}
           {round.decided_at && ` ${formatDate(round.decided_at)}`}
         </p>
@@ -204,42 +240,24 @@ function Summary({ version, canEdit }: { version: SkillVersion; canEdit: boolean
         />
       )}
       {mine && <p className="text-faint">You submitted it, so someone else decides.</p>}
-      {((draft && canEdit) || canDecide) && (
+      {waiting && round?.submitter_note && <p>“{round.submitter_note}”</p>}
+      {children}
+      {draft && canEdit && (
         <div className="flex flex-wrap items-start gap-2">
           <textarea
-            aria-label={draft ? "Note for the approver" : "Comment"}
-            placeholder={draft ? "Note for the approver (optional)" : "Comment (needed to return it)"}
+            aria-label="Note for the approver"
+            placeholder="Note for the approver (optional)"
             rows={2}
             value={comment}
             onChange={(event) => setComment(event.target.value)}
             className="min-h-9 flex-1 rounded-md border border-input bg-card px-3 py-2 text-sm outline-none placeholder:text-faint focus-visible:ring-2 focus-visible:ring-ring"
           />
-          {draft ? (
-            <>
-              <Button
-                disabled={act.isPending || version.blockers.length > 0}
-                onClick={() => act.mutate("submit")}
-              >
-                Submit for approval
-              </Button>
-              <Button variant="ghost" disabled={act.isPending} onClick={() => act.mutate("discard")}>
-                Discard draft
-              </Button>
-            </>
-          ) : (
-            <>
-              <Button
-                variant="outline"
-                disabled={act.isPending || !comment.trim()}
-                onClick={() => act.mutate("return")}
-              >
-                Return
-              </Button>
-              <Button disabled={act.isPending} onClick={() => act.mutate("approve")}>
-                Approve
-              </Button>
-            </>
-          )}
+          <Button disabled={act.isPending || version.blockers.length > 0} onClick={() => act.mutate("submit")}>
+            Submit for approval
+          </Button>
+          <Button variant="ghost" disabled={act.isPending} onClick={() => act.mutate("discard")}>
+            Discard draft
+          </Button>
         </div>
       )}
       {act.error && (

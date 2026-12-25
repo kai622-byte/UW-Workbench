@@ -62,8 +62,10 @@ def run(context: SeedContext) -> None:
         db, org.id, PROFITABILITY_TABLE.read_bytes(), PROFITABILITY_TABLE.name, synthetic=True
     )
     version = score_settings.create_draft(db, owner, origin=VersionOrigin.SEED)
-    approval.submit(db, owner, version, "The first score settings (depth contract 20.2)")
-    approval.approve(db, approver, version)
+    submitted = approval.submit(
+        db, owner, version, "The first score settings (depth contract 20.2)"
+    )
+    approval.approve(db, approver, version, expected_round=submitted.round)
     db.flush()
 
     manager = _holder(context, RoleKey.UNDERWRITING_MANAGER)

@@ -215,7 +215,7 @@ Conventions, as built: every table has `id`, a non-null `organisation_id` and ti
 | Record | Fields | Notes |
 |---|---|---|
 | `config_version` | `kind` (`appetite_rules`, `endorsement_rules`, `score_settings`); `number` (1, 2, … per kind); `status` (`draft`, `submitted`, `approved`, `superseded`, `discarded`); `origin` (`upload`, `rules_file`, `manual`, `seed`); `based_on_version_id` →; `created_by_user_id` →; `approved_at` | At most one `approved` version per kind: it is the current one. Approving a version supersedes the one before. A returned version goes back to `draft` |
-| `approval` | `version_id` →; `round`; `submitted_by_user_id` →; `submitted_at`; `submitter_note`; `decision` (`pending`, `approved`, `returned`); `decided_by_user_id` →; `decided_at`; `comment` | One row each time a version is submitted. The database refuses a row where the person deciding is the person who submitted. What waits for approval is the rows still `pending` |
+| `approval` | `version_id` →; `round`; `submitted_by_user_id` →; `submitted_at`; `submitter_note`; `decision` (`pending`, `approved`, `returned`); `decided_by_user_id` →; `decided_at`; `comment` | One row each time a version is submitted. Submit, Approve and Return lock the version first. Approve and Return send the displayed round. If it is missing or no longer pending, the API returns 409 and asks the person to reload without recording a decision. The database refuses a row where the person deciding is the person who submitted. What waits for approval is the rows still `pending` |
 
 **The appetite guide and its rules**
 

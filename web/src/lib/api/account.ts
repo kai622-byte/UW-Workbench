@@ -1,6 +1,6 @@
 /** Signing in and the signed-in person. */
 
-import { post, request } from "./client";
+import { logout, post, request } from "./client";
 import type { Line } from "./submission";
 
 export interface Role {
@@ -49,7 +49,7 @@ export const accountApi = {
     }),
   devUsers: () => workspace ? Promise.reject(new Error("Unavailable")) : request<DevUser[]>("/auth/dev-users"),
   devLogin: (email: string) => workspace ? Promise.reject(new Error("Unavailable")) : post<Session>("/auth/dev-login", { email }),
-  logout: () => post<void>("/auth/logout"),
+  logout,
   authorizeExport: () => post<void>("/me/export"),
   me: () => request<Me>("/me"),
   updateMe: (changes: { theme?: ThemeChoice }) =>

@@ -8,7 +8,7 @@ import uuid
 from datetime import date, datetime, time
 from typing import Any
 
-from sqlalchemy import ColumnElement, func, or_, select
+from sqlalchemy import ColumnElement, and_, func, or_, select
 from sqlalchemy.orm import Session, aliased
 
 from app import clock
@@ -30,6 +30,25 @@ from app.workflow.core import OPEN_STAGES
 OTHER = aliased(Submission)
 OTHER_INSURED = aliased(Insured)
 
+# Clearance entries sent without a check: each is an act on its own submission. The stored
+# words of the recorded and rescinded letter can name more, and `queue.shapes` replaces
+# them. An entry of a kind known neither here nor in `visible_activity` is not sent to a
+# limited person.
+_OWN_SUBMISSION_ACTIONS = frozenset(
+    f"clearance.{name}"
+    for name in (
+        "cleared_without_minimum",
+        "extended",
+        "lapsed",
+        "escalated",
+        "revoked",
+        "letter_recorded",
+        "letter_rejected",
+        "letter_rescinded",
+        "letter_effective",
+    )
+)
+
 
 def cleared_events(organisation_id: uuid.UUID) -> Any:
     """The activity events that moved a submission of the organisation to "cleared"."""
@@ -40,17 +59,26 @@ def cleared_events(organisation_id: uuid.UUID) -> Any:
     )
 
 
-def search(q: str | None) -> list[ColumnElement[bool]]:
-    """The search on a flag's insured or reference, or the other submission's."""
+def search(organisation_id: uuid.UUID, q: str | None) -> list[ColumnElement[bool]]:
+    """The search on a flag's insured or reference, or the other submission's. The other's
+    words count only where the reader can open it: a row kept or dropped would tell them
+    what they say."""
     if not q or not q.strip():
         return []
     pattern = f"%{q.strip()}%"
+    # Kept a query of its own, so that a limited reader's limit falls on the other
+    # submission: the limit does not follow the alias the flags are joined to.
+    can_open = (
+        select(Submission.id).where(Submission.organisation_id == organisation_id).correlate(None)
+    )
     return [
         or_(
             Insured.legal_name.ilike(pattern),
             Submission.reference.ilike(pattern),
-            OTHER_INSURED.legal_name.ilike(pattern),
-            OTHER.reference.ilike(pattern),
+            and_(
+                OTHER.id.in_(can_open),
+                or_(OTHER_INSURED.legal_name.ilike(pattern), OTHER.reference.ilike(pattern)),
+            ),
         )
     ]
 
@@ -63,7 +91,7 @@ def findings_query(organisation_id: uuid.UUID, tab: ClearanceTab, q: str | None)
         .join(Insured, Insured.id == Submission.insured_id)
         .outerjoin(OTHER, OTHER.id == ClearanceFinding.other_submission_id)
         .outerjoin(OTHER_INSURED, OTHER_INSURED.id == OTHER.insured_id)
-        .where(ClearanceFinding.organisation_id == organisation_id, *search(q))
+        .where(ClearanceFinding.organisation_id == organisation_id, *search(organisation_id, q))
     )
     if tab == "waiting":
         # A submission held as too early waits on the day, not on a person.
@@ -231,16 +259,58 @@ def counterpart(
     return other, False
 
 
-def visible_activity(db: Session, user: User, event: ActivityEvent) -> bool:
-    """An old summary may name a different party from the current match."""
-    if not db.info.get("case_restricted") or not event.action.startswith("clearance."):
-        return True
+def _opens(db: Session, user: User, *where: ColumnElement[bool]) -> bool:
+    """Whether the person can open a submission that meets `where`. The database is asked:
+    fetching by id returns a submission the session already holds, hidden or not."""
+    found = select(Submission.id).where(Submission.organisation_id == user.organisation_id, *where)
+    return db.scalar(found.limit(1)) is not None
+
+
+def visible_renewal(db: Session, submission: Submission) -> Submission | None:
+    """The earlier submission this one renews, if the person can open it."""
+    if submission.renewal_of_submission_id is None:
+        return None
+    return db.scalar(
+        select(Submission).where(
+            Submission.organisation_id == submission.organisation_id,
+            Submission.id == submission.renewal_of_submission_id,
+        )
+    )
+
+
+def _insured_opens(db: Session, user: User, basis: dict[str, Any]) -> bool:
+    """A same-insured match names an insured record: enough to open one filed under it."""
+    insured = (basis.get("other") or {}).get("insured_id")
+    return bool(insured) and _opens(db, user, Submission.insured_id == insured)
+
+
+def _basis_opens(db: Session, user: User, event: ActivityEvent) -> bool:
+    """Judge a flag raised or withdrawn by the basis the entry itself keeps: a withdrawn
+    flag has no row left, and an open one's basis may since have been rewritten. A
+    reference is given out again once its submission is deleted, so the one found by it
+    must have been there when the entry was written."""
     details = event.details or {}
-    if not any(
-        details.get(key)
-        for key in ("basis", "other_submission_id", "other_insured_id", "finding_id")
-    ):
-        return True
+    if details.get("kind") == ClearanceKind.TOO_EARLY:
+        return True  # the hold before the window opens names no other submission
+    basis = details.get("basis") or {}
+    if reference := basis.get("other_reference"):
+        return all(
+            _opens(
+                db,
+                user,
+                Submission.reference == named,
+                Submission.created_at <= event.occurred_at,
+            )
+            for named in (reference, basis.get("incumbent_policy"))
+            if named
+        )
+    return _insured_opens(db, user, basis)
+
+
+def _flag_opens(db: Session, user: User, event: ActivityEvent) -> bool:
+    """Judge a flag's answer by the flag: the entry keeps no basis of its own, so with the
+    flag gone it is not sent."""
+    details = event.details or {}
     query = select(ClearanceFinding).where(
         ClearanceFinding.organisation_id == user.organisation_id,
         ClearanceFinding.submission_id == event.submission_id,
@@ -251,14 +321,33 @@ def visible_activity(db: Session, user: User, event: ActivityEvent) -> bool:
         query = query.where(ClearanceFinding.other_insured_id == insured)
     else:
         return False
-    for finding in db.scalars(query):
-        if (
-            ("basis" not in details or details["basis"] == finding.basis)
-            and (
-                not details.get("other_submission_id")
-                or details["other_submission_id"] == str(finding.other_submission_id)
-            )
-            and not counterpart(db, user, finding)[1]
-        ):
-            return True
+    return any(
+        (
+            not details.get("other_submission_id")
+            or details["other_submission_id"] == str(finding.other_submission_id)
+        )
+        and not counterpart(db, user, finding)[1]
+        for finding in db.scalars(query)
+    )
+
+
+def visible_activity(db: Session, user: User, event: ActivityEvent) -> bool:
+    """Whether the person is sent this entry, and the event recorded from it. A limited
+    person is sent a clearance entry about another submission only if they can open every
+    submission it names; one that does not show which those are is not sent. A renewal
+    mark is always sent, in the fixed words `queue.shapes` gives it."""
+    if not db.info.get("case_restricted"):
+        return True
+    details = event.details or {}
+    if not event.action.startswith("clearance.") or event.action in _OWN_SUBMISSION_ACTIONS:
+        return True
+    if event.action == "clearance.reply_after_lapse":
+        holder = details.get("held_by")
+        return bool(holder) and _opens(db, user, Submission.id == holder)
+    if event.action in ("clearance.flag_raised", "clearance.flag_withdrawn"):
+        return _basis_opens(db, user, event)
+    if event.action == "clearance.same_insured_matched":
+        return _insured_opens(db, user, details.get("basis") or {})
+    if event.action in ("clearance.flag_resolved", "clearance.same_insured_confirmed"):
+        return _flag_opens(db, user, event)
     return False

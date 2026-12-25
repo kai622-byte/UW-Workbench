@@ -477,11 +477,30 @@ function described(s: ScoreSettings): Map<string, string> {
  * What a waiting version of the score settings changes, for the Approvals page: each
  * number that differs from the current one, "Hit ratio not ticked → weight 20".
  */
-export function SettingsChange() {
-  const settings = useQuery({ queryKey: KEY, queryFn: api.scoreSettings });
+export function SettingsChange({ versionId, round, kept = false, children }: {
+  versionId: string; round: number; kept?: boolean; children: React.ReactNode;
+}) {
+  const settings = useQuery({
+    queryKey: [...KEY, versionId, round], queryFn: api.scoreSettings,
+  });
   const waiting = settings.data?.waiting;
   const current = settings.data?.current;
-  if (!waiting) return null;
+  if (settings.isPending) return <Working>Loading score settings</Working>;
+  const latest = waiting?.version.approvals.at(-1);
+  if (!waiting || settings.isError || waiting.version.id !== versionId ||
+    latest?.round !== round || latest.decision !== "pending") {
+    return (
+      <Notice kind={settings.isError ? "failed" : "waiting"}>
+        {settings.isError
+          ? "Could not load the current score settings."
+          : "Check the current score settings before deciding."}{" "}
+        {kept && "Your comment is kept. "}
+        <Button variant="outline" disabled={settings.isFetching} onClick={() => void settings.refetch()}>
+          Check settings
+        </Button>
+      </Notice>
+    );
+  }
   const now = described(waiting.settings);
   const before = current ? described(current.settings) : new Map<string, string>();
   const changes: string[] = [];
@@ -492,8 +511,11 @@ export function SettingsChange() {
     if (was !== value) changes.push(`${label} ${was ?? "none"} → ${value}`);
   }
   return (
-    <p className="text-muted-foreground">
-      {changes.length > 0 ? changes.join(" · ") : "The same numbers as the current version"}
-    </p>
+    <>
+      <p className="text-muted-foreground">
+        {changes.length > 0 ? changes.join(" · ") : "The same numbers as the current version"}
+      </p>
+      {children}
+    </>
   );
 }

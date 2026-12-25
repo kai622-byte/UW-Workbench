@@ -81,8 +81,10 @@ def _new_appetite_version(db: Session, person: Callable[[RoleKey], User]) -> Con
         db, owner, ConfigKind.APPETITE_RULES, APPETITE_RULES.read_bytes(), "again.xlsx"
     )
     versions.decide_all(db, owner, version, Decision.CONFIRMED)
-    approval.submit(db, owner, version)
-    approval.approve(db, person(RoleKey.CONFIGURATION_APPROVER), version)
+    submitted_round = approval.submit(db, owner, version)
+    approval.approve(
+        db, person(RoleKey.CONFIGURATION_APPROVER), version, expected_round=submitted_round.round
+    )
     db.flush()
     return version
 
@@ -512,7 +514,11 @@ def test_a_settings_draft_changes_no_score_until_approved_and_rescored(
         client.put(f"/api/triage/settings/{version_id}", headers=owner, json=numbers).status_code
         == 409
     )
-    approved = client.post(f"/api/config/versions/{version_id}/approve", headers=approver, json={})
+    approved = client.post(
+        f"/api/config/versions/{version_id}/approve",
+        headers=approver,
+        json={"round": submitted.json()["approvals"][-1]["round"]},
+    )
     assert approved.status_code == 200, approved.text
 
     # Approved, it still changes no score until the submissions are re-scored.

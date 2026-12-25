@@ -36,8 +36,8 @@ def run(context: SeedContext) -> None:
     )
     playbook.load_expected(db, owner, version, PLAYBOOK_FLAGS.read_bytes(), PLAYBOOK_FLAGS.name)
     versions.decide_all(db, owner, version, Decision.CONFIRMED)
-    approval.submit(db, owner, version, "The expected flags from the playbook")
-    approval.approve(db, approver, version)
+    submitted = approval.submit(db, owner, version, "The expected flags from the playbook")
+    approval.approve(db, approver, version, expected_round=submitted.round)
     db.flush()
 
     # The book was triaged before any playbook was approved: the configuration owner

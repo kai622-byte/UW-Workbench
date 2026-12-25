@@ -23,7 +23,7 @@ import {
   type SubmissionClearance,
   type SubmissionDetail,
 } from "@/lib/api";
-import { formatDate, formatDateTime, label } from "@/lib/format";
+import { aRole, formatDate, formatDateTime, label } from "@/lib/format";
 
 type Done = (updated: SubmissionDetail) => void;
 
@@ -98,7 +98,8 @@ export function ClearanceStatus({
       ) : st.lapsed ? (
         <Notice kind="waiting">
           Clearance lapsed: no reply from the broker since it was cleared until {formatDate(st.cleared_until)}. It
-          no longer holds the insured; a reply from the broker clears it again.
+          no longer holds the insured. A reply from the broker may clear it again; if it doesn’t,{" "}
+          {aRole(st.manager_role)} can say why.
         </Notice>
       ) : st.cleared_until ? (
         <p>
@@ -407,7 +408,7 @@ export function LettersCard({
       </CardHeader>
       <CardContent className="space-y-4">
         {c.letters.length === 0 ? (
-          <p className="text-muted-foreground">No letter recorded for this insured.</p>
+          <p className="text-muted-foreground">No letter recorded on this submission.</p>
         ) : (
           <ul aria-label="Letters" className="space-y-3">
             {c.letters.map((letter) => (

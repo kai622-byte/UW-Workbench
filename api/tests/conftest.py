@@ -533,3 +533,13 @@ def agent_replay(db: Session, monkeypatch: pytest.MonkeyPatch) -> Iterator[Calla
 
     yield install
     app.dependency_overrides.pop(work.get_scheduler, None)
+
+
+@pytest.fixture
+def committed_client(restore_seeded_book: Callable[[], None]) -> Iterator[TestClient]:
+    """Each request needs its own committed transaction for races between writers."""
+    try:
+        with TestClient(app) as requests:
+            yield requests
+    finally:
+        restore_seeded_book()

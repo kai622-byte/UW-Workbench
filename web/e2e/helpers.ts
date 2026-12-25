@@ -19,7 +19,10 @@ export async function openRolePicker(page: Page) {
 }
 
 export async function signIn(page: Page, name: string, { signOutFirst = false } = {}) {
-  if (signOutFirst && page.url() !== "about:blank") {
+  if (signOutFirst) {
+    // Leave the app before clearing storage. An in-flight response in the old
+    // document would otherwise race the role picker with its own redirect.
+    await page.goto("/api/auth/dev-users");
     await page.evaluate(() => localStorage.removeItem("uw.session.token"));
   }
   const { choices, more } = await openRolePicker(page);

@@ -4,25 +4,17 @@
  * the list without the two buttons, since someone else must decide.
  */
 
-import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useState } from "react";
 import { Link } from "react-router";
 
-import { Button } from "@/components/ui/button";
+import { ApprovalDecision } from "./ApprovalDecision";
+import { useDecided } from "./approval-decided";
+import { useWaiting } from "./approval-queue";
 import { Notice, WaitingCount } from "@/components/ui/marks";
 import { api, type VersionDetail } from "@/lib/api";
 import { useAuth } from "@/lib/auth";
 import { formatDate } from "@/lib/format";
 import { versionName } from "@/pages/cuo/rules";
-import { SettingsChange } from "@/pages/cuo/score";
-
-function useWaiting() {
-  return useQuery({
-    queryKey: ["config", "approvals"],
-    queryFn: api.waitingForApproval,
-    refetchInterval: 60_000,
-  });
-}
 
 /** "Approvals" in the main navigation, with how many versions wait. */
 export function ApprovalsNavLabel() {
@@ -40,55 +32,88 @@ export function ApprovalsNavLabel() {
 
 export function ApprovalsPage() {
   const waiting = useWaiting();
+  const { heading, notice, clear, done } = useDecided();
   const count = waiting.data?.length;
+  // A disappearing row can still own the reader's focus and unsent comment.
+  // Keep its component mounted in place until exit or our own confirmed decision.
+  const [display, setDisplay] = useState({ source: waiting.data, rows: waiting.data ?? [] });
+  const listed = new Set(waiting.data?.map(version => version.id));
+  if (waiting.data && display.source !== waiting.data) {
+    const rows = [...waiting.data];
+    display.rows.forEach((version, index) => {
+      if (!listed.has(version.id)) rows.splice(index, 0, version);
+    });
+    setDisplay({ source: waiting.data, rows });
+  }
   return (
     <div>
       <header className="flex items-baseline justify-between gap-4">
-        <h1 className="type-page-title">Approvals</h1>
-        <p className="text-muted-foreground" aria-live="polite">
+        <h1 ref={heading} tabIndex={-1} className="type-page-title">Approvals</h1>
+        <p className="text-muted-foreground">
           {count === undefined ? "Loading…" : `${count} waiting`}
         </p>
       </header>
+      {notice}
       {waiting.isError && (
         <Notice kind="failed" role="alert" className="mt-3">
           Could not load what waits: {waiting.error.message}
         </Notice>
       )}
-      {count === 0 && <p className="mt-4 text-muted-foreground">Nothing waits for approval.</p>}
+      {count === 0 && display.rows.length === 0 && <p className="mt-4 text-muted-foreground">Nothing waits for approval.</p>}
       <ul className="mt-4 max-w-4xl space-y-3">
-        {waiting.data?.map((version) => (
-          <Waiting key={version.id} version={version} />
+        {display.rows.map(version => (
+          <li key={version.id} className="rounded-lg border p-4 animate-enter">
+            <ApprovalDecision
+              version={version}
+              read={api.version}
+              missing={!!waiting.data && !listed.has(version.id)}
+              onStart={clear}
+              onSuccess={(result, focus) => {
+                done(result, focus);
+                setDisplay(previous => ({
+                  ...previous, rows: previous.rows.filter(item => item.id !== version.id),
+                }));
+              }}
+            >
+              {(shown, controls, statusOnly) =>
+                <Waiting version={shown} statusOnly={statusOnly}>{controls}</Waiting>}
+            </ApprovalDecision>
+          </li>
         ))}
       </ul>
     </div>
   );
 }
 
-function Waiting({ version }: { version: VersionDetail }) {
+function Waiting({ version, statusOnly, children }: {
+  version: VersionDetail; statusOnly: boolean; children: React.ReactNode;
+}) {
   const { user } = useAuth();
-  const queryClient = useQueryClient();
-  const [comment, setComment] = useState("");
   const round = version.approvals.at(-1);
   const mine = round?.submitted_by.id === user?.id;
-  const canDecide = (user?.permissions.includes("config:approve") ?? false) && !mine;
-  const decide = useMutation({
-    mutationFn: (what: "approve" | "return") =>
-      what === "approve"
-        ? api.approveVersion(version.id, comment)
-        : api.returnVersion(version.id, comment),
-    onSuccess: () => {
-      setComment("");
-      void queryClient.invalidateQueries({ queryKey: ["config"] });
-    },
-  });
+  const href = {
+    appetite_rules: `/cuo/rules?version=${version.id}`,
+    playbook: `/cuo/playbook?guide=${version.id}`,
+    score_settings: "/cuo/score",
+    skill_files: `/cuo/skills?version=${version.id}`,
+    bind_model: "/cuo/likelihood",
+    endorsement_rules: null,
+  }[version.kind];
+  const open = href && <Link to={href} className="link ml-auto">Open</Link>;
+  if (statusOnly) return (
+    <div className="space-y-3">
+      <p className="type-section-header">{versionName(version)}</p>
+      {children}
+      {version.status !== "submitted" && open}
+    </div>
+  );
   return (
-    <li className="space-y-3 rounded-lg border p-4 animate-enter">
+    <div className="space-y-3">
       <div className="flex flex-wrap items-baseline gap-x-3 gap-y-1">
         <p className="type-section-header">{versionName(version)}</p>
         {round && (
           <span className="text-muted-foreground">
-            submitted by {round.submitted_by.name} {formatDate(round.submitted_at)}
-            {round.round > 1 && `, round ${round.round}`}
+            submitted by {round.submitted_by.name} {formatDate(round.submitted_at)}, round {round.round}
           </span>
         )}
         {(version.kind === "appetite_rules" ||
@@ -100,62 +125,11 @@ function Waiting({ version }: { version: VersionDetail }) {
             {version.sic_codes > 0 && ` · ${version.sic_codes} SIC codes`}
           </span>
         )}
-        {version.kind === "appetite_rules" && (
-          <Link to={`/cuo/rules?version=${version.id}`} className="link ml-auto">
-            Open
-          </Link>
-        )}
-        {version.kind === "playbook" && (
-          <Link to={`/cuo/playbook?guide=${version.id}`} className="link ml-auto">
-            Open
-          </Link>
-        )}
-        {version.kind === "score_settings" && (
-          <Link to="/cuo/score" className="link ml-auto">
-            Open
-          </Link>
-        )}
-        {version.kind === "skill_files" && (
-          <Link to={`/cuo/skills?version=${version.id}`} className="link ml-auto">
-            Open
-          </Link>
-        )}
-        {version.kind === "bind_model" && (
-          <Link to="/cuo/likelihood" className="link ml-auto">
-            Open
-          </Link>
-        )}
+        {open}
       </div>
-      {version.kind === "score_settings" && <SettingsChange />}
       {round?.submitter_note && <p>“{round.submitter_note}”</p>}
       {mine && <p className="text-faint">You submitted it, so someone else decides.</p>}
-      {canDecide && (
-        <div className="flex flex-wrap items-start gap-2">
-          <textarea
-            aria-label="Comment"
-            placeholder="Comment (needed to return it)"
-            rows={2}
-            value={comment}
-            onChange={(event) => setComment(event.target.value)}
-            className="min-h-9 flex-1 rounded-md border border-input bg-card px-3 py-2 text-sm outline-none placeholder:text-faint focus-visible:ring-2 focus-visible:ring-ring"
-          />
-          <Button
-            variant="outline"
-            disabled={decide.isPending || !comment.trim()}
-            onClick={() => decide.mutate("return")}
-          >
-            Return
-          </Button>
-          <Button disabled={decide.isPending} onClick={() => decide.mutate("approve")}>
-            Approve
-          </Button>
-        </div>
-      )}
-      {decide.error && (
-        <Notice kind="failed" role="alert">
-          {decide.error.message}
-        </Notice>
-      )}
-    </li>
+      {children}
+    </div>
   );
 }

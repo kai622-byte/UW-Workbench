@@ -43,6 +43,8 @@ export interface ClearanceStatus {
   status: "cleared" | "clearance lapsed" | "clearance revoked" | null;
   lapsed: boolean;
   revoked: boolean;
+  /** The underwriting manager role's own title. */
+  manager_role: string;
   /** The day the window opens, while the submission is held as too early. */
   opens_on: string | null;
   escalated_at: string | null;

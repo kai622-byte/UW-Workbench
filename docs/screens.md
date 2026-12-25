@@ -191,7 +191,7 @@ Clearance  [Waiting on a person 8] [Not qualifying 0] [Too early 1] [Escalated 0
 
 Clearance topic
  Cleared until Jan 13, 2027: any reply from the broker moves the date on.          ▸ Escalate: kept alive without substance
- ⚠ Clearance lapsed: no reply from the broker since it was cleared until Nov 11, 2026. It no longer holds the insured; a reply clears it again.
+ ⚠ Clearance lapsed: no reply from the broker since it was cleared until Nov 11, 2026. It no longer holds the insured. A reply from the broker may clear it again; if it doesn’t, an underwriting manager can say why.
  ⚠ Incumbent protected: Lodestar holds the expiring policy … needs a broker of record letter
    [Incumbent keeps the account] [The new broker proceeds (disabled)] [Carry on]     reason: [        ]
    ⚠ The new broker proceeds: a broker of record letter for Birchline is pending: it takes effect on Nov 27, 2026 unless rescinded
@@ -253,6 +253,8 @@ Score settings  v2 (current)  ·  draft                                         
  [Submit for approval]
 ```
 
+While the design assistant that made a draft of the score settings is replying, the draft is neither saved nor submitted: “Not now: the assistant is still replying to your last message.” Discarding it stays open.
+
 ## 9. Approvals (m2b)
 
 ```
@@ -263,6 +265,16 @@ Approvals     waiting 2
 ```
 
 The person who submitted sees the list without the two buttons.
+
+Approvals and the skill file show the round being decided. A pending round is required. Approve and Return are disabled while a request runs. A refusal says “Your decision wasn’t applied.” The card checks the version itself even if it has left the list. A successful read with no pending version says “This version is no longer awaiting a decision.” If a refusal is known but the read fails, add “We couldn’t refresh the status.” If both the answer and the read are lost, say “We couldn’t confirm your decision or refresh the status. Don’t submit again.” Check status only reads. Unresolved and completed versions offer neither decision.
+
+A refusal on an unchanged round gives the reason (“Your decision wasn’t applied. Not now: …”; a comment is at most 4,000 characters). When the version read back shows who decided, a lost or refused answer says so: the reader's own decision shows as done, and another's reads “Your decision wasn’t applied. Silas Thorvaldsen returned this version on Dec 25, 12:04 PM.” (or “approved”). A recorded decision moves focus to the page's heading (“Approvals” or “Skill files”) unless the reader moved elsewhere, and says “Endorsement rules v3 returned.” or “… approved.”
+
+While reads fail the card says “Your comment is kept.” When the same round is read again, after a failed read or a lost answer, the comment is back in its box.
+
+A new round keeps the card in place, with the current facts and a blank comment. Each earlier unsent note is read only while its round is still visible, and none replaces another. They stay in memory until the reader leaves. Review round 2 (using the actual round number) opens the fresh controls. Score settings must match the displayed version and round. A stale action focuses the notice once unless the reader moved elsewhere. Automatic changes focus it only from inside the active card. Otherwise the active page announces “An approval changed. Review the new round before deciding.” Hidden tabs and unchanged polls stay quiet.
+
+A demo tab checks the account before sending. A switch or lost access covers the old page, clears its open files and drafts, and opens the current account’s start page or sign-in, without a landing notice.
 
 ## 10. Portfolio (m2g)
 

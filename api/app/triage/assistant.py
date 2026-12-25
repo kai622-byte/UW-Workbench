@@ -391,6 +391,15 @@ def _own_settings(db: Session, version: ConfigVersion) -> set[str]:
     }
 
 
+def blockers(db: Session, version: ConfigVersion) -> list[str]:
+    """Why the numbers of a score settings draft cannot be sent or saved now: the
+    conversation that made the draft is being answered, and the reply may change them."""
+    for conversation in _assistants(db, version.organisation_id):
+        if str(version.id) in _own_settings(db, conversation):
+            return chat.blockers(db, conversation)
+    return []
+
+
 def _listed(proposed: Any, key: str, value: str, what: str) -> tuple[dict[str, Any], str | None]:
     """The model's list as a map by `key`, or why not: an entry given twice is refused,
     never merged."""
@@ -469,6 +478,8 @@ def _settings(
             draft = score_settings.create_draft(db, user, values)
     except score_settings.SettingsRefused as exc:
         return {"settings_problem": "; ".join(exc.problems)}
+    except versions.NotADraft as exc:  # submitted or discarded since it was read above
+        return {"settings_problem": str(exc)}
     shown: dict[str, str] = {k: str(v) for k, v in changes.items() if k in score_settings.NUMBERS}
     for key, item in components.items():
         shown[f"component {key}"] = (

@@ -263,9 +263,12 @@ def configure(request, session):
     score = post("triage/settings", owner, expected=201)["waiting"]["version"]
     for item in (version, appetite, score):
         path = "config/versions/" + item["id"]
-        assert post(path + "/submit", owner)["status"] == "submitted"
-        post(path + "/approve", owner, expected=403)
-        assert post(path + "/approve", approver)["status"] == "approved"
+        submitted = post(path + "/submit", owner)
+        assert submitted["status"] == "submitted"
+        [pending] = [row for row in submitted["approvals"] if row["decision"] == "pending"]
+        decision = {"round": pending["round"]}
+        post(path + "/approve", owner, decision, expected=403)
+        assert post(path + "/approve", approver, decision)["status"] == "approved"
     print("Separate approvals for current appetite, score settings and skills passed")
 
 

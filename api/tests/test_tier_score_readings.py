@@ -403,10 +403,12 @@ def test_the_first_settings_of_structure_2_are_replayed_against_kept_scores_then
         for r in db.scalars(select(ReplayResult).where(ReplayResult.run_id == closed.id))
     )
 
-    approval.submit(db, owner, draft, "The first settings of structure 2")
-    with pytest.raises(approval.ApprovalRefused):
-        approval.approve(db, owner, draft)
-    approval.approve(db, person(RoleKey.CONFIGURATION_APPROVER), draft)
+    submitted_round = approval.submit(db, owner, draft, "The first settings of structure 2")
+    with pytest.raises(approval.ApprovalRefused, match="someone else"):
+        approval.approve(db, owner, draft, expected_round=submitted_round.round)
+    approval.approve(
+        db, person(RoleKey.CONFIGURATION_APPROVER), draft, expected_round=submitted_round.round
+    )
     assert run.rescore_all(db, org, person(RoleKey.UNDERWRITING_MANAGER)) > 0
     # Re-scored, each file reads as the replay said it would.
     for result in results:
@@ -953,7 +955,7 @@ def test_a_settings_version_of_the_earlier_structure_submitted_before_is_not_app
     )
     db.flush()
     with pytest.raises(approval.ApprovalRefused, match="earlier structure: edit it"):
-        approval.approve(db, person(RoleKey.CONFIGURATION_APPROVER), earlier)
+        approval.approve(db, person(RoleKey.CONFIGURATION_APPROVER), earlier, expected_round=1)
 
 
 def test_a_malformed_proposal_of_the_assistant_is_a_problem_not_a_failure(

@@ -378,13 +378,13 @@ def test_a_draft_version_changes_nothing_until_approved(
         "changed.xlsx",
     )
     versions.decide_all(db, owner, version, Decision.CONFIRMED)
-    approval.submit(db, owner, version)
+    submitted_round = approval.submit(db, owner, version)
     db.flush()
     triage_actions.move_to_review(db, first, underwriter)
     endorsements.recommend_on_review(db, first)
     assert _selected(db, first)[line] == grid[(industry.key, line)], "submitted is not approved"
 
-    approval.approve(db, approver, version)
+    approval.approve(db, approver, version, expected_round=submitted_round.round)
     db.flush()
     triage_actions.move_to_review(db, second, underwriter)
     endorsements.recommend_on_review(db, second)
@@ -501,8 +501,10 @@ def test_a_recommendation_that_names_no_line_is_not_dropped_silently(
         db, owner, ConfigKind.ENDORSEMENT_RULES, out.getvalue(), "no-line.xlsx"
     )
     versions.decide_all(db, owner, version, Decision.CONFIRMED)
-    approval.submit(db, owner, version)
-    approval.approve(db, person(RoleKey.CONFIGURATION_APPROVER), version)
+    submitted_round = approval.submit(db, owner, version)
+    approval.approve(
+        db, person(RoleKey.CONFIGURATION_APPROVER), version, expected_round=submitted_round.round
+    )
     db.flush()
     triage_actions.move_to_review(db, submission, person(RoleKey.UNDERWRITER))
     endorsements.recommend_on_review(db, submission)

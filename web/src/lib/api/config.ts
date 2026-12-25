@@ -151,10 +151,10 @@ export const configApi = {
     request<Catalogue>(`/config/catalogue${queryString({ ...query, line: query.line ?? "" })}`),
   submitVersion: (id: string, note?: string) =>
     post<VersionDetail>(`/config/versions/${id}/submit`, { note: note || null }),
-  approveVersion: (id: string, comment?: string) =>
-    post<VersionDetail>(`/config/versions/${id}/approve`, { comment: comment || null }),
-  returnVersion: (id: string, comment: string) =>
-    post<VersionDetail>(`/config/versions/${id}/return`, { comment }),
+  approveVersion: (id: string, round: number, comment: string) =>
+    post<VersionDetail>(`/config/versions/${id}/approve`, { round, comment: comment || null }),
+  returnVersion: (id: string, round: number, comment: string) =>
+    post<VersionDetail>(`/config/versions/${id}/return`, { round, comment }),
   waitingForApproval: () => request<VersionDetail[]>("/config/approvals"),
   addedFields: () => request<CustomField[]>("/config/fields"),
   addField: (field: CustomFieldInput) => post<CustomField>("/config/fields", field),

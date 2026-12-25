@@ -74,6 +74,8 @@ class ClearanceStatusOut(BaseModel):
     status: str | None
     lapsed: bool
     revoked: bool
+    # The underwriting manager role's own title, for the words that send a person to one.
+    manager_role: str
     # The day the window opens, while the submission is held as too early.
     opens_on: date | None
     escalated_at: datetime | None
