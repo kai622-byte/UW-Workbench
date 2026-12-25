@@ -220,18 +220,16 @@ class Decision<V extends VersionDetail> extends Component<CardProps<V>, State<V>
       void this.refresh("background");
       return;
     }
-    // A row that left the list and reads as still waiting goes back into the count.
-    if (previous.checking && !this.state.checking && !recovery) {
+    // Read again with nothing to say: after a failed read, or for a row that left the list
+    // but still waits and so goes back into the count.
+    if (!recovery && (previous.recovery?.failed || (previous.checking && !this.state.checking))) {
       this.props.onConfirmed?.(shown);
-      if (!this.moved) this.comment.current?.focus();
+      if (previous.busy && !this.moved) this.comment.current?.focus();
     }
     if (this.state.recovery === previous.recovery) return;
-    // With nothing left to say after a failed read, the comment is back in its box.
-    const restored = !recovery && previous.recovery?.failed;
-    if (restored || (recovery && !recovery.failed)) this.props.onConfirmed?.(shown);
+    if (recovery && !recovery.failed) this.props.onConfirmed?.(shown);
     const live = this.live.current;
     live?.replaceChildren();
-    if (restored && previous.busy && !this.moved) this.comment.current?.focus();
     if (!focus) return;
     if (focus.inside) this.heading.current?.focus();
     else {
@@ -268,7 +266,6 @@ class Decision<V extends VersionDetail> extends Component<CardProps<V>, State<V>
     const round = pending(shown);
     if (this.running || !reviewed || !round) return;
     this.start();
-    const sent = { id: round.id, round: round.round };
     let result: VersionDetail;
     try {
       const decide = action === "approve" ? api.approveVersion : api.returnVersion;
@@ -280,7 +277,7 @@ class Decision<V extends VersionDetail> extends Component<CardProps<V>, State<V>
       if (this.left || !session.current()) return;
       const refused = error instanceof ApiError && error.status < 500 && error.status !== 408;
       await this.refresh(refused ? "refused" : "unconfirmed",
-        { sent, reason: refused ? refusalWords(error, comment) : undefined });
+        { sent: round, reason: refused ? refusalWords(error, comment) : undefined });
       return;
     }
     if (!session.current()) return;
