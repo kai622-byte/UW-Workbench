@@ -12,22 +12,26 @@ from dataclasses import dataclass
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
 from typing import Any, get_args
+from urllib.parse import quote
 
 import pytest
-from app import activity
+from app import activity, storage
 from app.auth.deps import SESSION_HEADER
 from app.clearance import engine, window
 from app.clearance.schemas import ClearanceTab
 from app.config import get_settings
 from app.db import get_db
 from app.enums import ActorType, QueueTab, RoleKey, Stage
+from app.intake.pipeline import next_reference
 from app.main import app
 from app.models import (
     ActivityEvent,
     Broker,
     BrokerOfRecordLetter,
     ClearanceFinding,
+    EmailSubmission,
     Event,
+    InboundEmail,
     Role,
     Submission,
     User,
@@ -397,7 +401,6 @@ CASES = {"blocked": blocked_case, "lapsed": lapsed_case, "cleared": cleared_case
 # Entries that in all three cases could only be about the hidden submission.
 ABOUT_ANOTHER = {
     "clearance.reply_after_lapse",
-    "submission.renewal_marked",
     "clearance.flag_raised",
     "clearance.flag_resolved",
     "clearance.flag_withdrawn",
@@ -471,7 +474,12 @@ def test_a_limited_person_receives_nothing_from_a_hidden_submission(
                 leaks += [
                     f"{role}: {address}: {entry['action']} {entry['summary']!r}"
                     for entry in response.json()
-                    if entry["action"] in ABOUT_ANOTHER or entry["summary"] == "Clearance recorded"
+                    if entry["action"] in ABOUT_ANOTHER
+                    or entry["summary"] == "Clearance recorded"
+                    or (
+                        entry["action"] == "submission.renewal_marked"
+                        and (entry["summary"], entry["details"]) != ("Marked as a renewal", {})
+                    )
                 ]
             if address.endswith("/events"):
                 leaks += [
@@ -762,11 +770,16 @@ def test_entries_about_submissions_they_can_open_stay(
     headers = through_gateway(client, monkeypatch, db, reader)
     for file_id, entries in before.items():
         assert told(activity_of(client, headers, file_id)) == [
-            entry for entry in entries if entry[0] != "clearance.not_yet_known"
+            (action, "Marked as a renewal", {})
+            if action == "submission.renewal_marked"
+            else (action, summary, details)
+            for action, summary, details in entries
+            if action != "clearance.not_yet_known"
         ], file_id
+    mark: tuple[str, str, Any] = ("submission.renewal_marked", "Marked as a renewal", {})
     for file_id in left_out:
         entries = activity_of(client, headers, file_id)
-        assert told(entries) == [], file_id
+        assert [entry for entry in told(entries) if entry != mark] == [], file_id
         assert hidden_policy.reference not in str(entries)
     for file_id in (replaced.id, newer.id):
         [letter] = letters_of(client, headers, file_id)
@@ -895,3 +908,257 @@ def test_choices_and_counts_do_not_change(
     }
     assert len(page["items"]) == 2
     assert read(client, headers, "/clearance/waiting-count") == 2
+
+
+# -- searching -------------------------------------------------------------------------
+
+
+def _near_match(db: Session, book: Book, reader: User) -> tuple[Submission, Submission]:
+    """The reader's submission, flagged against a hidden one of an insured with the same
+    tax ID and a name one letter apart."""
+    token, number = uuid.uuid4().hex[:6], tax_id()
+    theirs = new_broker(db, book)
+    hidden = book.submission(
+        book.insured(f"Ironvale Heating {token} Inc.", number),
+        broker=theirs,
+        received=NOW - timedelta(days=30),
+    )
+    mine = book.submission(book.insured(f"Ironvail Heating {token} Inc", number))
+    mine.assigned_underwriter_id = reader.id
+    engine.run(db, mine, today=DAY)
+    db.flush()
+    return mine, hidden
+
+
+def test_a_search_says_nothing_about_a_hidden_submission(
+    client: TestClient, db: Session, book: Book, on_day: Any, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    reader = person(db, book, RoleKey.UNDERWRITER)
+    waiting, resolved = _near_match(db, book, reader), _near_match(db, book, reader)
+    manager = acting(client, seeded(db, "Constance"))
+    resolve(client, manager, resolved[0].id, "same_insured", "Same tax ID")
+
+    def searched(headers: Headers, tab: str, q: str) -> tuple[Any, Any]:
+        page = read(client, headers, f"/clearance?tab={tab}&page_size=100&q={quote(q)}")
+        return page["items"], {t["key"]: t["count"] for t in page["tabs"]}
+
+    def rows_of(headers: Headers, tab: str, q: str) -> set[str]:
+        return {row["submission"]["id"] for row in searched(headers, tab, q)[0]}
+
+    pairs = {"waiting": waiting, "resolved": resolved}
+    # A manager finds each flag by either side.
+    for tab, (mine, hidden) in pairs.items():
+        for q in (mine.reference, hidden.reference, hidden.insured.legal_name):
+            assert str(mine.id) in rows_of(manager, tab, q), (tab, q)
+    manager_reads = {
+        (tab, q): searched(manager, tab, q)
+        for tab, pair in pairs.items()
+        for q in (pair[1].reference, pair[1].insured.legal_name)
+    }
+
+    headers = through_gateway(client, monkeypatch, db, reader)
+    own = [mine.reference for mine, _ in pairs.values()]
+    nothing = {tab: searched(headers, tab, "zz-matches-nothing") for tab in get_args(ClearanceTab)}
+    assert all(not rows for rows, _ in nothing.values())
+    for _, hidden in pairs.values():
+        # As much of the reference as tells it apart from the reader's own.
+        start = next(
+            hidden.reference[:n]
+            for n in range(1, len(hidden.reference) + 1)
+            if not any(r.startswith(hidden.reference[:n]) for r in own)
+        )
+        broker = db.get_one(Broker, hidden.broker_id)
+        secrets = (
+            start,
+            hidden.reference,
+            hidden.insured.legal_name,
+            "Ironvale",
+            broker.name,
+            str(hidden.id),
+            str(broker.id),
+        )
+        for tab in get_args(ClearanceTab):
+            for secret in secrets:
+                assert searched(headers, tab, secret) == nothing[tab], (tab, secret)
+    # Their own is still found, by reference and by their insured's name.
+    for tab, (mine, _) in pairs.items():
+        for q in (mine.reference, mine.insured.legal_name, "Ironvail"):
+            assert str(mine.id) in rows_of(headers, tab, q), (tab, q)
+    # A manager's search is as it was.
+    manager = through_gateway(client, monkeypatch, db, seeded(db, "Constance"))
+    for (tab, q), before in manager_reads.items():
+        assert searched(manager, tab, q) == before, (tab, q)
+
+
+# -- a reference given out again -------------------------------------------------------
+
+
+def _opened_by_email(db: Session, book: Book, submission: Submission) -> InboundEmail:
+    """The stored email that opened the submission, for the delete route to remove."""
+    key = f"{book.org.id}/inbound/{uuid.uuid4()}.eml"
+    storage.get_store().put(key, b"x", "message/rfc822")
+    email = InboundEmail(
+        organisation_id=book.org.id,
+        storage_key=key,
+        sha256=uuid.uuid4().hex * 2,
+        sender="broker@brokers.example",
+        recipient="submissions@carrier.example",
+        subject="New submission",
+        body="",
+        source="upload",
+        size_bytes=1,
+        kind="new_submission",
+        received_at=submission.received_at,
+        status="processed",
+        attention=[],
+    )
+    db.add(email)
+    db.flush()
+    db.add(
+        EmailSubmission(
+            organisation_id=book.org.id,
+            inbound_email_id=email.id,
+            submission_id=submission.id,
+            role="origin",
+        )
+    )
+    db.flush()
+    db.refresh(email)
+    return email
+
+
+def test_an_old_entry_stays_hidden_when_its_reference_is_given_out_again(
+    client: TestClient, db: Session, book: Book, on_day: Any, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    reader = person(db, book, RoleKey.UNDERWRITER)
+    theirs = new_broker(db, book)
+    insured = book.insured(_unique("Marlow Tile"), tax_id())
+    mine = book.submission(insured)
+    mine.reference = next_reference(db, book.org.id, NOW.year)
+    mine.assigned_underwriter_id = reader.id
+    db.flush()
+    # Numbered after the reader's, received before it, so the flag goes on the reader's.
+    hidden = book.submission(insured, broker=theirs, received=NOW - timedelta(days=2))
+    reference = hidden.reference = next_reference(db, book.org.id, NOW.year)
+    email = _opened_by_email(db, book, hidden)
+    engine.run(db, mine, today=DAY)
+    assert len(_open(db, mine)) == 1
+
+    manager = acting(client, seeded(db, "Constance"))
+    answer = client.post(
+        f"/api/submissions/{hidden.id}/withdraw", headers=manager, json={"reason": "Withdrawn"}
+    )
+    assert answer.status_code == 200, answer.text
+    engine.run(db, mine, today=DAY)
+    assert _open(db, mine) == []
+    answer = client.post(
+        f"/api/intake/emails/{email.id}/delete", headers=manager, json={"reason": "Wrong email"}
+    )
+    assert answer.status_code == 200, answer.text
+    db.expire_all()
+    # The number is free again, and the next submission, of the same broker, takes it.
+    later = book.submission(book.insured(_unique("Unrelated Orchard"), tax_id()), broker=theirs)
+    later.reference = next_reference(db, book.org.id, NOW.year)
+    assert later.reference == reference
+    # Taken in after those entries: inside one test transaction every row is given the
+    # same time, so it is set here.
+    later.created_at = datetime.now(UTC)
+    later.assigned_underwriter_id = reader.id
+    db.flush()
+
+    def about_flags() -> list[str]:
+        return [
+            e["action"]
+            for e in activity_of(client, manager, mine.id)
+            if e["action"].startswith("clearance.flag_")
+        ]
+
+    assert sorted(about_flags()) == ["clearance.flag_raised", "clearance.flag_withdrawn"]
+    broker = book.brokers[theirs].name
+    headers = through_gateway(client, monkeypatch, db, reader)
+    assert client.get(f"/api/submissions/{later.id}", headers=headers).status_code == 200
+    entries = activity_of(client, headers, mine.id)
+    assert [e["action"] for e in entries if e["action"].startswith("clearance.flag_")] == []
+    assert broker not in str(entries)
+    give_role(db, reader, RoleKey.PRICING_ACTUARY)
+    events = read(client, headers, f"/submissions/{mine.id}/events")
+    assert [e["kind"] for e in events if e["kind"].startswith("clearance_flag")] == []
+
+
+def test_an_entry_naming_a_policy_taken_in_after_it_is_not_sent(
+    client: TestClient, db: Session, book: Book, on_day: Any, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    reader = person(db, book, RoleKey.UNDERWRITER)
+    insured, policy = _expiring(book)
+    other = book.submission(insured, received=NOW - timedelta(days=1))
+    mine = book.submission(insured, broker=1)
+    engine.run(db, mine, today=DAY)
+    for file in (policy, other, mine):
+        file.assigned_underwriter_id = reader.id
+    db.flush()
+
+    def resting_on_the_policy() -> list[str]:
+        return [
+            e["action"]
+            for e in activity_of(client, headers, mine.id)
+            if (e["details"].get("basis") or {}).get("incumbent_policy") == policy.reference
+        ]
+
+    headers = through_gateway(client, monkeypatch, db, reader)
+    assert resting_on_the_policy()
+    # An incumbent is bound and cannot be deleted through the app; a later submission
+    # holding its number is made by hand.
+    policy.created_at = datetime.now(UTC)
+    db.flush()
+    assert resting_on_the_policy() == []
+
+
+# -- a renewal mark ----------------------------------------------------------------------
+
+
+def test_a_renewal_mark_reads_the_same_whatever_it_names(
+    client: TestClient, db: Session, book: Book, on_day: Any, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    reader = person(db, book, RoleKey.UNDERWRITER)
+    marks = acting(client, person(db, book, RoleKey.UNDERWRITING_ASSISTANT))
+
+    def mark(file: Submission, is_renewal: bool, reason: str, of: Submission | None = None) -> None:
+        body: dict[str, Any] = {"is_renewal": is_renewal, "reason": reason}
+        if of is not None:
+            body["renewal_of_submission_id"] = str(of.id)
+        answer = client.put(f"/api/submissions/{file.id}/renewal", headers=marks, json=body)
+        assert answer.status_code == 200, answer.text
+
+    # Never named: there is no earlier submission to renew.
+    unnamed = book.submission(book.insured(_unique("Pellow Marine")))
+    engine.run(db, unnamed, today=DAY)
+    mark(unnamed, True, "Renews SUB-2025-00001 from Zyxwell")
+    # Named by the system and then by a person: one the reader can open, one they cannot.
+    renewing = []
+    for _ in range(2):
+        policy, file = _renewal_pair(book)
+        engine.run(db, file, today=DAY)
+        assert file.renewal_of_submission_id == policy.id
+        mark(file, False, "Not the same risk")
+        mark(file, True, f"It renews {policy.reference} after all", policy)
+        renewing.append((policy, file))
+    opened = renewing[0][0]
+    for file in (opened, unnamed, renewing[0][1], renewing[1][1]):
+        file.assigned_underwriter_id = reader.id
+    db.flush()
+    files = (unnamed, renewing[0][1], renewing[1][1])
+
+    def marked(headers: Headers, file: Submission) -> list[dict[str, Any]]:
+        return [
+            entry
+            for entry in activity_of(client, headers, file.id)
+            if entry["action"] == "submission.renewal_marked"
+        ]
+
+    before = {f.id: marked(marks, f) for f in files}
+    assert [len(before[f.id]) for f in files] == [1, 2, 2]
+    headers = through_gateway(client, monkeypatch, db, reader)
+    for file in files:
+        assert marked(headers, file) == [
+            {**entry, "summary": "Marked as a renewal", "details": {}} for entry in before[file.id]
+        ]

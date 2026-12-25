@@ -521,19 +521,21 @@ def submission_detail(db: Session, user: User, submission: Submission) -> Submis
     )
 
 
-# Entries whose stored words can name another broker's submission, or a file of theirs.
+# Entries whose stored words can name another broker's submission, or a file of theirs: a
+# typed reason among them, which a person may use to name the submission renewed.
 _FIXED_WORDS = {
     "clearance.letter_recorded": "Broker of record letter recorded",
     "clearance.letter_rescinded": "Broker of record letter rescinded",
+    "submission.renewal_marked": "Marked as a renewal",
     "submission.renewal_cleared": "Renewal mark cleared",
 }
 
 
 def _without_reasons(entry: ActivityEventOut) -> ActivityEventOut:
     """What a limited person is told of a block, a clearing, a letter recorded or rescinded
-    and a renewal mark removed: that it happened. The reason and the stored words can name
-    a submission they cannot open, so every such entry reads this way, whether or not one
-    is involved, and only the details listed here are copied."""
+    and a renewal mark set or removed: that it happened. The reason and the stored words
+    can name a submission they cannot open, so every such entry reads this way, whether or
+    not one is involved, and only the details listed here are copied."""
     details = entry.details
     to_stage = details.get("to_stage") if entry.action == "submission.stage_changed" else None
     changes: dict[str, Any]
