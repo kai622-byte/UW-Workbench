@@ -1,0 +1,782 @@
+"""What a person limited to their own submissions is told about a submission they cannot
+open: nothing, at any address that could carry it. An installation limits every role but
+the underwriting manager and the CUO; the local app limits nobody, so these tests sign the
+reader in through the gateway.
+
+A request through the gateway limits the database session the tests share, and it stays
+limited: set everything up, and read as anyone else, before the limited person signs in."""
+
+from __future__ import annotations
+
+import sys
+import uuid
+from collections.abc import Sequence
+from dataclasses import dataclass
+from datetime import UTC, datetime, timedelta
+from pathlib import Path
+from typing import Any
+
+import pytest
+from app import activity
+from app.auth.deps import SESSION_HEADER
+from app.clearance import engine, window
+from app.config import get_settings
+from app.enums import ActorType, RoleKey, Stage
+from app.models import (
+    ActivityEvent,
+    Broker,
+    BrokerOfRecordLetter,
+    ClearanceFinding,
+    Event,
+    Role,
+    Submission,
+    User,
+    UserRole,
+)
+from app.seed import EMAIL_DOMAIN
+from fastapi.testclient import TestClient
+from sqlalchemy import delete, select
+from sqlalchemy.orm import Session
+
+sys.path.insert(0, str(Path(__file__).parent))
+from test_clearance import (
+    DAY,
+    NOW,
+    Book,
+    _expiring,
+    _letter_document,
+    _open,
+    _pair,
+    _record,
+    _renewal_pair,
+    _unique,
+    _wholesale,
+)
+from test_clearance import book as book
+from test_clearance import on_day as on_day
+
+Headers = dict[str, str]
+
+
+# -- the people ------------------------------------------------------------------------
+
+
+def give_role(db: Session, user: User, key: RoleKey) -> None:
+    """Make `key` the person's one role."""
+    role = db.scalars(
+        select(Role).where(Role.organisation_id == user.organisation_id, Role.key == key)
+    ).one()
+    db.execute(delete(UserRole).where(UserRole.user_id == user.id))
+    db.add(UserRole(organisation_id=user.organisation_id, user_id=user.id, role_id=role.id))
+    db.flush()
+    db.expire(user, ["roles"])
+
+
+def person(db: Session, book: Book, key: RoleKey) -> User:
+    """A new account with one role and a name found nowhere else."""
+    token = uuid.uuid4().hex[:8]
+    user = User(
+        organisation_id=book.org.id,
+        email=f"quenby.{token}@{EMAIL_DOMAIN}",
+        name=f"Quenby {token}",
+        is_active=True,
+    )
+    db.add(user)
+    db.flush()
+    give_role(db, user, key)
+    return user
+
+
+def seeded(db: Session, first_name: str) -> User:
+    return db.scalars(select(User).where(User.name.startswith(first_name))).one()
+
+
+def acting(client: TestClient, user: User) -> Headers:
+    """Sign in to the local app, which limits nobody: for setting a case up."""
+    response = client.post("/api/auth/dev-login", json={"email": user.email})
+    assert response.status_code == 200, response.text
+    return {SESSION_HEADER: response.json()["access_token"]}
+
+
+def through_gateway(
+    client: TestClient, monkeypatch: pytest.MonkeyPatch, db: Session, user_id: uuid.UUID
+) -> Headers:
+    """Sign a person in as an installation does, so that the app limits what they may read."""
+    user = db.get_one(User, user_id)
+    tenant, object_id = str(uuid.uuid4()), str(uuid.uuid4())
+    user.external_subject = f"{tenant}:{object_id}"
+    db.flush()
+    settings = get_settings()
+    monkeypatch.setattr(settings, "auth_mode", "gateway")
+    monkeypatch.setattr(settings, "installed_org", str(user.organisation_id))
+    monkeypatch.setattr(settings, "installed_tenant", tenant)
+    headers = {"X-Workbench-Tenant": tenant, "X-Workbench-Object": object_id}
+    session = client.post("/api/auth/session", headers=headers)
+    assert session.status_code == 200, session.text
+    return {**headers, SESSION_HEADER: session.json()["access_token"]}
+
+
+# -- the requests ----------------------------------------------------------------------
+
+
+def read(client: TestClient, headers: Headers, path: str) -> Any:
+    response = client.get(f"/api{path}", headers=headers)
+    assert response.status_code == 200, f"{path}: {response.text}"
+    return response.json()
+
+
+def activity_of(client: TestClient, headers: Headers, file_id: uuid.UUID) -> list[Any]:
+    entries: list[Any] = read(client, headers, f"/submissions/{file_id}/activity")
+    return entries
+
+
+def told(entries: Sequence[Any]) -> list[tuple[str, str, Any]]:
+    """What the clearance and renewal entries of an activity list say."""
+    return [
+        (e["action"], e["summary"], e["details"])
+        for e in entries
+        if e["action"].startswith("clearance.") or e["action"] == "submission.renewal_marked"
+    ]
+
+
+def letters_of(client: TestClient, headers: Headers, file_id: uuid.UUID) -> list[Any]:
+    letters: list[Any] = read(client, headers, f"/submissions/{file_id}/clearance")["letters"]
+    return letters
+
+
+def cleared_today(client: TestClient, headers: Headers) -> dict[str, Any]:
+    """The rows of the Cleared today tab, by submission."""
+    page = read(client, headers, "/clearance?tab=cleared_today&page_size=100")
+    return {row["submission"]["id"]: row for row in page["items"]}
+
+
+def resolve(
+    client: TestClient,
+    headers: Headers,
+    file_id: uuid.UUID,
+    resolution: str,
+    reason: str,
+    other_id: uuid.UUID | None = None,
+) -> None:
+    """Resolve the file's one open flag, or the one about `other_id`."""
+    found = read(client, headers, f"/submissions/{file_id}/clearance")["findings"]
+    [flag] = [
+        f["finding"]
+        for f in found
+        if f["finding"]["status"] == "open"
+        and (other_id is None or f["finding"]["other_submission_id"] == str(other_id))
+    ]
+    response = client.post(
+        f"/api/submissions/{file_id}/clearance/{flag['id']}/resolve",
+        headers=headers,
+        json={"resolution": resolution, "reason": reason},
+    )
+    assert response.status_code == 200, response.text
+
+
+def new_broker(db: Session, book: Book) -> int:
+    """A broker no other submission has; its place in `book.brokers`."""
+    broker = Broker(
+        organisation_id=book.org.id,
+        name=f"Zyxwell {uuid.uuid4().hex[:8]} Brokerage",
+        appointed=True,
+        street="1 Test Row",
+        city="Testville",
+        state="GA",
+        postal_code="30001",
+    )
+    db.add(broker)
+    db.flush()
+    book.brokers.append(broker)
+    return len(book.brokers) - 1
+
+
+def tax_id() -> str:
+    return f"00-{uuid.uuid4().int % 10**7:07d}"
+
+
+# -- a hidden submission, in three ways --------------------------------------------------
+
+
+@dataclass
+class Case:
+    file_id: uuid.UUID  # the reader's own submission
+    hidden_id: uuid.UUID  # the one they cannot open
+    # What only the hidden submission, a typed reason or the person who decided may say.
+    secrets: tuple[str, ...]
+
+
+def blocked_case(client: TestClient, db: Session, book: Book, reader: User) -> Case:
+    """Another submission proceeds, by a person's choice."""
+    token = uuid.uuid4().hex[:8]
+    decider = person(db, book, RoleKey.UNDERWRITING_ASSISTANT)
+    theirs = new_broker(db, book)
+    insured = book.insured(_unique("Marlow Tile"), tax_id())
+    hidden = book.submission(
+        insured, broker=theirs, received=NOW - timedelta(days=2), stage=Stage.CLEARED
+    )
+    hidden.cleared_until = DAY + timedelta(days=30)
+    mine = book.submission(insured)
+    mine.assigned_underwriter_id = reader.id
+    engine.run(db, mine, today=DAY)
+    resolve(client, acting(client, decider), mine.id, "the_other_proceeds", f"BLOCK-{token}")
+    assert mine.stage == Stage.BLOCKED
+    broker = book.brokers[theirs]
+    return Case(
+        mine.id,
+        hidden.id,
+        (
+            hidden.reference,
+            str(hidden.id),
+            broker.name,
+            str(broker.id),
+            f"BLOCK-{token}",
+            decider.name,
+            str(decider.id),
+        ),
+    )
+
+
+def lapsed_case(client: TestClient, db: Session, book: Book, reader: User) -> Case:
+    """A late reply while the hidden submission holds the insured, a letter recorded and
+    rejected on it, and the reader's own letter replacing its broker, rescinded by a
+    document filed on it."""
+    token = uuid.uuid4().hex[:8]
+    decider = person(db, book, RoleKey.UNDERWRITING_ASSISTANT)
+    clerk = person(db, book, RoleKey.UNDERWRITING_ASSISTANT)
+    theirs = new_broker(db, book)
+    broker = book.brokers[theirs]
+    insured = book.insured(_unique("Canal Tile"), tax_id())
+    mine = book.submission(insured, received=NOW - timedelta(days=5), stage=Stage.CLEARED)
+    mine.cleared_until = DAY - timedelta(days=1)
+    mine.assigned_underwriter_id = reader.id
+    hidden = book.submission(insured, broker=theirs, stage=Stage.CLEARED)
+    hidden.cleared_until = DAY + timedelta(days=1)
+    db.flush()
+    window.on_reply(db, mine, DAY)
+
+    decides, records = acting(client, decider), acting(client, clerk)
+    theirs_letter = _letter_document(book, hidden, datetime(2026, 11, 17, 15, 0, tzinfo=UTC))
+    answer = _record(
+        client,
+        decides,
+        hidden,
+        theirs_letter,
+        signed_by=f"SIGNER-{token}",
+        from_broker_id=str(book.brokers[0].id),
+    )
+    assert answer.status_code == 200, answer.text
+    [letter] = letters_of(client, decides, hidden.id)
+    answer = client.post(
+        f"/api/submissions/{hidden.id}/clearance/letters/{letter['id']}/reject",
+        headers=decides,
+        json={"reason": f"REJECT-{token}"},
+    )
+    assert answer.status_code == 200, answer.text
+
+    own = _letter_document(book, mine, datetime(2026, 11, 18, 15, 0, tzinfo=UTC))
+    answer = _record(client, records, mine, own, from_broker_id=str(broker.id))
+    assert answer.status_code == 200, answer.text
+    [pending] = [x for x in letters_of(client, records, mine.id) if x["status"] == "pending"]
+    rescinding = _letter_document(book, hidden, datetime(2026, 11, 19, 9, 0, tzinfo=UTC))
+    rescinding.filename = f"HIDDEN-{token}.pdf"
+    db.flush()
+    answer = client.post(
+        f"/api/submissions/{mine.id}/clearance/letters/{pending['id']}/rescind",
+        headers=records,
+        json={"document_id": str(rescinding.id), "received_on": "2026-11-19"},
+    )
+    assert answer.status_code == 200, answer.text
+    return Case(
+        mine.id,
+        hidden.id,
+        (
+            hidden.reference,
+            str(hidden.id),
+            broker.name,
+            str(broker.id),
+            f"SIGNER-{token}",
+            f"REJECT-{token}",
+            f"HIDDEN-{token}.pdf",
+            decider.name,
+        ),
+    )
+
+
+def cleared_case(client: TestClient, db: Session, book: Book, reader: User) -> Case:
+    """One person carries on past the hidden submission; another clears without the
+    minimum, marks a renewal of it, removes the mark and sets it again."""
+    token = uuid.uuid4().hex[:8]
+    decider = person(db, book, RoleKey.UNDERWRITING_ASSISTANT)
+    clerk = person(db, book, RoleKey.UNDERWRITING_ASSISTANT)
+    theirs = new_broker(db, book)
+    insured = book.insured(_unique("Quill Freight"), tax_id(), address=False)
+    hidden = book.submission(
+        insured, broker=theirs, received=NOW - timedelta(days=30), stage=Stage.CLEARED
+    )
+    hidden.cleared_until = DAY + timedelta(days=30)
+    mine = book.submission(insured)
+    mine.assigned_underwriter_id = reader.id
+    engine.run(db, mine, today=DAY)
+    resolve(client, acting(client, decider), mine.id, "carry_on", f"CARRY-{token}")
+
+    clears = acting(client, clerk)
+    answer = client.post(
+        f"/api/submissions/{mine.id}/clearance/clear-without-minimum",
+        headers=clears,
+        json={"reason": f"MINIMUM-{token}"},
+    )
+    assert answer.status_code == 200, answer.text
+    for is_renewal, reason in ((True, "MARK"), (False, "UNMARK"), (True, "AGAIN")):
+        body: dict[str, Any] = {"is_renewal": is_renewal, "reason": f"{reason}-{token}"}
+        if is_renewal:
+            body["renewal_of_submission_id"] = str(hidden.id)
+        answer = client.put(f"/api/submissions/{mine.id}/renewal", headers=clears, json=body)
+        assert answer.status_code == 200, answer.text
+    broker = book.brokers[theirs]
+    return Case(
+        mine.id,
+        hidden.id,
+        (
+            hidden.reference,
+            str(hidden.id),
+            broker.name,
+            str(broker.id),
+            f"CARRY-{token}",
+            f"MINIMUM-{token}",
+            f"MARK-{token}",
+            f"UNMARK-{token}",
+            f"AGAIN-{token}",
+            decider.name,
+            str(decider.id),
+        ),
+    )
+
+
+CASES = {"blocked": blocked_case, "lapsed": lapsed_case, "cleared": cleared_case}
+
+
+# -- a block ---------------------------------------------------------------------------
+
+
+def _block(
+    client: TestClient, db: Session, book: Book, decides: Headers, way: str
+) -> tuple[Submission, Submission]:
+    """A submission blocked by a person in one of the four ways, and the one it lost to."""
+    if way == "second_wholesaler":
+        _, _, retail, _ = _wholesale(book)
+        insured = book.insured(_unique("Tolland Ironworks"), tax_id())
+        first = book.submission(insured, broker=5)
+        mine = book.submission(insured, broker=6, received=NOW + timedelta(hours=1))
+        first.retail_broker_id = mine.retail_broker_id = retail.id
+        db.flush()
+        engine.run(db, mine, today=DAY)
+        resolve(client, decides, mine.id, "blocked_as_duplicate", "Same retailer")
+        return mine, first
+    insured = book.insured(_unique("Corriemoor Foods"), tax_id())
+    first = book.submission(insured, received=NOW - timedelta(days=2))
+    later = book.submission(insured, broker=0 if way == "duplicate" else 1)
+    engine.run(db, later, today=DAY)
+    if way == "this_one_proceeds":
+        resolve(client, decides, later.id, way, "The later one was appointed")
+        return first, later
+    choice = "blocked_as_duplicate" if way == "duplicate" else way
+    resolve(client, decides, later.id, choice, "Already on file")
+    return later, first
+
+
+def test_every_block_reads_the_same(
+    client: TestClient, db: Session, book: Book, on_day: Any, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    reader = person(db, book, RoleKey.UNDERWRITER)
+    decides = acting(client, person(db, book, RoleKey.UNDERWRITING_ASSISTANT))
+    blocked: list[uuid.UUID] = []
+    for way in ("duplicate", "second_wholesaler", "the_other_proceeds", "this_one_proceeds"):
+        for other_opens in (False, True):
+            mine, other = _block(client, db, book, decides, way)
+            assert mine.stage == Stage.BLOCKED, way
+            mine.assigned_underwriter_id = reader.id
+            if other_opens:
+                other.assigned_underwriter_id = reader.id
+            blocked.append(mine.id)
+    db.flush()
+    reader_id = reader.id
+    db.expunge_all()
+
+    headers = through_gateway(client, monkeypatch, db, reader_id)
+    entries = []
+    for file_id in blocked:
+        [entry] = [
+            e
+            for e in activity_of(client, headers, file_id)
+            if e["details"].get("to_stage") == "blocked"
+        ]
+        entries.append(
+            {k: entry[k] for k in ("actor_type", "actor_name", "action", "summary", "details")}
+        )
+    assert entries == [
+        {
+            "actor_type": "system",
+            "actor_name": "Clearance",
+            "action": "submission.stage_changed",
+            "summary": "Moved to blocked at clearance",
+            "details": {"from_stage": "extracted", "to_stage": "blocked"},
+        }
+    ] * len(blocked)
+
+
+# -- a clearing ------------------------------------------------------------------------
+
+
+def test_a_clearing_says_who_and_never_why(
+    client: TestClient, db: Session, book: Book, on_day: Any, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    reader = person(db, book, RoleKey.UNDERWRITER)
+    assistant = person(db, book, RoleKey.UNDERWRITING_ASSISTANT)
+    decides = acting(client, assistant)
+
+    # Cleared after a flag a person resolved, with nothing hidden from the reader.
+    first, flagged = _pair(book, "competing_broker")
+    resolve(client, decides, flagged.id, "carry_on", "Both brokers written to")
+    # Cleared without the minimum.
+    bare = book.submission(book.insured(_unique("Bare Orchard"), address=False))
+    engine.run(db, bare, today=DAY)
+    answer = client.post(
+        f"/api/submissions/{bare.id}/clearance/clear-without-minimum",
+        headers=decides,
+        json={"reason": "Address to follow"},
+    )
+    assert answer.status_code == 200, answer.text
+    # Cleared by the system, with nothing to flag.
+    clean = book.submission(book.insured(_unique("Plain Mill")))
+    engine.run(db, clean, today=DAY)
+    for file in (first, flagged, bare, clean):
+        file.assigned_underwriter_id = reader.id
+    db.flush()
+    files = (flagged.id, bare.id, clean.id)
+
+    manager = acting(client, seeded(db, "Constance"))
+    before = {f: activity_of(client, manager, f) for f in files}
+    rows_before = cleared_today(client, manager)
+    assert [rows_before[str(f)]["how"] for f in files] == [
+        "1 flag resolved by a person",
+        "without the minimum: Address to follow",
+        "nothing to flag",
+    ]
+
+    reader_id = reader.id
+    db.expunge_all()
+    headers = through_gateway(client, monkeypatch, db, reader_id)
+    for file_id in files:
+        entries = activity_of(client, headers, file_id)
+        [was] = [e for e in before[file_id] if e["details"].get("to_stage") == "cleared"]
+        [now] = [e for e in entries if e["details"].get("to_stage") == "cleared"]
+        assert now == {
+            **was,
+            "summary": "Moved to cleared",
+            "details": {"from_stage": "extracted", "to_stage": "cleared"},
+        }
+    [was] = [e for e in before[bare.id] if e["action"] == "clearance.cleared_without_minimum"]
+    entries = activity_of(client, headers, bare.id)
+    [now] = [e for e in entries if e["action"] == "clearance.cleared_without_minimum"]
+    assert was["summary"] == ("Cleared without the minimum (no mailing address): Address to follow")
+    assert now == {
+        **was,
+        "summary": "Cleared without the minimum (no mailing address)",
+        "details": {"missing": ["mailing address"]},
+    }
+    assert now["actor_name"] == assistant.name
+
+    rows = cleared_today(client, headers)
+    for file_id in files:
+        was_row, row = rows_before[str(file_id)], rows[str(file_id)]
+        assert row["how"] is None
+        assert (row["cleared_by"], row["cleared_at"]) == (
+            was_row["cleared_by"],
+            was_row["cleared_at"],
+        )
+
+
+# -- what stays ------------------------------------------------------------------------
+
+
+def test_entries_about_submissions_they_can_open_stay(
+    client: TestClient, db: Session, book: Book, on_day: Any, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    reader = person(db, book, RoleKey.UNDERWRITER)
+    decides = acting(client, person(db, book, RoleKey.UNDERWRITING_ASSISTANT))
+    opens: list[Submission] = []  # everything here is the reader's, unless said otherwise
+
+    # A flag raised and then resolved.
+    first, flagged = _pair(book, "competing_broker")
+    resolve(client, decides, flagged.id, "carry_on", "Both brokers written to")
+    # A flag withdrawn, its row gone, and a renewal mark that links to nothing.
+    gone, kept = _pair(book, "competing_broker")
+    gone.stage = Stage.WITHDRAWN
+    engine.run(db, kept, today=DAY)
+    assert kept.stage == Stage.CLEARED
+    answer = client.put(
+        f"/api/submissions/{kept.id}/renewal",
+        headers=decides,
+        json={"is_renewal": True, "reason": "Independent renewal"},
+    )
+    assert answer.status_code == 200, answer.text
+    assert answer.json()["renewal_of_submission_id"] is None
+    # A late reply while another broker holds the insured.
+    insured = book.insured(_unique("Canal Tile"), tax_id())
+    lapsed = book.submission(insured, received=NOW - timedelta(days=5), stage=Stage.CLEARED)
+    lapsed.cleared_until = DAY - timedelta(days=1)
+    holder = book.submission(insured, broker=1, stage=Stage.CLEARED)
+    holder.cleared_until = DAY + timedelta(days=1)
+    db.flush()
+    window.on_reply(db, lapsed, DAY)
+    # A renewal mark that names the earlier submission.
+    policy, renewing = _renewal_pair(book)
+    engine.run(db, renewing, today=DAY)
+    assert renewing.renewal_of_submission_id == policy.id
+    # Held as too early, then dated inside the window: the flag is withdrawn.
+    early = book.submission(
+        book.insured(_unique("Fennick Ropeworks")), effective=DAY + timedelta(days=120)
+    )
+    engine.run(db, early, today=DAY)
+    early.effective_date = DAY + timedelta(days=30)
+    engine.run(db, early, today=DAY)
+    assert _open(db, early) == []
+
+    # A near match: its address corrected, which rewrites the flag, then no longer alike.
+    name, number = f"Ironvale Heating and Air {uuid.uuid4().hex[:6]}", tax_id()
+    known = book.submission(book.insured(f"{name} Inc.", number), received=NOW - timedelta(days=30))
+    similar = book.insured(f"{name.replace('Ironvale', 'Ironvail')} Inc", number)
+    near = book.submission(similar, lines=("property",))
+    engine.run(db, near, today=DAY)
+    similar.street = "9 Corrected Road"
+    engine.run(db, near, today=DAY)
+    [flag] = _open(db, near)
+    assert flag.basis["this"]["street"] == "9 Corrected Road"
+    similar.legal_name, similar.tax_id = _unique("Bellmont Cartage"), tax_id()
+    engine.run(db, near, today=DAY)
+    assert _open(db, near) == []
+    # The same insured, recorded by the system, and one a person confirmed.
+    name, number = _unique("Mossbank Rentals"), tax_id()
+    twin = book.submission(book.insured(name, number), received=NOW - timedelta(days=30))
+    matched = book.submission(book.insured(name, number))
+    engine.run(db, matched, today=DAY)
+    name, number = f"Ashcombe Looms {uuid.uuid4().hex[:6]}", tax_id()
+    original = book.submission(
+        book.insured(f"{name} Holdings Inc.", number), received=NOW - timedelta(days=30)
+    )
+    confirmed = book.submission(book.insured(f"{name} Holding Inc", number))
+    engine.run(db, confirmed, today=DAY)
+    resolve(client, decides, confirmed.id, "same_insured", "Same tax ID")
+
+    # A letter on the newer broker's submission, read from the one whose broker it replaces.
+    insured = book.insured(_unique("Larchmere Mills"), tax_id())
+    replaced = book.submission(insured, received=NOW - timedelta(days=2))
+    newer = book.submission(insured, broker=1)
+    engine.run(db, replaced, today=DAY)
+    engine.run(db, newer, today=DAY)
+    document = _letter_document(book, newer, datetime(2026, 11, 16, 15, 0, tzinfo=UTC))
+    answer = _record(client, decides, newer, document, from_broker_id=str(book.brokers[0].id))
+    assert answer.status_code == 200, answer.text
+
+    opens += [first, flagged, gone, kept, lapsed, holder, policy, renewing, early, known, near]
+    opens += [twin, matched, original, confirmed, replaced, newer]
+
+    # Left out: the flag names a submission the reader can open, but rests on the
+    # incumbent's policy, which they cannot.
+    insured, hidden_policy = _expiring(book)
+    open_first = book.submission(insured, received=NOW - timedelta(days=1))
+    against = book.submission(insured, broker=1)
+    engine.run(db, against, today=DAY)
+    assert len(_open(db, against)) == 2
+    # Left out: the same insured matched, asked about and confirmed against hidden ones.
+    name, number = _unique("Hollin Glass"), tax_id()
+    book.submission(book.insured(name, number), received=NOW - timedelta(days=30))
+    hidden_match = book.submission(book.insured(name, number))
+    engine.run(db, hidden_match, today=DAY)
+    name, number = f"Pardew Cold Store {uuid.uuid4().hex[:6]}", tax_id()
+    book.submission(
+        book.insured(f"{name} Holdings Inc.", number), received=NOW - timedelta(days=30)
+    )
+    hidden_confirmed = book.submission(book.insured(f"{name} Holding Inc", number))
+    engine.run(db, hidden_confirmed, today=DAY)
+    resolve(client, decides, hidden_confirmed.id, "same_insured", "Same tax ID")
+    opens += [open_first, against, hidden_match, hidden_confirmed]
+
+    for file in opens:
+        file.assigned_underwriter_id = reader.id
+    # Left out: an entry of a kind not yet known.
+    activity.record(
+        db,
+        organisation_id=book.org.id,
+        action="clearance.not_yet_known",
+        subject_type="submission",
+        subject_id=kept.id,
+        submission_id=kept.id,
+        summary="Something new about another file",
+        actor_type=ActorType.SYSTEM,
+        actor_label="clearance",
+    )
+    db.flush()
+
+    manager = acting(client, seeded(db, "Constance"))
+    stays = (flagged, kept, lapsed, renewing, early, near, matched, confirmed)
+    before = {f.id: told(activity_of(client, manager, f.id)) for f in stays}
+    assert {action for entries in before.values() for action, _, _ in entries} == {
+        "clearance.flag_raised",
+        "clearance.flag_resolved",
+        "clearance.flag_withdrawn",
+        "clearance.not_yet_known",
+        "clearance.reply_after_lapse",
+        "clearance.same_insured_confirmed",
+        "clearance.same_insured_matched",
+        "submission.renewal_marked",
+    }
+    left_out = (against.id, hidden_match.id, hidden_confirmed.id)
+    for file_id in left_out:
+        assert told(activity_of(client, manager, file_id)), file_id
+    ids = (reader.id, replaced.id, newer.id)
+    replaced_broker, hidden_reference = book.brokers[0].name, hidden_policy.reference
+    db.expunge_all()
+
+    reader_id, replaced_id, newer_id = ids
+    headers = through_gateway(client, monkeypatch, db, reader_id)
+    for file_id, entries in before.items():
+        assert told(activity_of(client, headers, file_id)) == [
+            entry for entry in entries if entry[0] != "clearance.not_yet_known"
+        ], file_id
+    for file_id in left_out:
+        entries = activity_of(client, headers, file_id)
+        assert told(entries) == [], file_id
+        assert hidden_reference not in str(entries)
+    for file_id in (replaced_id, newer_id):
+        [letter] = letters_of(client, headers, file_id)
+        assert letter["from_broker"] == replaced_broker
+
+
+# -- what a manager reads, and what is stored ----------------------------------------------
+
+
+def _stored(db: Session) -> list[list[str]]:
+    """Every stored row a read could touch, taken from the tables so no limit applies."""
+    models = (ActivityEvent, Event, BrokerOfRecordLetter, ClearanceFinding, Submission)
+    return [
+        sorted(str(tuple(row)) for row in db.execute(select(model.__table__))) for model in models
+    ]
+
+
+def test_a_manager_reads_everything_and_the_log_is_unchanged(
+    client: TestClient, db: Session, book: Book, on_day: Any, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    reader = person(db, book, RoleKey.UNDERWRITER)
+    cases = [build(client, db, book, reader) for build in CASES.values()]
+    db.flush()
+    names = dict(db.execute(select(User.__table__.c.id, User.__table__.c.name)).all())
+    brokers = dict(db.execute(select(Broker.__table__.c.id, Broker.__table__.c.name)).all())
+    stored = _stored(db)
+    log = ActivityEvent.__table__
+    events = Event.__table__
+    letters = BrokerOfRecordLetter.__table__
+    reader_id, manager_id = reader.id, seeded(db, "Constance").id
+    db.expunge_all()
+
+    manager = through_gateway(client, monkeypatch, db, manager_id)
+    for case in cases:
+        entries = activity_of(client, manager, case.file_id)
+        rows = db.execute(select(log).where(log.c.submission_id == case.file_id)).all()
+        assert {(e["id"], e["summary"], str(e["details"]), e["actor_name"]) for e in entries} == {
+            (str(r.id), r.summary, str(r.details), names.get(r.actor_user_id, r.actor_label))
+            for r in rows
+        }
+        made = db.execute(select(events).where(events.c.submission_id == case.file_id)).all()
+        assert sorted(
+            (e["id"], e["actor_user_id"] or "")
+            for e in read(client, manager, f"/submissions/{case.file_id}/events")
+        ) == sorted((str(r.id), str(r.actor_user_id or "")) for r in made)
+        file = read(client, manager, f"/submissions/{case.file_id}")
+        own = db.execute(
+            select(Submission.__table__).where(Submission.__table__.c.id == case.file_id)
+        ).one()
+        renewed = own.renewal_of_submission_id
+        assert file["renewal_of_submission_id"] == (str(renewed) if renewed else None)
+        sent = letters_of(client, manager, case.file_id)
+        kept = {str(r.id): r for r in db.execute(select(letters))}
+        for letter in sent:
+            row = kept[letter["id"]]
+            assert (letter["from_broker"], letter["signed_by"], letter["status_reason"]) == (
+                brokers.get(row.from_broker_id),
+                row.signed_by,
+                row.status_reason,
+            )
+    assert len(letters_of(client, manager, cases[1].file_id)) == 2
+    how = cleared_today(client, manager)[str(cases[2].file_id)]["how"]
+    assert how.startswith("without the minimum: MINIMUM-")
+
+    headers = through_gateway(client, monkeypatch, db, reader_id)
+    for role in (RoleKey.UNDERWRITER, RoleKey.PRICING_ACTUARY):
+        give_role(db, db.get_one(User, reader_id), role)
+        for case in cases:
+            for suffix in ("", "/overview", "/activity", "/clearance", "/renewal"):
+                read(client, headers, f"/submissions/{case.file_id}{suffix}")
+        cleared_today(client, headers)
+    for case in cases:
+        read(client, headers, f"/submissions/{case.file_id}/events")
+    assert _stored(db) == stored
+
+
+# -- what does not change --------------------------------------------------------------
+
+
+def test_choices_and_counts_do_not_change(
+    client: TestClient, db: Session, book: Book, on_day: Any, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    reader = person(db, book, RoleKey.UNDERWRITER)
+    decides = acting(client, person(db, book, RoleKey.UNDERWRITING_ASSISTANT))
+    insured, policy = _expiring(book)
+    holder = book.submission(
+        insured, broker=2, received=NOW - timedelta(days=3), stage=Stage.CLEARED
+    )
+    holder.cleared_until = DAY + timedelta(days=30)
+    mine = book.submission(insured, broker=1)
+    policy.assigned_underwriter_id = mine.assigned_underwriter_id = reader.id
+    engine.run(db, mine, today=DAY)
+    assert len(_open(db, mine)) == 2
+    # The new broker's letter, recorded on a second file of theirs that the reader cannot
+    # open: the choice on the reader's own file waits for it all the same.
+    later = book.submission(insured, broker=1, received=NOW + timedelta(hours=1))
+    document = _letter_document(book, later, datetime(2026, 11, 18, 15, 0, tzinfo=UTC))
+    answer = _record(client, decides, later, document, from_broker_id=str(book.brokers[0].id))
+    assert answer.status_code == 200, answer.text
+    db.flush()
+    pending = f"A broker of record letter for {book.brokers[1].name} is pending"
+    reader_id, mine_id, policy_id = reader.id, mine.id, policy.id
+    db.expunge_all()
+
+    headers = through_gateway(client, monkeypatch, db, reader_id)
+    found = read(client, headers, f"/submissions/{mine_id}/clearance")["findings"]
+    [shown] = [f for f in found if f["other"]]
+    [masked] = [f for f in found if not f["other"]]
+    assert shown["finding"]["other_submission_id"] == str(policy_id)
+    assert [(c["resolution"], c["allowed"], c["waits_for"]) for c in shown["choices"]] == [
+        ("the_other_proceeds", True, None),
+        (
+            "this_one_proceeds",
+            False,
+            f"{pending}: it takes effect on Nov 25, 2026 unless rescinded",
+        ),
+        ("carry_on", True, None),
+    ]
+    assert masked["why"] == "A possible conflict with another file"
+    assert (masked["choices"], masked["can_resolve"], masked["other"]) == ([], False, None)
+    page = read(client, headers, "/clearance?tab=waiting")
+    assert {tab["key"]: tab["count"] for tab in page["tabs"]} == {
+        "waiting": 2,
+        "not_qualifying": 0,
+        "too_early": 0,
+        "escalated": 0,
+        "sanctions": 0,
+        "resolved": 0,
+        "cleared_today": 0,
+    }
+    assert len(page["items"]) == 2
+    assert read(client, headers, "/clearance/waiting-count") == 2

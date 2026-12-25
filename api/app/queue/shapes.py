@@ -13,7 +13,7 @@ from sqlalchemy.orm import Session, contains_eager, lazyload, load_only, selecti
 
 from app import decisions, workflow
 from app.clearance import queries as clearance_queries
-from app.enums import FactStatus, Line, QueueTab, RoleKey, ScoreState, Stage, Tier
+from app.enums import ActorType, FactStatus, Line, QueueTab, RoleKey, ScoreState, Stage, Tier
 from app.followups import records as follow_ups
 from app.models import (
     ActivityEvent,
@@ -477,6 +477,7 @@ def submission_detail(db: Session, user: User, submission: Submission) -> Submis
         if buildings and all(t is not None for t in totals)
         else None
     )
+    renewed = clearance_queries.visible_renewal(db, submission)
     return SubmissionDetail(
         **_list_items(db, user, [(submission, scoring.current_score(db, submission))])[
             0
@@ -512,7 +513,7 @@ def submission_detail(db: Session, user: User, submission: Submission) -> Submis
             if a.get("code") not in decisions.KEPT_ATTENTION | {"lines_assumed"}
         ),
         custom_values=submission.custom_values or {},
-        renewal_of_submission_id=submission.renewal_of_submission_id,
+        renewal_of_submission_id=renewed.id if renewed else None,
         document_count=len(submission.documents),
         allowed_actions=[
             AllowedActionOut.model_validate(a) for a in workflow.allowed_actions(submission, user)
@@ -539,14 +540,7 @@ def activity_events(db: Session, user: User, submission: Submission) -> list[Act
         for e in events
         if e.subject_type == "follow_up" and e.subject_id in drafts
     }
-    hidden.update(
-        {
-            e.id: "Clearance recorded"
-            for e in events
-            if not clearance_queries.visible_activity(db, user, e)
-        }
-    )
-    return [
+    entries = [
         ActivityEventOut(
             id=e.id,
             occurred_at=e.occurred_at,
@@ -557,4 +551,48 @@ def activity_events(db: Session, user: User, submission: Submission) -> list[Act
             details={} if e.id in hidden else e.details,
         )
         for e in events
+        if clearance_queries.visible_activity(db, user, e)
     ]
+    if db.info.get("case_restricted"):
+        return [_without_reasons(entry) for entry in entries]
+    return entries
+
+
+# Entries whose stored words can name another broker's submission, or a file of theirs.
+_FIXED_WORDS = {
+    "clearance.letter_recorded": "Broker of record letter recorded",
+    "clearance.letter_rescinded": "Broker of record letter rescinded",
+    "submission.renewal_cleared": "Renewal mark cleared",
+}
+
+
+def _without_reasons(entry: ActivityEventOut) -> ActivityEventOut:
+    """What a limited person is told of a block, a clearing, a letter recorded or rescinded
+    and a renewal mark removed: that it happened. The reason and the stored words can name
+    a submission they cannot open, so every such entry reads this way, whether or not one
+    is involved, and only the details listed here are copied."""
+    details = entry.details
+    to_stage = details.get("to_stage") if entry.action == "submission.stage_changed" else None
+    changes: dict[str, Any]
+    if to_stage in (Stage.BLOCKED, Stage.CLEARED):
+        changes = {"details": {key: details.get(key) for key in ("from_stage", "to_stage")}}
+        if to_stage == Stage.CLEARED:
+            changes["summary"] = "Moved to cleared"
+        else:
+            # Not who: the person who chose may be known to work the other submission.
+            changes |= {
+                "summary": "Moved to blocked at clearance",
+                "actor_type": ActorType.SYSTEM,
+                "actor_name": "Clearance",
+            }
+    elif entry.action == "clearance.cleared_without_minimum":
+        missing = details.get("missing") or []
+        changes = {
+            "summary": f"Cleared without the minimum (no {', no '.join(missing)})",
+            "details": {"missing": missing},
+        }
+    elif entry.action in _FIXED_WORDS:
+        changes = {"summary": _FIXED_WORDS[entry.action], "details": {}}
+    else:
+        return entry
+    return entry.model_copy(update=changes)

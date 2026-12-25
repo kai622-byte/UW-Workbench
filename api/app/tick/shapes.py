@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from collections.abc import Sequence
 from datetime import date, datetime
 
 from sqlalchemy import select
@@ -9,9 +10,11 @@ from sqlalchemy.orm import Session
 
 from app import clock
 from app.auth.permissions import Permission, has_permission
+from app.clearance import queries as clearance_queries
 from app.config import get_settings
+from app.enums import EventActor, EventKind
 from app.followups import records
-from app.models import Brief, Event, FollowUp, Organisation, Submission, User
+from app.models import ActivityEvent, Brief, Event, FollowUp, Organisation, Submission, User
 from app.tick.schemas import BriefItemOut, BriefOut, ClockOut, EventOut
 from app.tick.standing import picture
 
@@ -109,6 +112,24 @@ def own_brief(db: Session, user: User, for_date: date) -> Brief | None:
     )
 
 
+_FLAG_KINDS = (EventKind.CLEARANCE_FLAG_OPENED, EventKind.CLEARANCE_FLAG_RESOLVED)
+
+
+def _without_hidden_flags(db: Session, user: User, rows: Sequence[Event]) -> list[Event]:
+    """A limited person is sent a flag's record only where they are sent its Activity entry;
+    one that points to no entry is not sent."""
+    entries = db.scalars(
+        select(ActivityEvent).where(
+            ActivityEvent.organisation_id == user.organisation_id,
+            ActivityEvent.id.in_(
+                [r.activity_event_id for r in rows if r.kind in _FLAG_KINDS and r.activity_event_id]
+            ),
+        )
+    )
+    shown = {e.id for e in entries if clearance_queries.visible_activity(db, user, e)}
+    return [r for r in rows if r.kind not in _FLAG_KINDS or r.activity_event_id in shown]
+
+
 def submission_events(db: Session, user: User, submission: Submission) -> list[EventOut]:
     """The submission's event record, oldest first."""
     rows = db.scalars(
@@ -116,6 +137,9 @@ def submission_events(db: Session, user: User, submission: Submission) -> list[E
         .where(Event.organisation_id == user.organisation_id, Event.submission_id == submission.id)
         .order_by(Event.occurred_at, Event.id)
     ).all()
+    limited = bool(db.info.get("case_restricted"))
+    if limited:
+        rows = _without_hidden_flags(db, user, rows)
     hidden = records.hidden_references(
         db, user, {r.subject_id for r in rows if r.subject_type == "follow_up" and r.subject_id}
     )
@@ -124,4 +148,7 @@ def submission_events(db: Session, user: User, submission: Submission) -> list[E
         if event.subject_type == "follow_up" and event.subject_id in hidden:
             event.subject_id = None
             event.measures = {k: v for k, v in event.measures.items() if k != "follow_up_id"}
+        # A block reads the same however it was made, so it does not say who chose it.
+        if limited and event.kind == EventKind.BLOCKED:
+            event.actor_type, event.actor_user_id = EventActor.SYSTEM, None
     return events
