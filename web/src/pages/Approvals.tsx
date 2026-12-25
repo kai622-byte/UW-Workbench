@@ -8,6 +8,7 @@ import { useState } from "react";
 import { Link } from "react-router";
 
 import { ApprovalDecision } from "./ApprovalDecision";
+import { useDecided } from "./approval-decided";
 import { useWaiting } from "./approval-queue";
 import { Notice, WaitingCount } from "@/components/ui/marks";
 import { api, type VersionDetail } from "@/lib/api";
@@ -31,6 +32,7 @@ export function ApprovalsNavLabel() {
 
 export function ApprovalsPage() {
   const waiting = useWaiting();
+  const { heading, notice, clear, done } = useDecided();
   const count = waiting.data?.length;
   // A disappearing row can still own the reader's focus and unsent comment.
   // Keep its component mounted in place until exit or our own confirmed decision.
@@ -46,11 +48,12 @@ export function ApprovalsPage() {
   return (
     <div>
       <header className="flex items-baseline justify-between gap-4">
-        <h1 className="type-page-title">Approvals</h1>
+        <h1 ref={heading} tabIndex={-1} className="type-page-title">Approvals</h1>
         <p className="text-muted-foreground">
           {count === undefined ? "Loading…" : `${count} waiting`}
         </p>
       </header>
+      {notice}
       {waiting.isError && (
         <Notice kind="failed" role="alert" className="mt-3">
           Could not load what waits: {waiting.error.message}
@@ -64,7 +67,9 @@ export function ApprovalsPage() {
               version={version}
               read={api.version}
               missing={!!waiting.data && !listed.has(version.id)}
-              onSuccess={() => {
+              onStart={clear}
+              onSuccess={(result, focus) => {
+                done(result, focus);
                 setDisplay(previous => ({
                   ...previous, rows: previous.rows.filter(item => item.id !== version.id),
                 }));

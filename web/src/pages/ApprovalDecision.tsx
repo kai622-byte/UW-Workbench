@@ -5,14 +5,28 @@ import { Button } from "@/components/ui/button";
 import { Notice, Working } from "@/components/ui/marks";
 import { api, ApiError, session, type VersionDetail } from "@/lib/api";
 import { useAuth } from "@/lib/auth";
-import { VERSION_STATUS_WORDS } from "@/lib/format";
+import { formatDateTime, VERSION_STATUS_WORDS } from "@/lib/format";
 import { reconcileWaiting } from "./approval-queue";
 import { SettingsChange } from "@/pages/cuo/score";
 
 const CHANGED = "An approval changed. Review the new round before deciding.";
 const ENDED = "This version is no longer awaiting a decision.";
+const MAX_COMMENT = 4000; // the API's limit
 type Cause = "background" | "refused" | "unconfirmed";
-type Recovery = { cause: Cause; failed: boolean; note?: { id: string; round: number; text: string } };
+type Round = { id: string; round: number };
+type Note = Round & { text: string };
+type Recovery = {
+  cause: Cause;
+  failed: boolean;
+  /** The round a decision was sent for, and why the API refused it. */
+  sent?: Round;
+  reason?: string;
+  /** Held while reads fail; it goes back in the box if its round is still the one waiting. */
+  kept?: Note;
+  /** Reads failed before a new round was reviewed: it still has to be. */
+  unreviewed?: boolean;
+};
+type Decided = Pick<Recovery, "sent" | "reason">;
 interface Props<V extends VersionDetail> {
   version: V;
   read: (id: string) => Promise<V>;
@@ -20,7 +34,8 @@ interface Props<V extends VersionDetail> {
   readError?: Error | null;
   onConfirmed?: (version: V) => void;
   onStart?: () => void;
-  onSuccess?: (version: VersionDetail) => void;
+  /** A decision is recorded; `focus` unless the reader has moved elsewhere meanwhile. */
+  onSuccess?: (version: VersionDetail, focus: boolean) => void;
   children: (version: V, controls: ReactNode, statusOnly: boolean) => ReactNode;
 }
 interface State<V extends VersionDetail> {
@@ -31,6 +46,8 @@ interface State<V extends VersionDetail> {
   checking: boolean;
   reviewed: boolean;
   recovery: Recovery | null;
+  /** Comments that will not go back in the box, read only. None replaces another. */
+  notes: Note[];
 }
 
 function pending(version: VersionDetail) {
@@ -45,26 +62,63 @@ function confirmsStatus(shown: VersionDetail, next: VersionDetail) {
   return Object.hasOwn(VERSION_STATUS_WORDS, next.status) && next.approvals.at(-1)?.decision !== "pending";
 }
 
-function recovered<V extends VersionDetail>(state: State<V>, shown: V, cause: Cause, failed = false) {
+const same = (a: Round, b: Round) => a.id === b.id && a.round === b.round;
+
+/** The notes whose round the version still shows. */
+const stillShown = (notes: Note[], version: VersionDetail) =>
+  notes.filter(note => version.approvals.some(a => same(a, note)));
+
+function recovered<V extends VersionDetail>(
+  state: State<V>, shown: V, cause: Cause, failed = false, decision?: Decided,
+) {
   const previous = pending(state.shown);
-  const note = state.comment && previous
+  const typed = state.comment && previous
     ? { id: previous.id, round: previous.round, text: state.comment }
-    : state.recovery?.note;
-  const entitled = note && shown.approvals.some(a => a.id === note.id && a.round === note.round);
+    : state.recovery?.kept;
+  // Checking the status again keeps what was sent; a later change of round does not.
+  const earlier = state.recovery?.cause === cause ? state.recovery : undefined;
+  const sent = decision?.sent ?? earlier?.sent;
+  const reason = decision?.reason ?? earlier?.reason;
+  const next = pending(shown);
+  const unreviewed = state.recovery?.failed ? !!state.recovery.unreviewed : !state.reviewed;
+  // A refusal or a new round asks for a fresh choice with an empty box. Otherwise a round
+  // read again unchanged leaves the reader where they were.
+  const unchanged = !failed && !unreviewed && cause !== "refused" &&
+    !!previous && !!next && same(next, previous);
+  const back = unchanged && typed && same(next, typed) ? typed : undefined;
+  const aside = !failed && !back && typed &&
+    !state.notes.some(note => same(note, typed) && note.text === typed.text);
   return {
-    shown, comment: "", busy: false, checking: false, reviewed: false,
-    recovery: { cause, failed, note: entitled ? note : undefined },
+    shown, comment: back?.text ?? "", busy: false, checking: false, reviewed: unchanged,
+    notes: stillShown(aside ? [...state.notes, typed] : state.notes, shown),
+    // Nothing changed behind a background read, so there is nothing to say about it.
+    recovery: unchanged && cause === "background"
+      ? null
+      : { cause, failed, sent, reason, kept: failed ? typed : undefined, unreviewed: failed && unreviewed },
   };
 }
 
-function explanation({ cause, failed }: Recovery, round: number | undefined) {
+function explanation({ cause, failed, sent, reason }: Recovery, version: VersionDetail) {
+  const round = pending(version)?.round;
   if (cause === "unconfirmed" && failed)
     return "We couldn’t confirm your decision or refresh the status. Don’t submit again.";
   if (cause === "background" && round && !failed) return `An approval changed. Review round ${round} before deciding.`;
   const lead = cause === "refused" ? "Your decision wasn’t applied. " :
     cause === "unconfirmed" && round ? "We couldn’t confirm your decision. " : "";
   if (failed) return lead + "We couldn’t refresh the status.";
+  const read = sent && version.approvals.find(a => same(a, sent));
+  if (read && !round && read.decision !== "pending" && read.decided_by && read.decided_at)
+    return `Your decision wasn’t applied. ${read.decided_by.name} ${read.decision} this version on ` +
+      `${formatDateTime(read.decided_at)}.`;
+  const waiting = pending(version);
+  if (reason && sent && waiting && same(waiting, sent)) return `Your decision wasn’t applied. ${reason}`;
   return lead + (round ? `Round ${round} is awaiting a decision. Review it before deciding.` : ENDED);
+}
+
+/** Why the API refused. A 422 brings no sentence; a comment over its limit is the one it can be. */
+function refusalWords(error: ApiError, comment: string) {
+  if (error.status !== 422) return error.message;
+  return comment.length > MAX_COMMENT ? "A comment can be at most 4,000 characters." : undefined;
 }
 
 export function ApprovalDecision<V extends VersionDetail>(props: Props<V>) {
@@ -75,8 +129,8 @@ export function ApprovalDecision<V extends VersionDetail>(props: Props<V>) {
   return <Decision key={viewer} {...props} viewer={viewer} onConfirmed={version => {
     reconcileWaiting(client, version);
     props.onConfirmed?.(version);
-  }} onSuccess={version => {
-    props.onSuccess?.(version);
+  }} onSuccess={(version, focus) => {
+    props.onSuccess?.(version, focus);
     reconcileWaiting(client, version);
     void client.invalidateQueries({ queryKey: ["config"] });
   }} />;
@@ -90,7 +144,7 @@ type Focus = { inside: boolean; scroll: number } | null;
 class Decision<V extends VersionDetail> extends Component<CardProps<V>, State<V>, Focus> {
   state: State<V> = {
     shown: this.props.version, received: this.props.version, comment: "",
-    busy: false, checking: false, reviewed: true, recovery: null,
+    busy: false, checking: false, reviewed: true, recovery: null, notes: [],
   };
   private card = createRef<HTMLDivElement>();
   private heading = createRef<HTMLParagraphElement>();
@@ -113,9 +167,7 @@ class Decision<V extends VersionDetail> extends Component<CardProps<V>, State<V>
       return { received: version, ...recovered(state, version, "background") };
     if (state.recovery && after && (!before || after.round > before.round))
       return { received: version, ...recovered(state, version, "background") };
-    const note = state.recovery?.note;
-    const lost = note && !version.approvals.some(a => a.id === note.id && a.round === note.round);
-    return { shown: version, received: version, ...(lost && { recovery: { ...state.recovery, note: undefined } }) };
+    return { shown: version, received: version, notes: stillShown(state.notes, version) };
   }
 
   componentDidMount() {
@@ -158,15 +210,28 @@ class Decision<V extends VersionDetail> extends Component<CardProps<V>, State<V>
         return;
       }
     }
+    if (before.readError && !readError && !this.running &&
+        recovery?.failed && recovery.cause === "background") {
+      this.setState(recovered(this.state, this.props.version, "background"));
+      return;
+    }
     if (missing && !before.missing && !this.running && pending(shown) && !recovery?.failed) {
       this.start(true);
       void this.refresh("background");
       return;
     }
+    // A row that left the list and reads as still waiting goes back into the count.
+    if (previous.checking && !this.state.checking && !recovery) {
+      this.props.onConfirmed?.(shown);
+      if (!this.moved) this.comment.current?.focus();
+    }
     if (this.state.recovery === previous.recovery) return;
-    if (recovery && !recovery.failed) this.props.onConfirmed?.(shown);
+    // With nothing left to say after a failed read, the comment is back in its box.
+    const restored = !recovery && previous.recovery?.failed;
+    if (restored || (recovery && !recovery.failed)) this.props.onConfirmed?.(shown);
     const live = this.live.current;
     live?.replaceChildren();
+    if (restored && previous.busy && !this.moved) this.comment.current?.focus();
     if (!focus) return;
     if (focus.inside) this.heading.current?.focus();
     else {
@@ -189,11 +254,21 @@ class Decision<V extends VersionDetail> extends Component<CardProps<V>, State<V>
     document.removeEventListener("focusin", this.trackFocus);
   }
 
+  /** A decision of this person's is recorded: clear the card and let the page say so. */
+  private done(shown: V, version: VersionDetail) {
+    this.finish();
+    const focus = !this.moved;
+    this.setState({ shown, comment: "", recovery: null, notes: [], reviewed: true, busy: false, checking: false });
+    this.props.onConfirmed?.(shown);
+    this.props.onSuccess?.(version, focus);
+  }
+
   private decide = async (action: "approve" | "return") => {
     const { shown, comment, reviewed } = this.state;
     const round = pending(shown);
     if (this.running || !reviewed || !round) return;
     this.start();
+    const sent = { id: round.id, round: round.round };
     let result: VersionDetail;
     try {
       const decide = action === "approve" ? api.approveVersion : api.returnVersion;
@@ -203,17 +278,18 @@ class Decision<V extends VersionDetail> extends Component<CardProps<V>, State<V>
         throw new Error("Unconfirmed decision");
     } catch (error) {
       if (this.left || !session.current()) return;
-      await this.refresh(error instanceof ApiError && error.status < 500 && error.status !== 408
-        ? "refused" : "unconfirmed");
+      const refused = error instanceof ApiError && error.status < 500 && error.status !== 408;
+      await this.refresh(refused ? "refused" : "unconfirmed",
+        { sent, reason: refused ? refusalWords(error, comment) : undefined });
       return;
     }
-    if (this.left || !session.current()) return;
-    this.finish();
-    this.setState({ shown: { ...shown, ...result }, comment: "", recovery: null, reviewed: true, busy: false });
-    this.props.onSuccess?.(result);
+    if (!session.current()) return;
+    // Recorded all the same when the reader has left: the count and the lists must catch up.
+    if (this.left) this.props.onSuccess?.(result, false);
+    else this.done({ ...shown, ...result }, result);
   };
 
-  private async refresh(cause: Cause) {
+  private async refresh(cause: Cause, decision?: Decided) {
     const { shown } = this.state;
     let next: V;
     try {
@@ -230,12 +306,20 @@ class Decision<V extends VersionDetail> extends Component<CardProps<V>, State<V>
       return;
     }
     if (this.left || !session.current()) return;
+    // The answer was lost or refused, and the version read shows this person decided it.
+    const sent = decision?.sent ?? (this.state.recovery?.cause === cause ? this.state.recovery.sent : undefined);
+    const own = sent && !pending(next) && next.approvals.find(a =>
+      same(a, sent) && a.decision !== "pending" && a.decided_by?.id === this.props.viewer);
+    if (own) {
+      this.done(next, next);
+      return;
+    }
     this.finish();
-    this.setState(recovered(this.state, next, cause));
+    this.setState(recovered(this.state, next, cause, false, decision));
   }
 
   render() {
-    const { shown, recovery, busy, reviewed, comment } = this.state;
+    const { shown, recovery, busy, reviewed, comment, notes } = this.state;
     const round = pending(shown);
     const canDecide = this.props.viewer && round && round.submitted_by.id !== this.props.viewer;
     const actions = canDecide && !recovery?.failed && (
@@ -260,10 +344,12 @@ class Decision<V extends VersionDetail> extends Component<CardProps<V>, State<V>
     );
     const controls = <>
       {recovery && (
-        <Notice kind="waiting" role="heading" aria-level={3} ref={this.heading} tabIndex={-1}>
-          {explanation(recovery, round?.round)}
+        <Notice kind={recovery.failed ? "failed" : "waiting"} role="heading" aria-level={3}
+          ref={this.heading} tabIndex={-1}>
+          {explanation(recovery, shown)}
         </Notice>
       )}
+      {recovery?.failed && recovery.kept && <p>Your comment is kept.</p>}
       {recovery?.failed && (
         <Button variant="outline" disabled={busy} onClick={() => {
           if (this.running) return;
@@ -271,14 +357,14 @@ class Decision<V extends VersionDetail> extends Component<CardProps<V>, State<V>
           void this.refresh(recovery.cause);
         }}>Check status</Button>
       )}
-      {recovery?.note && !recovery.failed && this.props.viewer && (
-        <div className="space-y-1">
-          <p className="type-label">Unsent note from round {recovery.note.round} (read only)</p>
-          <p className="whitespace-pre-wrap break-words">{recovery.note.text}</p>
+      {!recovery?.failed && this.props.viewer && notes.map((note, index) => (
+        <div key={index} className="space-y-1">
+          <p className="type-label">Unsent note from round {note.round} (read only)</p>
+          <p className="whitespace-pre-wrap break-words">{note.text}</p>
         </div>
-      )}
+      ))}
       {shown.kind === "score_settings" && round && !recovery?.failed
-        ? <SettingsChange versionId={shown.id} round={round.round}>{actions}</SettingsChange>
+        ? <SettingsChange versionId={shown.id} round={round.round} kept={!!comment}>{actions}</SettingsChange>
         : actions}
     </>;
     return (

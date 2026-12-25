@@ -33,6 +33,9 @@ let listed = true;
 let readStatus = 200;
 let holdRead: Promise<void> | undefined;
 let reads = 0;
+let refusal: unknown = "Reload";
+let answer: (() => Promise<Response>) | undefined;
+let settingsDown = false;
 const clientForPage = () => new QueryClient({ defaultOptions: { queries: { retry: false } } });
 
 beforeEach(() => {
@@ -46,17 +49,21 @@ beforeEach(() => {
   settingsId = "v";
   status = 409;
   unavailable = false;
+  refusal = "Reload";
+  answer = undefined;
+  settingsDown = false;
   attempts = [];
   vi.stubGlobal("fetch", vi.fn(async (url: string, init: RequestInit) => {
     if (init.method === "POST") {
       attempts.push(JSON.parse(String(init.body)));
+      if (answer) return answer();
       if (status === 200) return Response.json(current);
-      return Response.json({ detail: "Reload" }, { status });
+      return Response.json({ detail: refusal }, { status });
     }
     if (url.endsWith("/skill-files"))
       return Response.json([current, { ...version(0), id: "old", status: "approved", number: 3 }]);
     if (url.endsWith("/approvals")) return Response.json(listed ? [current] : []);
-    if (url.endsWith("/triage/settings")) return Response.json({
+    if (url.endsWith("/triage/settings")) return settingsDown ? Response.json({}, { status: 500 }) : Response.json({
       waiting: { version: { ...version(numbers), id: settingsId }, settings: { version_id: settingsId, structure: 1, weight_hit_ratio: String(numbers * 10) } },
     });
     if (url.endsWith("/agent/settings")) return Response.json({ run_cap: "1", can_edit: false });
@@ -342,7 +349,7 @@ for (const skill of [false, true]) {
     const status = await screen.findByRole("heading", { name: /^This version is no longer/ });
     expect(status).toHaveFocus();
     expect(screen.getByText("later")).toBeVisible();
-    expect(screen.queryByText("earlier")).toBeNull();
+    expect(screen.getByText("earlier")).toBeVisible();
     expect(approve()).toBeNull();
     expect(attempts).toEqual([]);
     if (skill) expect(screen.getByRole("combobox")).toHaveDisplayValue("v4 (draft)");
@@ -527,4 +534,248 @@ it("withholds settings from a different version at the same round", async () => 
   await screen.findByRole("button", { name: "Check settings" });
   expect(screen.queryByText(/Hit ratio none → 10/)).toBeNull();
   expect(approve()).toBeNull();
+});
+
+function decided(decision: "approved" | "returned", by = { id: "reader", name: "Me" }) {
+  listed = false;
+  current.status = decision === "approved" ? "approved" : "draft";
+  Object.assign(current.approvals.at(-1)!, { decision, decided_by: by, decided_at: "2026-12-25T12:04:00" });
+}
+
+const box = () => screen.queryByRole<HTMLTextAreaElement>("textbox", { name: "Comment" });
+const heading = (name: RegExp | string) => screen.findByRole("heading", { level: 3, name });
+const announced = () => screen.getByRole("status").textContent;
+const notes = () => screen.queryAllByText(/^Unsent note from round/).map(label => label.nextElementSibling?.textContent);
+
+it.each([
+  [409, "Not now: score settings version 4 is of the earlier structure: edit it.", "short",
+    "Not now: score settings version 4 is of the earlier structure: edit it."],
+  [422, [{ msg: "String should have at most 4000 characters" }], "x".repeat(4001),
+    "A comment can be at most 4,000 characters."],
+])("says why a %i refused a decision when the round is unchanged", async (code, detail, typed, reason) => {
+  show(false);
+  fireEvent.change(await note(), { target: { value: typed } });
+  status = code;
+  refusal = detail;
+  fireEvent.click(approve()!);
+  await heading("Your decision wasn’t applied. " + reason);
+  expect(await note()).toHaveValue("");
+  expect(approve()).toBeDisabled();
+  expect(notes()).toEqual([typed]);
+});
+
+for (const skill of [false, true]) {
+  const page = skill ? "skill" : "approvals";
+  const own = () => screen.getByRole("heading", { name: skill ? "Skill files" : "Approvals" });
+
+  it.each(["approved", "returned"] as const)(page + " says a version was %s and moves focus to its heading", async decision => {
+    show(skill);
+    fireEvent.change(await note(), { target: { value: "for the record" } });
+    expect(announced()).toBe("");
+    answer = async () => { decided(decision); return Response.json(current); };
+    const button = screen.getByRole("button", { name: decision === "approved" ? "Approve" : "Return" });
+    button.focus();
+    fireEvent.click(button);
+    await waitFor(() => expect(announced()).toBe(`Skill files v4 ${decision}.`));
+    expect(own()).toHaveFocus();
+    expect(screen.queryByText(/Unsent note|no longer awaiting|wasn’t applied/)).toBeNull();
+  });
+
+  it.each([503, 409])(page + " shows this person's own decision, read back after a %i, as done", async code => {
+    show(skill);
+    fireEvent.change(await note(), { target: { value: "for the record" } });
+    status = code;
+    answer = async () => { decided("returned"); return Response.json({}, { status: code }); };
+    fireEvent.click(screen.getByRole("button", { name: "Return" }));
+    await waitFor(() => expect(announced()).toBe("Skill files v4 returned."));
+    expect(own()).toHaveFocus();
+    expect(screen.queryByText(/Unsent note|no longer awaiting|wasn’t applied|couldn’t confirm/)).toBeNull();
+    expect(approve()).toBeNull();
+    await waitFor(() => expect(screen.queryByLabelText("1 waiting")).toBeNull());
+  });
+
+  it.each(["approved", "returned"] as const)(page + " names who %s the version first", async decision => {
+    show(skill);
+    fireEvent.change(await note(), { target: { value: "mine" } });
+    answer = async () => {
+      decided(decision, { id: "other", name: "Silas Ward" });
+      return Response.json({ detail: "Reload" }, { status: 409 });
+    };
+    fireEvent.click(approve()!);
+    await heading(`Your decision wasn’t applied. Silas Ward ${decision} this version on Dec 25, 12:04 PM.`);
+    expect(notes()).toEqual(["mine"]);
+    expect(announced()).toBe("");
+  });
+
+  it(page + " puts the comment back after a lost answer when the round still waits", async () => {
+    show(skill);
+    fireEvent.change(await note(), { target: { value: "long and considered" } });
+    status = 503;
+    fireEvent.click(approve()!);
+    await heading("We couldn’t confirm your decision. Round 1 is awaiting a decision. Review it before deciding.");
+    expect(box()).toHaveValue("long and considered");
+    expect(box()).toBeEnabled();
+    expect(approve()).toBeEnabled();
+    expect(notes()).toEqual([]);
+  });
+
+  it(page + " keeps the comment while the read after a lost answer fails", async () => {
+    show(skill);
+    fireEvent.change(await note(), { target: { value: "long and considered" } });
+    status = 503;
+    unavailable = true;
+    fireEvent.click(approve()!);
+    const notice = await heading("We couldn’t confirm your decision or refresh the status. Don’t submit again.");
+    expect(notice).toHaveAttribute("data-notice", "failed");
+    expect(screen.getByText("Your comment is kept.")).toBeVisible();
+    unavailable = false;
+    fireEvent.click(screen.getByRole("button", { name: "Check status" }));
+    await waitFor(() => expect(box()).toHaveValue("long and considered"));
+    expect(approve()).toBeEnabled();
+  });
+}
+
+it("puts the comment back when a failed background read is checked and the round is the same", async () => {
+  const { client } = show(true);
+  fireEvent.change(await note(), { target: { value: "long and considered" } });
+  unavailable = true;
+  await poll(client, true);
+  const notice = await heading("We couldn’t refresh the status.");
+  expect(notice).toHaveAttribute("data-notice", "failed");
+  expect(screen.getByText("Your comment is kept.")).toBeVisible();
+  expect(box()).toBeNull();
+  unavailable = false;
+  fireEvent.click(screen.getByRole("button", { name: "Check status" }));
+  await waitFor(() => expect(box()).toHaveValue("long and considered"));
+  expect(box()).toHaveFocus();
+  expect(approve()).toBeEnabled();
+  expect(screen.queryByText(/An approval changed|Unsent note|Review round|is kept/)).toBeNull();
+});
+
+it("puts the comment back when the next background read succeeds, and again after that", async () => {
+  const { client } = show(true);
+  fireEvent.change(await note(), { target: { value: "first" } });
+  for (const typed of ["first", "first and more"]) {
+    fireEvent.change(box()!, { target: { value: typed } });
+    unavailable = true;
+    await poll(client, true);
+    await heading("We couldn’t refresh the status.");
+    unavailable = false;
+    await poll(client, true);
+    await waitFor(() => expect(box()).toHaveValue(typed));
+    expect(screen.queryByRole("heading", { level: 3 })).toBeNull();
+  }
+});
+
+it("never replaces an older note with a newer comment", async () => {
+  const { client } = show(true);
+  fireEvent.change(await note(), { target: { value: "about round one" } });
+  current = version(2);
+  await poll(client, true);
+  fireEvent.click(await screen.findByRole("button", { name: "Review round 2" }));
+  fireEvent.change(await note(), { target: { value: "about round two" } });
+  unavailable = true;
+  await poll(client, true);
+  await heading("We couldn’t refresh the status.");
+  unavailable = false;
+  fireEvent.click(screen.getByRole("button", { name: "Check status" }));
+  await waitFor(() => expect(box()).toHaveValue("about round two"));
+  expect(notes()).toEqual(["about round one"]);
+  current = version(3);
+  await poll(client, true);
+  await screen.findByRole("button", { name: "Review round 3" });
+  expect(notes()).toEqual(["about round one", "about round two"]);
+});
+
+it("catches the lists up after a decision confirmed once the reader has left the page", async () => {
+  const client = clientForPage();
+  const page = (open: boolean) => <QueryClientProvider client={client}>
+    <MemoryRouter><ApprovalsNavLabel />{open && <ApprovalsPage />}</MemoryRouter>
+  </QueryClientProvider>;
+  const view = render(page(true));
+  await note();
+  await screen.findByLabelText("1 waiting");
+  let finish!: () => void;
+  answer = () => new Promise<Response>(resolve => {
+    finish = () => { decided("approved"); resolve(Response.json(current)); };
+  });
+  fireEvent.click(approve()!);
+  view.rerender(page(false));
+  const invalidated = vi.spyOn(client, "invalidateQueries");
+  await act(async () => { finish(); });
+  await waitFor(() => expect(screen.queryByLabelText("1 waiting")).toBeNull());
+  expect(invalidated).toHaveBeenCalledWith({ queryKey: ["config"] });
+});
+
+it("does nothing with an answer that arrives after another account signed in", async () => {
+  const client = clientForPage();
+  const page = (open: boolean) => <QueryClientProvider client={client}>
+    <MemoryRouter><ApprovalsNavLabel />{open && <ApprovalsPage />}</MemoryRouter>
+  </QueryClientProvider>;
+  const view = render(page(true));
+  await note();
+  let finish!: () => void;
+  answer = () => new Promise<Response>(resolve => {
+    finish = () => { decided("approved"); resolve(Response.json(current)); };
+  });
+  fireEvent.click(approve()!);
+  view.rerender(page(false));
+  localStorage.setItem("uw.session.token", "another account");
+  const invalidated = vi.spyOn(client, "invalidateQueries");
+  await act(async () => { finish(); });
+  expect(invalidated).not.toHaveBeenCalled();
+});
+
+it("draws score settings that fail to load as failed", async () => {
+  current.kind = "score_settings";
+  settingsDown = true;
+  show(false);
+  const check = await screen.findByRole("button", { name: "Check settings" });
+  expect(check.closest("[data-notice]")).toHaveAttribute("data-notice", "failed");
+  expect(screen.getByText(/Could not load the current score settings/)).toBeVisible();
+  expect(approve()).toBeNull();
+});
+
+it("says nothing changed when a failed read is checked and the same round waits", async () => {
+  const { client } = show(true);
+  await note();
+  unavailable = true;
+  await poll(client, true);
+  await heading("We couldn’t refresh the status.");
+  unavailable = false;
+  fireEvent.click(screen.getByRole("button", { name: "Check status" }));
+  await waitFor(() => expect(approve()).toBeEnabled());
+  expect(screen.queryByRole("heading", { level: 3 })).toBeNull();
+});
+
+it("still asks for a new round to be reviewed after a read of it fails", async () => {
+  const { client } = show(true);
+  await note();
+  current = version(2);
+  await poll(client, true);
+  await screen.findByRole("button", { name: "Review round 2" });
+  for (let failures = 0; failures < 2; failures++) {
+    unavailable = true;
+    await poll(client, true);
+    await heading("We couldn’t refresh the status.");
+    unavailable = false;
+    fireEvent.click(screen.getByRole("button", { name: "Check status" }));
+    await heading("An approval changed. Review round 2 before deciding.");
+    expect(approve()).toBeDisabled();
+  }
+  expect(screen.getByRole("button", { name: "Review round 2" })).toBeVisible();
+});
+
+it("puts a row that left the list but still waits back in the count, with its comment", async () => {
+  const { client } = show(false);
+  const field = await note();
+  field.focus();
+  fireEvent.change(field, { target: { value: "still here" } });
+  listed = false;
+  await poll(client);
+  await waitFor(() => expect(reads).toBe(1));
+  await waitFor(() => expect(box()).toHaveFocus());
+  expect(box()).toHaveValue("still here");
+  expect(screen.getByLabelText("1 waiting")).toBeVisible();
+  expect(screen.queryByRole("heading", { level: 3 })).toBeNull();
 });

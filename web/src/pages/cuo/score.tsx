@@ -477,8 +477,8 @@ function described(s: ScoreSettings): Map<string, string> {
  * What a waiting version of the score settings changes, for the Approvals page: each
  * number that differs from the current one, "Hit ratio not ticked → weight 20".
  */
-export function SettingsChange({ versionId, round, children }: {
-  versionId: string; round: number; children: React.ReactNode;
+export function SettingsChange({ versionId, round, kept = false, children }: {
+  versionId: string; round: number; kept?: boolean; children: React.ReactNode;
 }) {
   const settings = useQuery({
     queryKey: [...KEY, versionId, round], queryFn: api.scoreSettings,
@@ -490,8 +490,11 @@ export function SettingsChange({ versionId, round, children }: {
   if (!waiting || settings.isError || waiting.version.id !== versionId ||
     latest?.round !== round || latest.decision !== "pending") {
     return (
-      <Notice kind="waiting">
-        Check the current score settings before deciding.{" "}
+      <Notice kind={settings.isError ? "failed" : "waiting"}>
+        {settings.isError
+          ? "Could not load the current score settings."
+          : "Check the current score settings before deciding."}{" "}
+        {kept && "Your comment is kept. "}
         <Button variant="outline" disabled={settings.isFetching} onClick={() => void settings.refetch()}>
           Check settings
         </Button>

@@ -22,7 +22,9 @@ import {
   type AgentSettings,
   type SkillVersion,
   type SkillVersionSummary,
+  type VersionDetail,
 } from "@/lib/api";
+import { useDecided } from "@/pages/approval-decided";
 import { ApprovalDecision } from "@/pages/ApprovalDecision";
 import { useAuth } from "@/lib/auth";
 import { formatDate, formatDateTime, VERSION_STATUS_WORDS } from "@/lib/format";
@@ -54,6 +56,7 @@ export function SkillFilesPanel() {
   const [pinned, pin] = useState<SkillVersionSummary>();
   const current = pinned ?? chosen(versions.data ?? [], url.get("version"));
   const queryClient = useQueryClient();
+  const { heading, notice, clear, done } = useDecided();
   const send = useMutation({
     mutationFn: (file: File) => api.uploadSkillFiles(file),
     onSuccess: (uploaded) => {
@@ -67,7 +70,7 @@ export function SkillFilesPanel() {
     <div className="space-y-6">
       <div className="space-y-3">
         <div className="flex flex-wrap items-center gap-2">
-          <h2 className="type-section-header">Skill files</h2>
+          <h2 ref={heading} tabIndex={-1} className="type-section-header">Skill files</h2>
           {versions.data && versions.data.length > 1 && (
             <NativeSelect
               aria-label="Version of the skill files"
@@ -101,7 +104,11 @@ export function SkillFilesPanel() {
         {versions.data && !current && (
           <p className="text-muted-foreground">No skill files yet. Upload a zip of the two agents' folders.</p>
         )}
-        {current && <SkillVersionView key={current.id} versionId={current.id} canEdit={canEdit} pin={() => pin(current)} />}
+        {notice}
+        {current && (
+          <SkillVersionView key={current.id} versionId={current.id} canEdit={canEdit}
+            pin={() => { clear(); pin(current); }} onDecided={done} />
+        )}
       </div>
       <AgentSettingsCard />
     </div>
@@ -132,7 +139,10 @@ function UploadSkillFiles({ sending, onFile }: { sending: boolean; onFile: (file
   );
 }
 
-function SkillVersionView({ versionId, canEdit, pin }: { versionId: string; canEdit: boolean; pin: () => void }) {
+function SkillVersionView({ versionId, canEdit, pin, onDecided }: {
+  versionId: string; canEdit: boolean; pin: () => void;
+  onDecided: (version: VersionDetail, focus: boolean) => void;
+}) {
   const client = useQueryClient();
   const key = ["config", "skill-files"];
   const version = useQuery({
@@ -150,6 +160,7 @@ function SkillVersionView({ versionId, canEdit, pin }: { versionId: string; canE
   if (!version.data) return <Working>Loading</Working>;
   return (
     <ApprovalDecision version={version.data} read={api.skillVersion} onStart={pin} readError={version.error}
+      onSuccess={onDecided}
       onConfirmed={shown => {
         pin();
         void client.cancelQueries({ queryKey: key, exact: true });
