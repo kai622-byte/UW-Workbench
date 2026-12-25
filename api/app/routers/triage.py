@@ -294,6 +294,10 @@ def edit_settings_draft(
     version = shapes.owned(db, ConfigVersion, version_id, user.organisation_id)
     if version is None:
         raise HTTPException(status.HTTP_404_NOT_FOUND, "No such version")
+    # The reply that is on its way would overwrite what is saved now.
+    busy = assistant.blockers(db, version)
+    if busy:
+        raise HTTPException(status.HTTP_409_CONFLICT, f"Not now: {'; '.join(busy)}.")
     try:
         score_settings.edit_draft(db, user, version, body.model_dump())
     except score_settings.SettingsRefused as exc:

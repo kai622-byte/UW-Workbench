@@ -144,6 +144,14 @@ def _log(
 def submit(db: Session, user: User, version: ConfigVersion, note: str | None = None) -> Approval:
     """Send a draft for approval. Refused while anything in it is undecided."""
     db.flush()
+    if version.kind == ConfigKind.SCORE_SETTINGS:
+        # Asked before the version is locked: a reply that is writing the numbers holds
+        # that lock, and Submit is to be refused rather than wait and send them unseen.
+        from app.triage import assistant
+
+        busy = assistant.blockers(db, version)
+        if busy:
+            raise ApprovalRefused(busy)
     db.refresh(version, with_for_update=True)
     if version.status != VersionStatus.DRAFT:
         raise ApprovalRefused(f"Only a draft can be submitted; this one is {version.status}")

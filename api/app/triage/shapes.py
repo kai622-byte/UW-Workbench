@@ -501,7 +501,7 @@ def _settings_version(db: Session, version: ConfigVersion) -> SettingsVersionOut
     if settings is None:
         return None
     blockers = (
-        approval.READY[ConfigKind.SCORE_SETTINGS](db, version)
+        approval.READY[ConfigKind.SCORE_SETTINGS](db, version) + assistant.blockers(db, version)
         if version.status == VersionStatus.DRAFT
         else []
     )

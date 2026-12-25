@@ -52,6 +52,15 @@ def ensure_draft(version: ConfigVersion) -> None:
         raise NotADraft(f"Version {version.number} is {version.status}; only a draft changes")
 
 
+def lock_draft(db: Session, version: ConfigVersion) -> None:
+    """Hold the version until the transaction ends, read its status again and refuse
+    unless it is still a draft. What is not yet saved is flushed first, so that reading
+    it again keeps it."""
+    db.flush()
+    db.refresh(version, with_for_update=True)
+    ensure_draft(version)
+
+
 def _log(
     db: Session,
     user: User,
@@ -152,7 +161,7 @@ def add_rule(
 ) -> Rule:
     """A rule written by hand in a draft: `manual` and undecided, checked like a loaded
     one. Raises `RuleRefused` or `NotADraft`."""
-    ensure_draft(version)
+    lock_draft(db, version)
     checked, vocab = _checked(db, version, spec)
     _passage(db, version, passage_id)
     clash = colour_clash(db, version, passage_id, rule_colour(checked.outcome))
@@ -196,7 +205,7 @@ def edit_rule(
 ) -> Rule:
     """Change a draft's rule. It is undecided again, and marked edited."""
     version = db.get_one(ConfigVersion, rule.version_id)
-    ensure_draft(version)
+    lock_draft(db, version)
     checked, vocab = _checked(db, version, spec)
     _passage(db, version, passage_id)
     clash = colour_clash(db, version, passage_id, rule_colour(checked.outcome), rule_id=rule.id)
@@ -248,7 +257,7 @@ def _snapshot(rule: Rule) -> dict[str, Any]:
 
 def remove_rule(db: Session, user: User, rule: Rule) -> None:
     version = db.get_one(ConfigVersion, rule.version_id)
-    ensure_draft(version)
+    lock_draft(db, version)
     _log(
         db,
         user,
@@ -276,7 +285,7 @@ def decide_rule(db: Session, user: User, rule: Rule, decision: Decision) -> Rule
     """Decide a rule of a draft. Confirming one that would give its passage a second
     colour of flag is refused (depth contract T13)."""
     version = db.get_one(ConfigVersion, rule.version_id)
-    ensure_draft(version)
+    lock_draft(db, version)
     if decision == Decision.CONFIRMED:
         clash = colour_clash(
             db, version, rule.passage_id, rule_colour(rule.outcome), rule_id=rule.id
@@ -304,7 +313,7 @@ def decide_note(
     changed alone is logged as that, and leaves the decision and who made it as they
     were."""
     version = db.get_one(ConfigVersion, note.version_id)
-    ensure_draft(version)
+    lock_draft(db, version)
     if colour is not None and note.kind != GuideNoteKind.LOOK_FOR:
         raise NotALookFor('Only a "look for" takes a colour')
     recoloured = colour is not None and (note.colour or FlagColour.RED) != colour
@@ -337,7 +346,7 @@ def decide_note(
 
 def decide_all(db: Session, user: User, version: ConfigVersion, decision: Decision) -> int:
     """Decide every undecided rule and note of a draft at once. Returns how many."""
-    ensure_draft(version)
+    lock_draft(db, version)
     targets: list[Rule | GuideNote] = [
         *db.scalars(
             select(Rule).where(Rule.version_id == version.id, Rule.decision == Decision.UNDECIDED)
@@ -367,7 +376,7 @@ def _said(decision: Decision) -> str:
 
 
 def discard(db: Session, user: User, version: ConfigVersion) -> None:
-    ensure_draft(version)
+    lock_draft(db, version)
     version.status = VersionStatus.DISCARDED
     _log(
         db,

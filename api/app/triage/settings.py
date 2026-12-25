@@ -20,7 +20,7 @@ from app import activity
 from app.enums import ActorType, ConfigKind, ScoreComponent, VersionOrigin, VersionStatus
 from app.models import ConfigVersion, ScoreSettings, User
 from app.rules.loader import current_version, next_number
-from app.rules.versions import ensure_draft
+from app.rules.versions import lock_draft
 from app.triage import tiers
 
 # The first settings of structure 2 (depth contract T12, T15, T5): the flag score holds the
@@ -449,7 +449,7 @@ def edit_draft(db: Session, user: User, version: ConfigVersion, values: dict[str
     """Change a draft's numbers. Only a draft can change; logged with what changed."""
     if version.kind != ConfigKind.SCORE_SETTINGS:
         raise SettingsRefused(["this version does not hold score settings"])
-    ensure_draft(version)
+    lock_draft(db, version)
     row = row_of(db, version)
     if row is None:
         raise SettingsRefused(["this version has no score settings"])
