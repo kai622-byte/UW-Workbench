@@ -197,7 +197,42 @@ def delete_email(
     proof: dict[str, str | None] | None = None,
 ) -> list[str]:
     """Return the storage keys to remove after commit. Only their fingerprints and
-    trusted content hashes go to independent recovery, never the paths."""
+    trusted content hashes go to independent recovery, never the paths.
+
+    The order counts: every lock and refusal comes before the first write, the log is
+    written before anything goes, and the files are listed after the written work, which
+    adds its own. The caller commits."""
+    removal = _locked_plan(db, email, user)
+    org, kept = email.organisation_id, removal.followed_up
+    opened = {s.id for s in removal.opened}
+    affected = opened | {s.id for s in kept}
+    own_documents = {d.id for d in removal.documents}
+    keys: dict[str, str | None] = {email.storage_key: email.sha256}
+    keys.update({d.storage_key: d.sha256 for d in [*removal.documents, *removal.other_documents]})
+
+    _log_deletion(db, email, user, reason, removal, opened=opened, affected=affected)
+    filenames = [d.filename for d in removal.documents]
+    for submission in kept:
+        _remove_documents(db, submission, own_documents, filenames)
+    _forget_work(db, email, keys, opened=opened, affected=affected)
+    for key in keys:
+        erasure.enqueue(db, org, email.id, "object", key)
+    erasure.enqueue(db, org, email.id, "prefix", email_prefix(org, email.id))
+    _delete_rows(db, email, removal, opened=opened, own_documents=own_documents)
+    # The database's cascades went past the session: what stays is read again.
+    db.expire_all()
+
+    for submission in kept:
+        refresh_submission(db, db.get_one(Submission, submission.id))
+    if proof is not None:
+        proof.update({erasure.fingerprint(key): value for key, value in keys.items()})
+    return list(keys)
+
+
+def _locked_plan(db: Session, email: InboundEmail, user: User) -> Plan:
+    """What goes, with every row it rests on locked. Raises Protected when any of it may
+    not go: another organisation's, on hold, or named by a recorded outcome. Nothing is
+    written before it returns, so a new lock or refusal belongs here."""
     db.refresh(email, with_for_update=True)
     if email.organisation_id != user.organisation_id or email.retention_hold:
         raise Protected("This email cannot be removed")
@@ -235,10 +270,24 @@ def delete_email(
             )
         ):
             raise Protected("This deletion would remove protected records")
+    return removal
+
+
+def _log_deletion(
+    db: Session,
+    email: InboundEmail,
+    user: User,
+    reason: str,
+    removal: Plan,
+    *,
+    opened: set[uuid.UUID],
+    affected: set[uuid.UUID],
+) -> None:
+    """Record the deletion, and blank what the log says about everything that goes. The
+    facts must still be there: they are counted, and their entries are found by them."""
+    org, kept = email.organisation_id, removal.followed_up
     own_documents = {d.id for d in removal.documents}
     all_documents = own_documents | {d.id for d in removal.other_documents}
-    keys: dict[str, str | None] = {email.storage_key: email.sha256}
-    keys.update({d.storage_key: d.sha256 for d in [*removal.documents, *removal.other_documents]})
     removed_facts = set(
         db.scalars(
             select(Fact.id).where(
@@ -292,10 +341,19 @@ def delete_email(
     ).all()
     activity.redact(db, list(events), deletion_event_id=event.id, clear_submission=opened)
 
-    filenames = [d.filename for d in removal.documents]
-    for submission in kept:
-        _remove_documents(db, submission, own_documents, filenames)
 
+def _forget_work(
+    db: Session,
+    email: InboundEmail,
+    keys: dict[str, str | None],
+    *,
+    opened: set[uuid.UUID],
+    affected: set[uuid.UUID],
+) -> None:
+    """Take out what was written from the files and may quote them: follow-ups, agent runs,
+    what their web search returned, drafts and summaries. Adds the runs' stored records to
+    `keys`."""
+    org = email.organisation_id
     # Follow-ups that name a deleted file lose it, before its rows go.
     forgetting.forget(db, org, affected)
     agent_forgetting.forget(db, org, affected, email_id=email.id, digests=keys)
@@ -314,9 +372,18 @@ def delete_email(
         db.execute(
             delete(model).where(model.organisation_id == org, model.submission_id.in_(retained))
         )
-    for key in keys:
-        erasure.enqueue(db, org, email.id, "object", key)
-    erasure.enqueue(db, org, email.id, "prefix", email_prefix(org, email.id))
+
+
+def _delete_rows(
+    db: Session,
+    email: InboundEmail,
+    removal: Plan,
+    *,
+    opened: set[uuid.UUID],
+    own_documents: set[uuid.UUID],
+) -> None:
+    """Delete the rows, the email's last, and mark the other emails whose submission went."""
+    org = email.organisation_id
     # Database cascades remove each submission's records, facts, documents and runs.
     insured_ids = {s.insured_id for s in removal.opened}
     db.execute(delete(Fact).where(Fact.organisation_id == org, Fact.document_id.in_(own_documents)))
@@ -353,13 +420,6 @@ def delete_email(
     db.execute(
         delete(InboundEmail).where(InboundEmail.organisation_id == org, InboundEmail.id == email.id)
     )
-    db.expire_all()
-
-    for submission in kept:
-        refresh_submission(db, db.get_one(Submission, submission.id))
-    if proof is not None:
-        proof.update({erasure.fingerprint(key): value for key, value in keys.items()})
-    return list(keys)
 
 
 def _remove_documents(
