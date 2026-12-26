@@ -12,12 +12,14 @@ import json
 import shutil
 import subprocess
 from collections import defaultdict
-from collections.abc import Mapping, Set
+from collections.abc import Callable, Mapping, Set
 from pathlib import Path
+from typing import Annotated, Any
 
 import pytest
 from app.main import app
-from fastapi import FastAPI
+from fastapi import FastAPI, Form, Query, UploadFile
+from pydantic import BaseModel, Field, computed_field
 
 REPO = Path(__file__).resolve().parents[2]
 READER = Path(__file__).with_name("web_contract.cjs")
@@ -30,7 +32,8 @@ DO = {
     "no such address": f"The API has no such route. {FIRST}",
     "cannot be read": (
         "Write it as the calls in web/src/lib/api are written, with its address, method, options "
-        f"and form fields spelled out in the call. {FIRST}"
+        "and form fields spelled out in the call. If it is in a new function of client.ts, name "
+        f"that function in METHOD in web_contract.cjs. {FIRST}"
     ),
     "web only": "The API does not know it. Rename or remove it on the web, or add it to the API.",
     "server only": "The web leaves it out. Add it there, or list it in KNOWN with the reason.",
@@ -142,13 +145,13 @@ def test_the_web_app_and_the_api_agree() -> None:
 
 def test_a_failure_says_what_is_new_and_what_is_gone() -> None:
     found = {
-        "server only: Flag.word": "calls.ts:3, API Flag",
+        "may be empty: Flag.word": "calls.ts:3, API Flag",
         "no such address: GET /flag": "calls.ts:9",
     }
     assert not problems(found, found.keys())
     assert problems(found, {"web only: Flag.words"}).splitlines() == [
         f"no such address: GET /flag (calls.ts:9). {DO['no such address']}",
-        f"server only: Flag.word (calls.ts:3, API Flag). {DO['server only']}",
+        f"may be empty: Flag.word (calls.ts:3, API Flag). {DO['may be empty']}",
         "no longer so: web only: Flag.words. Take it off the list.",
     ]
 
@@ -161,5 +164,315 @@ def test_without_its_tools_the_check_fails(
         monkeypatch.setenv("PATH", str(tmp_path))
     else:
         monkeypatch.setitem(globals(), "REPO", tmp_path)
-    with pytest.raises(pytest.fail.Exception, match="run make install"):
+    with pytest.raises(BaseException, match="run make install") as stopped:
         read(app, REPO / "web/src/main.tsx")
+    assert stopped.type is pytest.fail.Exception  # skipped, it would look as if it had passed
+
+
+def test_without_the_calls_the_check_fails(tmp_path: Path) -> None:
+    """It would otherwise say that every listed difference is gone."""
+    with pytest.raises(AssertionError, match="which every call goes through"):
+        read(app, tmp_path / "moved.tsx")
+
+
+# -- a sample for each rule ----------------------------------------------------------------
+
+
+class Base(BaseModel):
+    id: str
+
+
+class Flag(Base):
+    colour: str | None
+    is_: str = Field(alias="is")
+
+    @computed_field
+    def word(self) -> str:
+        return self.is_
+
+
+class Bigger(Flag):
+    extra: int
+
+
+class Page(BaseModel):
+    items: list[Flag]
+    by_line: dict[str, Flag]
+    parent: Page | None
+    free: dict[str, Any]
+
+
+class Change(BaseModel):
+    note: str
+    why: str | None = None
+
+
+def nothing() -> None:
+    """The sample's routes are only published, never called."""
+
+
+api = FastAPI()
+api.get("/api/page", response_model=Page)(nothing)
+api.get("/api/flags/{flag_id}", response_model=Flag)(nothing)
+api.get("/api/either", response_model=Flag | Change)(nothing)
+api.get("/api/other", response_model=Flag, responses={202: {"model": Bigger}})(nothing)
+api.post("/api/start", status_code=204)(nothing)
+api.post("/api/stop", status_code=204)(nothing)
+api.get("/elsewhere")(nothing)
+
+
+@api.get("/api/names", response_model=list[str | None])
+def names(line: str = "", state: Annotated[str, Query(alias="in")] = "") -> None: ...
+
+
+@api.put("/api/flags")
+def change(body: Change) -> None: ...
+
+
+@api.post("/api/files", status_code=204)
+def load(file: UploadFile, note: Annotated[str, Form()] = "") -> None: ...
+
+
+CLIENT = """
+async function send(path: string, init?: RequestInit) { return fetch(`/api${path}`, init); }
+export async function request<T>(path: string, init?: RequestInit): Promise<T> {
+  return (await send(path, init)).json();
+}
+export async function download(path: string) { return (await send(path)).arrayBuffer(); }
+export async function postReading(path: string) { await send(path, { method: "POST" }); }
+export function post<T>(path: string, body?: unknown): Promise<T> {
+  return request<T>(path, { method: "POST", body: JSON.stringify(body) });
+}
+export function queryString(params: object) { return `?${params}`; }
+"""
+START = """import { download, post, postReading, queryString, request } from "./client";
+interface Base { id: string }
+interface Flag extends Base { is: string; word: string; colour: string | null }
+"""
+Web = Callable[..., dict[str, str]]
+
+
+@pytest.fixture
+def web(tmp_path: Path) -> Web:
+    """What the reader finds between the sample API and a web app that holds these calls."""
+    folder = tmp_path / "lib/api"
+    folder.mkdir(parents=True)
+
+    def found(calls: str, client: str = "") -> dict[str, str]:
+        (folder / "client.ts").write_text(CLIENT + client)
+        (folder / "calls.ts").write_text(START + calls)
+        return read(api, folder / "calls.ts")
+
+    return found
+
+
+def test_a_renamed_field_is_reported(web: Web) -> None:
+    """Also one that the API inherits, publishes under another name or works out."""
+    found = web("""
+interface Wrong { ident: string; is_: string; words: string; colour: string | null }
+export const right = (id: string) => request<Flag>(`/flags/${id}`);
+export const wrong = (id: string) => request<Wrong>(`/flags/${id}`);
+export const less = (id: string) => request<Omit<Flag, "word">>(`/flags/${id}`);
+""")
+    assert found.keys() == {
+        "web only: Wrong.ident",
+        "server only: Wrong.id",
+        "web only: Wrong.is_",
+        "server only: Wrong.is",
+        "web only: Wrong.words",
+        "server only: Wrong.word",
+        "server only: GET /flags/{}.word",
+    }
+    for one in ("web only: Wrong.words", "server only: Wrong.word"):
+        assert found[one].endswith("lib/api/calls.ts:5, API Flag")
+
+
+def test_a_value_that_may_be_empty_is_reported(web: Web) -> None:
+    """A field that may be left out (`?`) does not say that it may be null."""
+    found = web("""
+interface Never extends Base { is: string; word: string; colour: string }
+interface LeftOut extends Base { is: string; word: string; colour?: string }
+export const never = (id: string) => request<Never>(`/flags/${id}`);
+export const leftOut = (id: string) => request<LeftOut>(`/flags/${id}`);
+export const names = () => request<string[]>("/names");
+""")
+    assert found.keys() == {
+        "may be empty: Never.colour",
+        "may be empty: LeftOut.colour",
+        "may be empty: GET /names[]",
+    }
+    assert found["may be empty: Never.colour"].endswith("lib/api/calls.ts:5, API Flag")
+
+
+def test_lists_maps_and_shapes_are_followed(web: Web) -> None:
+    """Also a shape that holds itself, which would have no end."""
+    assert web("""
+type Item = Flag & { a: 1 };
+interface Value extends Flag { b: 1 }
+interface Page {
+  items: Item[]; by_line: Record<string, Value>; parent: Parent | null; free: unknown;
+}
+interface Parent extends Page { c: 1 }
+export const page = () => request<Page>("/page");
+""").keys() == {"web only: Item.a", "web only: Value.b", "web only: Parent.c"}
+
+
+def test_a_type_is_compared_with_every_class_it_meets(web: Web) -> None:
+    assert web("""
+export const one = (id: string) => request<Flag>(`/flags/${id}`);
+export const other = () => request<Flag>("/other");
+""").keys() == {"server only: Flag.extra"}
+
+
+def test_a_place_where_one_side_names_no_fields_is_reported(web: Web) -> None:
+    """So is one that both name in different forms, and an answer of one of two classes."""
+    found = web("""
+interface Unnamed { items: unknown; by_line: unknown; parent: unknown; free: string[] }
+interface Named { items: Flag; by_line: Flag[]; parent: Named | null; free: Free[] }
+interface Free { a: string; [other: string]: unknown }
+export const unnamed = () => request<Unnamed>("/page");
+export const named = () => request<Named>("/page");
+export const either = () => request<Flag>("/either");
+""")
+    assert found.keys() == {
+        "not compared: Unnamed.items",
+        "not compared: Unnamed.by_line",
+        "not compared: Unnamed.parent",
+        "not compared: Named.items",
+        "not compared: Named.by_line",
+        "not compared: Named.free",
+        "not compared: GET /either",
+    }
+    assert found["not compared: Unnamed.items"].endswith("lib/api/calls.ts:5, API Page")
+    assert found["not compared: GET /either"].endswith("lib/api/calls.ts:10, API Flag")
+
+
+def test_what_is_sent_is_compared(web: Web) -> None:
+    """In every call to one address. A body of one of two shapes sends what either names, and
+    whether the web may send a value empty is not asked."""
+    assert web("""
+interface Note { note: string }
+interface Both { note: string; why: string }
+interface Why { why: string }
+interface Reason { why: string; reason: string }
+export const right = (body: Note | Both) =>
+  request<void>("/flags", { method: "PUT", body: JSON.stringify(body) });
+export const wrong = (body: Why | Reason) =>
+  request<void>("/flags", { method: "PUT", body: JSON.stringify(body) });
+export const inPlace = () =>
+  request<void>("/flags", { method: "PUT", body: JSON.stringify({ note: "", why: "", text: "" }) });
+export const tooLittle = () => request<void>("/flags", { method: "PUT" });
+export const tooMuch = () => post<void>("/stop", { note: "" });
+export const nothing = () => post<void>("/start", {});
+""").keys() == {
+        "web only: PUT /flags body.reason",
+        "server only: PUT /flags body.note",
+        "web only: PUT /flags body.text",
+        "not compared: PUT /flags body",
+        "not compared: POST /stop body",
+    }
+
+
+def test_the_names_in_a_form_are_compared(web: Web) -> None:
+    assert web("""
+export const right = (file: File) => {
+  const body = new FormData();
+  body.append("file", file);
+  body.append("note", "");
+  return request<void>("/files", { method: "POST", body });
+};
+export const wrong = (file: File, other: FormData) => {
+  const form = new FormData();
+  form.append("file", file);
+  form.set("notes", "");
+  other.append("note", "");
+  return request<void>("/files", { method: "POST", body: form });
+};
+""").keys() == {"web only: POST /files body.notes", "server only: POST /files body.note"}
+
+
+def test_a_filter_the_route_does_not_take_is_reported(web: Web) -> None:
+    """A query that does not name its filters is a place that is not compared."""
+    assert web("""
+export const right = (chosen: { in: string }) =>
+  request<void>(`/names${queryString({ ...chosen, line: 1 })}`);
+export const wrong = () => request<void>(`/names${queryString({ lines: 1 })}`);
+export const byHand = (id: string, query: string) => request<Flag>(`/flags/${id}${query}`);
+export const free = (all: Record<string, string>) => request<void>(`/page${queryString(all)}`);
+export const more = (all: Record<string, string>) =>
+  request<void>(`/other${queryString({ ...all, line: 1 })}`);
+""").keys() == {
+        "web only: GET /names?lines",
+        "not compared: GET /flags/{}?",
+        "not compared: GET /page?",
+        "not compared: GET /other?",
+    }
+
+
+def test_a_call_to_no_route_is_reported(web: Web) -> None:
+    """Also when a function of the web app's own writes the address, or the start of it."""
+    assert web("""
+const flag = (id: string) => `/flags/${id}`;
+export const right = (id: string) => request<Flag>(flag(id));
+export const address = (id: string) => request<Flag>(`${flag(id)}/more`);
+export const method = (id: string) => post<Flag>(`/flags/${id}`);
+export const outsideApi = () => request<void>("/elsewhere");
+export const bytes = () => download("/file");
+export const rightBytes = () => download("/page");
+export const reading = () => postReading("/start");
+""").keys() == {
+        "no such address: GET /flags/{}/more",
+        "no such address: POST /flags/{}",
+        "no such address: GET /elsewhere",
+        "no such address: GET /file",
+    }
+
+
+def test_a_call_that_cannot_be_read_is_reported(web: Web) -> None:
+    calls = [
+        "request<Flag>(id)",
+        'request<void>("/page?line=1")',
+        "request<Flag>(`/flags/${id}`, init)",
+        'request<void>("/flags", { ...init, method: "PUT" })',
+        "request<Flag>(`/flags/${id}`, { method: id })",
+        'request<void>("/flags", { method: "PUT", body: id })',
+        'fetch("/api/flags")',
+        "new XMLHttpRequest()",
+        "[id].map(request)",
+    ]
+    text = f"export const calls = (id: string, init: RequestInit) => [{', '.join(calls)}];"
+    others = """
+import outlines from "./outlines.json?url";
+export const ownFile = () => fetch(outlines);
+const send = (id: string) => id;
+export const ownFunction = () => send("");
+export const handedOn = { request };
+"""
+    assert web(others + text).keys() == {f"cannot be read: {call}" for call in [*calls, "request"]}
+
+
+def test_a_form_that_is_not_filled_where_it_is_sent_is_reported(web: Web) -> None:
+    """The reader looks for the names in an arrow function, as every form is written."""
+    assert web("""
+export function load(file: File) {
+  const body = new FormData();
+  body.append("file", file);
+  return request<void>("/files", { method: "POST", body });
+}
+""").keys() == {'cannot be read: request<void>("/files", { method: "POST", body })'}
+
+
+def test_a_new_function_of_the_client_is_reported(web: Web) -> None:
+    """However it is written, for the reader does not know what it sends."""
+    client = """
+export function plain<T>(method: string, path: string) { return request<T>(path, { method }); }
+export const arrow = <T>(url: string) => request<T>(url, { method: "PUT" });
+export const direct = (url: string) => fetch(url);
+export const renamed = request;
+"""
+    assert web("", client).keys() == {
+        "cannot be read: request<T>(path, { method })",
+        'cannot be read: request<T>(url, { method: "PUT" })',
+        "cannot be read: fetch(url)",
+        "cannot be read: renamed = request",
+    }
