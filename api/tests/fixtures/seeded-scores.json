@@ -1,0 +1,380 @@
+{
+ "every_submission": {
+  "SUB-2026-00001": {"state": "scored", "tier": "considered", "score": "50.00"},
+  "SUB-2026-00002": {"state": "scored", "tier": "considered", "score": "50.00"},
+  "SUB-2026-00003": {"state": "scored", "tier": "na", "score": "35.00"},
+  "SUB-2026-00004": {"state": "scored", "tier": "preferred", "score": "35.00"},
+  "SUB-2026-00005": {"state": "scored", "tier": "undesirable", "score": "35.00"},
+  "SUB-2026-00006": {"state": "scored", "tier": "considered", "score": "50.00"},
+  "SUB-2026-00007": {"state": "scored", "tier": "considered", "score": "50.00"},
+  "SUB-2026-00008": {"state": "needs_information", "tier": "none", "score": null},
+  "SUB-2026-00009": {"state": "scored", "tier": "considered", "score": "50.00"},
+  "SUB-2026-00010": {"state": "scored", "tier": "na", "score": "50.00"},
+  "SUB-2026-00011": {"state": "scored", "tier": "na", "score": "50.00"},
+  "SUB-2026-00012": {"state": "scored", "tier": "na", "score": "50.00"},
+  "SUB-2026-00013": {"state": "needs_information", "tier": "none", "score": null},
+  "SUB-2026-00014": {"state": "scored", "tier": "considered", "score": "50.00"},
+  "SUB-2026-00015": {"state": "decline_suggested", "tier": "undesirable", "score": null},
+  "SUB-2026-00016": {"state": "decline_suggested", "tier": "undesirable", "score": null},
+  "SUB-2026-00017": {"state": "scored", "tier": "undesirable", "score": "50.00"},
+  "SUB-2026-00018": {"state": "decline_suggested", "tier": "undesirable", "score": null},
+  "SUB-2026-00019": {"state": "scored", "tier": "preferred", "score": "35.00"},
+  "SUB-2026-00020": {"state": "scored", "tier": "considered", "score": "20.00"},
+  "SUB-2026-00021": {"state": "scored", "tier": "na", "score": "50.00"},
+  "SUB-2026-00022": {"state": "scored", "tier": "na", "score": "50.00"},
+  "SUB-2026-00023": {"state": "scored", "tier": "na", "score": "50.00"},
+  "SUB-2026-00024": {"state": "scored", "tier": "considered", "score": "50.00"},
+  "SUB-2026-00025": {"state": "scored", "tier": "na", "score": "50.00"},
+  "SUB-2026-00026": {"state": "scored", "tier": "preferred", "score": "35.00"},
+  "SUB-2026-00027": {"state": "scored", "tier": "considered", "score": "50.00"},
+  "SUB-2026-00028": {"state": "scored", "tier": "preferred", "score": "35.00"},
+  "SUB-2026-00029": {"state": "decline_suggested", "tier": "undesirable", "score": null},
+  "SUB-2026-00030": {"state": "scored", "tier": "considered", "score": "50.00"},
+  "SUB-2026-00031": {"state": "scored", "tier": "considered", "score": "35.00"},
+  "SUB-2026-00032": {"state": "scored", "tier": "considered", "score": "50.00"},
+  "SUB-2026-00033": {"state": "scored", "tier": "na", "score": "50.00"},
+  "SUB-2026-00034": {"state": "scored", "tier": "na", "score": "50.00"},
+  "SUB-2026-00035": {"state": "scored", "tier": "undesirable", "score": "50.00"},
+  "SUB-2026-00036": {"state": "scored", "tier": "na", "score": "50.00"},
+  "SUB-2026-00037": {"state": "scored", "tier": "na", "score": "35.00"},
+  "SUB-2026-00038": {"state": "scored", "tier": "preferred", "score": "35.00"},
+  "SUB-2026-00039": {"state": "scored", "tier": "considered", "score": "50.00"},
+  "SUB-2026-00040": {"state": "scored", "tier": "preferred", "score": "50.00"},
+  "SUB-2026-00041": {"state": "scored", "tier": "preferred", "score": "50.00"},
+  "SUB-2026-00042": {"state": "scored", "tier": "considered", "score": "50.00"},
+  "SUB-2026-00043": {"state": "scored", "tier": "considered", "score": "50.00"},
+  "SUB-2026-00044": {"state": "scored", "tier": "preferred", "score": "50.00"},
+  "SUB-2026-00045": {"state": "scored", "tier": "considered", "score": "35.00"},
+  "SUB-2026-00046": {"state": "scored", "tier": "na", "score": "50.00"},
+  "SUB-2026-00047": {"state": "scored", "tier": "na", "score": "35.00"},
+  "SUB-2026-00048": {"state": "scored", "tier": "considered", "score": "50.00"},
+  "SUB-2026-00049": {"state": "scored", "tier": "preferred", "score": "35.00"},
+  "SUB-2026-00050": {"state": "scored", "tier": "undesirable", "score": "35.00"},
+  "SUB-2026-00051": {"state": "scored", "tier": "na", "score": "35.00"},
+  "SUB-2026-00052": {"state": "scored", "tier": "preferred", "score": "35.00"},
+  "SUB-2026-00053": {"state": "scored", "tier": "preferred", "score": "50.00"},
+  "SUB-2026-00054": {"state": "scored", "tier": "na", "score": "35.00"},
+  "SUB-2026-00055": {"state": "scored", "tier": "undesirable", "score": "50.00"},
+  "SUB-2026-00056": {"state": "decline_suggested", "tier": "undesirable", "score": null}
+ },
+ "sample": {
+  "SUB-2026-00001": {
+   "state": "scored",
+   "tier": "considered",
+   "score": "50.00",
+   "average": {"value": "2.00", "weighted": false, "why_not_weighted": "no line has an expiring premium"},
+   "missing": [],
+   "lines": [
+    {"line": "general_liability", "tier": "undesirable", "value": "1.00", "weight": "1", "left_out": null, "decline_suggested": true, "rules": ["Equipment and Party Rental: general liability"]},
+    {"line": "workers_compensation", "tier": "na", "value": null, "weight": null, "left_out": "N/A", "decline_suggested": false, "rules": ["Equipment and Party Rental: workers compensation"]},
+    {"line": "excess", "tier": "preferred", "value": "3.00", "weight": "1", "left_out": null, "decline_suggested": false, "rules": ["Equipment and Party Rental: excess"]}
+   ],
+   "components": [
+    {"key": "flags", "on": true, "weight": "60.00", "value": "50.00", "counts_as": "50.00", "counts_as_50_because": null, "why_not_worked_out": null},
+    {"key": "hit_ratio", "on": true, "weight": "40.00", "value": null, "counts_as": "50.00", "counts_as_50_because": "not enough history: 7 of the 10 quotes needed", "why_not_worked_out": "not enough history: 7 of the 10 quotes needed"},
+    {"key": "likelihood_to_bind", "on": false, "weight": "0.00", "value": null, "counts_as": null, "counts_as_50_because": null, "why_not_worked_out": "not available yet"},
+    {"key": "profitability", "on": false, "weight": "0.00", "value": null, "counts_as": null, "counts_as_50_because": null, "why_not_worked_out": "not available yet"}
+   ],
+   "reasons": [
+    {"text": "General liability: Undesirable. The guide suggests declining this line (Equipment and Party Rental: general liability)", "helps": false, "factor": "tier", "link": "rule"},
+    {"text": "Hollowell Insurance Agency bound 2 of 7 quotes in the last 24 months (29%). Book average 40%. Counted from the synthetic closed history. Not enough history: fewer than 10 quotes.", "helps": null, "factor": "likelihood_to_bind", "link": "broker"},
+    {"text": "Tier Considered: the average of general liability Undesirable, excess Preferred, each line weighing the same (no line has an expiring premium).", "helps": null, "factor": "tier", "link": "tier"},
+    {"text": "Hit ratio counts as 50: not enough history: 7 of the 10 quotes needed", "helps": null, "factor": "hit_ratio", "link": "component"}
+   ]
+  },
+  "SUB-2026-00003": {
+   "state": "scored",
+   "tier": "na",
+   "score": "41.00",
+   "average": {"value": null, "weighted": false, "why_not_weighted": null},
+   "missing": [],
+   "lines": [
+    {"line": "general_liability", "tier": "na", "value": null, "weight": null, "left_out": "N/A", "decline_suggested": false, "rules": ["Equipment Dealers: general liability"]},
+    {"line": "commercial_auto", "tier": "na", "value": null, "weight": null, "left_out": "N/A", "decline_suggested": false, "rules": ["Equipment Dealers: commercial auto"]}
+   ],
+   "components": [
+    {"key": "flags", "on": true, "weight": "60.00", "value": "35.00", "counts_as": "35.00", "counts_as_50_because": null, "why_not_worked_out": null},
+    {"key": "hit_ratio", "on": true, "weight": "40.00", "value": null, "counts_as": "50.00", "counts_as_50_because": "not enough history: 2 of the 10 quotes needed", "why_not_worked_out": "not enough history: 2 of the 10 quotes needed"},
+    {"key": "likelihood_to_bind", "on": false, "weight": "0.00", "value": null, "counts_as": null, "counts_as_50_because": null, "why_not_worked_out": "not available yet"},
+    {"key": "profitability", "on": false, "weight": "0.00", "value": null, "counts_as": null, "counts_as_50_because": null, "why_not_worked_out": "not available yet"}
+   ],
+   "reasons": [
+    {"text": "Red flag: Extra-heavy trucks moving machines (playbook passage Synthetic Playbook!E29), from a rule on the record", "helps": false, "factor": "flags", "link": "playbook"},
+    {"text": "Tier N/A: every line requested is N/A for this class.", "helps": null, "factor": "tier", "link": "tier"},
+    {"text": "Hollowell Commercial Insurance Services bound 1 of 2 quotes in the last 24 months (50%). Book average 40%. Counted from the synthetic closed history. Not enough history: fewer than 10 quotes.", "helps": null, "factor": "likelihood_to_bind", "link": "broker"},
+    {"text": "Hit ratio counts as 50: not enough history: 2 of the 10 quotes needed", "helps": null, "factor": "hit_ratio", "link": "component"}
+   ]
+  },
+  "SUB-2026-00005": {
+   "state": "scored",
+   "tier": "undesirable",
+   "score": "41.12",
+   "average": {"value": "1.33", "weighted": true, "why_not_weighted": null},
+   "missing": [],
+   "lines": [
+    {"line": "general_liability", "tier": "undesirable", "value": "1.00", "weight": "58000.00", "left_out": null, "decline_suggested": true, "rules": ["Equipment and Party Rental: general liability"]},
+    {"line": "property", "tier": "considered", "value": "2.00", "weight": "28300.00", "left_out": null, "decline_suggested": false, "rules": ["Equipment and Party Rental: property"]}
+   ],
+   "components": [
+    {"key": "flags", "on": true, "weight": "60.00", "value": "35.00", "counts_as": "35.00", "counts_as_50_because": null, "why_not_worked_out": null},
+    {"key": "hit_ratio", "on": true, "weight": "40.00", "value": "50.30", "counts_as": "50.30", "counts_as_50_because": null, "why_not_worked_out": null},
+    {"key": "likelihood_to_bind", "on": false, "weight": "0.00", "value": null, "counts_as": null, "counts_as_50_because": null, "why_not_worked_out": "not available yet"},
+    {"key": "profitability", "on": false, "weight": "0.00", "value": null, "counts_as": null, "counts_as_50_because": null, "why_not_worked_out": "not available yet"}
+   ],
+   "reasons": [
+    {"text": "General liability: Undesirable. The guide suggests declining this line (Equipment and Party Rental: general liability)", "helps": false, "factor": "tier", "link": "rule"},
+    {"text": "Likelihood to bind average: Lodestar Row Insurance Agency bound 8 of 20 quotes in the last 24 months (40%). Book average 40%. Counted from the synthetic closed history. Adjusted ratio 40%.", "helps": true, "factor": "likelihood_to_bind", "link": "broker"},
+    {"text": "Red flag: Three or more general liability claims in five years (playbook passage Synthetic Playbook!D5), from a rule on the record", "helps": false, "factor": "flags", "link": "playbook"},
+    {"text": "Tier Undesirable: the average of general liability Undesirable, property Considered, weighted by each line's expiring premium; 2 are figures a reader gave that no person has confirmed.", "helps": null, "factor": "tier", "link": "tier"}
+   ]
+  },
+  "SUB-2026-00008": {
+   "state": "needs_information",
+   "tier": "none",
+   "score": null,
+   "average": {"value": null, "weighted": false, "why_not_weighted": null},
+   "missing": ["Industry type (no SIC code)"],
+   "lines": [
+    {"line": "general_liability", "tier": "none", "value": null, "weight": null, "left_out": "no tier", "decline_suggested": false, "rules": []},
+    {"line": "commercial_auto", "tier": "none", "value": null, "weight": null, "left_out": "no tier", "decline_suggested": false, "rules": []}
+   ],
+   "components": [
+    {"key": "flags", "on": true, "weight": "60.00", "value": "50.00", "counts_as": "50.00", "counts_as_50_because": null, "why_not_worked_out": null},
+    {"key": "hit_ratio", "on": true, "weight": "40.00", "value": "53.66", "counts_as": "53.66", "counts_as_50_because": null, "why_not_worked_out": null},
+    {"key": "likelihood_to_bind", "on": false, "weight": "0.00", "value": null, "counts_as": null, "counts_as_50_because": null, "why_not_worked_out": "not available yet"},
+    {"key": "profitability", "on": false, "weight": "0.00", "value": null, "counts_as": null, "counts_as_50_because": null, "why_not_worked_out": "not available yet"}
+   ],
+   "reasons": [
+    {"text": "Could not be evaluated: 30 rules need Industry type (no SIC code)", "helps": null, "factor": "tier", "link": "missing"},
+    {"text": "Likelihood to bind average: Birchline Risk Partners bound 11 of 26 quotes in the last 24 months (42%). Book average 40%. Counted from the synthetic closed history. Adjusted ratio 42%.", "helps": true, "factor": "likelihood_to_bind", "link": "broker"}
+   ]
+  },
+  "SUB-2026-00011": {
+   "state": "scored",
+   "tier": "na",
+   "score": "50.00",
+   "average": {"value": null, "weighted": false, "why_not_weighted": null},
+   "missing": [],
+   "lines": [
+    {"line": "general_liability", "tier": "na", "value": null, "weight": null, "left_out": "N/A", "decline_suggested": false, "rules": ["Golf Courses & Golf Facilities: general liability"]},
+    {"line": "excess", "tier": "na", "value": null, "weight": null, "left_out": "N/A", "decline_suggested": false, "rules": ["Golf Courses & Golf Facilities: excess"]}
+   ],
+   "components": [
+    {"key": "flags", "on": true, "weight": "60.00", "value": "50.00", "counts_as": "50.00", "counts_as_50_because": null, "why_not_worked_out": null},
+    {"key": "hit_ratio", "on": true, "weight": "40.00", "value": null, "counts_as": "50.00", "counts_as_50_because": "not enough history: 2 of the 10 quotes needed", "why_not_worked_out": "not enough history: 2 of the 10 quotes needed"},
+    {"key": "likelihood_to_bind", "on": false, "weight": "0.00", "value": null, "counts_as": null, "counts_as_50_because": null, "why_not_worked_out": "not available yet"},
+    {"key": "profitability", "on": false, "weight": "0.00", "value": null, "counts_as": null, "counts_as_50_because": null, "why_not_worked_out": "not available yet"}
+   ],
+   "reasons": [
+    {"text": "Tier N/A: every line requested is N/A for this class.", "helps": null, "factor": "tier", "link": "tier"},
+    {"text": "Hit ratio counts as 50: not enough history: 2 of the 10 quotes needed", "helps": null, "factor": "hit_ratio", "link": "component"},
+    {"text": "Hollowell Commercial Insurance Services bound 1 of 2 quotes in the last 24 months (50%). Book average 40%. Counted from the synthetic closed history. Not enough history: fewer than 10 quotes.", "helps": null, "factor": "likelihood_to_bind", "link": "broker"}
+   ]
+  },
+  "SUB-2026-00014": {
+   "state": "scored",
+   "tier": "considered",
+   "score": "51.46",
+   "average": {"value": "2.39", "weighted": true, "why_not_weighted": null},
+   "missing": [],
+   "lines": [
+    {"line": "general_liability", "tier": "na", "value": null, "weight": null, "left_out": "N/A", "decline_suggested": false, "rules": ["Golf Courses & Golf Facilities: general liability"]},
+    {"line": "commercial_auto", "tier": "considered", "value": "2.00", "weight": "148800.00", "left_out": null, "decline_suggested": false, "rules": ["Golf Courses & Golf Facilities: commercial auto"]},
+    {"line": "workers_compensation", "tier": "preferred", "value": "3.00", "weight": "95600.00", "left_out": null, "decline_suggested": false, "rules": ["Golf Courses & Golf Facilities: workers compensation"]}
+   ],
+   "components": [
+    {"key": "flags", "on": true, "weight": "60.00", "value": "50.00", "counts_as": "50.00", "counts_as_50_because": null, "why_not_worked_out": null},
+    {"key": "hit_ratio", "on": true, "weight": "40.00", "value": "53.66", "counts_as": "53.66", "counts_as_50_because": null, "why_not_worked_out": null},
+    {"key": "likelihood_to_bind", "on": false, "weight": "0.00", "value": null, "counts_as": null, "counts_as_50_because": null, "why_not_worked_out": "not available yet"},
+    {"key": "profitability", "on": false, "weight": "0.00", "value": null, "counts_as": null, "counts_as_50_because": null, "why_not_worked_out": "not available yet"}
+   ],
+   "reasons": [
+    {"text": "Tier Considered: the average of commercial auto Considered, workers compensation Preferred, weighted by each line's expiring premium; 2 are figures a reader gave that no person has confirmed.", "helps": null, "factor": "tier", "link": "tier"},
+    {"text": "Likelihood to bind average: Birchline Risk Partners bound 11 of 26 quotes in the last 24 months (42%). Book average 40%. Counted from the synthetic closed history. Adjusted ratio 42%.", "helps": true, "factor": "likelihood_to_bind", "link": "broker"}
+   ]
+  },
+  "SUB-2026-00015": {
+   "state": "decline_suggested",
+   "tier": "undesirable",
+   "score": null,
+   "average": {"value": "1.00", "weighted": false, "why_not_weighted": null},
+   "missing": [],
+   "lines": [
+    {"line": "workers_compensation", "tier": "undesirable", "value": "1.00", "weight": "1", "left_out": null, "decline_suggested": true, "rules": ["Security Brokers: workers compensation"]}
+   ],
+   "components": [
+    {"key": "flags", "on": true, "weight": "60.00", "value": "50.00", "counts_as": "50.00", "counts_as_50_because": null, "why_not_worked_out": null},
+    {"key": "hit_ratio", "on": true, "weight": "40.00", "value": "50.30", "counts_as": "50.30", "counts_as_50_because": null, "why_not_worked_out": null},
+    {"key": "likelihood_to_bind", "on": false, "weight": "0.00", "value": null, "counts_as": null, "counts_as_50_because": null, "why_not_worked_out": "not available yet"},
+    {"key": "profitability", "on": false, "weight": "0.00", "value": null, "counts_as": null, "counts_as_50_because": null, "why_not_worked_out": "not available yet"}
+   ],
+   "reasons": [
+    {"text": "Workers compensation: Undesirable. The guide suggests declining this line (Security Brokers: workers compensation)", "helps": false, "factor": "tier", "link": "rule"},
+    {"text": "Likelihood to bind average: Lodestar Row Insurance Agency bound 8 of 20 quotes in the last 24 months (40%). Book average 40%. Counted from the synthetic closed history. Adjusted ratio 40%.", "helps": true, "factor": "likelihood_to_bind", "link": "broker"},
+    {"text": "Tier Undesirable: the tier of workers compensation Undesirable, the one line with a value.", "helps": null, "factor": "tier", "link": "tier"}
+   ]
+  },
+  "SUB-2026-00017": {
+   "state": "scored",
+   "tier": "undesirable",
+   "score": "50.00",
+   "average": {"value": "1.50", "weighted": true, "why_not_weighted": null},
+   "missing": [],
+   "lines": [
+    {"line": "general_liability", "tier": "undesirable", "value": "1.00", "weight": "19500.00", "left_out": null, "decline_suggested": true, "rules": ["HVAC: general liability"]},
+    {"line": "workers_compensation", "tier": "considered", "value": "2.00", "weight": "19500.00", "left_out": null, "decline_suggested": false, "rules": ["HVAC: workers compensation"]},
+    {"line": "excess", "tier": "na", "value": null, "weight": null, "left_out": "N/A", "decline_suggested": false, "rules": ["HVAC: excess"]}
+   ],
+   "components": [
+    {"key": "flags", "on": true, "weight": "60.00", "value": "50.00", "counts_as": "50.00", "counts_as_50_because": null, "why_not_worked_out": null},
+    {"key": "hit_ratio", "on": true, "weight": "40.00", "value": null, "counts_as": "50.00", "counts_as_50_because": "not enough history: 7 of the 10 quotes needed", "why_not_worked_out": "not enough history: 7 of the 10 quotes needed"},
+    {"key": "likelihood_to_bind", "on": false, "weight": "0.00", "value": null, "counts_as": null, "counts_as_50_because": null, "why_not_worked_out": "not available yet"},
+    {"key": "profitability", "on": false, "weight": "0.00", "value": null, "counts_as": null, "counts_as_50_because": null, "why_not_worked_out": "not available yet"}
+   ],
+   "reasons": [
+    {"text": "General liability: Undesirable. The guide suggests declining this line (HVAC: general liability)", "helps": false, "factor": "tier", "link": "rule"},
+    {"text": "Hollowell Insurance Agency bound 2 of 7 quotes in the last 24 months (29%). Book average 40%. Counted from the synthetic closed history. Not enough history: fewer than 10 quotes.", "helps": null, "factor": "likelihood_to_bind", "link": "broker"},
+    {"text": "Tier Undesirable: the average of general liability Undesirable, workers compensation Considered, weighted by each line's expiring premium; 2 are figures a reader gave that no person has confirmed.", "helps": null, "factor": "tier", "link": "tier"},
+    {"text": "Hit ratio counts as 50: not enough history: 7 of the 10 quotes needed", "helps": null, "factor": "hit_ratio", "link": "component"}
+   ]
+  },
+  "SUB-2026-00018": {
+   "state": "decline_suggested",
+   "tier": "undesirable",
+   "score": null,
+   "average": {"value": "1.00", "weighted": false, "why_not_weighted": null},
+   "missing": [],
+   "lines": [
+    {"line": "general_liability", "tier": "undesirable", "value": "1.00", "weight": "1", "left_out": null, "decline_suggested": true, "rules": ["Hospitality (Non-Hotel/Restaurant): general liability"]}
+   ],
+   "components": [
+    {"key": "flags", "on": true, "weight": "60.00", "value": "35.00", "counts_as": "35.00", "counts_as_50_because": null, "why_not_worked_out": null},
+    {"key": "hit_ratio", "on": true, "weight": "40.00", "value": "47.20", "counts_as": "47.20", "counts_as_50_because": null, "why_not_worked_out": null},
+    {"key": "likelihood_to_bind", "on": false, "weight": "0.00", "value": null, "counts_as": null, "counts_as_50_because": null, "why_not_worked_out": "not available yet"},
+    {"key": "profitability", "on": false, "weight": "0.00", "value": null, "counts_as": null, "counts_as_50_because": null, "why_not_worked_out": "not available yet"}
+   ],
+   "reasons": [
+    {"text": "General liability: Undesirable. The guide suggests declining this line (Hospitality (Non-Hotel/Restaurant): general liability)", "helps": false, "factor": "tier", "link": "rule"},
+    {"text": "Likelihood to bind average: Lodestar Row Insurance Brokers bound 6 of 16 quotes in the last 24 months (38%). Book average 40%. Counted from the synthetic closed history. Adjusted ratio 38%.", "helps": false, "factor": "likelihood_to_bind", "link": "broker"},
+    {"text": "Red flag: Three or more general liability claims in five years (playbook passage Synthetic Playbook!D5), from a rule on the record", "helps": false, "factor": "flags", "link": "playbook"},
+    {"text": "Tier Undesirable: the tier of general liability Undesirable, the one line with a value.", "helps": null, "factor": "tier", "link": "tier"}
+   ]
+  },
+  "SUB-2026-00020": {
+   "state": "scored",
+   "tier": "considered",
+   "score": "32.00",
+   "average": {"value": "2.50", "weighted": false, "why_not_weighted": "no line has an expiring premium"},
+   "missing": [],
+   "lines": [
+    {"line": "general_liability", "tier": "preferred", "value": "3.00", "weight": "1", "left_out": null, "decline_suggested": false, "rules": ["Habitational: general liability"]},
+    {"line": "excess", "tier": "considered", "value": "2.00", "weight": "1", "left_out": null, "decline_suggested": false, "rules": ["Habitational: excess"]}
+   ],
+   "components": [
+    {"key": "flags", "on": true, "weight": "60.00", "value": "20.00", "counts_as": "20.00", "counts_as_50_because": null, "why_not_worked_out": null},
+    {"key": "hit_ratio", "on": true, "weight": "40.00", "value": null, "counts_as": "50.00", "counts_as_50_because": "not enough history: 3 of the 10 quotes needed", "why_not_worked_out": "not enough history: 3 of the 10 quotes needed"},
+    {"key": "likelihood_to_bind", "on": false, "weight": "0.00", "value": null, "counts_as": null, "counts_as_50_because": null, "why_not_worked_out": "not available yet"},
+    {"key": "profitability", "on": false, "weight": "0.00", "value": null, "counts_as": null, "counts_as_50_because": null, "why_not_worked_out": "not available yet"}
+   ],
+   "reasons": [
+    {"text": "Red flag: Three or more general liability claims in five years (playbook passage Synthetic Playbook!D5), from a rule on the record", "helps": false, "factor": "flags", "link": "playbook"},
+    {"text": "Red flag: Habitational excess attaches below $2,000,000 (playbook passage Synthetic Playbook!G22), from a rule on the record", "helps": false, "factor": "flags", "link": "playbook"},
+    {"text": "Kingsmere Commercial Insurance Services bound 1 of 3 quotes in the last 24 months (33%). Book average 40%. Counted from the synthetic closed history. Not enough history: fewer than 10 quotes.", "helps": null, "factor": "likelihood_to_bind", "link": "broker"},
+    {"text": "Tier Considered: the average of general liability Preferred, excess Considered, each line weighing the same (no line has an expiring premium).", "helps": null, "factor": "tier", "link": "tier"},
+    {"text": "Hit ratio counts as 50: not enough history: 3 of the 10 quotes needed", "helps": null, "factor": "hit_ratio", "link": "component"}
+   ]
+  },
+  "SUB-2026-00026": {
+   "state": "scored",
+   "tier": "preferred",
+   "score": "41.00",
+   "average": {"value": "3.00", "weighted": true, "why_not_weighted": null},
+   "missing": [],
+   "lines": [
+    {"line": "general_liability", "tier": "preferred", "value": "3.00", "weight": "28500.00", "left_out": null, "decline_suggested": false, "rules": ["Auto and Truck Dealers: general liability"]},
+    {"line": "excess", "tier": "preferred", "value": "3.00", "weight": "59500.00", "left_out": null, "decline_suggested": false, "rules": ["Auto and Truck Dealers: excess"]}
+   ],
+   "components": [
+    {"key": "flags", "on": true, "weight": "60.00", "value": "35.00", "counts_as": "35.00", "counts_as_50_because": null, "why_not_worked_out": null},
+    {"key": "hit_ratio", "on": true, "weight": "40.00", "value": null, "counts_as": "50.00", "counts_as_50_because": "not enough history: 2 of the 10 quotes needed", "why_not_worked_out": "not enough history: 2 of the 10 quotes needed"},
+    {"key": "likelihood_to_bind", "on": false, "weight": "0.00", "value": null, "counts_as": null, "counts_as_50_because": null, "why_not_worked_out": "not available yet"},
+    {"key": "profitability", "on": false, "weight": "0.00", "value": null, "counts_as": null, "counts_as_50_because": null, "why_not_worked_out": "not available yet"}
+   ],
+   "reasons": [
+    {"text": "Red flag: Three or more general liability claims in five years (playbook passage Synthetic Playbook!D5), from a rule on the record", "helps": false, "factor": "flags", "link": "playbook"},
+    {"text": "Tier Preferred: the average of general liability Preferred, excess Preferred, weighted by each line's expiring premium; 2 are figures a reader gave that no person has confirmed.", "helps": null, "factor": "tier", "link": "tier"},
+    {"text": "Hollowell Commercial Insurance Services bound 1 of 2 quotes in the last 24 months (50%). Book average 40%. Counted from the synthetic closed history. Not enough history: fewer than 10 quotes.", "helps": null, "factor": "likelihood_to_bind", "link": "broker"},
+    {"text": "Hit ratio counts as 50: not enough history: 2 of the 10 quotes needed", "helps": null, "factor": "hit_ratio", "link": "component"}
+   ]
+  },
+  "SUB-2026-00041": {
+   "state": "scored",
+   "tier": "preferred",
+   "score": "50.00",
+   "average": {"value": "3.00", "weighted": false, "why_not_weighted": null},
+   "missing": [],
+   "lines": [
+    {"line": "general_liability", "tier": "preferred", "value": "3.00", "weight": "1", "left_out": null, "decline_suggested": false, "rules": ["Habitational: general liability"]}
+   ],
+   "components": [
+    {"key": "flags", "on": true, "weight": "60.00", "value": "50.00", "counts_as": "50.00", "counts_as_50_because": null, "why_not_worked_out": null},
+    {"key": "hit_ratio", "on": true, "weight": "40.00", "value": null, "counts_as": "50.00", "counts_as_50_because": "not enough history: 6 of the 10 quotes needed", "why_not_worked_out": "not enough history: 6 of the 10 quotes needed"},
+    {"key": "likelihood_to_bind", "on": false, "weight": "0.00", "value": null, "counts_as": null, "counts_as_50_because": null, "why_not_worked_out": "not available yet"},
+    {"key": "profitability", "on": false, "weight": "0.00", "value": null, "counts_as": null, "counts_as_50_because": null, "why_not_worked_out": "not available yet"}
+   ],
+   "reasons": [
+    {"text": "Tier Preferred: the tier of general liability Preferred, the one line with a value.", "helps": null, "factor": "tier", "link": "tier"},
+    {"text": "Hit ratio counts as 50: not enough history: 6 of the 10 quotes needed", "helps": null, "factor": "hit_ratio", "link": "component"},
+    {"text": "Greywether Risk Partners bound 3 of 6 quotes in the last 24 months (50%). Book average 40%. Counted from the synthetic closed history. Not enough history: fewer than 10 quotes.", "helps": null, "factor": "likelihood_to_bind", "link": "broker"}
+   ]
+  },
+  "SUB-2026-00042": {
+   "state": "scored",
+   "tier": "considered",
+   "score": "50.00",
+   "average": {"value": "2.00", "weighted": false, "why_not_weighted": "property has no expiring premium"},
+   "missing": [],
+   "lines": [
+    {"line": "general_liability", "tier": "considered", "value": "2.00", "weight": "1", "left_out": null, "decline_suggested": false, "rules": ["Construction: general liability"]},
+    {"line": "excess", "tier": "undesirable", "value": "1.00", "weight": "1", "left_out": null, "decline_suggested": true, "rules": ["Construction: excess"]},
+    {"line": "property", "tier": "preferred", "value": "3.00", "weight": "1", "left_out": null, "decline_suggested": false, "rules": ["Construction: property"]}
+   ],
+   "components": [
+    {"key": "flags", "on": true, "weight": "60.00", "value": "50.00", "counts_as": "50.00", "counts_as_50_because": null, "why_not_worked_out": null},
+    {"key": "hit_ratio", "on": true, "weight": "40.00", "value": null, "counts_as": "50.00", "counts_as_50_because": "not enough history: 2 of the 10 quotes needed", "why_not_worked_out": "not enough history: 2 of the 10 quotes needed"},
+    {"key": "likelihood_to_bind", "on": false, "weight": "0.00", "value": null, "counts_as": null, "counts_as_50_because": null, "why_not_worked_out": "not available yet"},
+    {"key": "profitability", "on": false, "weight": "0.00", "value": null, "counts_as": null, "counts_as_50_because": null, "why_not_worked_out": "not available yet"}
+   ],
+   "reasons": [
+    {"text": "Excess: Undesirable. The guide suggests declining this line (Construction: excess)", "helps": false, "factor": "tier", "link": "rule"},
+    {"text": "Hollowell Commercial Insurance Services bound 1 of 2 quotes in the last 24 months (50%). Book average 40%. Counted from the synthetic closed history. Not enough history: fewer than 10 quotes.", "helps": null, "factor": "likelihood_to_bind", "link": "broker"},
+    {"text": "Tier Considered: the average of general liability Considered, excess Undesirable, property Preferred, each line weighing the same (property has no expiring premium).", "helps": null, "factor": "tier", "link": "tier"},
+    {"text": "Hit ratio counts as 50: not enough history: 2 of the 10 quotes needed", "helps": null, "factor": "hit_ratio", "link": "component"}
+   ]
+  }
+ },
+ "green_flag": {
+  "SUB-2026-00041": {
+   "state": "scored",
+   "tier": "preferred",
+   "score": "56.00",
+   "average": {"value": "3.00", "weighted": false, "why_not_weighted": null},
+   "missing": [],
+   "lines": [
+    {"line": "general_liability", "tier": "preferred", "value": "3.00", "weight": "1", "left_out": null, "decline_suggested": false, "rules": ["Habitational: general liability"]}
+   ],
+   "components": [
+    {"key": "flags", "on": true, "weight": "60.00", "value": "60.00", "counts_as": "60.00", "counts_as_50_because": null, "why_not_worked_out": null},
+    {"key": "hit_ratio", "on": true, "weight": "40.00", "value": null, "counts_as": "50.00", "counts_as_50_because": "not enough history: 6 of the 10 quotes needed", "why_not_worked_out": "not enough history: 6 of the 10 quotes needed"},
+    {"key": "likelihood_to_bind", "on": false, "weight": "0.00", "value": null, "counts_as": null, "counts_as_50_because": null, "why_not_worked_out": "not available yet"},
+    {"key": "profitability", "on": false, "weight": "0.00", "value": null, "counts_as": null, "counts_as_50_because": null, "why_not_worked_out": "not available yet"}
+   ],
+   "reasons": [
+    {"text": "Green flag: The loss runs show a policy period with no claims (playbook passage Synthetic Playbook!D23), not yet confirmed", "helps": true, "factor": "flags", "link": "playbook"},
+    {"text": "Tier Preferred: the tier of general liability Preferred, the one line with a value.", "helps": null, "factor": "tier", "link": "tier"},
+    {"text": "Greywether Risk Partners bound 3 of 6 quotes in the last 24 months (50%). Book average 40%. Counted from the synthetic closed history. Not enough history: fewer than 10 quotes.", "helps": null, "factor": "likelihood_to_bind", "link": "broker"},
+    {"text": "Hit ratio counts as 50: not enough history: 6 of the 10 quotes needed", "helps": null, "factor": "hit_ratio", "link": "component"}
+   ]
+  }
+ }
+}
