@@ -223,6 +223,7 @@ api.get("/api/flags/{flag_id}", response_model=Flag)(nothing)
 api.get("/api/either", response_model=Flag | Change)(nothing)
 api.get("/api/other", response_model=Flag, responses={202: {"model": Bigger}})(nothing)
 api.get("/api/last", response_model=Flag | None)(nothing)
+api.get("/api/next", response_model=Flag | None)(nothing)
 api.get("/api/file", response_class=Response)(nothing)
 api.post("/api/start", status_code=204)(nothing)
 api.post("/api/stop", status_code=204)(nothing)
@@ -373,13 +374,22 @@ export const either = () => request<Flag>("/either");
 
 
 def test_an_answer_the_web_app_does_not_look_at_is_reported(web: Web) -> None:
-    """When it names fields. One that brings nothing, or a file, stays quiet."""
+    """When it names fields. One that brings nothing, or a file, stays quiet. Only `void` alone
+    is not looked at: beside a type it does not say that the value may be null."""
     assert web("""
+interface OrVoid extends Base { is: string; word: string; colour: string | void }
 export const thrownAway = () => request<void>("/last");
+export const orVoid = () => request<Flag | void>("/next");
+export const field = (id: string) => request<OrVoid>(`/flags/${id}`);
 export const asAFile = () => download("/page");
 export const noAnswer = () => post<void>("/start");
 export const file = () => download("/file");
-""").keys() == {"not compared: GET /last", "not compared: GET /page"}
+""").keys() == {
+        "not compared: GET /last",
+        "may be empty: GET /next",
+        "may be empty: OrVoid.colour",
+        "not compared: GET /page",
+    }
 
 
 def test_what_is_sent_is_compared(web: Web) -> None:
@@ -484,15 +494,25 @@ export const reading = () => postReading("/start");
     assert found["no such address: GET /elsewhere"].count("lib/api/calls.ts:") == 2
 
 
-def test_a_method_in_small_letters_is_reported(web: Web) -> None:
-    """The browser sends some of them in capitals all the same, but not `patch`."""
+def test_a_method_is_read_as_the_browser_sends_it(web: Web) -> None:
+    """It puts a method into capitals by itself, but not `patch`."""
     found = web("""
 export const right = () =>
-  request<void>("/flags", { method: "PATCH", body: JSON.stringify({ note: "", why: "" }) });
-export const put = () => request<void>("/flags", { method: "put" });
+  request<void>("/flags", { method: "put", body: JSON.stringify({ note: "", why: "" }) });
+export const wrong = () =>
+  request<void>("/flags", { method: "Put", body: JSON.stringify({ note: "", whys: "" }) });
+export const others = (id: string) => [
+  request<Flag>(`/flags/${id}`, { method: "get" }),
+  request<void>("/start", { method: "post" }),
+  request<void>(`/flags/${id}/notes/${id}`, { method: "delete" }),
+];
 export const patch = () => request<void>("/flags", { method: "patch" });
 """)
-    assert found.keys() == {"no such address: put /flags", "no such address: patch /flags"}
+    assert found.keys() == {
+        "web only: PUT /flags body.whys",
+        "server only: PUT /flags body.why",
+        "no such address: patch /flags",
+    }
     assert "in capitals" in problems(found, set())
 
 

@@ -50,10 +50,9 @@ function published(s) {
   return { empty: s.type === "null" || choices.some((c) => c.empty), kinds };
 }
 
-/** What a type of the web app's says, as the compiler reads it. An answer that is `void` is not
- * looked at, so it may well be empty. */
+/** What a type of the web app's says, as the compiler reads it. */
 function written(type) {
-  const { Intersection, Null, Object: Shape, Unknown, Void } = ts.TypeFlags;
+  const { Intersection, Null, Object: Shape, Unknown } = ts.TypeFlags;
   const choices = type.isUnion() ? type.types : [type];
   const kinds = choices.filter((t) => t.flags & (Shape | Intersection)).map((t) => {
     const item = checker.getIndexTypeOfType(t, ts.IndexKind.Number);
@@ -65,7 +64,7 @@ function written(type) {
     const fields = new Map(own.map((p) => [p.name, field(p)]));
     return { form: ".", id: t.id, symbol: t.aliasSymbol ?? t.symbol, fields };
   });
-  return { empty: choices.some((t) => t.flags & (Unknown | Null | Void)), kinds };
+  return { empty: choices.some((t) => t.flags & (Unknown | Null)), kinds };
 }
 
 /** Whether a side names a field, here or inside its lists and maps. */
@@ -183,6 +182,8 @@ function read(call, helper) {
       if (p.name.text === "body") body = p.initializer ?? p.name;
     }
   }
+  // The browser puts these into capitals by itself, and sends any other method as it is written.
+  if (/^(get|head|options|post|put|delete)$/i.test(method)) method = method.toUpperCase();
 
   const queries = [];
   const url = address(to, queries);
@@ -213,8 +214,10 @@ function read(call, helper) {
 
   // The type of a `download` is that of the file client.ts makes, and says nothing of the answer.
   const got = helper === "download" ? checker.getVoidType() : checker.getAwaitedType(checker.getTypeAtLocation(call));
+  // An answer that is `void` is not looked at, so it may well be empty.
+  const web = got.flags & ts.TypeFlags.Void ? { empty: true, kinds: [] } : written(got);
   for (const [code, { content }] of Object.entries(route.responses))
-    if (code < "300") compare(written(got), published(content?.["application/json"]?.schema ?? {}), at, true);
+    if (code < "300") compare(web, published(content?.["application/json"]?.schema ?? {}), at, true);
 }
 
 /** The function a name stands for, when it is one that can reach the API. */
