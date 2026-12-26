@@ -826,6 +826,24 @@ def test_red_and_green_flags_move_the_flag_score_once_per_passage(book: Book) ->
     assert worked.factors["flags"]["red"] == 1 and worked.factors["flags"]["green"] == 2
 
 
+def test_the_same_playbook_rule_on_two_passages_counts_once_and_names_both(book: Book) -> None:
+    """Two passages holding one rule (the same record, line, conditions and outcome) take
+    one flag's points (contract section 6)."""
+    book.flag_rule(RuleOutcome.FLAG, GL, "Playbook!L1")
+    book.flag_rule(RuleOutcome.FLAG, GL, "Playbook!L2")
+    worked = book.score(book.submission([GL]), playbook=True)
+    assert flag_score(worked) == Decimal(35)
+    first, second = worked.factors["playbook_flags"]
+    both = "playbook passage Playbook!L1 and playbook passage Playbook!L2"
+    assert (first["counted"], first["points"], first["passage_words"]) == (True, "-15.00", both)
+    assert (second["counted"], second["points"]) == (False, None)
+    assert second["confirmation"] == "counted once with playbook passage Playbook!L1"
+    assert worked.factors["flags"]["passages_counted"] == worked.factors["flags"]["red"] == 1
+    assert [r["text"] for r in worked.factors["reasons"] if r["factor"] == "flags"] == [
+        f"Red flag: Flag of Playbook!L1 ({both}), from a rule on the record"
+    ]
+
+
 def test_a_dismissed_flag_and_one_whose_source_was_not_found_move_nothing(book: Book) -> None:
     submission = book.submission([GL])
     book.spotted(submission, "Playbook!D6", FlagColour.RED, status=SpottedFlagStatus.DISMISSED)
