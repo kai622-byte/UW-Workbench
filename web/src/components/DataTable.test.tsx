@@ -82,6 +82,36 @@ function ColumnChooserHarness() {
   );
 }
 
+const TWO_SAMPLE_ROWS = [
+  { id: "a1", name: "Alder" },
+  { id: "b2", name: "Birch" },
+];
+
+function RowIdHarness({ getRowId }: { getRowId?: (row: { id: string }) => string }) {
+  const url = useUrlState();
+  const table = useDataTable({ columns: sampleColumns, data: TWO_SAMPLE_ROWS, url, defaultSort: "name", getRowId });
+  return <output>{table.getRowModel().rows.map((row) => row.id).join(" ")}</output>;
+}
+
+describe("useDataTable row identity", () => {
+  it("knows a row by its position unless given the row's own key", () => {
+    const { unmount } = render(
+      <MemoryRouter>
+        <RowIdHarness />
+      </MemoryRouter>,
+    );
+    expect(screen.getByRole("status").textContent).toBe("0 1");
+    unmount();
+
+    render(
+      <MemoryRouter>
+        <RowIdHarness getRowId={(row) => row.id} />
+      </MemoryRouter>,
+    );
+    expect(screen.getByRole("status").textContent).toBe("a1 b2");
+  });
+});
+
 function mockViewportAndTriggerRect(clientWidth: number, left: number, right: number) {
   Object.defineProperty(document.documentElement, "clientWidth", {
     configurable: true,

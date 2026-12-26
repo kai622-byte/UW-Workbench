@@ -79,6 +79,8 @@ export function useDataTable<Row extends RowData>(options: {
   url: UrlState;
   defaultSort: string;
   defaultHidden?: string[];
+  /** A row's own key. Without it a row is known by its position, and what a cell holds stays there. */
+  getRowId?: (row: Row) => string;
 }): DataTableInstance<Row> {
   const { url } = options;
   const defaultHidden = options.defaultHidden ?? [];
@@ -92,6 +94,7 @@ export function useDataTable<Row extends RowData>(options: {
     features: dataTableFeatures,
     columns: options.columns,
     data: options.data,
+    getRowId: options.getRowId,
     manualSorting: true,
     enableSortingRemoval: false,
     state: { sorting, columnVisibility },
