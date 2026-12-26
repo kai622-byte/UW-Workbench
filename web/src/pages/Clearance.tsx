@@ -64,7 +64,8 @@ const clashesWith = helper.display({
 
 function WaitingWhy({ row }: { row: ClearanceRow }) {
   const queryClient = useQueryClient();
-  const item = row.item!;
+  const item = row.item;
+  if (!item) return null; // the last tab's rows, kept while this tab's arrive
   return (
     <div className="max-w-md space-y-3">
       <Marked kind="waiting">{item.why}</Marked>
@@ -336,6 +337,7 @@ export function ClearancePage() {
     data: queue.data?.items ?? NO_ROWS,
     url,
     defaultSort: "waiting",
+    getRowId: (row) => row.key,
   });
   const total = queue.data?.total;
   const tabLabel = queue.data?.tabs.find((t) => t.key === tab)?.label ?? "";
