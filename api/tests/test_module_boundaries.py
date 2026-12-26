@@ -16,7 +16,7 @@ import runpy
 import subprocess
 import sys
 import sysconfig
-from collections import defaultdict
+from collections import Counter, defaultdict
 from collections.abc import Callable, Collection, Hashable, Iterable, Iterator, Mapping
 from dataclasses import dataclass
 from enum import StrEnum
@@ -155,6 +155,19 @@ LOOPS = {
         "app.agent.tools.reading",
     ): "the reading tools show loss values, which are named by the tools' base module",
 }
+# Each import that runs at load between two modules of one of those loops. One more is one
+# more way round, though the modules are the same.
+LOOP_IMPORTS = {
+    ("app.decisions", "app.fact_reads"): "takes the facts one read or scoring run shares",
+    ("app.decisions", "app.models"): "keeps what each decision rested on",
+    ("app.fact_reads", "app.models"): "reads the facts",
+    ("app.models", "app.decisions"): "starts the watch on every fact written",
+    ("app.agent.loss_values", "app.agent.tools"): "the base module's word for a missing value",
+    ("app.agent.tools", "app.agent.tools.playbook"): "registers its tool",
+    ("app.agent.tools", "app.agent.tools.reading"): "registers its tools",
+    ("app.agent.tools.playbook", "app.agent.tools.reading"): "both show flags in one form",
+    ("app.agent.tools.reading", "app.agent.loss_values"): "shows loss values",
+}
 
 # `app.main` and the routers are where a request enters: nothing else is built on them.
 ENTRY_IMPORTS = {
@@ -246,6 +259,19 @@ def loops(imports: Iterable[Import]) -> dict[tuple[str, ...], str]:
     }
 
 
+def loop_imports(imports: Collection[Import]) -> dict[tuple[str, str], Import]:
+    """Each import that runs at load from one module of a loop to another, by the two. The
+    second already leads back to the first, so each of these closes a loop."""
+    return {
+        (found.source, module): found
+        for group in loops(imports)
+        for found in imports
+        if found.kind in AT_LOAD and found.source in group
+        for module in loaded_by(found)
+        if module in group
+    }
+
+
 def entry_imports(imports: Iterable[Import]) -> dict[tuple[str, str], Import]:
     found = {}
     for one in imports:
@@ -288,6 +314,11 @@ def two_way(imports: Iterable[Import]) -> dict[tuple[str, str], str]:
 
 def test_no_new_group_of_modules_loads_in_a_loop(source: Modules) -> None:
     problems = differences(loops(source.imports), LOOPS)
+    assert not problems, problems
+
+
+def test_no_new_import_closes_a_loop_inside_a_known_one(source: Modules) -> None:
+    problems = differences(loop_imports(source.imports), LOOP_IMPORTS)
     assert not problems, problems
 
 
@@ -359,6 +390,23 @@ def test_only_imports_that_run_at_load_make_a_loop(back: str, found: list[tuple[
     assert list(loops(read(files).imports)) == found
 
 
+@pytest.mark.parametrize(
+    ("kind", "said"),
+    [
+        (Kind.PLAIN, "new: ('app.b', 'app.a'), from app.b line 2 (plain import of app.a)"),
+        (Kind.GUARDED, "new: ('app.b', 'app.a'), from app.b line 2 (guarded import of app.a)"),
+        (Kind.DELAYED, ""),
+        (Kind.TYPE_ONLY, ""),
+    ],
+)
+def test_a_new_loop_among_the_modules_of_a_known_one_is_reported(kind: Kind, said: str) -> None:
+    known = [("app.a", "app.b"), ("app.b", "app.c"), ("app.c", "app.a")]
+    imports = [Import(source, 1, target, Kind.PLAIN) for source, target in known]
+    imports.append(Import("app.b", 2, "app.a", kind))
+    assert list(loops(imports)) == [("app.a", "app.b", "app.c")]
+    assert differences(loop_imports(imports), known) == said
+
+
 def test_a_package_loads_with_the_modules_inside_it() -> None:
     files = {
         "app/__init__.py": "",
@@ -367,7 +415,9 @@ def test_a_package_loads_with_the_modules_inside_it() -> None:
         "app/p/inner.py": "from app.p import other",
         "app/p/other.py": "",
     }
-    assert list(loops(read(files).imports)) == [("app.a", "app.p")]
+    imports = read(files).imports
+    assert list(loops(imports)) == [("app.a", "app.p")]
+    assert set(loop_imports(imports)) == {("app.a", "app.p"), ("app.p", "app.a")}
 
 
 def test_a_delay_hides_no_direction_and_a_type_is_no_dependency() -> None:
@@ -411,6 +461,8 @@ JOB_ORDER = (
     "app.tick.standing:standing_job",
 )
 STAGE_TARGETS = tuple(f"app.workflow.{name}:actions" for name in workflow.STAGE_FILES)
+# Each event's list, by the function it calls in a module that listens.
+LISTENERS = {"on_stage": workflow.STAGE_LISTENERS, "on_facts": decisions.FACT_LISTENERS}
 LISTENER_TARGETS = (*workflow.STAGE_LISTENERS, *decisions.FACT_LISTENERS)
 NAMED_TARGETS = (*STAGE_TARGETS, *LISTENER_TARGETS, *tick.JOBS)
 
@@ -432,12 +484,23 @@ def unusable(targets: Iterable[str], load: Callable[[str], Any], arguments: int)
     return "\n".join(problems)
 
 
-def defined(source: Modules, *names: str) -> set[str]:
+def misnamed(event: str, names: Iterable[str], callbacks: Iterable[str]) -> str:
+    """Each function `names` does not hold as often as it should: once for a callback of
+    this event, never for any other."""
+    found, right = Counter(names), Counter(callbacks)
+    return "\n".join(
+        f"{event}: {name} is named {found[name]} times, not {right[name]}"
+        for name in sorted(found | right)
+        if found[name] != right[name]
+    )
+
+
+def defined(source: Modules, name: str) -> set[str]:
     return {
         f"{module}:{node.name}"
         for module, tree in source.trees.items()
         for node in tree.body
-        if isinstance(node, ast.FunctionDef) and node.name in names
+        if isinstance(node, ast.FunctionDef) and node.name == name
     }
 
 
@@ -451,9 +514,41 @@ def test_every_name_loads_and_takes_what_its_caller_passes() -> None:
 
 
 def test_every_listener_and_stage_file_is_named(source: Modules) -> None:
-    assert defined(source, "on_stage", "on_facts") == set(LISTENER_TARGETS)
     stages = {name for name in defined(source, "actions") if name.startswith("app.workflow.")}
-    assert stages == set(STAGE_TARGETS)
+    problems = [
+        misnamed("actions", STAGE_TARGETS, stages),
+        *(misnamed(event, names, defined(source, event)) for event, names in LISTENERS.items()),
+    ]
+    assert not any(problems), "\n".join(filter(None, problems))
+
+
+@pytest.mark.parametrize(("event", "other"), [("on_stage", "on_facts"), ("on_facts", "on_stage")])
+def test_a_listener_for_the_other_event_is_reported(
+    source: Modules, event: str, other: str
+) -> None:
+    callbacks = defined(source, event)
+    right, wrong = f"app.guide.spotting:{event}", f"app.guide.spotting:{other}"
+    names = [*(callbacks - {right}), wrong]
+    assert not unusable(names, listeners.resolve, 3)  # both events pass three
+    assert set(misnamed(event, names, callbacks).splitlines()) == {
+        f"{event}: {right} is named 0 times, not 1",
+        f"{event}: {wrong} is named 1 times, not 0",
+    }
+
+
+@pytest.mark.parametrize(
+    ("names", "said"),
+    [
+        (["app.a:on_facts", "app.b:on_facts"], ""),
+        (
+            ["app.a:on_facts", "app.b:on_facts", "app.a:on_facts"],
+            "on_facts: app.a:on_facts is named 2 times, not 1",
+        ),
+        (["app.a:on_facts"], "on_facts: app.b:on_facts is named 0 times, not 1"),
+    ],
+)
+def test_a_listener_named_twice_or_left_out_is_reported(names: list[str], said: str) -> None:
+    assert misnamed("on_facts", names, ["app.a:on_facts", "app.b:on_facts"]) == said
 
 
 def test_the_jobs_run_in_the_recorded_order() -> None:
