@@ -38,6 +38,7 @@ from app.enums import GradeSubject, Line
 from app.models import Building, Exposure, Insured, Location, Submission, Vehicle, VehicleGroup
 from app.portfolio import filters
 from app.portfolio.book import Entry, read
+from app.portfolio.common import BadCut
 from app.portfolio.over_time import label_of, period_of
 from app.portfolio.schemas import (
     ChartBookOut,
@@ -487,8 +488,6 @@ def _in(h: Held, key: Key, dim: str, part: str) -> bool:
 
 def members(db: Session, organisation_id: uuid.UUID, args: list[str]) -> set[uuid.UUID]:
     """The `x` cut: the submissions holding a part of a measure (or the measure at all)."""
-    from app.portfolio.cuts import BadCut
-
     if len(args) != 5:
         raise BadCut("x needs line, measure, unit, cut and part")
     line, measure, unit, dim, part = (unquote(a) for a in args)
@@ -506,8 +505,6 @@ def members(db: Session, organisation_id: uuid.UUID, args: list[str]) -> set[uui
 
 def held_members(db: Session, organisation_id: uuid.UUID, args: list[str]) -> set[uuid.UUID]:
     """The `held` cut: submissions requesting the line that hold nothing measuring it."""
-    from app.portfolio.cuts import BadCut
-
     if len(args) != 2 or args[1] != "none" or args[0] not in LINE_LABELS:
         raise BadCut("held needs a line and none")
     entries = read(db, organisation_id, filters.PortfolioFilters(line=Line(args[0])))

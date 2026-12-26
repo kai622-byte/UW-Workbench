@@ -32,6 +32,7 @@ from app.models import (
     User,
     UserRole,
 )
+from app.portfolio.common import office_of_submission
 from app.queue import filters, tabs
 from app.rules.industry import current_appetite_version
 from app.schemas import (
@@ -114,7 +115,7 @@ def _sort(key: SortKey, order: Literal["asc", "desc"]) -> list[ColumnElement[Any
         "underwriter": func.lower(User.name),
         "sic_code": Insured.sic_code,
         "office": select(func.lower(BrokerOffice.name))
-        .where(BrokerOffice.id == filters.office_of_submission())
+        .where(BrokerOffice.id == office_of_submission())
         .correlate(Submission)
         .scalar_subquery(),
         # Longest in stage means earliest entry, so the direction is flipped below.
@@ -380,7 +381,7 @@ def filter_options(db: Session, user: User) -> QueueFilters:
                 .where(
                     BrokerOffice.organisation_id == user.organisation_id,
                     BrokerOffice.id.in_(
-                        select(filters.office_of_submission()).where(
+                        select(office_of_submission()).where(
                             Submission.organisation_id == user.organisation_id
                         )
                     ),

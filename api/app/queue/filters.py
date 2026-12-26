@@ -6,15 +6,16 @@ from __future__ import annotations
 import uuid
 from dataclasses import dataclass
 from datetime import date
-from typing import Annotated, Any
+from typing import Annotated
 
 from fastapi import Query
-from sqlalchemy import ColumnElement, func, or_, select
+from sqlalchemy import ColumnElement, or_
 from sqlalchemy.orm import Session
 
 from app.enums import Line, ScoreState, Stage, Tier
 from app.models import Insured, Score, Submission, User
 from app.portfolio import filters as portfolio_filters
+from app.portfolio.common import office_of_submission
 from app.portfolio.filters import LackingFilter, OutcomeFilter
 
 StageFilter = Annotated[list[Stage] | None, Query()]
@@ -56,20 +57,6 @@ class QueueFilterParams:
     and_state: str | None = None
     lacking: LackingFilter | None = None
     cut: Annotated[str | None, Query(max_length=1000)] = None
-
-
-def office_of_submission() -> Any:
-    """The submission's office, or its producer's when it names none (the closed history
-    names the producer only)."""
-    from app.models import Producer
-
-    return func.coalesce(
-        Submission.office_id,
-        select(Producer.office_id)
-        .where(Producer.id == Submission.producer_id)
-        .correlate(Submission)
-        .scalar_subquery(),
-    )
 
 
 def conditions(db: Session, user: User, f: QueueFilterParams) -> list[ColumnElement[bool]]:
