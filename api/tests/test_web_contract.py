@@ -18,7 +18,7 @@ from typing import Annotated, Any
 
 import pytest
 from app.main import app
-from fastapi import FastAPI, Form, Query, UploadFile
+from fastapi import FastAPI, Form, Header, Query, Response, UploadFile
 from pydantic import BaseModel, Field, computed_field
 
 REPO = Path(__file__).resolve().parents[2]
@@ -29,7 +29,10 @@ READER = Path(__file__).with_name("web_contract.cjs")
 # What a failure says to do about each kind of difference, in the order they are told.
 FIRST = "Put this right first: until then, what is listed behind it also reads as no longer so."
 DO = {
-    "no such address": f"The API has no such route. {FIRST}",
+    "no such address": (
+        "The API has no route with this method and address. Write the method in capitals, as in "
+        f"PUT. {FIRST}"
+    ),
     "cannot be read": (
         "Write it as the calls in web/src/lib/api are written, with its address, method, options "
         "and form fields spelled out in the call, and a form sent with request, never as JSON. If "
@@ -117,7 +120,8 @@ def read(api: FastAPI, entry: Path) -> dict[str, str]:
     found: defaultdict[str, set[str]] = defaultdict(set)
     for one in json.loads(run.stdout):
         server = f", API {one['server'].replace('__', '.')}" if one.get("server") else ""
-        found[f"{one['kind']}: {one['name']}"].add(one["web"] + server)
+        why = f", {one['why']}" if one.get("why") else ""
+        found[f"{one['kind']}: {one['name']}"].add(one["web"] + server + why)
     return {name: "; ".join(sorted(places)) for name, places in found.items()}
 
 
@@ -150,9 +154,10 @@ def test_a_failure_says_what_is_new_and_what_is_gone() -> None:
         "no such address: GET /flag": "calls.ts:9",
     }
     assert not problems(found, found.keys())
-    assert problems(found, {"web only: Flag.words"}).splitlines() == [
+    assert problems(found, {"web only: Flag.words", "web only: Flag.is_"}).splitlines() == [
         f"no such address: GET /flag (calls.ts:9). {DO['no such address']}",
         f"may be empty: Flag.word (calls.ts:3, API Flag). {DO['may be empty']}",
+        "no longer so: web only: Flag.is_. Take it off the list.",
         "no longer so: web only: Flag.words. Take it off the list.",
     ]
 
@@ -217,15 +222,23 @@ api.get("/api/page", response_model=Page)(nothing)
 api.get("/api/flags/{flag_id}", response_model=Flag)(nothing)
 api.get("/api/either", response_model=Flag | Change)(nothing)
 api.get("/api/other", response_model=Flag, responses={202: {"model": Bigger}})(nothing)
+api.get("/api/last", response_model=Flag | None)(nothing)
+api.get("/api/file", response_class=Response)(nothing)
 api.post("/api/start", status_code=204)(nothing)
 api.post("/api/stop", status_code=204)(nothing)
+api.delete("/api/flags/{flag_id}/notes/{note_id}", status_code=204)(nothing)
 api.get("/elsewhere")(nothing)
 
 
 @api.get("/api/names", response_model=list[str | None])
-def names(line: str = "", state: Annotated[str, Query(alias="in")] = "") -> None: ...
+def names(
+    line: str = "",
+    state: Annotated[str, Query(alias="in")] = "",
+    lines: Annotated[str, Header()] = "",
+) -> None: ...
 
 
+@api.patch("/api/flags", status_code=204)
 @api.put("/api/flags")
 def change(body: Change) -> None: ...
 
@@ -296,13 +309,16 @@ interface LeftOut extends Base { is: string; word: string; colour?: string }
 export const never = (id: string) => request<Never>(`/flags/${id}`);
 export const leftOut = (id: string) => request<LeftOut>(`/flags/${id}`);
 export const names = () => request<string[]>("/names");
+export const last = () => request<Flag>("/last");
 """)
     assert found.keys() == {
         "may be empty: Never.colour",
         "may be empty: LeftOut.colour",
         "may be empty: GET /names[]",
+        "may be empty: GET /last",
     }
     assert found["may be empty: Never.colour"].endswith("lib/api/calls.ts:5, API Flag")
+    assert found["may be empty: GET /last"].endswith("lib/api/calls.ts:10, API Flag")
 
 
 def test_lists_maps_and_shapes_are_followed(web: Web) -> None:
@@ -311,7 +327,7 @@ def test_lists_maps_and_shapes_are_followed(web: Web) -> None:
 type Item = Flag & { a: 1 };
 interface Value extends Flag { b: 1 }
 interface Page {
-  items: Item[]; by_line: Record<string, Value>; parent: Parent | null; free: unknown;
+  items: Flag[] | Item[]; by_line: Record<string, Value>; parent: Parent | null; free: unknown;
 }
 interface Parent extends Page { c: 1 }
 export const page = () => request<Page>("/page");
@@ -329,7 +345,10 @@ def test_a_place_where_one_side_names_no_fields_is_reported(web: Web) -> None:
     """So is one that both name in different forms, and an answer of one of two classes."""
     found = web("""
 interface Unnamed { items: unknown; by_line: unknown; parent: unknown; free: string[] }
-interface Named { items: Flag; by_line: Flag[]; parent: Named | null; free: Free[] }
+interface Named {
+  items: Flag; by_line: Record<string, Flag> | Flag[]; parent: Named | null;
+  free: string[] | Free[];
+}
 interface Free { a: string; [other: string]: unknown }
 export const unnamed = () => request<Unnamed>("/page");
 export const named = () => request<Named>("/page");
@@ -344,8 +363,23 @@ export const either = () => request<Flag>("/either");
         "not compared: Named.free",
         "not compared: GET /either",
     }
-    assert found["not compared: Unnamed.items"].endswith("lib/api/calls.ts:5, API Page")
-    assert found["not compared: GET /either"].endswith("lib/api/calls.ts:10, API Flag")
+    for name, place in {
+        "Unnamed.items": "5, API Page, the web names no fields",
+        "Named.free": "8, API Page, the API names no fields",
+        "Named.items": "7, API Page, both name fields, in different forms",
+        "GET /either": "13, API Flag, both name fields, in different forms",
+    }.items():
+        assert found[f"not compared: {name}"].endswith(f"lib/api/calls.ts:{place}")
+
+
+def test_an_answer_the_web_app_does_not_look_at_is_reported(web: Web) -> None:
+    """Unless it names no fields either."""
+    assert web("""
+export const thrownAway = () => request<void>("/last");
+export const asAFile = () => download("/page");
+export const noAnswer = () => post<void>("/start");
+export const file = () => download("/file");
+""").keys() == {"not compared: GET /last", "not compared: GET /page"}
 
 
 def test_what_is_sent_is_compared(web: Web) -> None:
@@ -375,6 +409,7 @@ export const nothing = () => post<void>("/start", {});
 
 
 def test_the_names_in_a_form_are_compared(web: Web) -> None:
+    """Those it is filled with, not those that are looked up or taken out."""
     assert web("""
 export const right = (file: File) => {
   const body = new FormData();
@@ -386,6 +421,7 @@ export const wrong = (file: File, other: FormData) => {
   const form = new FormData();
   form.append("file", file);
   form.set("notes", "");
+  if (form.get("note")) form.delete("note");
   other.append("note", "");
   return request<void>("/files", { method: "POST", body: form });
 };
@@ -393,40 +429,67 @@ export const wrong = (file: File, other: FormData) => {
 
 
 def test_a_filter_the_route_does_not_take_is_reported(web: Web) -> None:
-    """A query that does not name its filters is a place that is not compared."""
-    assert web("""
-export const right = (chosen: { in: string }) =>
-  request<void>(`/names${queryString({ ...chosen, line: 1 })}`);
-export const wrong = () => request<void>(`/names${queryString({ lines: 1 })}`);
+    """Also one that it takes as a header. A query that does not name its filters is a place that
+    is not compared."""
+    found = web("""
+type Names = (string | null)[];
+interface Right { line: string; in: string }
+interface Wrong { line: string; ins: string }
+export const right = (chosen: Right) => request<Names>(`/names${queryString(chosen)}`);
+export const wrong = (chosen: Right | Wrong) => request<Names>(`/names${queryString(chosen)}`);
+export const rightSpread = (chosen: { in: string }) =>
+  request<Names>(`/names${queryString({ ...chosen, line: 1 })}`);
+export const wrongSpread = (chosen: { lines: string }) =>
+  request<Names>(`/names${queryString({ ...chosen, line: 1 })}`);
 export const byHand = (id: string, query: string) => request<Flag>(`/flags/${id}${query}`);
-export const free = (all: Record<string, string>) => request<void>(`/page${queryString(all)}`);
+export const free = (all: Record<string, string>) => post<void>(`/start${queryString(all)}`);
 export const more = (all: Record<string, string>) =>
-  request<void>(`/other${queryString({ ...all, line: 1 })}`);
-""").keys() == {
+  post<void>(`/stop${queryString({ line: 1, ...all })}`);
+""")
+    assert found.keys() == {
+        "web only: GET /names?ins",
         "web only: GET /names?lines",
         "not compared: GET /flags/{}?",
-        "not compared: GET /page?",
-        "not compared: GET /other?",
+        "not compared: POST /start?",
+        "not compared: POST /stop?",
     }
+    assert found["not compared: POST /stop?"].endswith("the web does not name every filter")
 
 
 def test_a_call_to_no_route_is_reported(web: Web) -> None:
     """Also when a function of the web app's own writes the address, or the start of it."""
-    assert web("""
+    found = web("""
 const flag = (id: string) => `/flags/${id}`;
 export const right = (id: string) => request<Flag>(flag(id));
+export const twoValues = (id: string, note: string) =>
+  request<void>(`${flag(id)}/notes/${note}`, { method: "DELETE" });
 export const address = (id: string) => request<Flag>(`${flag(id)}/more`);
 export const method = (id: string) => post<Flag>(`/flags/${id}`);
 export const outsideApi = () => request<void>("/elsewhere");
-export const bytes = () => download("/file");
-export const rightBytes = () => download("/page");
+export const outsideAgain = () => request<void>("/elsewhere");
+export const bytes = () => download("/files");
+export const rightBytes = () => download("/file");
 export const reading = () => postReading("/start");
-""").keys() == {
+""")
+    assert found.keys() == {
         "no such address: GET /flags/{}/more",
         "no such address: POST /flags/{}",
         "no such address: GET /elsewhere",
-        "no such address: GET /file",
+        "no such address: GET /files",
     }
+    assert found["no such address: GET /elsewhere"].count("lib/api/calls.ts:") == 2
+
+
+def test_a_method_in_small_letters_is_reported(web: Web) -> None:
+    """The browser sends some of them in capitals all the same, but not `patch`."""
+    found = web("""
+export const right = () =>
+  request<void>("/flags", { method: "PATCH", body: JSON.stringify({ note: "", why: "" }) });
+export const put = () => request<void>("/flags", { method: "put" });
+export const patch = () => request<void>("/flags", { method: "patch" });
+""")
+    assert found.keys() == {"no such address: put /flags", "no such address: patch /flags"}
+    assert "in capitals" in problems(found, set())
 
 
 def test_a_call_that_cannot_be_read_is_reported(web: Web) -> None:
@@ -463,11 +526,14 @@ export const toAForm = (file: File) => {
 };
 export const toNothing = (form: FormData) => post<void>("/start", form);
 export const toJson = (form: FormData) =>
-  request<void>("/flags", { method: "PUT", body: JSON.stringify(form) });
+  request<void>("/flags", {
+    method: "PUT",
+    body: JSON.stringify(form),
+  });
 """).keys() == {
         'cannot be read: post<void>("/files", body)',
         'cannot be read: post<void>("/start", form)',
-        'cannot be read: request<void>("/flags", { method: "PUT", body: JSON.stringify(form) })',
+        'cannot be read: request<void>("/flags", { method: "PUT", body: JSON.stringify(form), })',
     }
 
 

@@ -16,11 +16,12 @@ const client = program.getSourceFiles().find((f) => f.fileName.endsWith("/lib/ap
 if (!client) throw new Error("lib/api/client.ts, which every call goes through, is not there. If it moved, change this script.");
 
 const found = [];
-/** Notes a difference: the place's name, where the web app writes it, and the API's class. */
-function report(kind, { name, node, server }) {
+/** Notes a difference: the place's name, where the web app writes it, the API's class, and why
+ * the two cannot be compared there. */
+function report(kind, { name, node, server, why }) {
   const file = node.getSourceFile();
   const { line } = file.getLineAndCharacterOfPosition(node.getStart(file));
-  found.push({ kind, name, web: `${path.relative(repo, file.fileName)}:${line + 1}`, server });
+  found.push({ kind, name, web: `${path.relative(repo, file.fileName)}:${line + 1}`, server, why });
 }
 
 // -- the two sides, read into the same words -------------------------------------------------
@@ -49,9 +50,10 @@ function published(s) {
   return { empty: s.type === "null" || choices.some((c) => c.empty), kinds };
 }
 
-/** What a type of the web app's says, as the compiler reads it. */
+/** What a type of the web app's says, as the compiler reads it. An answer that is `void` is not
+ * looked at, so it may well be empty. */
 function written(type) {
-  const { Intersection, Null, Object: Shape, Unknown } = ts.TypeFlags;
+  const { Intersection, Null, Object: Shape, Unknown, Void } = ts.TypeFlags;
   const choices = type.isUnion() ? type.types : [type];
   const kinds = choices.filter((t) => t.flags & (Shape | Intersection)).map((t) => {
     const item = checker.getIndexTypeOfType(t, ts.IndexKind.Number);
@@ -63,7 +65,7 @@ function written(type) {
     const fields = new Map(own.map((p) => [p.name, field(p)]));
     return { form: ".", id: t.id, symbol: t.aliasSymbol ?? t.symbol, fields };
   });
-  return { empty: choices.some((t) => t.flags & (Unknown | Null)), kinds };
+  return { empty: choices.some((t) => t.flags & (Unknown | Null | Void)), kinds };
 }
 
 /** Whether a side names a field, here or inside its lists and maps. */
@@ -71,10 +73,15 @@ const names = (side) => side.kinds.some((k) => (k.fields ? k.fields.size > 0 : n
 
 /** Lays the two sides of a place beside each other. Only what the API sends may come empty. */
 function compare(web, api, at, apiSends) {
-  if (apiSends && api.empty && !web.empty) report("may be empty", at);
   const [kind, another] = api.kinds;
+  if (apiSends && api.empty && !web.empty) report("may be empty", { ...at, server: at.server ?? kind?.id });
   if (another || !web.kinds.length || web.kinds.some((k) => k.form !== kind?.form)) {
-    if (names(web) || names(api)) report("not compared", { ...at, server: kind?.id ?? at.server });
+    const why = !names(web)
+      ? "the web names no fields"
+      : !names(api)
+        ? "the API names no fields"
+        : "both name fields, in different forms";
+    if (names(web) || names(api)) report("not compared", { ...at, server: kind?.id ?? at.server, why });
   } else if (kind.fields) {
     compareFields(web.kinds, kind, at, apiSends);
   } else {
@@ -152,8 +159,9 @@ function filters(query) {
 /** The names a form is filled with, in the arrow function that sends it. */
 function filled(call, form) {
   const fields = new Map();
+  const fills = [`${form?.getText()}.append`, `${form?.getText()}.set`];
   (function visit(node) {
-    if (ts.isCallExpression(node) && node.expression.getText().startsWith(`${form?.getText()}.`))
+    if (ts.isCallExpression(node) && fills.includes(node.expression.getText()))
       fields.set(plainText(node.arguments[0]), { node });
     ts.forEachChild(node, visit);
   })(ts.findAncestor(call, ts.isArrowFunction) ?? call);
@@ -186,7 +194,7 @@ function read(call, helper) {
   const taken = (route.parameters ?? []).filter((p) => p.in === "query").map((p) => p.name);
   for (const query of queries) {
     const sent = filters(query);
-    if (!sent.length) report("not compared", { ...at, name: `${at.name}?` });
+    if (!sent.length) report("not compared", { ...at, name: `${at.name}?`, why: "the web does not name every filter" });
     for (const name of sent) if (!taken.includes(name)) report("web only", { ...at, name: `${at.name}?${name}` });
   }
 
@@ -203,8 +211,8 @@ function read(call, helper) {
   const taking = published(form ?? content["application/json"]?.schema ?? {});
   compare(sent, taking, { ...at, name: `${at.name} body` }, false);
 
-  const got = checker.getAwaitedType(checker.getTypeAtLocation(call));
-  if (helper === "download" || got.flags & ts.TypeFlags.Void) return; // bytes, or not looked at
+  // The type of a `download` is that of the file client.ts makes, and says nothing of the answer.
+  const got = helper === "download" ? checker.getVoidType() : checker.getAwaitedType(checker.getTypeAtLocation(call));
   for (const [code, { content }] of Object.entries(route.responses))
     if (code < "300") compare(written(got), published(content?.["application/json"]?.schema ?? {}), at, true);
 }
