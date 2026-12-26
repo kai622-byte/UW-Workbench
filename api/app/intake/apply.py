@@ -234,8 +234,35 @@ def apply(
     source: Source,
     values: list[CheckedValue],
 ) -> Applied:
-    w = _Writer(db, submission, source)
+    """Write a batch of checked values, one function for each kind of record. The order
+    counts, and the caller commits.
 
+    The submission's own values come first: the named insureds are compared with the
+    insured's name, and a vehicle's model year is read against the effective date. An
+    exposure is tied to a premises, and a vehicle to its group, only when that is already
+    held. The buildings come later, so a premises first named by one is not tied to an
+    exposure of the same batch."""
+    w = _Writer(db, submission, source)
+    _submission_values(w, values)
+    _locations(w, values)
+    _exposures(w, values)
+    _exposure_periods(w, values)
+    _underlying(w, values)
+    _named_insureds(w, values)
+    _buildings(w, values)
+    _losses(w, values)
+    _loss_periods(w, values)
+    _vehicle_groups(w, values)
+    _vehicle_list(w, values)
+    _broker(w, values)
+    db.flush()
+    return w.result
+
+
+def _submission_values(w: _Writer, values: list[CheckedValue]) -> None:
+    """What the submission and its insured hold themselves: their own values, the added
+    fields, the coverage asked for, and the first named insured made from the insured's name."""
+    submission = w.submission
     for checked in values:
         group, name = checked.path.group, checked.path.spec.name
         if group is fields.INSURED:
@@ -259,15 +286,17 @@ def apply(
                 if group is fields.COVERAGE_EXCESS and name == "limit":
                     _add_line(submission, Line.EXCESS)
 
+
+def _locations(w: _Writer, values: list[CheckedValue]) -> None:
     for index, item in _grouped(values, "locations").items():
         number = item["number"].value if "number" in item else index + 1
         _location(w, number, item)
 
-    _exposures(w, values)
-    _exposure_periods(w, values)
-    _underlying(w, values)
-    _named_insureds(w, values)
 
+def _buildings(w: _Writer, values: list[CheckedValue]) -> None:
+    """A building's row may give its premises' address too, and makes the premises when
+    none with its number is held yet."""
+    db, submission = w.db, w.submission
     for index, item in _grouped(values, "buildings").items():
         location_number = item["location_number"].value if "location_number" in item else 1
         building_number = item["building_number"].value if "building_number" in item else 1
@@ -306,6 +335,9 @@ def apply(
                 continue
             w.write(building, "building", name, name, checked)
 
+
+def _losses(w: _Writer, values: list[CheckedValue]) -> None:
+    db, submission = w.db, w.submission
     header = {v.path.spec.name: v for v in values if v.path.group is fields.LOSS_RUN}
     for index, item in _grouped(values, "claims").items():
         number = item.get("claim_number")
@@ -340,6 +372,9 @@ def apply(
         if loss.policy_period_start is not None:
             loss.policy_year = loss.policy_period_start.year
 
+
+def _loss_periods(w: _Writer, values: list[CheckedValue]) -> None:
+    db, submission = w.db, w.submission
     for index, item in _grouped(values, "loss_periods").items():
         if "line" not in item or "period_start" not in item or "period_end" not in item:
             w.skip(
@@ -368,6 +403,9 @@ def apply(
         for name, checked in item.items():
             w.write(period, "loss_period", name, name, checked)
 
+
+def _vehicle_groups(w: _Writer, values: list[CheckedValue]) -> None:
+    db, submission = w.db, w.submission
     for index, item in _grouped(values, "vehicles").items():
         if "vehicle_type" not in item or "count" not in item:
             w.skip(
@@ -420,12 +458,6 @@ def apply(
             db.flush()
         for name, checked in item.items():
             w.write(group_row, "vehicle_group", name, name, checked)
-
-    _vehicle_list(w, values)
-    _broker(w, values)
-
-    db.flush()
-    return w.result
 
 
 def _null_safe(column: Any, value: Any) -> Any:
