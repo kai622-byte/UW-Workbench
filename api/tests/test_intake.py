@@ -18,6 +18,7 @@ import pytest
 from app import storage
 from app.enums import (
     DocumentType,
+    EmailSource,
     EmailStatus,
     Evidence,
     FactSource,
@@ -309,6 +310,41 @@ def test_the_same_email_is_stored_once(
     )
     assert count == 1
     assert len(again["submissions"]) == 1
+
+
+def test_work_that_stops_before_it_is_saved_leaves_the_email_as_it_came(
+    model: AnswerKeyModel, inbox: Inbox, db: Session
+) -> None:
+    """An email's whole pass is saved once, by the caller. Stopped before that, the email is
+    still "received", and the next pass takes it in as if nothing had happened."""
+    rendered = inbox.standard
+    truth, _ = inbox.truth(rendered.submission_references[0])
+    assert truth.losses
+    organisation = db.scalars(select(Organisation)).one()
+    email, _ = pipeline.receive_email(db, organisation.id, rendered.data, EmailSource.UPLOAD)
+    db.commit()
+    counted = (Submission, Fact, ExtractionRun, ActivityEvent)
+    before = [db.scalar(select(func.count()).select_from(table)) for table in counted]
+
+    pipeline.process_email(db, email)
+    assert email.status == EmailStatus.PROCESSED
+    db.rollback()
+    db.expire_all()
+    assert (email.status, email.links) == (EmailStatus.RECEIVED, [])
+    assert [db.scalar(select(func.count()).select_from(table)) for table in counted] == before
+
+    pipeline.process_email(db, email)
+    db.commit()
+    db.expire_all()
+    assert email.status == EmailStatus.PROCESSED
+    (link,) = email.links
+    taken = link.submission
+    assert sorted(d.filename for d in taken.documents) == sorted(
+        d.filename for d in rendered.documents
+    )
+    assert sorted((c.claim_number, c.paid, c.reserved) for c in taken.losses) == sorted(
+        (c.claim_number, c.paid, c.reserved) for c in truth.losses
+    )
 
 
 def test_an_unrelated_email_opens_nothing(

@@ -7,6 +7,7 @@ with no model. None reaches the platform. The helpers here are used by the other
 
 from __future__ import annotations
 
+import hashlib
 import uuid
 from collections.abc import Callable
 from datetime import UTC, datetime, timedelta
@@ -611,14 +612,22 @@ def test_deleting_the_email_takes_the_runs_and_asks_the_platform(
         run.id,
     )
     submission_id = submission.id
-    keys = delete_email(db, email, person(db, RoleKey.UNDERWRITER), "sent to us by mistake")
+    assert key is not None
+    recorded = hashlib.sha256(get_store().get(key)).hexdigest()
+    proof: dict[str, str | None] = {}
+    keys = delete_email(
+        db, email, person(db, RoleKey.UNDERWRITER), "sent to us by mistake", proof=proof
+    )
     assert runner.forgotten == []  # the platform is asked only once the deletion committed
     db.commit()
     assert key in keys
-    from app.intake.erasure import drain
+    from app.intake.erasure import drain, fingerprint
 
+    assert proof[fingerprint(key)] == recorded  # what a recovery checks names the record too
     drain(db, submission.organisation_id)
     assert runner.forgotten == [session_id]
+    with pytest.raises(FileNotFoundError):
+        get_store().get(key)
     assert db.get(AgentRun, run_id) is None
     assert db.get(OutsideDataResult, result_id) is None
     assert not db.scalars(

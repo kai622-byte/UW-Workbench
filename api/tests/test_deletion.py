@@ -8,18 +8,21 @@ from typing import Any
 
 import pytest
 from app import storage
+from app.enums import DraftTemplate, WrittenBy
 from app.intake import jobs
 from app.models import (
     ActivityEvent,
     Document,
+    Draft,
     Fact,
     InboundEmail,
     Insured,
     Loss,
     Submission,
+    User,
 )
 from fastapi.testclient import TestClient
-from sqlalchemy import func, select, text
+from sqlalchemy import event, func, select, text
 from sqlalchemy.exc import DBAPIError
 from sqlalchemy.orm import Session
 from uw_evals.answer_key_model import AnswerKeyModel
@@ -251,6 +254,76 @@ def test_deleting_an_email_deletes_the_submission_it_opened(
     assert deleted.details["submissions_deleted"] == [reference]
 
 
+def test_a_deletion_that_is_not_saved_removes_nothing(
+    upload: Upload,
+    model: AnswerKeyModel,
+    inbox: Inbox,
+    db: Session,
+    client: TestClient,
+    sign_in: SignIn,
+) -> None:
+    """The caller saves the deletion, and the files go only after that. Stopped before,
+    the email, its submission, its files and what the log says are as they were, and
+    deleting again removes them."""
+    from app.intake import deletion
+    from app.models import Erasure
+
+    email = upload(inbox.standard, who="dexter")
+    stored = db.get_one(InboundEmail, uuid.UUID(email["id"]))
+    files = {stored.storage_key, *(d.storage_key for d in stored.documents)}
+    name = stored.links[0].submission.insured.legal_name
+    db.commit()
+    counted = (InboundEmail, Submission, Document, Fact, Loss, ActivityEvent, Erasure)
+    before = {m: _count(db, m) for m in counted}
+    mentions = sorted(_log_mentions(db, name))
+    assert mentions and len(files) == 1 + len(inbox.standard.documents)
+
+    user = db.get_one(User, stored.uploaded_by_user_id)
+    listed = deletion.delete_email(db, stored, user, "Uploaded by mistake")
+    assert set(listed) == files
+    db.rollback()
+    db.expire_all()
+    assert {m: _count(db, m) for m in counted} == before
+    assert sorted(_log_mentions(db, name)) == mentions
+    assert all(_stored(k) for k in files)
+
+    assert _delete(client, sign_in("dexter"), email["id"]).status_code == 200
+    db.expire_all()
+    assert db.get(InboundEmail, uuid.UUID(email["id"])) is None
+    assert _log_mentions(db, name) == [] and not any(_stored(k) for k in files)
+
+
+def test_a_deletion_locks_what_it_rests_on_before_it_changes_anything(
+    upload: Upload, model: AnswerKeyModel, inbox: Inbox, db: Session
+) -> None:
+    """The email, the submission it opened, then the email that added to it. A hold, an
+    outcome or a document that arrives meanwhile is then seen, or waits."""
+    from app.intake import deletion
+
+    first, follow_up = inbox.late_pair
+    opened = upload(first, who="dexter")
+    late = upload(follow_up, who="dexter")
+    rows = {
+        uuid.UUID(opened["id"]): "the email locked",
+        uuid.UUID(opened["submissions"][0]["id"]): "its submission locked",
+        uuid.UUID(late["id"]): "the later email locked",
+    }
+    email = db.get_one(InboundEmail, uuid.UUID(opened["id"]))
+    user = db.get_one(User, email.uploaded_by_user_id)
+    db.commit()
+    done: list[str] = []
+
+    @event.listens_for(db.connection(), "before_cursor_execute")
+    def note(_connection: Any, _cursor: Any, statement: str, values: Any, *_rest: Any) -> None:
+        if "FOR UPDATE" in statement:
+            done.extend(rows[v] for v in values.values() if v in rows)
+        elif statement.startswith(("INSERT", "UPDATE", "DELETE")):
+            done.append("a write")
+
+    deletion.delete_email(db, email, user, "Uploaded by mistake")
+    assert done[:4] == [*rows.values(), "a write"]
+
+
 def test_deleting_a_follow_up_takes_out_only_what_it_brought(
     upload: Upload,
     model: AnswerKeyModel,
@@ -270,6 +343,25 @@ def test_deleting_a_follow_up_takes_out_only_what_it_brought(
         select(func.count()).select_from(Loss).where(Loss.submission_id == submission_id)
     )
     loss_run = next(d for d in late["documents"] if d["type"] == "loss_run")
+    brought = db.scalar(
+        select(func.count())
+        .select_from(Fact)
+        .where(Fact.document_id.in_([uuid.UUID(d["id"]) for d in late["documents"]]))
+    )
+    assert brought
+    submission = db.get_one(Submission, submission_id)
+    assert loss_run["filename"] in str(submission.attention)
+    db.add(
+        Draft(
+            organisation_id=submission.organisation_id,
+            submission_id=submission_id,
+            template=DraftTemplate.MISSING_INFORMATION,
+            body=f"According to {loss_run['filename']}",
+            items=[],
+            written_by=WrittenBy.CODE,
+        )
+    )
+    db.commit()
 
     detail = client.get(f"/api/intake/emails/{late['id']}", headers=sign_in("dexter")).json()
     assert [s["id"] for s in detail["deletion"]["submissions_changed"]] == [str(submission_id)]
@@ -280,6 +372,9 @@ def test_deleting_a_follow_up_takes_out_only_what_it_brought(
     submission = db.get_one(Submission, submission_id)
     assert submission.losses == []
     assert len(submission.documents) == 2
+    assert loss_run["filename"] not in str(submission.attention)
+    # What was written from its file may quote the document that went.
+    assert not db.scalars(select(Draft).where(Draft.submission_id == submission_id)).all()
     assert db.get(Document, uuid.UUID(loss_run["id"])) is None
     remaining = {
         f.id: f.value for f in db.scalars(select(Fact).where(Fact.submission_id == submission_id))
@@ -292,6 +387,7 @@ def test_deleting_a_follow_up_takes_out_only_what_it_brought(
     ).json()
     assert activity[0]["action"] == "email.deleted"
     assert activity[0]["details"]["submissions_changed"] == [submission.reference]
+    assert activity[0]["details"]["facts_deleted"] == brought
 
 
 def test_deleting_the_first_email_also_clears_its_follow_ups_documents(

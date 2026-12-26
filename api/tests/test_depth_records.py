@@ -825,3 +825,56 @@ def test_reading_the_insureds_name_makes_its_first_named_insured(db: Session) ->
     _write(db, submission, [("insured.legal_name", "Firstnamed Holdings LLC")])
     (named,) = submission.named_insureds
     assert (named.name, named.relation) == ("Firstnamed Holdings LLC", "first_named")
+
+
+def test_records_of_one_document_that_name_each_other(db: Session) -> None:
+    """A document gives everything at once, and some records rest on others it gives: the
+    result depends on the order they are written in."""
+    submission = _submission(db, ["commercial_auto", "property"])
+    number = _make_vin("5ZXTEST2", "V")  # V: 1997 or 2027
+    written = _write(
+        db,
+        submission,
+        [
+            ("named_insureds[0].name", "Order Holdings LLC"),
+            ("insured.legal_name", "Order Holdings LLC"),
+            ("vehicle_list[0].vin", number),
+            ("vehicle_list[0].vehicle_type", "trucks_tractors_trailers"),
+            ("vehicle_list[0].truck_size", "heavy"),
+            ("vehicle_list[0].unit", "tractor"),
+            ("vehicles[0].vehicle_type", "trucks_tractors_trailers"),
+            ("vehicles[0].truck_size", "heavy"),
+            ("vehicles[0].unit", "tractor"),
+            ("vehicles[0].count", "1"),
+            ("submission.effective_date", "2025-07-01"),
+            ("exposures[0].measure", "sales"),
+            ("exposures[0].amount", "500000"),
+            ("exposures[0].location_number", "1"),
+            ("exposures[1].measure", "payroll"),
+            ("exposures[1].amount", "90000"),
+            ("exposures[1].location_number", "2"),
+            ("locations[0].number", "1"),
+            ("locations[0].street", "1 Order Street"),
+            ("buildings[0].location_number", "2"),
+            ("buildings[0].building_value", "250000"),
+            ("claims[0].description", "No number given"),
+            ("loss_periods[0].line", "commercial_auto"),
+            ("loss_periods[0].period_start", "2025-01-01"),
+            ("loss_periods[0].period_end", "2026-01-01"),
+        ],
+    )
+    # The insured's own name needs no relation; only the claim without a number is left out.
+    assert [finding.code for finding in written.findings] == ["claim_without_number"]
+    (first_named,) = submission.named_insureds
+    assert (first_named.name, first_named.relation) == ("Order Holdings LLC", "first_named")
+    (vehicle,) = submission.vehicles
+    (group,) = submission.vehicle_groups
+    assert vehicle.vehicle_group_id == group.id
+    # A policy that starts in 2025, as the document says, covers no 2027 model.
+    assert vehicle.model_year == 1997
+    premises = {location.number: location.id for location in submission.locations}
+    assert set(premises) == {1, 2}
+    placed = {str(exposure.measure): exposure.location_id for exposure in submission.exposures}
+    # Premises 2 is named only by its building, which is written after the exposures.
+    assert placed == {"sales": premises[1], "payroll": None}
+    assert [str(period.period_start) for period in submission.loss_periods] == ["2025-01-01"]
