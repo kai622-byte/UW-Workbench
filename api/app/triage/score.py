@@ -37,6 +37,7 @@ from sqlalchemy.orm import Session
 
 from app import clock
 from app.enums import (
+    BrokerKind,
     Decision,
     FactSource,
     FactStatus,
@@ -53,6 +54,7 @@ from app.enums import (
 from app.fact_reads import SubmissionFacts
 from app.models import (
     BindModel,
+    BrokerOffice,
     ConfigVersion,
     GuideNote,
     GuidePassage,
@@ -319,6 +321,31 @@ class PlaybookRead:
 
 
 @dataclass(frozen=True)
+class ModelRead:
+    """The approved likelihood model, with what its inputs are worked out from."""
+
+    version: ConfigVersion
+    model: BindModel
+    # By input: "broker" or "office", which of them the submission's is (None when it has
+    # none), and the counts of every one in the model's own window.
+    counts: dict[str, tuple[str, uuid.UUID | None, dict[Any, hr.Counts]]]
+    days: Read
+    is_renewal: bool
+    broker_kind: str | None
+
+
+@dataclass(frozen=True)
+class Group:
+    """A record shown beside the broker's: the office's or the industry type's."""
+
+    by: str
+    key: Any
+    name: str | None
+    # None when the submission has no such group.
+    counts: hr.Counts | None
+
+
+@dataclass(frozen=True)
 class Inputs:
     """What one scoring reads, before anything is worked out from it. Plain values and rows
     already loaded, never the session, the reader or the submission, whose records load when
@@ -342,6 +369,11 @@ class Inputs:
     playbook: PlaybookRead | None
     # The broker's record: its counts and the book's, with what they come to.
     record: hr.HitRatio
+    broker_name: str | None
+    model: ModelRead | None
+    # The days to the effective date.
+    days: Read
+    groups: list[Group]
 
     @property
     def dropped(self) -> set[str]:
@@ -432,6 +464,10 @@ def work_out_from(
             k=settings.hit_ratio_k,
             min_quotes=settings.hit_ratio_min_quotes,
         ),
+        broker_name=submission.broker.name if submission.broker else None,
+        model=_read_model(db, submission, bind_model, reader, as_of),
+        days=_days_to_effective_date(submission, reader),
+        groups=_read_groups(db, submission, industry, version, as_of),
     )
     fired = _rules_that_fired(given)
     on_submission, unevaluated = fired.on_submission, fired.unevaluated
@@ -444,60 +480,13 @@ def work_out_from(
 
     playbook_flags = _playbook_flags(given)
     flag_value, flags = _flag_score(given, playbook_flags)
-    record = given.record
-    broker_name = submission.broker.name if submission.broker else "This broker"
-
-    # -- the likelihood model, when one is approved (D6), for the likelihood to bind ---------------
-    model_part: dict[str, Any] | None = None
-    model_factor: Decimal | None = None
-    if bind_model is not None:
-        model_part = _model_part(
-            db, submission, bind_model, reader, industry, lines, as_of, record.book_average
-        )
-        if model_part["evaluated"]:
-            model_factor = Decimal(model_part["factor"])
-
     components = _components(given, flag_value)
     score_value = _weighted_score(components)
     missing = _missing_values(given, unevaluated)
     state = _state(given, fired, averaged, score_value)
 
-    # -- the likelihood to bind (T18) -----------------------------------------------------------
-    days = reader.read(
-        Subject(RuleSubject.SUBMISSION, submission, None, "The submission", submission.id),
-        "days_to_effective_date",
-    )
-    shown_factor = model_factor if model_factor is not None else record.factor
-    level = hr.level(model_factor) if model_factor is not None else record.level
-    likelihood_to_bind = {
-        "level": level,
-        "level_words": hr.LEVEL_WORDS[level] if level else "Not enough history",
-        "words": _model_words(model_part) or _not_evaluated(model_part, broker_name, record),
-        "model": model_part,
-        "helps": None if shown_factor is None or shown_factor == 50 else shown_factor > 50,
-        "since": record.since.isoformat(),
-        "until": record.until.isoformat(),
-        "book_binds": record.book_binds,
-        "book_quotes": record.book_quotes,
-        "k": _s(record.k),
-        "min_quotes": record.min_quotes,
-        "days_to_effective_date": days.value,
-        "records": _records(db, submission, industry, version, settings, as_of, record),
-        "hit_ratio": {
-            "broker_id": str(submission.broker_id),
-            "broker": broker_name,
-            "binds": record.binds,
-            "quotes": record.quotes,
-            "ratio": _s(record.ratio),
-            "adjusted_ratio": _s(record.adjusted_ratio),
-            "book_average": _s(record.book_average),
-            "level": record.level,
-            "enough_history": record.enough_history,
-            "synthetic_quotes": record.book_synthetic,
-            "factor": _s(record.factor),
-        },
-        "in_score": any(c["on"] for c in components if c["key"] == ScoreComponent.HIT_RATIO.value),
-    }
+    likelihood_to_bind = _likelihood_to_bind(given, components)
+    model_part = likelihood_to_bind["model"]
 
     # -- the reasons, worded by code -------------------------------------------------------------
     reasons = _reasons(
@@ -917,36 +906,107 @@ def _flag_words(flags: dict[str, Any]) -> str:
     return f"Playbook version {number}: its rules run on the file's values, {documents}; {counted}."
 
 
-def _model_part(
+def _likelihood_to_bind(given: Inputs, components: list[dict[str, Any]]) -> dict[str, Any]:
+    """The likelihood to bind (T18): the approved model's when it could be worked out, and
+    the broker's record's when not, or with no model (D6)."""
+    record = given.record
+    broker_name = given.broker_name if given.broker_name is not None else "This broker"
+    model_part = _model_part(given)
+    model_factor: Decimal | None = None
+    if model_part is not None and model_part["evaluated"]:
+        model_factor = Decimal(model_part["factor"])
+    shown_factor = model_factor if model_factor is not None else record.factor
+    level = hr.level(model_factor) if model_factor is not None else record.level
+    return {
+        "level": level,
+        "level_words": hr.LEVEL_WORDS[level] if level else "Not enough history",
+        "words": _model_words(model_part) or _not_evaluated(model_part, broker_name, record),
+        "model": model_part,
+        "helps": None if shown_factor is None or shown_factor == 50 else shown_factor > 50,
+        "since": record.since.isoformat(),
+        "until": record.until.isoformat(),
+        "book_binds": record.book_binds,
+        "book_quotes": record.book_quotes,
+        "k": _s(record.k),
+        "min_quotes": record.min_quotes,
+        "days_to_effective_date": given.days.value,
+        "records": _records(given),
+        "hit_ratio": {
+            "broker_id": str(record.broker_id),
+            "broker": broker_name,
+            "binds": record.binds,
+            "quotes": record.quotes,
+            "ratio": _s(record.ratio),
+            "adjusted_ratio": _s(record.adjusted_ratio),
+            "book_average": _s(record.book_average),
+            "level": record.level,
+            "enough_history": record.enough_history,
+            "synthetic_quotes": record.book_synthetic,
+            "factor": _s(record.factor),
+        },
+        "in_score": any(c["on"] for c in components if c["key"] == ScoreComponent.HIT_RATIO.value),
+    }
+
+
+def _office_of(submission: Submission) -> uuid.UUID | None:
+    """The submission's own office, or else its producer's."""
+    return submission.office_id or (submission.producer.office_id if submission.producer else None)
+
+
+def _days_to_effective_date(submission: Submission, reader: Reader) -> Read:
+    return reader.read(
+        Subject(RuleSubject.SUBMISSION, submission, None, "The submission", submission.id),
+        "days_to_effective_date",
+    )
+
+
+def _read_model(
     db: Session,
     submission: Submission,
-    bind_model: tuple[ConfigVersion, BindModel],
+    bind_model: tuple[ConfigVersion, BindModel] | None,
     reader: Reader,
-    industry: Industry | Missing,
-    lines: list[Line],
     as_of: date,
-    book_average: Decimal | None,
-) -> dict[str, Any]:
-    """Read the approved model's inputs and work out its likelihood (`bind_model`)."""
-    from app.enums import BrokerKind
+) -> ModelRead | None:
+    """What the approved model's inputs are worked out from. The office is found before any
+    count is read, and counts are read only for an input the model has."""
     from app.triage import bind_model as bm
 
+    if bind_model is None:
+        return None
     version, model = bind_model
     org = submission.organisation_id
-    months, k = bm.window(model)
-    reads: dict[str, bm.Read] = {}
-    for by, name, key in (
+    months, _ = bm.window(model)
+    asked = (
         ("broker", "broker_hit_ratio_vs_book", submission.broker_id),
-        (
-            "office",
-            "office_hit_ratio_vs_book",
-            submission.office_id
-            or (submission.producer.office_id if submission.producer else None),
+        ("office", "office_hit_ratio_vs_book", _office_of(submission)),
+    )
+    return ModelRead(
+        version=version,
+        model=model,
+        counts={
+            name: (by, key, hr.counts_by(db, org, as_of, by, months=months))
+            for by, name, key in asked
+            if name in model.inputs
+        },
+        days=_days_to_effective_date(submission, reader),
+        is_renewal=submission.is_renewal,
+        # A broker record's kind defaults to retailer (depth contract 4.1); no broker is missing.
+        broker_kind=(
+            str(submission.broker.kind or BrokerKind.RETAILER.value) if submission.broker else None
         ),
-    ):
-        if name not in model.inputs:
-            continue
-        counts = hr.counts_by(db, org, as_of, by, months=months)
+    )
+
+
+def _model_part(given: Inputs) -> dict[str, Any] | None:
+    """The approved model's inputs, and the likelihood worked out from them (`bind_model`)."""
+    from app.triage import bind_model as bm
+
+    read = given.model
+    if read is None:
+        return None
+    months, k = bm.window(read.model)
+    reads: dict[str, bm.Read] = {}
+    for name, (by, key, counts) in read.counts.items():
         book = hr.Counts(
             sum(c.binds for c in counts.values()), sum(c.quotes for c in counts.values())
         )
@@ -975,28 +1035,22 @@ def _model_part(
                 "k": str(k),
             },
         )
-    days = reader.read(
-        Subject(RuleSubject.SUBMISSION, submission, None, "The submission", submission.id),
-        "days_to_effective_date",
-    )
     reads["days_to_effective_date"] = (
-        bm.Read(None, "no effective date") if days.missing else bm.Read(days.value)
+        bm.Read(None, "no effective date") if read.days.missing else bm.Read(read.days.value)
     )
-    reads["is_renewal"] = bm.Read("yes" if submission.is_renewal else "no")
-    reads["line_count"] = bm.Read(len(lines))
-    # A broker record's kind defaults to retailer (depth contract 4.1); no broker is missing.
+    reads["is_renewal"] = bm.Read("yes" if read.is_renewal else "no")
+    reads["line_count"] = bm.Read(len(given.lines))
     reads["broker_kind"] = (
-        bm.Read(str(submission.broker.kind or BrokerKind.RETAILER.value))
-        if submission.broker
-        else bm.Read(None, "no broker")
+        bm.Read(None, "no broker") if read.broker_kind is None else bm.Read(read.broker_kind)
     )
+    industry = given.industry
     if isinstance(industry, str):
         reads["industry_segment"] = bm.Read(None, MISSING_WORDS[industry])
         reads["industry_type"] = bm.Read(None, MISSING_WORDS[industry])
     else:
         reads["industry_segment"] = bm.Read(industry.segment)
         reads["industry_type"] = bm.Read(industry.key)
-    return bm.score(version, model, reads, book_average, hr.factor)
+    return bm.score(read.version, read.model, reads, given.record.book_average, hr.factor)
 
 
 def _model_words(model: dict[str, Any] | None) -> str | None:
@@ -1030,24 +1084,49 @@ def _not_evaluated(model: dict[str, Any] | None, broker_name: str, record: hr.Hi
 GROUP_WORDS = {"broker": "Broker", "office": "Office", "industry_type": "Industry type"}
 
 
-def _records(
+def _read_groups(
     db: Session,
     submission: Submission,
     industry: Industry | Missing,
     version: ConfigVersion,
-    settings: Settings,
     as_of: date,
-    broker: hr.HitRatio,
-) -> list[dict[str, Any]]:
+) -> list[Group]:
+    """The office's and the industry type's counts, with each one's name."""
+    office_id = _office_of(submission)
+    office_name = submission.office.name if submission.office else None
+    if office_id and not submission.office:
+        office = db.get(BrokerOffice, office_id)
+        office_name = office.name if office else None
+    known = None if isinstance(industry, str) else industry
+    groups: list[tuple[str, Any, str | None]] = [
+        ("office", office_id, office_name),
+        ("industry_type", known.key if known else None, known.name if known else None),
+    ]
+    return [
+        Group(
+            by,
+            key,
+            name,
+            None
+            if key is None
+            else hr.counts_by(db, submission.organisation_id, as_of, by, version.id).get(
+                key, hr.Counts(0, 0)
+            ),
+        )
+        for by, key, name in groups
+    ]
+
+
+def _records(given: Inputs) -> list[dict[str, Any]]:
     """The submission's broker's, office's and industry type's hit ratio, each with its
     own counts, shown with the likelihood to bind. Only the broker's is the hit ratio component,
     and only when the score settings tick it (depth contract T17)."""
-    org = submission.organisation_id
+    broker, settings = given.record, given.settings
     out: list[dict[str, Any]] = [
         {
             "by": "broker",
             "label": GROUP_WORDS["broker"],
-            "name": submission.broker.name if submission.broker else None,
+            "name": given.broker_name,
             "binds": broker.binds,
             "quotes": broker.quotes,
             "ratio": _s(broker.ratio),
@@ -1056,40 +1135,24 @@ def _records(
             "level": broker.level,
         }
     ]
-    office_id = submission.office_id or (
-        submission.producer.office_id if submission.producer else None
-    )
-    groups: list[tuple[str, Any, str | None]] = [
-        ("office", office_id, submission.office.name if submission.office else None),
-        (
-            "industry_type",
-            None if isinstance(industry, str) else industry.key,
-            None if isinstance(industry, str) else industry.name,
-        ),
-    ]
-    if office_id and not submission.office:
-        from app.models import BrokerOffice
-
-        office = db.get(BrokerOffice, office_id)
-        groups[0] = ("office", office_id, office.name if office else None)
     whole = hr.Counts(broker.book_binds, broker.book_quotes)
-    for by, key, name in groups:
-        if key is None:
+    for shown in given.groups:
+        by = shown.by
+        if shown.counts is None:
             out.append(
                 {"by": by, "label": GROUP_WORDS[by], "name": None, "binds": 0, "quotes": 0,
                  "ratio": None, "adjusted_ratio": None, "enough_history": False, "level": None,
                  "unknown": True}
             )  # fmt: skip
             continue
-        counts = hr.counts_by(db, org, as_of, by, version.id).get(key, hr.Counts(0, 0))
         group = hr.record_of(
-            key, counts, whole, settings.hit_ratio_k, settings.hit_ratio_min_quotes
+            shown.key, shown.counts, whole, settings.hit_ratio_k, settings.hit_ratio_min_quotes
         )
         out.append(
             {
                 "by": by,
                 "label": GROUP_WORDS[by],
-                "name": name,
+                "name": shown.name,
                 "binds": group.binds,
                 "quotes": group.quotes,
                 "ratio": _s(group.ratio),

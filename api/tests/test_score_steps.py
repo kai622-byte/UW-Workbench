@@ -19,7 +19,7 @@ from app.enums import (
     ScoreState,
     Tier,
 )
-from app.models import ConfigVersion, GuidePassage, Rule, RuleResult
+from app.models import BindModel, ConfigVersion, GuidePassage, Rule, RuleResult
 from app.rules import catalogue
 from app.rules.industry import Industry
 from app.rules.values import Read
@@ -27,14 +27,18 @@ from app.rules.vocabulary import Vocabulary
 from app.triage import hit_ratio as hr
 from app.triage import tiers
 from app.triage.score import (
+    Group,
     Inputs,
+    ModelRead,
     PlaybookRead,
     _amount,
     _components,
     _flag_score,
+    _likelihood_to_bind,
     _line_tiers,
     _missing_values,
     _playbook_flags,
+    _records,
     _rules_that_fired,
     _state,
     _weighted_score,
@@ -149,6 +153,19 @@ def playbook_read(run: Run) -> PlaybookRead:
     return PlaybookRead(version, run.rules, run.passages, run.results, [], {}, None)
 
 
+def model_read(*inputs: dict[str, Any], **changes: Any) -> ModelRead:
+    """An approved likelihood model that starts at even odds and reads `inputs`."""
+    values: dict[str, Any] = {
+        "version": ConfigVersion(id=an_id(4), number=7),
+        "model": BindModel(coefficients={"intercept": 0, "inputs": inputs}, fitted_on={}),
+        "counts": {},
+        "days": Read(40),
+        "is_renewal": False,
+        "broker_kind": "retailer",
+    }
+    return ModelRead(**(values | changes))
+
+
 def given(appetite: Run, lines: Sequence[Line], **changes: Any) -> Inputs:
     """What a scoring of `lines` in Texas would have read, with `changes`."""
     values: dict[str, Any] = {
@@ -165,6 +182,10 @@ def given(appetite: Run, lines: Sequence[Line], **changes: Any) -> Inputs:
         "governing_states": {x.value: Read("tx") for x in lines},
         "playbook": None,
         "record": broker_record(),
+        "broker_name": "Testbrook",
+        "model": None,
+        "days": Read(40),
+        "groups": [],
     }
     return Inputs(**(values | changes))
 
@@ -396,7 +417,7 @@ def test_a_repeated_rule_counts_once_and_a_passage_of_both_colours_is_red() -> N
             None,
             100,
             ScoreState.DECLINE_SUGGESTED,
-            id="a decline of the submission stands with no line requested",
+            id="a decline of the submission stands with every line dropped",
         ),
         pytest.param(
             [(DECLINE, GL)],
@@ -440,3 +461,119 @@ def test_a_value_several_rules_lack_is_listed_once_with_how_many() -> None:
         ("Years in business", 1, False),
         ("Industry type (no SIC code)", 1, False),
     ]
+
+
+# -- the likelihood to bind --------------------------------------------------------------------
+
+# Bound 7 of 31 against a book average of 18%: (7 + 10 x 0.18) / (31 + 10) is 21.46%.
+HISTORY: dict[str, Any] = {
+    "binds": 7,
+    "quotes": 31,
+    "ratio": Decimal(7) / 31,
+    "adjusted_ratio": Decimal("0.2146"),
+    "book_average": Decimal("0.18"),
+    "book_binds": 18,
+    "book_quotes": 100,
+}
+RECORD_WORDS = (
+    "Testbrook bound 7 of 31 quotes in the last 24 months (23%). Book average 18%. "
+    "Adjusted ratio 21%."
+)
+OFFICE = {"name": "office_hit_ratio_vs_book", "encoding": "linear", "coefficient": 0.02}
+
+
+def likelihood(read: Inputs) -> dict[str, Any]:
+    return _likelihood_to_bind(read, _components(read, Decimal(50)))
+
+
+@pytest.mark.parametrize(
+    ("factor", "level", "helps"),
+    [("56.93", "above_average", True), ("50.00", "average", None), ("49.99", "average", False)],
+)
+def test_with_no_model_the_likelihood_is_the_broker_s_record(
+    factor: str, level: str, helps: bool | None
+) -> None:
+    found = likelihood(given(Run(), [GL], record=broker_record(factor, **HISTORY)))
+    assert (found["level"], found["helps"]) == (level, helps)
+    assert (found["words"], found["model"]) == (RECORD_WORDS, None)
+
+
+@pytest.mark.parametrize(
+    ("book_average", "level", "helps"),
+    [("0.40", "high", True), ("0.50", "average", None), ("0.60", "low", False)],
+)
+def test_a_model_that_can_be_worked_out_sets_the_level_and_which_way_it_helps(
+    book_average: str, level: str, helps: bool | None
+) -> None:
+    # The broker's own record reads average and against, whatever the model says.
+    history = broker_record("49.00", book_average=Decimal(book_average))
+    found = likelihood(given(Run(), [GL], record=history, model=model_read()))
+    assert (found["level"], found["helps"]) == (level, helps)
+    assert found["words"] == (
+        "The likelihood model (version 7) gives a 50% chance that a quote binds, against a "
+        f"book average of {Decimal(book_average):.0%}."
+    )
+
+
+def test_the_model_reads_an_office_against_the_whole_book() -> None:
+    mine, other = an_id(8), an_id(9)
+    counts = {mine: hr.Counts(6, 10), other: hr.Counts(0, 10)}
+    model = model_read(OFFICE, counts={OFFICE["name"]: ("office", mine, counts)})
+    history = broker_record("56.93", **HISTORY)
+    found = likelihood(given(Run(), [GL], record=history, model=model))["model"]
+    # The book bound 6 of 20, and the office (6 + 10 x 0.30) / (10 + 10): 15 points over it.
+    (office,) = found["inputs"]
+    assert (office["value"], office["term"]) == (15.0, "0.3000")
+    assert office["behind"] == {
+        "binds": 6,
+        "quotes": 10,
+        "ratio": "0.60",
+        "adjusted_ratio": "0.4500",
+        "book_average": "0.3000",
+        "window_months": 24,
+        "k": "10",
+    }
+
+
+def test_a_model_that_lacks_an_input_says_so_and_the_broker_s_record_stands() -> None:
+    model = model_read(OFFICE, counts={OFFICE["name"]: ("office", None, {})})
+    history = broker_record("56.93", **HISTORY)
+    found = likelihood(given(Run(), [GL], record=history, model=model))
+    assert (found["model"]["evaluated"], found["level"]) == (False, "above_average")
+    assert found["helps"] is True
+    assert found["words"] == (
+        f"{RECORD_WORDS} The likelihood model (version 7) could not be evaluated (Office's hit "
+        "ratio against the book: no office to look up), so the broker's adjusted ratio stands."
+    )
+
+
+def test_a_submission_with_no_office_shows_that_record_as_unknown() -> None:
+    read = given(
+        Run(),
+        [GL],
+        record=broker_record("56.93", **HISTORY),
+        groups=[
+            Group("office", None, None, None),
+            Group("industry_type", "retail", "Retail", hr.Counts(6, 12)),
+        ],
+    )
+    broker, office, industry = _records(read)
+    assert (office["unknown"], office["name"], office["quotes"]) == (True, None, 0)
+    assert (office["ratio"], office["level"]) == (None, None)
+    assert [(r["name"], r["binds"], r["quotes"], r["ratio"]) for r in (broker, industry)] == [
+        ("Testbrook", 7, 31, "0.23"),
+        ("Retail", 6, 12, "0.50"),
+    ]
+
+
+def test_with_no_broker_the_words_name_none_and_the_model_lacks_its_kind() -> None:
+    kind = {"name": "broker_kind", "encoding": "categorical", "reference": "retailer", "levels": {}}
+    read = given(Run(), [GL], broker_name=None, model=model_read(kind, broker_kind=None))
+    found = likelihood(read)
+    assert found["words"] == (
+        "This broker bound 0 of 0 quotes in the last 24 months. No quotes in the book to compare "
+        "with. Not enough history: fewer than 10 quotes. The likelihood model (version 7) could "
+        "not be evaluated (Broker kind: no broker), so the broker's adjusted ratio stands."
+    )
+    assert (found["hit_ratio"]["broker"], found["records"][0]["name"]) == ("This broker", None)
+    assert (found["level"], found["level_words"]) == (None, "Not enough history")
