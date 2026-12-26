@@ -3,10 +3,12 @@ of a submission named by its reference are the ones kept in `fixtures/seeded-sco
 
 from __future__ import annotations
 
+import json
 import uuid
 from collections.abc import Sequence
 from datetime import date
 from decimal import Decimal
+from pathlib import Path
 from typing import Any
 
 import pytest
@@ -32,6 +34,7 @@ from app.triage.score import (
     ModelRead,
     PlaybookRead,
     _amount,
+    _calculate,
     _components,
     _flag_score,
     _likelihood_to_bind,
@@ -97,6 +100,7 @@ class Run:
         missing: Sequence[str] = (),
         passage: GuidePassage | None = None,
         state: str = "TX",
+        facts: Sequence[dict[str, Any]] = (),
     ) -> Rule:
         number = 100 + len(self.rules)
         found = Rule(
@@ -119,7 +123,7 @@ class Run:
                 result=came_to,
                 subjects=list(held if subjects is None else subjects),
                 missing_fields=list(missing),
-                facts_read=[],
+                facts_read=list(facts),
             )
         )
         return found
@@ -169,7 +173,11 @@ def model_read(*inputs: dict[str, Any], **changes: Any) -> ModelRead:
 def given(appetite: Run, lines: Sequence[Line], **changes: Any) -> Inputs:
     """What a scoring of `lines` in Texas would have read, with `changes`."""
     values: dict[str, Any] = {
+        "submission_id": an_id(10),
+        "insured_id": an_id(11),
+        "version": ConfigVersion(id=an_id(5), number=1),
         "settings": settings(),
+        "as_of": date(2026, 11, 14),
         "vocab": Vocabulary(dict(catalogue.BY_KEY)),
         "industry": Industry("retail", "Retail", "Trade"),
         "lines": list(lines),
@@ -186,6 +194,7 @@ def given(appetite: Run, lines: Sequence[Line], **changes: Any) -> Inputs:
         "model": None,
         "days": Read(40),
         "groups": [],
+        "notes": [],
     }
     return Inputs(**(values | changes))
 
@@ -577,3 +586,70 @@ def test_with_no_broker_the_words_name_none_and_the_model_lacks_its_kind() -> No
     )
     assert (found["hit_ratio"]["broker"], found["records"][0]["name"]) == ("This broker", None)
     assert (found["level"], found["level_words"]) == (None, "Not enough history")
+
+
+# -- the whole of it ---------------------------------------------------------------------------
+
+
+def test_a_submission_written_by_hand_comes_to_what_was_saved_for_it() -> None:
+    fixture = Path(__file__).parent / "fixtures/seeded-scores.json"
+    saved = json.loads(fixture.read_text())["sample"]["SUB-2026-00005"]
+    appetite, playbook = Run(), Run()
+    appetite.rule(DECLINE, GL).name = "Equipment and Party Rental: general liability"
+    appetite.rule(CONSIDER, PROPERTY).name = "Equipment and Party Rental: property"
+    claims = playbook.rule(FLAG, GL, passage=playbook.passage("Synthetic Playbook!D5"))
+    claims.message = "Three or more general liability claims in five years"
+    read = given(
+        appetite,
+        [GL, PROPERTY],
+        settings=settings(flags=60, hit_ratio=40),
+        premiums={
+            GL.value: tiers.Premium(Decimal("58000"), confirmed=False),
+            PROPERTY.value: tiers.Premium(Decimal("28300"), confirmed=False),
+        },
+        playbook=playbook_read(playbook),
+        broker_name="Lodestar Row Insurance Agency",
+        record=broker_record(
+            "50.30",
+            binds=8,
+            quotes=20,
+            ratio=Decimal("0.4"),
+            adjusted_ratio=Decimal("0.3992"),
+            book_average=Decimal("0.3977"),
+            book_binds=35,
+            book_quotes=88,
+            book_synthetic=88,
+        ),
+    )
+    worked = _calculate(read)
+    assert (worked.state, worked.tier) == (saved["state"], saved["tier"])
+    assert str(worked.value) == saved["score"]
+    assert worked.factors["tier"]["value"] == saved["average"]["value"]
+    # What a reason links to is saved by its kind, without the id.
+    assert [
+        {key: reason[key] for key in ("text", "helps", "factor")}
+        | {"link": reason["link"].partition(":")[0]}
+        for reason in worked.factors["reasons"]
+    ] == saved["reasons"]
+
+
+def test_the_values_read_include_those_of_rules_that_gave_no_tier() -> None:
+    years = {"subject_type": "insured", "subject_id": str(an_id(11)), "field": "years_in_business"}
+    fleet = {"subject_type": "submission", "subject_id": str(an_id(10)), "field": "fleet_size"}
+    appetite = Run()
+    appetite.rule(PREFER, GL)
+    appetite.rule(RuleOutcome.RECOMMEND, None, facts=[years | {"status": "confirmed"}])
+    appetite.rule(DECLINE, AUTO, facts=[fleet])
+    dropped = [{"line": AUTO.value, "reason": "Sent elsewhere"}]
+    worked = _calculate(given(appetite, [GL], dropped_lines=dropped))
+    assert (worked.state, worked.tier) == (ScoreState.SCORED, Tier.PREFERRED)
+    assert worked.reads == [
+        ("insured", an_id(11), "sic_code"),
+        ("insured", an_id(11), "years_in_business"),
+        ("submission", an_id(10), "effective_date"),
+        ("submission", an_id(10), "fleet_size"),
+        ("submission", an_id(10), "lines"),
+        ("submission", an_id(10), "requested_coverage.general_liability.expiring_premium"),
+        ("submission", an_id(10), "requested_coverage.general_liability.governing_state"),
+    ]
+    assert worked.factors["facts_read"] == {"confirmed": 1, "proposed": 1}

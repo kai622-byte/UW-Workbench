@@ -351,7 +351,11 @@ class Inputs:
     already loaded, never the session, the reader or the submission, whose records load when
     they are first used. A test can write one by hand."""
 
+    submission_id: uuid.UUID
+    insured_id: uuid.UUID
+    version: ConfigVersion
     settings: Settings
+    as_of: date
     vocab: Vocabulary
     industry: Industry | Missing
     # The lines requested and not dropped, and the dropped ones as the submission holds them.
@@ -374,6 +378,8 @@ class Inputs:
     # The days to the effective date.
     days: Read
     groups: list[Group]
+    # The appetite guide's notes that its owner confirmed.
+    notes: list[GuideNote]
 
     @property
     def dropped(self) -> set[str]:
@@ -413,6 +419,26 @@ def work_out_from(
             f"score settings version {settings.number} is of the earlier structure, which no "
             "submission is scored under"
         )
+    return _calculate(
+        _read_inputs(
+            db, submission, version, results, settings, as_of, playbook, bind_model, source
+        )
+    )
+
+
+def _read_inputs(
+    db: Session,
+    submission: Submission,
+    version: ConfigVersion,
+    results: list[RuleResult],
+    settings: Settings,
+    as_of: date | None,
+    playbook: Playbook | None,
+    bind_model: tuple[ConfigVersion, BindModel] | None,
+    source: SubmissionFacts | None,
+) -> Inputs:
+    """Everything one scoring reads, in the order written here. Nothing is asked of the
+    database after it returns."""
     as_of = as_of or clock.today(db, submission.organisation_id)
     org = submission.organisation_id
     vocab = _cached(("vocab", version.id), lambda: vocabulary(db, org, version))
@@ -431,8 +457,12 @@ def work_out_from(
     passages = _passages_of(db, org, version.id)
     results.sort(key=lambda r: rules[r.rule_id].ordinal)
 
-    given = Inputs(
+    return Inputs(
+        submission_id=submission.id,
+        insured_id=submission.insured_id,
+        version=version,
         settings=settings,
+        as_of=as_of,
         vocab=vocab,
         industry=industry,
         lines=lines,
@@ -468,68 +498,52 @@ def work_out_from(
         model=_read_model(db, submission, bind_model, reader, as_of),
         days=_days_to_effective_date(submission, reader),
         groups=_read_groups(db, submission, industry, version, as_of),
+        notes=_cached(
+            ("notes", version.id),
+            lambda: list(
+                db.scalars(
+                    select(GuideNote)
+                    .where(
+                        GuideNote.version_id == version.id,
+                        GuideNote.organisation_id == org,
+                        GuideNote.decision == Decision.CONFIRMED,
+                    )
+                    .order_by(GuideNote.created_at)
+                )
+            ),
+        ),
     )
-    fired = _rules_that_fired(given)
-    on_submission, unevaluated = fired.on_submission, fired.unevaluated
-    line_rows, averaged, average = _line_tiers(given, fired)
-    reads: list[tuple[str, uuid.UUID, str]] = [
-        ("submission", submission.id, f"requested_coverage.{line.value}.{held}")
-        for line in lines
-        for held in ("governing_state", "expiring_premium")
-    ]
 
+
+def _calculate(given: Inputs) -> Worked:
+    """The readings, worked out step by step from what was read and nothing else."""
+    fired = _rules_that_fired(given)
+    line_rows, averaged, average = _line_tiers(given, fired)
     playbook_flags = _playbook_flags(given)
     flag_value, flags = _flag_score(given, playbook_flags)
     components = _components(given, flag_value)
     score_value = _weighted_score(components)
-    missing = _missing_values(given, unevaluated)
+    missing = _missing_values(given, fired.unevaluated)
     state = _state(given, fired, averaged, score_value)
-
     likelihood_to_bind = _likelihood_to_bind(given, components)
     model_part = likelihood_to_bind["model"]
-
-    # -- the reasons, worded by code -------------------------------------------------------------
     reasons = _reasons(
         playbook_flags,
         line_rows,
-        on_submission,
-        unevaluated,
+        fired.on_submission,
+        fired.unevaluated,
         missing,
         average,
         components,
         likelihood_to_bind,
-        submission.broker_id,
+        given.record.broker_id,
     )
-
-    # -- the facts read, and what needs a person -----------------------------------------------
-    facts = _facts(results)
+    facts = _facts(given.results)
     status_counts: dict[str, int] = {}
     for fact in facts.values():
         status = str(fact.get("status") or "proposed")
         status_counts[status] = status_counts.get(status, 0) + 1
-    confirmed_notes = _cached(
-        ("notes", version.id),
-        lambda: list(
-            db.scalars(
-                select(GuideNote)
-                .where(
-                    GuideNote.version_id == version.id,
-                    GuideNote.organisation_id == org,
-                    GuideNote.decision == Decision.CONFIRMED,
-                )
-                .order_by(GuideNote.created_at)
-            )
-        ),
-    )
-    notes = [{"text": n.text, "passage": passage_of_note(passages, n)} for n in confirmed_notes]
-    reads += [(f["subject_type"], uuid.UUID(f["subject_id"]), f["field"]) for f in facts.values()]
-    # The values triage watches although no rule result lists them (`run._relevant`).
-    reads += [
-        ("insured", submission.insured_id, "sic_code"),
-        ("submission", submission.id, "lines"),
-        ("submission", submission.id, "effective_date"),
-    ]
-
+    industry, version, settings = given.industry, given.version, given.settings
     return Worked(
         state=state,
         value=score_value if state == ScoreState.SCORED else None,
@@ -542,16 +556,18 @@ def work_out_from(
             "likelihood_to_bind": likelihood_to_bind,
             "reasons": reasons,
             "lines": line_rows,
-            "submission_rules": on_submission,
-            "unevaluated": unevaluated,
+            "submission_rules": fired.on_submission,
+            "unevaluated": fired.unevaluated,
             "missing": missing,
-            "notes": notes,
+            "notes": [
+                {"text": n.text, "passage": passage_of_note(given.passages, n)} for n in given.notes
+            ],
             "facts_read": status_counts,
             "playbook": flags["playbook"],
             "playbook_flags": playbook_flags,
             "dropped": [
                 {**item, "label": LINE_LABELS.get(item["line"], item["line"])}
-                for item in submission.dropped_lines or []
+                for item in given.dropped_lines
             ],
             "industry": (
                 {"missing": industry, "words": MISSING_WORDS[industry]}
@@ -561,16 +577,36 @@ def work_out_from(
             "appetite_version": {"id": str(version.id), "number": version.number},
             "settings_version": {"id": str(settings.version_id), "number": settings.number},
             "worked_value": _s(score_value),
-            "as_of": as_of.isoformat(),
+            "as_of": given.as_of.isoformat(),
         },
-        reads=sorted(set(reads), key=lambda r: (r[0], str(r[1]), r[2])),
-        playbook_version_id=playbook.version.id if playbook else None,
+        reads=_values_read(given, facts),
+        playbook_version_id=given.playbook.version.id if given.playbook else None,
         bind_model_version_id=(
             uuid.UUID(model_part["version_id"])
             if model_part is not None and model_part["evaluated"]
             else None
         ),
     )
+
+
+def _values_read(
+    given: Inputs, facts: dict[tuple[str, str, str], dict[str, Any]]
+) -> list[tuple[str, uuid.UUID, str]]:
+    """The values the score rests on (`Worked.reads`), those of every rule's result among
+    them: a rule that gave no tier, or was on a dropped line, was still read."""
+    reads: list[tuple[str, uuid.UUID, str]] = [
+        ("submission", given.submission_id, f"requested_coverage.{line.value}.{held}")
+        for line in given.lines
+        for held in ("governing_state", "expiring_premium")
+    ]
+    reads += [(f["subject_type"], uuid.UUID(f["subject_id"]), f["field"]) for f in facts.values()]
+    # The values triage watches although no rule result lists them (`run._relevant`).
+    reads += [
+        ("insured", given.insured_id, "sic_code"),
+        ("submission", given.submission_id, "lines"),
+        ("submission", given.submission_id, "effective_date"),
+    ]
+    return sorted(set(reads), key=lambda r: (r[0], str(r[1]), r[2]))
 
 
 def _rules_that_fired(given: Inputs) -> Fired:

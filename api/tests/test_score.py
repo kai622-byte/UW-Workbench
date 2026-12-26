@@ -7,10 +7,14 @@ that each lead to their evidence."""
 
 from __future__ import annotations
 
+import json
 import uuid
+from collections.abc import Iterator
+from contextlib import contextmanager
 from dataclasses import replace
 from datetime import UTC, date, datetime, timedelta
 from decimal import ROUND_HALF_UP, Decimal, InvalidOperation, localcontext
+from pathlib import Path
 from typing import Any
 
 import pytest
@@ -20,6 +24,7 @@ from app.enums import (
     EvaluationTrigger,
     Evidence,
     FlagColour,
+    GuideNoteKind,
     Line,
     OutcomeKind,
     OutcomeSource,
@@ -37,9 +42,12 @@ from app.enums import (
     VersionStatus,
 )
 from app.models import (
+    BindModel,
     Broker,
+    BrokerOffice,
     ConfigVersion,
     Document,
+    GuideNote,
     GuidePassage,
     IndustryType,
     Insured,
@@ -54,9 +62,10 @@ from app.rules.evaluate import evaluate
 from app.schemas import ReasonOut
 from app.triage import hit_ratio as hr
 from app.triage import profitability, tiers
+from app.triage import score as scoring
 from app.triage.score import Playbook, Worked, results_of, work_out
 from app.triage.settings import Component, Settings
-from sqlalchemy import select
+from sqlalchemy import event, select
 from sqlalchemy.orm import Session
 
 AS_OF = date(2026, 11, 16)
@@ -1291,3 +1300,101 @@ def test_a_premium_a_person_typed_over_is_worded_as_theirs(db: Session, book: Bo
         "given by a person",
         True,
     )
+
+
+# -- what is read, and when ---------------------------------------------------------------
+
+
+@contextmanager
+def statements_sent(db: Session) -> Iterator[list[str]]:
+    sent: list[str] = []
+
+    def note(_connection: Any, _cursor: Any, sql: str, *_: Any) -> None:
+        sent.append(sql)
+
+    connection = db.connection()
+    event.listen(connection, "before_cursor_execute", note)
+    try:
+        yield sent
+    finally:
+        event.remove(connection, "before_cursor_execute", note)
+
+
+def test_nothing_is_asked_of_the_database_once_the_inputs_are_read(
+    book: Book, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """On a submission that uses every part of the score: a dropped line, a playbook with a
+    rule and a confirmed flag, an office, an approved likelihood model and a guide's note."""
+    book.rule(RuleOutcome.PREFER, GL, passage="Guide!A1")
+    book.rule(RuleOutcome.DECLINE, AUTO, passage="Guide!A2")
+    book.flag_rule(RuleOutcome.FLAG, GL, "Playbook!A1")
+    submission = book.submission([GL, AUTO])
+    book.spotted(submission, "Playbook!A2", FlagColour.GREEN, status=SpottedFlagStatus.CONFIRMED)
+    office = BrokerOffice(
+        organisation_id=book.organisation_id, broker_id=book.broker.id, name="Austin"
+    )
+    note = GuideNote(
+        organisation_id=book.organisation_id,
+        version_id=book.version.id,
+        passage_id=book.passage("Guide!A1"),
+        text="Ask for the safety manual",
+        kind=GuideNoteKind.NOTE,
+        origin=RuleOrigin.MANUAL,
+        decision=Decision.CONFIRMED,
+        decided_by_user_id=book.user.id,
+        decided_at=datetime.now(UTC),
+    )
+    book.db.add_all([office, note])
+    book.db.flush()
+    submission.office_id = office.id
+    submission.dropped_lines = [{"line": AUTO.value, "reason": "Sent elsewhere"}]
+    book.db.flush()
+    supplied = Path(__file__).parents[2] / "synth/uw_synth/inputs/likelihood-model.json"
+    held = json.loads(supplied.read_text())
+    model = BindModel(
+        coefficients=held,
+        fitted_on=held["fitted_on"],
+        inputs=[item["name"] for item in held["inputs"]],
+    )
+    rules = evaluate(book.db, submission, book.version, EvaluationTrigger.TRIAGE)
+    flags = evaluate(book.db, submission, book.playbook(), EvaluationTrigger.TRIAGE)
+    calculate, late = scoring._calculate, []
+
+    def calculate_watched(given: scoring.Inputs) -> Worked:
+        with statements_sent(book.db) as sent:
+            worked = calculate(given)
+        late.append(sent)
+        return worked
+
+    monkeypatch.setattr(scoring, "_calculate", calculate_watched)
+    book.db.expire_all()
+    with statements_sent(book.db) as sent:
+        worked = work_out(
+            book.db,
+            submission,
+            rules,
+            settings(),
+            as_of=AS_OF,
+            playbook=Playbook(book.playbook(), results_of(book.db, flags)),
+            bind_model=(ConfigVersion(id=uuid.uuid4(), number=1), model),
+        )
+    assert (bool(sent), late) == (True, [[]])
+    # Each of those parts was there to be read.
+    factors = worked.factors
+    assert [item["line"] for item in factors["dropped"]] == [AUTO.value]
+    assert (factors["flags"]["red"], factors["flags"]["green"]) == (1, 1)
+    assert factors["likelihood_to_bind"]["records"][1]["name"] == "Austin"
+    assert "office_hit_ratio_vs_book" in {
+        item["name"] for item in factors["likelihood_to_bind"]["model"]["inputs"]
+    }
+    assert [n["passage"]["locator"] for n in factors["notes"]] == ["Guide!A1"]
+
+
+def test_settings_of_the_earlier_structure_are_refused_before_anything_is_read(
+    book: Book,
+) -> None:
+    submission = book.submission([GL])
+    book.db.expire_all()
+    with statements_sent(book.db) as sent, pytest.raises(scoring.EarlierStructure):
+        scoring.work_out_from(book.db, submission, book.version, [], settings(structure=1))
+    assert sent == []
