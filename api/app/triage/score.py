@@ -24,7 +24,7 @@ the earlier structure (whole-path section 6) is never worked out again (20.2).
 from __future__ import annotations
 
 import uuid
-from collections.abc import Callable, Iterator
+from collections.abc import Callable, Iterator, Sequence
 from contextlib import contextmanager
 from contextvars import ContextVar
 from dataclasses import dataclass
@@ -60,6 +60,7 @@ from app.models import (
     RuleEvaluation,
     RuleResult,
     Score,
+    SpottedFlag,
     Submission,
 )
 from app.people import names as people_names
@@ -302,6 +303,22 @@ def premiums_of(
 
 
 @dataclass(frozen=True)
+class PlaybookRead:
+    """What the playbook's flags are worked out from: its rules and passages, what its rules
+    came to on the submission, and the flags spotted there under it."""
+
+    version: ConfigVersion
+    rules: dict[uuid.UUID, Rule]
+    passages: dict[uuid.UUID, GuidePassage]
+    results: list[RuleResult]
+    spotted: Sequence[SpottedFlag]
+    # The names of the people who decided a spotted flag.
+    names: dict[uuid.UUID, str]
+    # When the file was last read for it, if it was (`_reading`).
+    read: dict[str, Any] | None
+
+
+@dataclass(frozen=True)
 class Inputs:
     """What one scoring reads, before anything is worked out from it. Plain values and rows
     already loaded, never the session, the reader or the submission, whose records load when
@@ -309,6 +326,7 @@ class Inputs:
 
     settings: Settings
     vocab: Vocabulary
+    industry: Industry | Missing
     # The lines requested and not dropped, and the dropped ones as the submission holds them.
     lines: list[Line]
     dropped_lines: list[dict[str, Any]]
@@ -321,6 +339,9 @@ class Inputs:
     # By line.
     premiums: dict[str, tiers.Premium]
     governing_states: dict[str, Read]
+    playbook: PlaybookRead | None
+    # The broker's record: its counts and the book's, with what they come to.
+    record: hr.HitRatio
 
     @property
     def dropped(self) -> set[str]:
@@ -381,6 +402,7 @@ def work_out_from(
     given = Inputs(
         settings=settings,
         vocab=vocab,
+        industry=industry,
         lines=lines,
         dropped_lines=submission.dropped_lines or [],
         rules=rules,
@@ -401,6 +423,15 @@ def work_out_from(
             )
             for x in lines
         },
+        playbook=_read_playbook(db, submission, playbook),
+        record=hr.hit_ratio(
+            db,
+            submission.organisation_id,
+            submission.broker_id,
+            as_of=as_of,
+            k=settings.hit_ratio_k,
+            min_quotes=settings.hit_ratio_min_quotes,
+        ),
     )
     fired = _rules_that_fired(given)
     on_submission, unevaluated = fired.on_submission, fired.unevaluated
@@ -411,41 +442,9 @@ def work_out_from(
         for held in ("governing_state", "expiring_premium")
     ]
 
-    # -- the playbook's flags, once per passage (T12 to T14) -------------------------------
-    playbook_flags = _playbook_flags(db, submission, playbook, settings, dropped)
-    flag_points = sum((Decimal(f["points"]) for f in playbook_flags if f["counted"]), Decimal(0))
-    flag_value = _q(min(max(FLAG_START + flag_points, Decimal(0)), Decimal(100)))
-    flags = {
-        "start": _s(FLAG_START),
-        "value": _s(flag_value),
-        "playbook": (
-            {"id": str(playbook.version.id), "number": playbook.version.number}
-            if playbook
-            else None
-        ),
-        "passages_counted": sum(1 for f in playbook_flags if f["counted"]),
-        "red": sum(1 for f in playbook_flags if f["counted"] and f["colour"] == "red"),
-        "green": sum(1 for f in playbook_flags if f["counted"] and f["colour"] == "green"),
-        "read": _reading(db, submission, playbook),
-    }
-    flags["words"] = _flag_words(flags)
-
-    # -- the broker's record ----------------------------------------------------------------
-    record = hr.hit_ratio(
-        db,
-        submission.organisation_id,
-        submission.broker_id,
-        as_of=as_of,
-        k=settings.hit_ratio_k,
-        min_quotes=settings.hit_ratio_min_quotes,
-    )
-    hit_why = None
-    if record.factor is None:
-        hit_why = (
-            "no quotes in the book to compare with"
-            if record.book_average is None
-            else (f"not enough history: {record.quotes} of the {record.min_quotes} quotes needed")
-        )
+    playbook_flags = _playbook_flags(given)
+    flag_value, flags = _flag_score(given, playbook_flags)
+    record = given.record
     broker_name = submission.broker.name if submission.broker else "This broker"
 
     # -- the likelihood model, when one is approved (D6), for the likelihood to bind ---------------
@@ -458,66 +457,10 @@ def work_out_from(
         if model_part["evaluated"]:
             model_factor = Decimal(model_part["factor"])
 
-    # -- the components and their weighted average (T15, T16) -----------------------------
-    components: list[dict[str, Any]] = []
-    for component in settings.components:
-        value: Decimal | None = None
-        why: str | None = None
-        if component.key == ScoreComponent.FLAGS:
-            value = flag_value
-        elif component.key == ScoreComponent.HIT_RATIO:
-            value, why = record.factor, hit_why
-        else:
-            why = "not available yet"
-        components.append(
-            {
-                "key": component.key.value,
-                "label": component.label,
-                "on": component.on,
-                "available": component.available,
-                "always_on": component.always_on,
-                "weight": _s(component.weight),
-                "value": _s(value),
-                "counts_as": _s(value if value is not None else COUNTS_AS)
-                if component.on
-                else None,
-                "counts_as_50_because": why if component.on and value is None else None,
-                "why_not_worked_out": why if value is None else None,
-            }
-        )
-    ticked = [(c, Decimal(c["counts_as"]), Decimal(c["weight"])) for c in components if c["on"]]
-    weight_sum = sum((w for _, _, w in ticked), Decimal(0))
-    score_value = (
-        _q(sum((v * w for _, v, w in ticked), Decimal(0)) / weight_sum) if weight_sum > 0 else None
-    )
-
-    # -- the state -----------------------------------------------------------------------------
-    every_line = tiers.every_line_undesirable(averaged, dropped)
-    missing: list[dict[str, Any]] = []
-    for item in unevaluated:
-        for key in item["missing_fields"]:
-            found_missing = next((m for m in missing if m["field"] == key), None)
-            if found_missing is None:
-                found_missing = {
-                    "field": key,
-                    "label": _missing_label(vocab, key, industry),
-                    "rules": 0,
-                    "blocks_decline": False,
-                }
-                missing.append(found_missing)
-            found_missing["rules"] += 1
-            if item["outcome"] == RuleOutcome.DECLINE.value:
-                found_missing["blocks_decline"] = True
-    # Contract section 6: a decline rule that could not be evaluated means needs
-    # information, whatever else applied; only then is a decline suggested.
-    if fired.decline_unknown:
-        state = ScoreState.NEEDS_INFORMATION
-    elif fired.whole_decline or every_line:
-        state = ScoreState.DECLINE_SUGGESTED
-    elif score_value is None:
-        state = ScoreState.NEEDS_INFORMATION
-    else:
-        state = ScoreState.SCORED
+    components = _components(given, flag_value)
+    score_value = _weighted_score(components)
+    missing = _missing_values(given, unevaluated)
+    state = _state(given, fired, averaged, score_value)
 
     # -- the likelihood to bind (T18) -----------------------------------------------------------
     days = reader.read(
@@ -774,6 +717,120 @@ def _line_tiers(
             (x["why"] for x in average.left_out if x["line"] == row["line"]), None
         )
     return line_rows, averaged, average
+
+
+def _flag_score(
+    given: Inputs, playbook_flags: list[dict[str, Any]]
+) -> tuple[Decimal, dict[str, Any]]:
+    """The flag score: 50 moved by the points of the flags that count, held between 0 and
+    100 (T12 to T14), and what it rests on."""
+    playbook = given.playbook
+    flag_points = sum((Decimal(f["points"]) for f in playbook_flags if f["counted"]), Decimal(0))
+    flag_value = _q(min(max(FLAG_START + flag_points, Decimal(0)), Decimal(100)))
+    flags = {
+        "start": _s(FLAG_START),
+        "value": _s(flag_value),
+        "playbook": (
+            {"id": str(playbook.version.id), "number": playbook.version.number}
+            if playbook
+            else None
+        ),
+        "passages_counted": sum(1 for f in playbook_flags if f["counted"]),
+        "red": sum(1 for f in playbook_flags if f["counted"] and f["colour"] == "red"),
+        "green": sum(1 for f in playbook_flags if f["counted"] and f["colour"] == "green"),
+        "read": playbook.read if playbook else None,
+    }
+    flags["words"] = _flag_words(flags)
+    return flag_value, flags
+
+
+def _components(given: Inputs, flag_value: Decimal) -> list[dict[str, Any]]:
+    """What each component of the score counts as: a ticked one that cannot be worked out
+    counts as 50 and says why (T15, T16)."""
+    record = given.record
+    hit_why = None
+    if record.factor is None:
+        hit_why = (
+            "no quotes in the book to compare with"
+            if record.book_average is None
+            else (f"not enough history: {record.quotes} of the {record.min_quotes} quotes needed")
+        )
+    components: list[dict[str, Any]] = []
+    for component in given.settings.components:
+        value: Decimal | None = None
+        why: str | None = None
+        if component.key == ScoreComponent.FLAGS:
+            value = flag_value
+        elif component.key == ScoreComponent.HIT_RATIO:
+            value, why = record.factor, hit_why
+        else:
+            why = "not available yet"
+        components.append(
+            {
+                "key": component.key.value,
+                "label": component.label,
+                "on": component.on,
+                "available": component.available,
+                "always_on": component.always_on,
+                "weight": _s(component.weight),
+                "value": _s(value),
+                "counts_as": _s(value if value is not None else COUNTS_AS)
+                if component.on
+                else None,
+                "counts_as_50_because": why if component.on and value is None else None,
+                "why_not_worked_out": why if value is None else None,
+            }
+        )
+    return components
+
+
+def _weighted_score(components: list[dict[str, Any]]) -> Decimal | None:
+    """The average of the ticked components by weight, each taken to two places first; none
+    when nothing ticked has a weight."""
+    ticked = [(c, Decimal(c["counts_as"]), Decimal(c["weight"])) for c in components if c["on"]]
+    weight_sum = sum((w for _, _, w in ticked), Decimal(0))
+    return (
+        _q(sum((v * w for _, v, w in ticked), Decimal(0)) / weight_sum) if weight_sum > 0 else None
+    )
+
+
+def _missing_values(given: Inputs, unevaluated: list[dict[str, Any]]) -> list[dict[str, Any]]:
+    """The values the rules that could not be answered lacked, each once, with how many
+    rules need it and whether one of them suggests a decline."""
+    missing: list[dict[str, Any]] = []
+    for item in unevaluated:
+        for key in item["missing_fields"]:
+            found_missing = next((m for m in missing if m["field"] == key), None)
+            if found_missing is None:
+                found_missing = {
+                    "field": key,
+                    "label": _missing_label(given.vocab, key, given.industry),
+                    "rules": 0,
+                    "blocks_decline": False,
+                }
+                missing.append(found_missing)
+            found_missing["rules"] += 1
+            if item["outcome"] == RuleOutcome.DECLINE.value:
+                found_missing["blocks_decline"] = True
+    return missing
+
+
+def _state(
+    given: Inputs, fired: Fired, averaged: list[tiers.LineIn], score_value: Decimal | None
+) -> ScoreState:
+    """Needs information, decline suggested or scored, in that order."""
+    every_line = tiers.every_line_undesirable(averaged, given.dropped)
+    # Contract section 6: a decline rule that could not be evaluated means needs
+    # information, whatever else applied; only then is a decline suggested.
+    if fired.decline_unknown:
+        state = ScoreState.NEEDS_INFORMATION
+    elif fired.whole_decline or every_line:
+        state = ScoreState.DECLINE_SUGGESTED
+    elif score_value is None:
+        state = ScoreState.NEEDS_INFORMATION
+    else:
+        state = ScoreState.SCORED
+    return state
 
 
 def _premium_out(premium: tiers.Premium | None) -> dict[str, Any] | None:
@@ -1086,27 +1143,37 @@ def _signature(rule: Rule) -> str:
     )
 
 
-def _playbook_flags(
-    db: Session,
-    submission: Submission,
-    playbook: Playbook | None,
-    settings: Settings,
-    dropped: set[str],
-) -> list[dict[str, Any]]:
-    """Each playbook passage with a fired flag rule, red or green, or a recorded or
-    confirmed spotted flag, taking the settings' points for its colour once (T12, T13). A
-    flag that does not count (`app.guide.flags.counts`) moves nothing, gives its passage no
-    colour and is listed as such. Each says whether a person confirmed it. No rule carries
-    points of its own."""
-    from app.guide.flags import counts as flag_counts
-    from app.models import SpottedFlag
-
+def _read_playbook(
+    db: Session, submission: Submission, playbook: Playbook | None
+) -> PlaybookRead | None:
     if playbook is None:
-        return []
+        return None
     org = submission.organisation_id
     version = playbook.version
     rules = _rules_of(db, org, version.id)
     passages = _passages_of(db, org, version.id)
+    flags = db.scalars(
+        select(SpottedFlag)
+        .where(
+            SpottedFlag.organisation_id == org,
+            SpottedFlag.submission_id == submission.id,
+            SpottedFlag.version_id == version.id,
+            SpottedFlag.is_current.is_(True),
+        )
+        .order_by(SpottedFlag.created_at, SpottedFlag.id)
+    ).all()
+    names = people_names(db, (f.decided_by_user_id for f in flags), org)
+    read = _reading(db, submission, playbook)
+    return PlaybookRead(version, rules, passages, playbook.results, flags, names, read)
+
+
+def _by_passage(playbook: PlaybookRead, dropped: set[str]) -> dict[str, dict[str, Any]]:
+    """Each playbook passage with a fired flag rule, red or green, or a spotted flag, with
+    every rule and flag it holds. A flag that does not count (`app.guide.flags.counts`)
+    gives its passage no colour and is listed as such. No rule carries points of its own."""
+    from app.guide.flags import counts as flag_counts
+
+    rules, passages = playbook.rules, playbook.passages
     by_passage: dict[str, dict[str, Any]] = {}
 
     def entry_for(passage_id: uuid.UUID | None, fallback: str) -> dict[str, Any]:
@@ -1153,18 +1220,7 @@ def _playbook_flags(
         entry["signatures"].append(_signature(rule))
         entry["statement"] = entry["statement"] or rule.message
 
-    flags = db.scalars(
-        select(SpottedFlag)
-        .where(
-            SpottedFlag.organisation_id == org,
-            SpottedFlag.submission_id == submission.id,
-            SpottedFlag.version_id == version.id,
-            SpottedFlag.is_current.is_(True),
-        )
-        .order_by(SpottedFlag.created_at, SpottedFlag.id)
-    ).all()
-    names = people_names(db, (f.decided_by_user_id for f in flags), org)
-    for flag in flags:
+    for flag in playbook.spotted:
         counts = flag_counts(flag)
         entry = entry_for(flag.passage_id, str(flag.id))
         if counts:
@@ -1181,7 +1237,7 @@ def _playbook_flags(
                 "evidence": str(flag.evidence),
                 "counts": counts,
                 "confirmed_by": (
-                    names.get(flag.decided_by_user_id)
+                    playbook.names.get(flag.decided_by_user_id)
                     if flag.decided_by_user_id and flag.status == SpottedFlagStatus.CONFIRMED
                     else None
                 ),
@@ -1190,7 +1246,17 @@ def _playbook_flags(
         )
         if counts and not entry["statement"]:
             entry["statement"] = flag.statement
+    return by_passage
 
+
+def _playbook_flags(given: Inputs) -> list[dict[str, Any]]:
+    """Each playbook passage's flag, taking the settings' points for its colour once
+    (T12, T13). A rule held by two passages counts once, and a passage with nothing that
+    counts moves nothing. Each says whether a person confirmed it."""
+    if given.playbook is None:
+        return []
+    settings = given.settings
+    by_passage = _by_passage(given.playbook, given.dropped)
     counted_signatures: dict[str, dict[str, Any]] = {}
     for entry in by_passage.values():
         # One colour per passage, from what counts alone; where a kept version holds both,

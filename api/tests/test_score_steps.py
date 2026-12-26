@@ -5,23 +5,47 @@ from __future__ import annotations
 
 import uuid
 from collections.abc import Sequence
+from datetime import date
 from decimal import Decimal
 from typing import Any
 
 import pytest
-from app.enums import Line, RuleOutcome, RuleResultKind, RuleSubject, ScoreComponent, Tier
-from app.models import GuidePassage, Rule, RuleResult
+from app.enums import (
+    Line,
+    RuleOutcome,
+    RuleResultKind,
+    RuleSubject,
+    ScoreComponent,
+    ScoreState,
+    Tier,
+)
+from app.models import ConfigVersion, GuidePassage, Rule, RuleResult
 from app.rules import catalogue
+from app.rules.industry import Industry
 from app.rules.values import Read
 from app.rules.vocabulary import Vocabulary
+from app.triage import hit_ratio as hr
 from app.triage import tiers
-from app.triage.score import Inputs, _amount, _line_tiers, _rules_that_fired
+from app.triage.score import (
+    Inputs,
+    PlaybookRead,
+    _amount,
+    _components,
+    _flag_score,
+    _line_tiers,
+    _missing_values,
+    _playbook_flags,
+    _rules_that_fired,
+    _state,
+    _weighted_score,
+)
 from app.triage.settings import Component, Settings
 
 GL, AUTO, WC = Line.GENERAL_LIABILITY, Line.COMMERCIAL_AUTO, Line.WORKERS_COMPENSATION
 EXCESS, PROPERTY = Line.EXCESS, Line.PROPERTY
 PREFER, CONSIDER = RuleOutcome.PREFER, RuleOutcome.CONSIDER
-NA, DECLINE = RuleOutcome.NA, RuleOutcome.DECLINE
+NA, DECLINE, FLAG = RuleOutcome.NA, RuleOutcome.DECLINE, RuleOutcome.FLAG
+UNANSWERED = RuleResultKind.COULD_NOT_EVALUATE
 
 
 def an_id(number: int) -> uuid.UUID:
@@ -45,13 +69,18 @@ def settings(flags: int = 100, hit_ratio: int | None = None) -> Settings:
     )
 
 
-class Appetite:
-    """Appetite rules and what each came to, as the evaluator would hand them over."""
+class Run:
+    """The rules of an appetite guide or a playbook, and what each came to on the submission."""
 
     def __init__(self) -> None:
         self.rules: dict[uuid.UUID, Rule] = {}
         self.passages: dict[uuid.UUID, GuidePassage] = {}
         self.results: list[RuleResult] = []
+
+    def passage(self, locator: str) -> GuidePassage:
+        found = GuidePassage(id=an_id(500 + len(self.passages)), locator=locator, text="Words")
+        self.passages[found.id] = found
+        return found
 
     def rule(
         self,
@@ -62,6 +91,8 @@ class Appetite:
         on: RuleSubject | None = None,
         subjects: Sequence[dict[str, Any]] | None = None,
         missing: Sequence[str] = (),
+        passage: GuidePassage | None = None,
+        state: str = "TX",
     ) -> Rule:
         number = 100 + len(self.rules)
         found = Rule(
@@ -71,8 +102,9 @@ class Appetite:
             rule_set="Tests",
             applies_to=on or (RuleSubject.LINE if line else RuleSubject.SUBMISSION),
             line=line,
-            conditions=[{"field": "governing_state", "is": "equals", "value": "TX"}],
+            conditions=[{"field": "governing_state", "is": "equals", "value": state}],
             outcome=outcome,
+            passage_id=passage.id if passage else None,
             message=f"Said by rule {number}",
         )
         held = [{"line": line.value, "label": line.value}] if line else []
@@ -89,11 +121,40 @@ class Appetite:
         return found
 
 
-def given(appetite: Appetite, lines: Sequence[Line], **changes: Any) -> Inputs:
+def broker_record(factor: str | None = None, **changes: Any) -> hr.HitRatio:
+    """A broker's record that counts as `factor`, or one with no history."""
+    values: dict[str, Any] = {
+        "broker_id": an_id(3),
+        "binds": 0,
+        "quotes": 0,
+        "ratio": None,
+        "adjusted_ratio": None,
+        "book_average": None,
+        "book_binds": 0,
+        "book_quotes": 0,
+        "book_synthetic": 0,
+        "enough_history": factor is not None,
+        "min_quotes": 10,
+        "k": Decimal(10),
+        "since": date(2024, 11, 14),
+        "until": date(2026, 11, 14),
+        "factor": None if factor is None else Decimal(factor),
+        "level": hr.level(None if factor is None else Decimal(factor)),
+    }
+    return hr.HitRatio(**(values | changes))
+
+
+def playbook_read(run: Run) -> PlaybookRead:
+    version = ConfigVersion(id=an_id(2), number=1)
+    return PlaybookRead(version, run.rules, run.passages, run.results, [], {}, None)
+
+
+def given(appetite: Run, lines: Sequence[Line], **changes: Any) -> Inputs:
     """What a scoring of `lines` in Texas would have read, with `changes`."""
     values: dict[str, Any] = {
         "settings": settings(),
         "vocab": Vocabulary(dict(catalogue.BY_KEY)),
+        "industry": Industry("retail", "Retail", "Trade"),
         "lines": list(lines),
         "dropped_lines": [],
         "rules": appetite.rules,
@@ -102,6 +163,8 @@ def given(appetite: Appetite, lines: Sequence[Line], **changes: Any) -> Inputs:
         "only_dropped_lacked": set(),
         "premiums": {},
         "governing_states": {x.value: Read("tx") for x in lines},
+        "playbook": None,
+        "record": broker_record(),
     }
     return Inputs(**(values | changes))
 
@@ -153,7 +216,7 @@ def test_the_submission_s_tier_is_the_average_of_its_lines(
     tier: Tier,
     why_not_weighted: str | None,
 ) -> None:
-    appetite = Appetite()
+    appetite = Run()
     for line, outcome in outcomes.items():
         appetite.rule(outcome, line)
     held = {line.value: tiers.Premium(Decimal(amount)) for line, amount in premiums.items()}
@@ -187,10 +250,10 @@ def test_a_premium_is_read_to_the_cent_and_a_half_goes_to_the_even_cent(
 
 
 def test_a_rule_on_a_dropped_line_gives_no_tier() -> None:
-    appetite = Appetite()
+    appetite = Run()
     appetite.rule(PREFER, GL)
     appetite.rule(DECLINE, AUTO)
-    appetite.rule(DECLINE, None, came_to=RuleResultKind.COULD_NOT_EVALUATE, missing=["x"])
+    appetite.rule(DECLINE, None, came_to=UNANSWERED, missing=["x"])
     lacked_by_the_dropped_line = appetite.results[-1].rule_id
     read = given(
         appetite,
@@ -211,7 +274,7 @@ def test_a_rule_on_a_dropped_line_gives_no_tier() -> None:
 
 
 def test_a_rule_on_a_named_insured_alone_is_listed_and_gives_no_tier() -> None:
-    appetite = Appetite()
+    appetite = Run()
     appetite.rule(
         DECLINE, None, on=RuleSubject.NAMED_INSURED, subjects=[{"label": "A named insured"}]
     )
@@ -226,10 +289,154 @@ def test_a_rule_on_a_named_insured_alone_is_listed_and_gives_no_tier() -> None:
 
 
 def test_a_rule_on_the_submission_counts_on_every_line_and_the_worst_rule_stands() -> None:
-    appetite = Appetite()
+    appetite = Run()
     appetite.rule(PREFER, GL)
     appetite.rule(NA, None)
     read = given(appetite, [GL, AUTO])
     rows, _, average = _line_tiers(read, _rules_that_fired(read))
     assert [row["tier"] for row in rows] == ["na", "na"]
     assert average.tier == Tier.NA
+
+
+# -- the flags, the score and the state --------------------------------------------------------
+
+
+@pytest.mark.parametrize(
+    ("weights", "flags", "hit_ratio", "value"),
+    [
+        pytest.param((60, 40), "35.00", "50.30", "41.12", id="SUB-2026-00005"),
+        pytest.param((60, 40), "50.00", "53.66", "51.46", id="SUB-2026-00014"),
+        pytest.param((60, 40), "20.00", None, "32.00", id="SUB-2026-00020: too little history"),
+        pytest.param(
+            (60, 40),
+            "60.00",
+            None,
+            "56.00",
+            id="SUB-2026-00041 with a green flag: too little history",
+        ),
+        pytest.param((50, 50), "35.00", "50.286", "42.65", id="rounded, averaged, half up"),
+        pytest.param((0, 0), "35.00", "50.30", None, id="no weight, so no score"),
+    ],
+)
+def test_the_score_is_the_average_of_its_components_by_weight(
+    weights: tuple[int, int], flags: str, hit_ratio: str | None, value: str | None
+) -> None:
+    history = broker_record(hit_ratio, quotes=4, book_average=Decimal("0.3"))
+    read = given(Run(), [GL], settings=settings(*weights), record=history)
+    components = _components(read, Decimal(flags))
+    found = _weighted_score(components)
+    assert found == (None if value is None else Decimal(value))
+    # A ticked component that cannot be worked out counts as 50 and says why.
+    (of_flags, of_history) = components
+    assert (of_flags["counts_as"], of_flags["counts_as_50_because"]) == (flags, None)
+    if hit_ratio is None:
+        assert (of_history["value"], of_history["counts_as"]) == (None, "50.00")
+        assert of_history["counts_as_50_because"] == (
+            "not enough history: 4 of the 10 quotes needed"
+        )
+
+
+@pytest.mark.parametrize(
+    ("colour", "passages", "value"),
+    [
+        pytest.param(FLAG, 0, "50.00", id="nothing flagged"),
+        pytest.param(FLAG, 1, "35.00", id="one red"),
+        pytest.param(FLAG, 4, "0.00", id="never below 0"),
+        pytest.param(PREFER, 6, "100.00", id="never above 100"),
+    ],
+)
+def test_the_flag_score_starts_at_50_and_is_held_between_0_and_100(
+    colour: RuleOutcome, passages: int, value: str
+) -> None:
+    playbook = Run()
+    for state in ("TX", "OK", "LA", "NM", "AR", "CO")[:passages]:
+        playbook.rule(colour, GL, passage=playbook.passage(state), state=state)
+    read = given(Run(), [GL], playbook=playbook_read(playbook))
+    counted = _playbook_flags(read)
+    found, flags = _flag_score(read, counted)
+    assert (found, flags["value"]) == (Decimal(value), value)
+    assert flags["passages_counted"] == len(counted) == passages
+    assert flags["green" if colour == PREFER else "red"] == passages
+
+
+def test_a_repeated_rule_counts_once_and_a_passage_of_both_colours_is_red() -> None:
+    playbook = Run()
+    first, second, both = (playbook.passage(x) for x in ("1.1", "2.1", "3.1"))
+    playbook.rule(FLAG, GL, passage=first)
+    playbook.rule(FLAG, GL, passage=second)
+    playbook.rule(PREFER, GL, passage=both, state="OK")
+    playbook.rule(FLAG, GL, passage=both, state="OK")
+    read = given(Run(), [GL], playbook=playbook_read(playbook))
+    flags = _playbook_flags(read)
+    assert [(f["passage_words"], f["colour"], f["points"], f["confirmation"]) for f in flags] == [
+        (
+            "playbook passage 1.1 and playbook passage 2.1",
+            "red",
+            "-15.00",
+            "from a rule on the record",
+        ),
+        ("playbook passage 2.1", "red", None, "counted once with playbook passage 1.1"),
+        ("playbook passage 3.1", "red", "-15.00", "from a rule on the record"),
+    ]
+    assert _flag_score(read, flags)[0] == Decimal("20.00")
+
+
+@pytest.mark.parametrize(
+    ("fired", "unanswered", "weight", "state"),
+    [
+        pytest.param(
+            [(DECLINE, None)],
+            DECLINE,
+            100,
+            ScoreState.NEEDS_INFORMATION,
+            id="an unanswered decline comes before one that fired",
+        ),
+        pytest.param(
+            [(DECLINE, None)],
+            None,
+            100,
+            ScoreState.DECLINE_SUGGESTED,
+            id="a decline of the submission stands with no line requested",
+        ),
+        pytest.param(
+            [(DECLINE, GL)],
+            None,
+            0,
+            ScoreState.DECLINE_SUGGESTED,
+            id="every line undesirable comes before a missing score",
+        ),
+        pytest.param([(PREFER, GL)], None, 0, ScoreState.NEEDS_INFORMATION, id="no score"),
+        pytest.param([(PREFER, GL)], CONSIDER, 100, ScoreState.SCORED, id="scored"),
+    ],
+)
+def test_the_state_is_the_first_that_holds(
+    fired: list[tuple[RuleOutcome, Line | None]],
+    unanswered: RuleOutcome | None,
+    weight: int,
+    state: ScoreState,
+) -> None:
+    appetite = Run()
+    for outcome, line in fired:
+        appetite.rule(outcome, line)
+    if unanswered is not None:
+        appetite.rule(unanswered, None, came_to=UNANSWERED, missing=["annual_revenue"])
+    lines = [line for _, line in fired if line]
+    read = given(appetite, lines, settings=settings(weight))
+    found = _rules_that_fired(read)
+    _, averaged, _ = _line_tiers(read, found)
+    assert _state(read, found, averaged, _weighted_score(_components(read, Decimal(50)))) == state
+
+
+def test_a_value_several_rules_lack_is_listed_once_with_how_many() -> None:
+    appetite = Run()
+    revenue, years = "annual_revenue", "years_in_business"
+    appetite.rule(CONSIDER, GL, came_to=UNANSWERED, missing=[revenue, years])
+    appetite.rule(DECLINE, GL, came_to=UNANSWERED, missing=[revenue])
+    appetite.rule(CONSIDER, None, came_to=UNANSWERED, missing=["industry_type"])
+    read = given(appetite, [GL], industry="no_sic_code")
+    missing = _missing_values(read, _rules_that_fired(read).unevaluated)
+    assert [(m["label"], m["rules"], m["blocks_decline"]) for m in missing] == [
+        ("Annual revenue", 2, True),
+        ("Years in business", 1, False),
+        ("Industry type (no SIC code)", 1, False),
+    ]
