@@ -4,11 +4,13 @@ from __future__ import annotations
 
 import uuid
 from collections.abc import Callable
+from datetime import date
+from decimal import Decimal
 from typing import Any
 
 import pytest
 from app import storage
-from app.enums import DraftTemplate, WrittenBy
+from app.enums import DraftTemplate, OutcomeKind, OutcomeSource, WrittenBy
 from app.intake import jobs
 from app.models import (
     ActivityEvent,
@@ -19,6 +21,7 @@ from app.models import (
     Insured,
     Loss,
     Submission,
+    SubmissionSummary,
     User,
 )
 from fastapi.testclient import TestClient
@@ -293,6 +296,59 @@ def test_a_deletion_that_is_not_saved_removes_nothing(
     assert _log_mentions(db, name) == [] and not any(_stored(k) for k in files)
 
 
+def test_a_recorded_outcome_keeps_the_only_email_of_its_submission(
+    upload: Upload,
+    model: AnswerKeyModel,
+    inbox: Inbox,
+    db: Session,
+    client: TestClient,
+    sign_in: SignIn,
+) -> None:
+    """No later email is there to protect it, only the outcome. The refusal leaves the
+    records, the log and the files as they were, and nothing is listed for removal."""
+    from app.models import Erasure, Outcome
+
+    email = upload(inbox.standard, who="dexter")
+    headers = sign_in("dexter")
+    stored = db.get_one(InboundEmail, uuid.UUID(email["id"]))
+    [link] = stored.links
+    name = link.submission.insured.legal_name
+    keys = [stored.storage_key, *(d.storage_key for d in stored.documents)]
+    db.add(
+        Outcome(
+            organisation_id=stored.organisation_id,
+            submission_id=link.submission_id,
+            kind=OutcomeKind.BOUND,
+            occurred_on=date(2026, 11, 2),
+            premium=Decimal("12500.75"),
+            source=OutcomeSource.IMPORT,
+        )
+    )
+    db.commit()
+
+    def kept() -> tuple[Any, ...]:
+        return (
+            db.execute(select(InboundEmail.__table__).where(InboundEmail.id == stored.id)).all(),
+            db.execute(
+                select(Submission.__table__).where(Submission.id == link.submission_id)
+            ).all(),
+            db.execute(
+                select(Outcome.__table__).where(Outcome.submission_id == link.submission_id)
+            ).all(),
+            [_count(db, m) for m in (Document, Fact, Loss, ActivityEvent, Erasure)],
+            sorted(_log_mentions(db, name)),
+            [storage.get_store().get(k) for k in keys],
+        )
+
+    before = kept()
+    assert all(before) and len(keys) == 1 + len(inbox.standard.documents)
+
+    refused = _delete(client, headers, email["id"])
+    assert refused.status_code == 409, refused.text
+    assert refused.json()["detail"] == "This deletion would remove protected records"
+    assert kept() == before
+
+
 def test_a_deletion_locks_what_it_rests_on_before_it_changes_anything(
     upload: Upload, model: AnswerKeyModel, inbox: Inbox, db: Session
 ) -> None:
@@ -317,11 +373,13 @@ def test_a_deletion_locks_what_it_rests_on_before_it_changes_anything(
     def note(_connection: Any, _cursor: Any, statement: str, values: Any, *_rest: Any) -> None:
         if "FOR UPDATE" in statement:
             done.extend(rows[v] for v in values.values() if v in rows)
+        elif "FROM outcome" in statement:
+            done.append("an outcome looked for")
         elif statement.startswith(("INSERT", "UPDATE", "DELETE")):
             done.append("a write")
 
     deletion.delete_email(db, email, user, "Uploaded by mistake")
-    assert done[:4] == [*rows.values(), "a write"]
+    assert done[:5] == [*rows.values(), "an outcome looked for", "a write"]
 
 
 def test_deleting_a_follow_up_takes_out_only_what_it_brought(
@@ -361,6 +419,8 @@ def test_deleting_a_follow_up_takes_out_only_what_it_brought(
             written_by=WrittenBy.CODE,
         )
     )
+    own = {"organisation_id": submission.organisation_id, "submission_id": submission_id}
+    db.add(SubmissionSummary(**own, model="stand-in", prompt_version="1"))
     db.commit()
 
     detail = client.get(f"/api/intake/emails/{late['id']}", headers=sign_in("dexter")).json()
@@ -374,7 +434,8 @@ def test_deleting_a_follow_up_takes_out_only_what_it_brought(
     assert len(submission.documents) == 2
     assert loss_run["filename"] not in str(submission.attention)
     # What was written from its file may quote the document that went.
-    assert not db.scalars(select(Draft).where(Draft.submission_id == submission_id)).all()
+    for written in (Draft, SubmissionSummary):
+        assert not db.scalars(select(written).where(written.submission_id == submission_id)).all()
     assert db.get(Document, uuid.UUID(loss_run["id"])) is None
     remaining = {
         f.id: f.value for f in db.scalars(select(Fact).where(Fact.submission_id == submission_id))

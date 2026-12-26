@@ -199,9 +199,9 @@ def delete_email(
     """Return the storage keys to remove after commit. Only their fingerprints and
     trusted content hashes go to independent recovery, never the paths.
 
-    The order counts: every lock and refusal comes before the first write, the log is
-    written before anything goes, and the files are listed after the written work, which
-    adds its own. The caller commits."""
+    The order counts: every lock and refusal that decides whether the email may go comes
+    before the first write, and the log before anything goes. The written work is cleared
+    under locks of its own and adds files, so they are listed after it. The caller commits."""
     removal = _locked_plan(db, email, user)
     org, kept = email.organisation_id, removal.followed_up
     opened = {s.id for s in removal.opened}
@@ -230,9 +230,10 @@ def delete_email(
 
 
 def _locked_plan(db: Session, email: InboundEmail, user: User) -> Plan:
-    """What goes, with every row it rests on locked. Raises Protected when any of it may
-    not go: another organisation's, on hold, or named by a recorded outcome. Nothing is
-    written before it returns, so a new lock or refusal belongs here."""
+    """What goes, with every row locked that decides whether it may. Raises Protected when
+    any of it may not: another organisation's, on hold, or named by a recorded outcome.
+    Nothing is written before it returns, so a new refusal and its lock belong here. The
+    clean-up of written work takes locks of its own later."""
     db.refresh(email, with_for_update=True)
     if email.organisation_id != user.organisation_id or email.retention_hold:
         raise Protected("This email cannot be removed")
