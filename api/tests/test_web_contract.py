@@ -261,7 +261,7 @@ export function queryString(params: object) { return `?${params}`; }
 """
 START = """import { download, post, postReading, queryString, request } from "./client";
 interface Base { id: string }
-interface Flag extends Base { is: string; word: string; colour: string | null }
+interface Flag extends Base { is: string; word: string; colour?: string | null }
 """
 Web = Callable[..., dict[str, str]]
 
@@ -373,7 +373,7 @@ export const either = () => request<Flag>("/either");
 
 
 def test_an_answer_the_web_app_does_not_look_at_is_reported(web: Web) -> None:
-    """Unless it names no fields either."""
+    """When it names fields. One that brings nothing, or a file, stays quiet."""
     assert web("""
 export const thrownAway = () => request<void>("/last");
 export const asAFile = () => download("/page");
@@ -387,12 +387,12 @@ def test_what_is_sent_is_compared(web: Web) -> None:
     whether the web may send a value empty is not asked."""
     assert web("""
 interface Note { note: string }
-interface Both { note: string; why: string }
 interface Why { why: string }
 interface Reason { why: string; reason: string }
-export const right = (body: Note | Both) =>
-  request<void>("/flags", { method: "PUT", body: JSON.stringify(body) });
-export const wrong = (body: Why | Reason) =>
+interface Cause { why: string; cause: string }
+export const right = (body: Note | Why) =>
+  request<void>("/flags", { method: "PATCH", body: JSON.stringify(body) });
+export const wrong = (body: Reason | Cause) =>
   request<void>("/flags", { method: "PUT", body: JSON.stringify(body) });
 export const inPlace = () =>
   request<void>("/flags", { method: "PUT", body: JSON.stringify({ note: "", why: "", text: "" }) });
@@ -401,6 +401,7 @@ export const tooMuch = () => post<void>("/stop", { note: "" });
 export const nothing = () => post<void>("/start", {});
 """).keys() == {
         "web only: PUT /flags body.reason",
+        "web only: PUT /flags body.cause",
         "server only: PUT /flags body.note",
         "web only: PUT /flags body.text",
         "not compared: PUT /flags body",
@@ -429,27 +430,30 @@ export const wrong = (file: File, other: FormData) => {
 
 
 def test_a_filter_the_route_does_not_take_is_reported(web: Web) -> None:
-    """Also one that it takes as a header. A query that does not name its filters is a place that
-    is not compared."""
+    """Wherever it stands among the others, and also when the route takes it as a header. A query
+    that does not name its filters is a place that is not compared."""
     found = web("""
 type Names = (string | null)[];
 interface Right { line: string; in: string }
 interface Wrong { line: string; ins: string }
+const ofLine = (chosen: object) => `?${chosen}`;
 export const right = (chosen: Right) => request<Names>(`/names${queryString(chosen)}`);
 export const wrong = (chosen: Right | Wrong) => request<Names>(`/names${queryString(chosen)}`);
 export const rightSpread = (chosen: { in: string }) =>
   request<Names>(`/names${queryString({ ...chosen, line: 1 })}`);
 export const wrongSpread = (chosen: { lines: string }) =>
-  request<Names>(`/names${queryString({ ...chosen, line: 1 })}`);
+  request<Names>(`/names${queryString({ line: 1, ...chosen })}`);
 export const byHand = (id: string, query: string) => request<Flag>(`/flags/${id}${query}`);
+export const byAnother = () => download(`/file${ofLine({ line: 1 })}`);
 export const free = (all: Record<string, string>) => post<void>(`/start${queryString(all)}`);
 export const more = (all: Record<string, string>) =>
-  post<void>(`/stop${queryString({ line: 1, ...all })}`);
+  post<void>(`/stop${queryString({ line: 1, ...all, in: "" })}`);
 """)
     assert found.keys() == {
         "web only: GET /names?ins",
         "web only: GET /names?lines",
         "not compared: GET /flags/{}?",
+        "not compared: GET /file?",
         "not compared: POST /start?",
         "not compared: POST /stop?",
     }
@@ -495,11 +499,13 @@ export const patch = () => request<void>("/flags", { method: "patch" });
 def test_a_call_that_cannot_be_read_is_reported(web: Web) -> None:
     calls = [
         "request<Flag>(id)",
+        "request<Flag>(flag(id))",
         'request<void>("/page?line=1")',
         "request<Flag>(`/flags/${id}`, init)",
         'request<void>("/flags", { ...init, method: "PUT" })',
         "request<Flag>(`/flags/${id}`, { method: id })",
         'request<void>("/flags", { method: "PUT", body: id })',
+        'request<void>("/flags", { method: "PUT", body: String({ note: "", why: "" }) })',
         'fetch("/api/flags")',
         "new XMLHttpRequest()",
         "[id].map(request)",
@@ -508,8 +514,9 @@ def test_a_call_that_cannot_be_read_is_reported(web: Web) -> None:
     others = """
 import outlines from "./outlines.json?url";
 export const ownFile = () => fetch(outlines);
-const send = (id: string) => id;
-export const ownFunction = () => send("");
+const own = { send: (id: string) => id, fetch: (id: string) => id };
+export const ownFunctions = () => [own.send(""), own.fetch("")];
+function flag(id: string) { return `/flags/${id}`; }
 export const handedOn = { request };
 """
     assert web(others + text).keys() == {f"cannot be read: {call}" for call in [*calls, "request"]}
@@ -524,6 +531,11 @@ export const toAForm = (file: File) => {
   body.append("note", "");
   return post<void>("/files", body);
 };
+export const perhaps = (file: File, form?: FormData) => {
+  if (form) form.append("file", file);
+  if (form) form.append("note", "");
+  return post<void>("/files", form);
+};
 export const toNothing = (form: FormData) => post<void>("/start", form);
 export const toJson = (form: FormData) =>
   request<void>("/flags", {
@@ -532,15 +544,17 @@ export const toJson = (form: FormData) =>
   });
 """).keys() == {
         'cannot be read: post<void>("/files", body)',
+        'cannot be read: post<void>("/files", form)',
         'cannot be read: post<void>("/start", form)',
         'cannot be read: request<void>("/flags", { method: "PUT", body: JSON.stringify(form), })',
     }
 
 
 def test_a_form_that_is_not_filled_where_it_is_sent_is_reported(web: Web) -> None:
-    """The reader looks for the names in an arrow function, as every form is written."""
+    """The reader looks for the names in an arrow function, as every form is written. The function
+    here only shares its name with one of client.ts."""
     assert web("""
-export function load(file: File) {
+export function send(file: File) {
   const body = new FormData();
   body.append("file", file);
   return request<void>("/files", { method: "POST", body });
