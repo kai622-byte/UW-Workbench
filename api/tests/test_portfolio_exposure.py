@@ -11,20 +11,36 @@ from collections.abc import Callable
 from datetime import UTC, date, datetime
 from decimal import Decimal
 from pathlib import Path
-from typing import Any
+from typing import Any, NamedTuple
 
 import pytest
-from app.enums import Line, OutcomeKind, OutcomeSource, Stage
+from app import clock
+from app.enums import (
+    ConstructionType,
+    GradeSubject,
+    Line,
+    OutcomeKind,
+    OutcomeSource,
+    Stage,
+    VehicleType,
+    VehicleUnit,
+)
 from app.models import (
+    Building,
     Exposure,
     Insured,
     Location,
+    LocationGrade,
     Outcome,
     OutcomeLinePremium,
     Submission,
     User,
+    Vehicle,
+    VehicleGroup,
 )
+from app.outside import location_grades
 from app.portfolio import bands, exposure, premium
+from app.portfolio.book import read
 from fastapi.testclient import TestClient
 from sqlalchemy import select
 from sqlalchemy.orm import Session
@@ -32,7 +48,7 @@ from sqlalchemy.orm import Session
 # The constructed book is test_portfolio's; under --import-mode=importlib the tests folder
 # is not on the path, so it is put there to import it by the name mypy knows it by.
 sys.path.insert(0, str(Path(__file__).parent))
-from test_portfolio import Book, _queue_total
+from test_portfolio import TODAY, Book, _queue_total
 from test_portfolio import book as book
 
 SignIn = Callable[[str], dict[str, str]]
@@ -639,3 +655,187 @@ def test_the_premium_by_state_says_how_many_exposure_rows_the_insured_placed(
     assert 0 < by_state["exposure_placed_by_insured"] <= by_state["exposure_rows"]
     assert any(r["share_of_exposure"] is not None for r in by_state["rows"])
     assert answer("industry_type")["exposure_placed_by_insured"] == 0
+
+
+# -- each job of `held` against the stored rows ----------------------------------------------
+
+
+class _Row(NamedTuple):
+    """A stored row behind a measure. None is an amount not given, or a part not known."""
+
+    file: uuid.UUID
+    amounts: list[Any]
+    cuts: dict[str, Any]  # the part the row belongs in, by cut
+
+
+# Every cut of each measure, beside the two the book gives them all. One that is lost would
+# leave the screen, and the saved links into it would open nothing, without an error.
+_GROUP_CUTS = {"state", "type", "radius", "use", "size"}
+_CUTS: dict[exposure.Key, set[str]] = {
+    GL_SALES: {"state", "county", "class", "class_group", "hazard_group"},
+    exposure.VEHICLES: _GROUP_CUTS,
+    exposure.POWER_UNITS: _GROUP_CUTS,
+    exposure.VEHICLE_VALUE: {"state", "type", "size"},
+    exposure.VEHICLES_LISTED: {"age"},
+    exposure.INSURED_VALUE: {
+        *("state", "county", "postcode"),
+        *("construction", "occupancy", "protection", "year_built"),
+        *(f"grade:{subject}" for subject in GradeSubject),
+    },
+}
+
+
+def _hold_every_kind_of_row(db: Session, book: Book) -> None:
+    """A file for each kind of row `held` reads: exposure rows, a fleet with a trailer
+    group, a vehicle schedule with no group, and buildings. Each lacks a figure and holds a
+    record a person removed. The first also names a building, but asks for no property."""
+    gone = datetime(2026, 11, 10, tzinfo=UTC)
+    auto = (Line.COMMERCIAL_AUTO,)
+    sales = book.add()
+    fleet = book.add(lines=auto, effective=date(TODAY.year + 1, 1, 1))
+    schedule = book.add(lines=auto, effective=None, sic=None)
+    owner = book.add(lines=(Line.PROPERTY,))
+    rows: list[Any] = [
+        Exposure(submission_id=sales.id, line=Line.GENERAL_LIABILITY, measure="sales",
+                 state=state, class_code=code, amount=amount, removed_at=removed)
+        for state, code, amount, removed in (
+            ("TX", "10010", Decimal(2000), None),
+            ("LA", "10020", Decimal(30), None),
+            ("LA", None, None, None),
+            ("OK", "10040", Decimal(7), gone),
+        )
+    ]  # fmt: skip
+    rows += [
+        VehicleGroup(submission_id=fleet.id, vehicle_type=VehicleType.TRUCKS_TRACTORS_TRAILERS,
+                     unit=unit, count=count, garaging_state=state, total_value=value,
+                     removed_at=removed)
+        for unit, count, state, value, removed in (
+            (VehicleUnit.TRUCK, 4, "TX", Decimal(400), None),
+            (VehicleUnit.TRAILER, 3, "TX", None, None),
+            (VehicleUnit.TRACTOR, 2, "LA", Decimal(90), None),
+            (None, 1, "LA", Decimal(5), None),  # a truck, a tractor or a trailer: not said
+            (VehicleUnit.TRUCK, 9, "OK", Decimal(8), gone),
+        )
+    ]  # fmt: skip
+    rows += [
+        Vehicle(submission_id=file.id, vin=f"{n:017d}", model_year=year, removed_at=removed)
+        for n, (file, year, removed) in enumerate(
+            ((schedule, 2020, None), (schedule, None, None), (schedule, 1999, gone),
+             (fleet, 2020, None))
+        )
+    ]  # fmt: skip
+    for n, (file, state, street, contents, construction, removed) in enumerate(
+        (
+            (owner, "TX", "1 Test Way", Decimal(50), ConstructionType.FRAME, None),
+            (owner, "LA", "", None, None, None),  # no full address: it is not graded
+            (owner, "OK", "3 Test Way", Decimal(60), ConstructionType.FRAME, gone),
+            (sales, "NM", "4 Test Way", Decimal(70), ConstructionType.FRAME, None),
+        ),
+        start=1,
+    ):
+        buildings = [
+            Building(organisation_id=book.org, number=number, construction_type=construction,
+                     building_value=Decimal(1000), contents_value=contents,
+                     business_income_value=Decimal(0), removed_at=taken)
+            for number, taken in ((1, None), (2, gone))
+        ]  # fmt: skip
+        rows.append(
+            Location(submission_id=file.id, number=n, street=street, city="Testville",
+                     state=state, postal_code="75001", buildings=buildings, removed_at=removed)
+        )  # fmt: skip
+    for row in rows:
+        row.organisation_id = book.org
+    db.add_all(rows)
+    db.flush()
+    db.expire_all()
+    location_grades.SOURCE.fetch(db, owner, None)
+
+
+def test_each_measure_adds_up_its_stored_rows_and_opens_their_submissions(
+    db: Session, book: Book
+) -> None:
+    """The expected figures are read from the tables, not from `held`: a chart and the cut
+    it opens both come from `held`, so what it loses is missing from both alike."""
+    _hold_every_kind_of_row(db, book)
+    files = {e.id: e for e in read(db, book.org, book.filters)}
+
+    def stored(table: Any) -> Any:
+        rows = select(table).where(table.submission_id.in_(files), table.removed_at.is_(None))
+        return db.scalars(rows).all()
+
+    def row(of: Any, amounts: list[Any], cuts: dict[str, Any]) -> _Row:
+        file = files[of.submission_id]
+        day = file.effective_date
+        by_file = {
+            "quarter": day and f"{day.year}-Q{(day.month + 2) // 3}",
+            "industry_type": file.industry and file.industry.key,
+        }
+        return _Row(file.id, amounts, cuts | by_file)
+
+    def age(v: Vehicle) -> str | None:
+        day = files[v.submission_id].effective_date or clock.today(db, book.org)
+        return None if v.model_year is None else str(day.year - v.model_year)
+
+    groups = stored(VehicleGroup)
+    buildings = [
+        (p, b)
+        for p in stored(Location)
+        for b in p.buildings
+        if b.removed_at is None and Line.PROPERTY in files[p.submission_id].lines
+    ]
+    on_flood = select(LocationGrade).where(LocationGrade.subject == GradeSubject.FLOOD)
+    flood = {g.location_id: g.grade for g in db.scalars(on_flood)}
+    assert [p.id in flood for p, _ in buildings].count(True) == 1, "one of the two is graded"
+    expected = {
+        GL_SALES: [
+            row(r, [r.amount], {"state": r.state, "class": r.class_code}) for r in stored(Exposure)
+        ],
+        exposure.VEHICLES: [row(g, [g.count], {"state": g.garaging_state}) for g in groups],
+        exposure.POWER_UNITS: [
+            row(g, [g.count if g.unit else None], {"state": g.garaging_state})
+            for g in groups
+            if g.unit != VehicleUnit.TRAILER
+        ],
+        exposure.VEHICLE_VALUE: [
+            row(g, [g.total_value], {"state": g.garaging_state}) for g in groups
+        ],
+        exposure.VEHICLES_LISTED: [row(v, [1], {"age": age(v)}) for v in stored(Vehicle)],
+        exposure.INSURED_VALUE: [
+            row(
+                p,
+                [b.building_value, b.contents_value, b.business_income_value],
+                {
+                    "state": p.state,
+                    "construction": b.construction_type,
+                    "grade:flood": flood.get(p.id),
+                },
+            )
+            for p, b in buildings
+        ],
+    }
+    for measure, rows in expected.items():
+        out, _, _ = exposure.book(db, book.org, book.filters, measure)
+        assert measure in {(o.line, o.measure, o.unit) for o in out.options}
+        assert out.measure is not None
+        charts = {c.dim: c for c in out.measure.charts}
+        assert set(charts) == _CUTS[measure] | {"quarter", "industry_type"}, measure
+        for dim in rows[0].cuts:
+            parts: dict[str, list[_Row]] = defaultdict(list)
+            for r in rows:
+                parts[r.cuts[dim] or "unknown"].append(r)
+            # The sum of what is given, how many rows lack something, and their files.
+            assert {
+                p.key: (p.amount.known or 0, p.amount.unknown, p.risks)
+                for p in charts[dim].parts
+                if p.risks
+            } == {
+                part: (
+                    sum(amount or 0 for r in here for amount in r.amounts),
+                    sum(None in r.amounts for r in here),
+                    len({r.file for r in here}),
+                )
+                for part, here in parts.items()
+            }, (measure, dim)
+            for part, here in parts.items():
+                opened = exposure.members(db, book.org, [*measure, dim, part])
+                assert opened & files.keys() == {r.file for r in here}, (measure, dim, part)

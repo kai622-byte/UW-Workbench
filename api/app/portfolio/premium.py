@@ -32,6 +32,7 @@ from app.enums import Line, OutcomeKind
 from app.models import Outcome, OutcomeLinePremium, Submission
 from app.portfolio import filters
 from app.portfolio.book import Entry, read
+from app.portfolio.common import BadCut
 from app.portfolio.exposure import Held, Key, combined, encode, held_all, measure_label, share
 from app.portfolio.schemas import Count, PerUnitOut, PremiumBookOut, PremiumRowOut
 from app.risk.schemas import AmountOut
@@ -125,8 +126,6 @@ def _cut(of: Of, line: str, by: By, key: str, which: str) -> str:
 def members(db: Session, organisation_id: uuid.UUID, args: list[str]) -> set[uuid.UUID]:
     """The `premium` cut: submissions with a reported line in a cut, with or without its
     premium (`given`, `lacking`, or `all`)."""
-    from app.portfolio.cuts import BadCut
-
     if len(args) != 5:
         raise BadCut("premium needs of, line, by, key and which")
     of, line, by, key, which = (unquote(a) for a in args)
@@ -152,8 +151,6 @@ def _measure_of(h: Held | None, key: Key) -> Decimal | None:
 def per_unit_members(db: Session, organisation_id: uuid.UUID, args: list[str]) -> set[uuid.UUID]:
     """The `perunit` cut: the submissions a premium per unit rests on (the line's premium
     reported and the measure's total known)."""
-    from app.portfolio.cuts import BadCut
-
     if len(args) != 4:
         raise BadCut("perunit needs of, line, measure and unit")
     of, line, measure, unit = (unquote(a) for a in args)

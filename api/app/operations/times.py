@@ -46,6 +46,7 @@ from app.operations.schemas import (
 from app.people import summaries as people_summaries
 from app.portfolio import filters
 from app.portfolio.book import Entry, read
+from app.portfolio.common import BadCut
 from app.portfolio.indications import indications, ratio
 from app.portfolio.over_time import label_of, period_of, within
 from app.portfolio.schemas import Count, Queue
@@ -407,8 +408,6 @@ def _in(t: Timing, args: list[str]) -> bool:
 def members(db: Session, organisation_id: uuid.UUID, args: list[str]) -> set[uuid.UUID]:
     """The `ops` cut: `<milestone>` (its time known), `<milestone>:unknown`, `<a>:<b>` (a
     step known), `<a>:<b>:unknown`, or `waited` (waited on the broker)."""
-    from app.portfolio.cuts import BadCut
-
     names = [a for a in args if a != "unknown"]
     valid = (args == ["waited"]) or (
         1 <= len(names) <= 2

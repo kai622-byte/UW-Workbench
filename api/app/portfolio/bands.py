@@ -24,6 +24,7 @@ from sqlalchemy.orm import Session
 
 from app.portfolio import filters
 from app.portfolio.book import read
+from app.portfolio.common import BadCut
 from app.portfolio.exposure import Held, Key, combined, encode, held_all
 from app.portfolio.schemas import BandOut, BandsOut, Count
 
@@ -116,8 +117,6 @@ def _in_band(h: Held, key: Key, low: Decimal | None, high: Decimal | None) -> bo
 
 def members(db: Session, organisation_id: uuid.UUID, args: list[str]) -> set[uuid.UUID]:
     """The `band` cut: the risks in one band, or the risks whose size is unknown."""
-    from app.portfolio.cuts import BadCut
-
     if len(args) != 5:
         raise BadCut("band needs line, measure, unit, low and high")
     line, measure, unit, low_text, high_text = (unquote(a) for a in args)

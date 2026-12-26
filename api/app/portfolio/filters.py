@@ -49,6 +49,7 @@ from app.models import (
     Submission,
     VehicleGroup,
 )
+from app.portfolio.common import office_of_submission
 from app.rules.industry import current_appetite_version
 from app.workflow import OPEN_STAGES
 
@@ -330,15 +331,6 @@ def extra_conditions(
         from app.portfolio import cuts
 
         found.append(cuts.condition(db, organisation_id, f.cut))
-    return found
-
-
-def office_of_submission() -> ColumnElement[uuid.UUID]:
-    """The submission's office, or its producer's when it names none: the work queue's
-    own rule (`app.queue.filters`), so the office filter is the same in both."""
-    from app.queue.filters import office_of_submission as of_submission
-
-    found: ColumnElement[uuid.UUID] = of_submission()
     return found
 
 

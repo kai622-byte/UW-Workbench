@@ -221,7 +221,6 @@ TWO_WAY = {
     ("installation", "intake"): "a restore finishes intake's removals; one refusal type",
     ("installation", "llm"): "an installed profile checks the model; one refusal type",
     ("operations", "portfolio"): "operations times the portfolio's book; a cut uses the times",
-    ("portfolio", "queue"): "the queue uses the portfolio's filters; both find an office alike",
     ("property", "rules"): "rules test the grades; the grades show the rules that tested them",
     ("queue", "triage"): "the queue shows scores; triage assigns to the queue's underwriters",
     ("routers", "seed"): "the seed assigns through a route; a demonstration lists its people",

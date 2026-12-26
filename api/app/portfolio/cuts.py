@@ -36,14 +36,11 @@ from sqlalchemy.orm import Session
 
 from app.enums import OutcomeKind
 from app.models import Submission
+from app.portfolio.common import BadCut, office_of_submission
 
 Members = Callable[[Session, uuid.UUID, list[str]], set[uuid.UUID]]
 # A view joins at most two; a little room beyond that, and no more.
 MOST = 4
-
-
-class BadCut(ValueError):
-    """A cut that does not parse."""
 
 
 def outcomes(*kinds: OutcomeKind) -> str:
@@ -69,8 +66,6 @@ def _outcomes(args: list[str]) -> ColumnElement[bool]:
 
 
 def _office(args: list[str]) -> ColumnElement[bool]:
-    from app.portfolio.filters import office_of_submission
-
     if args != ["none"]:
         raise BadCut("office takes only none")
     return office_of_submission().is_(None)

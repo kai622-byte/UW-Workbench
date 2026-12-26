@@ -29,6 +29,7 @@ from app.models import (
     VehicleGroup,
 )
 from app.portfolio import filters
+from app.portfolio.common import office_of_submission
 from app.rules.industry import current_appetite_version
 
 
@@ -47,7 +48,7 @@ class Entry:
     stage: Stage
     effective_date: date | None
     broker_id: uuid.UUID
-    # The submission's office, or its producer's (`filters.office_of_submission`).
+    # The submission's office, or its producer's (`office_of_submission`).
     office_id: uuid.UUID | None
     producer_id: uuid.UUID | None
     underwriter_id: uuid.UUID | None
@@ -99,7 +100,7 @@ def read(db: Session, organisation_id: uuid.UUID, f: filters.PortfolioFilters) -
             Submission.stage,
             Submission.effective_date,
             Submission.broker_id,
-            filters.office_of_submission().label("office_id"),
+            office_of_submission().label("office_id"),
             Submission.producer_id,
             Submission.assigned_underwriter_id,
             Submission.requested_coverage,
