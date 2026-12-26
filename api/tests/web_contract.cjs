@@ -196,7 +196,10 @@ function read(call, helper) {
     if (!ts.isCallExpression(body) || body.expression.getText() !== "JSON.stringify") throw new Unreadable();
     [body] = body.arguments;
   }
-  const sent = form ? filled(call, body) : written(body ? checker.getTypeAtLocation(body) : checker.getVoidType());
+  const type = body ? checker.getTypeAtLocation(body) : checker.getVoidType();
+  // JSON keeps nothing of a form, and only `request` sends one as it is.
+  if (type.symbol?.name === "FormData" && (!form || helper !== "request")) throw new Unreadable();
+  const sent = form ? filled(call, body) : written(type);
   const taking = published(form ?? content["application/json"]?.schema ?? {});
   compare(sent, taking, { ...at, name: `${at.name} body` }, false);
 

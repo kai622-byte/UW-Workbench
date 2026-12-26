@@ -32,8 +32,9 @@ DO = {
     "no such address": f"The API has no such route. {FIRST}",
     "cannot be read": (
         "Write it as the calls in web/src/lib/api are written, with its address, method, options "
-        "and form fields spelled out in the call. If it is in a new function of client.ts, name "
-        f"that function in METHOD in web_contract.cjs. {FIRST}"
+        "and form fields spelled out in the call, and a form sent with request, never as JSON. If "
+        "it is in a new function of client.ts, name that function in METHOD in web_contract.cjs. "
+        f"{FIRST}"
     ),
     "web only": "The API does not know it. Rename or remove it on the web, or add it to the API.",
     "server only": "The web leaves it out. Add it there, or list it in KNOWN with the reason.",
@@ -449,6 +450,25 @@ export const ownFunction = () => send("");
 export const handedOn = { request };
 """
     assert web(others + text).keys() == {f"cannot be read: {call}" for call in [*calls, "request"]}
+
+
+def test_a_form_that_is_sent_as_json_is_reported(web: Web) -> None:
+    """It arrives empty, whatever the route takes."""
+    assert web("""
+export const toAForm = (file: File) => {
+  const body = new FormData();
+  body.append("file", file);
+  body.append("note", "");
+  return post<void>("/files", body);
+};
+export const toNothing = (form: FormData) => post<void>("/start", form);
+export const toJson = (form: FormData) =>
+  request<void>("/flags", { method: "PUT", body: JSON.stringify(form) });
+""").keys() == {
+        'cannot be read: post<void>("/files", body)',
+        'cannot be read: post<void>("/start", form)',
+        'cannot be read: request<void>("/flags", { method: "PUT", body: JSON.stringify(form) })',
+    }
 
 
 def test_a_form_that_is_not_filled_where_it_is_sent_is_reported(web: Web) -> None:
