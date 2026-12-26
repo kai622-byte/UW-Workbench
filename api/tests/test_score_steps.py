@@ -9,7 +9,8 @@ from collections.abc import Sequence
 from datetime import date
 from decimal import Decimal
 from pathlib import Path
-from typing import Any
+from types import SimpleNamespace
+from typing import Any, cast
 
 import pytest
 from app.enums import (
@@ -24,7 +25,7 @@ from app.enums import (
 from app.models import BindModel, ConfigVersion, GuidePassage, Rule, RuleResult
 from app.rules import catalogue
 from app.rules.industry import Industry
-from app.rules.values import Read
+from app.rules.values import Read, Reader
 from app.rules.vocabulary import Vocabulary
 from app.triage import hit_ratio as hr
 from app.triage import tiers
@@ -44,6 +45,7 @@ from app.triage.score import (
     _records,
     _rules_that_fired,
     _state,
+    _unknown_only_on_dropped,
     _weighted_score,
 )
 from app.triage.settings import Component, Settings
@@ -53,6 +55,7 @@ EXCESS, PROPERTY = Line.EXCESS, Line.PROPERTY
 PREFER, CONSIDER = RuleOutcome.PREFER, RuleOutcome.CONSIDER
 NA, DECLINE, FLAG = RuleOutcome.NA, RuleOutcome.DECLINE, RuleOutcome.FLAG
 UNANSWERED = RuleResultKind.COULD_NOT_EVALUATE
+AUTO_DROPPED = {"line": AUTO.value, "reason": "Sent elsewhere"}
 
 
 def an_id(number: int) -> uuid.UUID:
@@ -283,14 +286,8 @@ def test_a_rule_on_a_dropped_line_gives_no_tier() -> None:
     appetite = Run()
     appetite.rule(PREFER, GL)
     appetite.rule(DECLINE, AUTO)
-    appetite.rule(DECLINE, None, came_to=UNANSWERED, missing=["x"])
-    lacked_by_the_dropped_line = appetite.results[-1].rule_id
-    read = given(
-        appetite,
-        [GL],
-        dropped_lines=[{"line": AUTO.value, "reason": "Sent elsewhere"}],
-        only_dropped_lacked={lacked_by_the_dropped_line},
-    )
+    appetite.rule(DECLINE, AUTO, came_to=UNANSWERED, missing=["governing_state"])
+    read = given(appetite, [GL], dropped_lines=[AUTO_DROPPED])
     fired = _rules_that_fired(read)
     assert list(fired.by_line) == [GL.value]
     assert (fired.on_submission, fired.unevaluated) == ([], [])
@@ -301,6 +298,48 @@ def test_a_rule_on_a_dropped_line_gives_no_tier() -> None:
     # The dropped line is counted among the lines and left out of the average, saying why.
     assert [x.line for x in averaged] == [GL.value, AUTO.value]
     assert [(x["line"], x["why"]) for x in average.left_out] == [(AUTO.value, "dropped")]
+
+
+@pytest.mark.parametrize(
+    ("kept_in", "state", "missing"),
+    [
+        pytest.param("TX", ScoreState.SCORED, [], id="the line kept names its state"),
+        pytest.param(
+            None,
+            ScoreState.NEEDS_INFORMATION,
+            ["governing_state"],
+            id="the line kept names none either",
+        ),
+    ],
+)
+def test_a_rule_on_every_line_is_left_out_when_only_the_dropped_line_lacks_its_value(
+    kept_in: str | None, state: ScoreState, missing: list[str]
+) -> None:
+    """Auto was dropped and names no state, so a decline in Oklahoma on every line could not
+    be evaluated. Whether that leaves the score is asked of the reading part, never supplied."""
+    appetite = Run()
+    decline = appetite.rule(
+        DECLINE,
+        None,
+        on=RuleSubject.LINE,
+        state="OK",
+        came_to=UNANSWERED,
+        missing=["governing_state"],
+    )
+    held = Read(kept_in)
+    reader = cast(Reader, SimpleNamespace(read=lambda subject, field: held))
+    (result,) = appetite.results
+    left_out = _unknown_only_on_dropped(decline, result, {AUTO.value}, [GL], reader)
+    read = given(
+        appetite,
+        [GL],
+        dropped_lines=[AUTO_DROPPED],
+        only_dropped_lacked={decline.id} if left_out else set(),
+        governing_states={GL.value: held},
+    )
+    worked = _calculate(read)
+    assert worked.state == state
+    assert [item["field"] for item in worked.factors["missing"]] == missing
 
 
 def test_a_rule_on_a_named_insured_alone_is_listed_and_gives_no_tier() -> None:
@@ -318,14 +357,33 @@ def test_a_rule_on_a_named_insured_alone_is_listed_and_gives_no_tier() -> None:
     assert average.tier == Tier.NONE
 
 
-def test_a_rule_on_the_submission_counts_on_every_line_and_the_worst_rule_stands() -> None:
+@pytest.mark.parametrize(
+    ("on_auto", "auto_tier", "tier", "state"),
+    [
+        pytest.param(None, "na", Tier.NA, ScoreState.SCORED, id="auto has no rule of its own"),
+        pytest.param(
+            DECLINE,
+            "undesirable",
+            Tier.UNDESIRABLE,
+            ScoreState.DECLINE_SUGGESTED,
+            id="auto's own rule is worse than the submission's",
+        ),
+    ],
+)
+def test_a_rule_on_the_submission_counts_on_every_line_and_the_worst_rule_stands(
+    on_auto: RuleOutcome | None, auto_tier: str, tier: Tier, state: ScoreState
+) -> None:
     appetite = Run()
     appetite.rule(PREFER, GL)
+    if on_auto is not None:
+        appetite.rule(on_auto, AUTO)
     appetite.rule(NA, None)
-    read = given(appetite, [GL, AUTO])
-    rows, _, average = _line_tiers(read, _rules_that_fired(read))
-    assert [row["tier"] for row in rows] == ["na", "na"]
-    assert average.tier == Tier.NA
+    worked = _calculate(given(appetite, [GL, AUTO]))
+    assert {row["line"]: row["tier"] for row in worked.factors["lines"]} == {
+        GL.value: "na",
+        AUTO.value: auto_tier,
+    }
+    assert (worked.tier, worked.state) == (tier, state)
 
 
 # -- the flags, the score and the state --------------------------------------------------------
@@ -422,13 +480,6 @@ def test_a_repeated_rule_counts_once_and_a_passage_of_both_colours_is_red() -> N
             id="an unanswered decline comes before one that fired",
         ),
         pytest.param(
-            [(DECLINE, None)],
-            None,
-            100,
-            ScoreState.DECLINE_SUGGESTED,
-            id="a decline of the submission stands with every line dropped",
-        ),
-        pytest.param(
             [(DECLINE, GL)],
             None,
             0,
@@ -455,6 +506,23 @@ def test_the_state_is_the_first_that_holds(
     found = _rules_that_fired(read)
     _, averaged, _ = _line_tiers(read, found)
     assert _state(read, found, averaged, _weighted_score(_components(read, Decimal(50)))) == state
+
+
+@pytest.mark.parametrize(
+    "kept",
+    [pytest.param([GL], id="one of two lines dropped"), pytest.param([], id="every line dropped")],
+)
+def test_a_decline_of_the_submission_stands_when_a_line_is_dropped(kept: list[Line]) -> None:
+    """A rule on the submission names no line, so it is never about a dropped line alone."""
+    appetite = Run()
+    appetite.rule(DECLINE, None)
+    worked = _calculate(given(appetite, kept, dropped_lines=[AUTO_DROPPED]))
+    assert worked.state == ScoreState.DECLINE_SUGGESTED
+    # The dropped line is left out, and only the lines kept take the decline.
+    assert [row["line"] for row in worked.factors["lines"]] == [line.value for line in kept]
+    assert [(x["line"], x["why"]) for x in worked.factors["tier"]["left_out"]] == [
+        (AUTO.value, "dropped")
+    ]
 
 
 def test_a_value_several_rules_lack_is_listed_once_with_how_many() -> None:
@@ -640,8 +708,7 @@ def test_the_values_read_include_those_of_rules_that_gave_no_tier() -> None:
     appetite.rule(PREFER, GL)
     appetite.rule(RuleOutcome.RECOMMEND, None, facts=[years | {"status": "confirmed"}])
     appetite.rule(DECLINE, AUTO, facts=[fleet])
-    dropped = [{"line": AUTO.value, "reason": "Sent elsewhere"}]
-    worked = _calculate(given(appetite, [GL], dropped_lines=dropped))
+    worked = _calculate(given(appetite, [GL], dropped_lines=[AUTO_DROPPED]))
     assert (worked.state, worked.tier) == (ScoreState.SCORED, Tier.PREFERRED)
     assert worked.reads == [
         ("insured", an_id(11), "sic_code"),

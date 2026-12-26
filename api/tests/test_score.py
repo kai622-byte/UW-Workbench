@@ -1358,15 +1358,15 @@ def test_nothing_is_asked_of_the_database_once_the_inputs_are_read(
     )
     rules = evaluate(book.db, submission, book.version, EvaluationTrigger.TRIAGE)
     flags = evaluate(book.db, submission, book.playbook(), EvaluationTrigger.TRIAGE)
-    calculate, late = scoring._calculate, []
+    read_inputs = scoring._read_inputs
+    sent_while_reading: list[int] = []
 
-    def calculate_watched(given: scoring.Inputs) -> Worked:
-        with statements_sent(book.db) as sent:
-            worked = calculate(given)
-        late.append(sent)
-        return worked
+    def read_watched(*args: Any) -> scoring.Inputs:
+        given = read_inputs(*args)
+        sent_while_reading.append(len(sent))
+        return given
 
-    monkeypatch.setattr(scoring, "_calculate", calculate_watched)
+    monkeypatch.setattr(scoring, "_read_inputs", read_watched)
     book.db.expire_all()
     with statements_sent(book.db) as sent:
         worked = work_out(
@@ -1378,7 +1378,10 @@ def test_nothing_is_asked_of_the_database_once_the_inputs_are_read(
             playbook=Playbook(book.playbook(), results_of(book.db, flags)),
             bind_model=(ConfigVersion(id=uuid.uuid4(), number=1), model),
         )
-    assert (bool(sent), late) == (True, [[]])
+    # The inputs are read once, and nothing is sent from then until `work_out` returns.
+    (reading,) = sent_while_reading
+    assert reading > 0
+    assert sent[reading:] == []
     # Each of those parts was there to be read.
     factors = worked.factors
     assert [item["line"] for item in factors["dropped"]] == [AUTO.value]
