@@ -101,7 +101,7 @@ Choices made while building, for the owner to confirm or change:
 - **The version is compared under a row lock**, so two requests drawn from the same version cannot both pass.
 - **Opening a file does not raise the version** (it changes nothing in the file); it writes `file_opened` only.
 - **An outcome's event takes the outcome's date**, not the moment it was entered; an ending from ready for rating is counted from its outcome, not from the stage change.
-- **The brief** is written Monday to Friday; a weekend writes none. Its job runs every hour on a review link and writes each organisation's briefs once its brief hour has come in its own time zone. Each item's sentence leaves out the reference its line shows. What happened is read since the person's previous brief was written.
+- **The brief** is written every calendar day, including weekends (DP16, amended 20 December 2026). Its job runs every hour on a review link and writes each organisation's briefs once its brief hour has come in its own time zone. Each item's sentence leaves out the reference its line shows. What happened is read since the person's previous brief was written.
 - **"Cleared today"** in the clearance queue stays the real day: it is compared with when clearance was written, which is real time.
 - **Reading feedback** is a route either of two permissions opens; the access table now takes such a row.
 - **People added after the first seed** (the technical lead) are added to a database seeded before them when the app starts.

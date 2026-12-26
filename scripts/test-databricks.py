@@ -614,9 +614,8 @@ def exercise(state, kit, python):
     assert "recorded" in command("job")
     assert "No brief due" in command("job")
     assert admin("select count(*) from tick_run") == "1"
-    assert admin("select count(*) from brief") == admin(
-        "select case when extract(isodow from as_of)<6 then 1 else 0 end from tick_run"
-    )
+    assert admin("select count(*) from brief") == "1"
+    assert admin("select count(*) from brief join tick_run on for_date = as_of") == "1"
     manager = {"user": "457", "email": "manager@carrier.example", "role": "underwriting_manager"}
     other = {"user": "458", "email": "other@carrier.example", "role": "underwriter"}
     command("enrol", body=manager)

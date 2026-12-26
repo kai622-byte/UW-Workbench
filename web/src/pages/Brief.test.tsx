@@ -65,7 +65,7 @@ function file(over: Partial<StandingFile>): StandingFile {
     attention: 0,
     marks: [],
     group: "moving",
-    line: "In review, 9 working days · no wait recorded",
+    line: "In review, 9 calendar days · no wait recorded",
     detail: "effective in 31 days",
     unknown: [],
     ...over,
@@ -176,10 +176,10 @@ describe("the brief", () => {
     expect(await screen.findByText("Today's brief has not been written yet.")).toBeInTheDocument();
   });
 
-  it("says no brief is written on a weekend", async () => {
-    brief = { ...base, written: false, written_at: null, working_day: false };
+  it("uses the usual pending message even for a weekend response from an older API", async () => {
+    brief = { ...base, for_date: "2026-11-22", written: false, written_at: null, working_day: false };
     renderBrief();
-    expect(await screen.findByText(/No brief is written on a weekend/)).toBeInTheDocument();
+    expect(await screen.findByText("Today's brief has not been written yet.")).toBeInTheDocument();
     expect(openedCalls).toEqual([]);
   });
 
@@ -207,14 +207,14 @@ describe("the brief", () => {
         files: [
           file({
             group: "needs_you",
-            marks: [{ kind: "nothing_moved", text: "nothing has moved for 6 working days" }],
+            marks: [{ kind: "nothing_moved", text: "nothing has moved for 6 calendar days" }],
           }),
           file({
             submission_id: "s10",
             reference: "SUB-2026-00366",
             insured: "Marlow Print Works",
             group: "waiting",
-            line: "In review, 4 working days · waiting on the broker for loss runs, 5 days",
+            line: "In review, 4 calendar days · waiting on the broker for loss runs, 5 days",
             detail: "2 things asked · first follow-up not yet due · effective in 40 days",
             marks: [{ kind: "effective_soon", text: "should not show" }],
           }),
@@ -226,7 +226,7 @@ describe("the brief", () => {
     };
     renderBrief();
     const needs = await screen.findByRole("group", { name: "Needs you" });
-    expect(needs).toHaveTextContent("nothing has moved for 6 working days");
+    expect(needs).toHaveTextContent("nothing has moved for 6 calendar days");
     expect(needs).toHaveTextContent("1");
     const waits = screen.getByRole("group", { name: "Waiting on others" });
     expect(waits).toHaveTextContent("waiting on the broker for loss runs, 5 days");

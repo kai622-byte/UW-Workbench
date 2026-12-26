@@ -759,29 +759,29 @@ A person on any screen can write a suggestion for the workbench in their own wor
 
 ### The Brief page: where the files stand, and follow-ups (depth contract 15)
 
-Approved by the owner on 22 November 2026 (depth contract section 15). Lane `m5j-brief`. The page has one section today, the list of what is new; it gains two, and a third for a person who assigns.
+Approved by the owner on 22 November 2026 (depth contract section 15). Lane `m5j-brief`. The same page applies every day. Until the brief is ready it says "Today's brief has not been written yet." Once written it shows what is new since the previous brief, where the files stand and, for a person who assigns, the team's files.
 
 ```
 Brief      Monday 23 November 2026   [earlier ▾]                          written 06:00
 
-New since Friday                                                                      3
+New since Sunday                                                                      3
   SUB-2026-00412 · Harbor Freight Lines      Triaged
   SUB-2026-00398 · Northgate Bakery          The broker replied
   A follow-up to Dana Reyes at Calloway Risk is ready to copy: 3 files, 7 things asked     [Read and copy]
 
 Where your files stand                                        as of 06:00 · 14 open files
   Needs you                                                                           5
-   ▲ SUB-2026-00377 · Pine Hollow Camps      In review, 9 working days · no wait recorded
-                                             nothing has moved for 6 working days · effective in 31 days
-   ▲ SUB-2026-00351 · Alder Street Lofts     Triaged, 3 working days · waiting on the underwriting manager
+   ▲ SUB-2026-00377 · Pine Hollow Camps      In review, 9 calendar days · no wait recorded
+                                             nothing has moved for 6 calendar days · effective in 31 days
+   ▲ SUB-2026-00351 · Alder Street Lofts     Triaged, 3 calendar days · waiting on the underwriting manager
                                              for an answer on the roof, due 2 days ago · effective in 12 days
-   ▲ SUB-2026-00340 · Kestrel Haulage        In review, 16 working days · waiting on the broker for loss runs, 22 days
+   ▲ SUB-2026-00340 · Kestrel Haulage        In review, 16 calendar days · waiting on the broker for loss runs, 22 days
                                              two follow-ups copied, no reply: call the broker or close the file
   Waiting on others                                                                   6
-     SUB-2026-00366 · Marlow Print Works     In review, 4 working days · waiting on the broker for loss runs, 5 days
+     SUB-2026-00366 · Marlow Print Works     In review, 4 calendar days · waiting on the broker for loss runs, 5 days
                                              2 things asked · first follow-up not yet due · effective in 40 days
   Moving                                                                              3
-     SUB-2026-00401 · Tidewater Cold Store   Cleared, 1 working day · effective date unknown
+     SUB-2026-00401 · Tidewater Cold Store   Cleared, 1 calendar day · effective date unknown
   Open these in the work queue
 
 Where the team's files stand                                  (only for a person who assigns)
@@ -792,7 +792,7 @@ Where the team's files stand                                  (only for a person
 ```
 
 - **Words.** "New since (the day of the last brief)", "Where your files stand", "Needs you", "Waiting on others", "Moving", "Where the team's files stand". A manager's title in a row is the role's own name from the API, never written into the screen.
-- **A row** is one or two lines of plain words: the reference as a link to the file, the insured, then the stage and its working days, the wait, the follow-up step and the effective date. A value not held is "unknown".
+- **A row** is one or two lines of plain words: the reference as a link to the file, the insured, then the stage and its calendar days, the wait, the follow-up step and the effective date. A value not held is "unknown".
 - **Marks.** Only a row under "Needs you" carries a mark: the waiting mark with its words, one for each reason. No row is tinted, as in the work queue. The count beside "Needs you" is a `WaitingCount`; the other counts are plain.
 - **A follow-up** opens in place: the whole text, the files it covers, and Copy. Nothing is sent and no send button is drawn; a line under the text says the person copies it into their own mail. After copying, the row says "copied (the date)".
 - **The team's files** is the shared table component with no paging: numbers right-aligned and tabular, each row opening the work queue narrowed to that underwriter.
