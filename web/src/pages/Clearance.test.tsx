@@ -83,7 +83,7 @@ const ROWS: Record<ClearanceTab, (n: number) => ClearanceRow> = {
         status: "cleared",
         lapsed: false,
         revoked: false,
-        manager_role: "Underwriting manager",
+        manager_role: "Made-up role title",
         opens_on: null,
         escalated_at: "2026-11-11T09:00:00Z",
         escalated_by: "Priya Venkataraman",
@@ -149,10 +149,40 @@ const FORMS = [
   { form: "OFAC decision", tab: "sanctions", button: "Not a match" },
 ] as const;
 
+/** Two decisions on one submission: two flags, or matches for two of its named insureds. */
+const SIBLINGS: {
+  form: string;
+  tab: ClearanceTab;
+  rows: ClearanceRow[];
+  groups: [string, string];
+  button: string;
+  resolution: string;
+  paths: [string, string];
+}[] = [
+  {
+    form: "Waiting on a person",
+    tab: "waiting",
+    rows: [ROWS.waiting(1), listed(1, "f2", { item: { ...flag(2), submission: brief(1) } })],
+    groups: ["Resolve: Competing broker 1", "Resolve: Competing broker 2"],
+    button: "Carry on",
+    resolution: "carry_on",
+    paths: ["/api/submissions/s1/clearance/f1/resolve", "/api/submissions/s1/clearance/f2/resolve"],
+  },
+  {
+    form: "OFAC decision",
+    tab: "sanctions",
+    rows: [ROWS.sanctions(1), { ...ROWS.sanctions(2), submission: brief(1) }],
+    groups: ["Decide: Company 1", "Decide: Company 2"],
+    button: "Not a match",
+    resolution: "not_a_match",
+    paths: ["/api/submissions/s1/clearance/sanctions/m1/resolve", "/api/submissions/s1/clearance/sanctions/m2/resolve"],
+  },
+];
+
 let lists: Partial<Record<ClearanceTab, ClearanceRow[]>> = {};
 let waitingHeld: Promise<void> | undefined;
 let listRequests = 0;
-const sent: string[] = [];
+const sent: { path: string; body: unknown }[] = [];
 
 beforeEach(() => {
   lists = {};
@@ -165,9 +195,12 @@ beforeEach(() => {
     vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
       const url = new URL(String(input), "http://workbench.test");
       if (init?.method === "POST") {
-        // Whatever was decided was the first company listed: it leaves every list.
-        sent.push(url.pathname);
-        for (const tab of Object.keys(lists) as ClearanceTab[]) lists[tab] = lists[tab]?.slice(1);
+        sent.push({ path: url.pathname, body: JSON.parse(String(init.body)) });
+        // Only the row the address names leaves: each tab's key is one of its segments.
+        const named = url.pathname.split("/");
+        for (const tab of Object.keys(lists) as ClearanceTab[]) {
+          lists[tab] = lists[tab]?.filter((row) => !named.includes(row.key));
+        }
         return new Response(JSON.stringify({ id: "s1" }), { status: 200 });
       }
       if (url.pathname !== "/api/clearance") return new Response("[]", { status: 200 });
@@ -211,8 +244,34 @@ describe("the reason typed for a company", () => {
     expect(reasonOf(2)).toHaveValue("");
     expect(rowOf(2).getByRole("button", { name: button })).toBeDisabled();
     expect(sent).toHaveLength(1);
-    expect(sent[0]).toContain("/submissions/s1/clearance");
+    expect(sent[0]?.path).toContain("/submissions/s1/clearance");
   });
+
+  it.each(SIBLINGS)(
+    "$form: two decisions on one submission keep their own reasons",
+    async ({ tab, rows, groups: [first, second], button, resolution, paths }) => {
+      lists = { [tab]: rows };
+      const user = userEvent.setup();
+      show(tab);
+      // The company is the same on both rows, so each is found by its conflict or screened name.
+      const form = (name: string) => within(screen.getByRole("group", { name }));
+      const reasonIn = (name: string) => form(name).getByRole("textbox", { name: "Reason (required)" });
+      await waitFor(() => expect(screen.getByRole("group", { name: first })).toBeInTheDocument());
+
+      await user.type(reasonIn(first), "Reason for the first");
+      await user.type(reasonIn(second), "Reason for the second");
+      await user.click(form(first).getByRole("button", { name: button }));
+      await waitFor(() => expect(screen.queryByRole("group", { name: first })).not.toBeInTheDocument());
+
+      expect(reasonIn(second)).toHaveValue("Reason for the second");
+      await user.click(form(second).getByRole("button", { name: button }));
+      await waitFor(() => expect(screen.queryByRole("group", { name: second })).not.toBeInTheDocument());
+      expect(sent).toEqual([
+        { path: paths[0], body: { resolution, reason: "Reason for the first" } },
+        { path: paths[1], body: { resolution, reason: "Reason for the second" } },
+      ]);
+    },
+  );
 
   it.each(FORMS.slice(0, 3))("$form: a half-typed reason stays with its company", async ({ tab }) => {
     lists = { [tab]: [ROWS[tab](1), ROWS[tab](2), ROWS[tab](3)] };
