@@ -55,7 +55,7 @@ from app.property import grades as property_grades
 from app.property import values as property_values
 from app.property.schemas import GradeValue
 from app.risk import exposure as topic
-from app.risk.schemas import AmountOut
+from app.risk.schemas import AmountOut, ExposureViewOut
 from app.rules.values import LINE_LABELS
 
 UNKNOWN = "unknown"
@@ -244,32 +244,23 @@ def _place(
     return None, None, False
 
 
-def held(
-    db: Session,
-    submission: Submission,
-    entry: Entry,
-    by_grade: dict[GradeSubject, list[GradeValue]] | None,
-    classes: topic.ClassCache,
-) -> Held:
-    """`submission`'s exposure by measure, every part of it from the Exposure topic's
-    figures and property's, the book's cuts (industry type, quarter) from `entry`.
-    `by_grade` is `property_grades.insured_value_by_grade`'s answer for it, read for the
-    whole book at once; `classes` is the class tables' answers kept across the book."""
-    out = Held()
-    # The topic's view only where there are exposure rows: vehicles and buildings are read
-    # through the same shared functions the topic reads them with (`app.measures`,
-    # `app.property`), so the history's thousands of rows are not each viewed whole.
-    view = topic.view(db, submission, classes) if submission.exposures else None
+def _whole(out: Held, entry: Entry, key: Key, total: AmountOut) -> None:
+    """A measure's total, and the two cuts the book gives every measure: industry type and
+    quarter. Call it once for each measure: a second call, from another job too, would
+    replace the total and add to the two cuts."""
     industry = (entry.industry.key, entry.industry.name) if entry.industry else (UNKNOWN, "unknown")
     quarter = _quarter(entry.effective_date)
+    out.total[key] = total
+    out.add(key, "industry_type", industry[0], industry[1], total)
+    out.add(key, "quarter", quarter[0], quarter[1], total)
+
+
+def _add_exposure_rows(
+    out: Held, submission: Submission, entry: Entry, view: ExposureViewOut
+) -> None:
+    """The measures given as exposure rows, by place and by class."""
     locations = {loc.id: loc for loc in submission.locations}
-
-    def whole(key: Key, total: AmountOut) -> None:
-        out.total[key] = total
-        out.add(key, "industry_type", industry[0], industry[1], total)
-        out.add(key, "quarter", quarter[0], quarter[1], total)
-
-    for line in view.lines if view else []:
+    for line in view.lines:
         present = [r for r in line.rows if r.removed_at is None]
         for t in line.totals:
             key: Key = (
@@ -277,7 +268,7 @@ def held(
                 t.measure,
                 _unit(t.class_code, t.unit_label) if t.class_code else "",
             )
-            whole(key, t.total)
+            _whole(out, entry, key, t.total)
             rows = [
                 r
                 for r in present
@@ -317,12 +308,17 @@ def held(
                 out.add(key, "class_group", group or UNKNOWN, group or "unknown", amount)
                 out.add(key, "hazard_group", hazard or UNKNOWN, hazard or "unknown", amount)
 
+
+def _add_vehicles(out: Held, submission: Submission, entry: Entry, effective: date) -> None:
+    """The fleet's make-up from its vehicle groups, and the vehicles listed by number, each
+    by its age on `effective`."""
     groups = measures.present(submission.vehicle_groups)
-    effective = submission.effective_date or clock.today(db, submission.organisation_id)
     if groups:
-        whole(VEHICLES, topic.amount_of(Decimal(g.count) for g in groups))
+        _whole(out, entry, VEHICLES, topic.amount_of(Decimal(g.count) for g in groups))
         power = measures.power_units(submission)
-        whole(
+        _whole(
+            out,
+            entry,
             POWER_UNITS,
             AmountOut(
                 value=Decimal(power.value) if power.value is not None else None,
@@ -331,7 +327,7 @@ def held(
                 rows=len(groups),
             ),
         )
-        whole(VEHICLE_VALUE, topic.amount_of(g.total_value for g in groups))
+        _whole(out, entry, VEHICLE_VALUE, topic.amount_of(g.total_value for g in groups))
         for g in groups:
             count, value = _one(g.count), _one(g.total_value)
             # The group's power units by the measures' own rule (`power_units`): none for
@@ -366,17 +362,25 @@ def held(
     # Vehicles listed by number, with or without a group (a schedule may come alone).
     listed = measures.present(submission.vehicles)
     if listed:
-        whole(VEHICLES_LISTED, _one(len(listed)))
+        _whole(out, entry, VEHICLES_LISTED, _one(len(listed)))
         for v in listed:
             age = measures.vehicle_age(v, effective).value
             part = UNKNOWN if age is None else str(age)
             label = "unknown" if age is None else f"{age} year{'' if age == 1 else 's'}"
             out.add(VEHICLES_LISTED, "age", part, label, _one(1))
 
+
+def _add_insured_value(
+    out: Held,
+    submission: Submission,
+    entry: Entry,
+    by_grade: dict[GradeSubject, list[GradeValue]] | None,
+) -> None:
+    """Insured value by place, building and grade, where property is asked for."""
     if Line.PROPERTY.value in submission.lines:
         placed = property_values.placed(submission)
         if placed:
-            whole(INSURED_VALUE, combined(_building(p.building) for p in placed))
+            _whole(out, entry, INSURED_VALUE, combined(_building(p.building) for p in placed))
             for p in placed:
                 loc, b = p.location, p.building
                 value = _building(b)
@@ -412,6 +416,28 @@ def held(
                         "not graded" if grade == UNKNOWN else grade.replace("_", " "),
                         amount,
                     )
+
+
+def held(
+    db: Session,
+    submission: Submission,
+    entry: Entry,
+    by_grade: dict[GradeSubject, list[GradeValue]] | None,
+    classes: topic.ClassCache,
+) -> Held:
+    """`submission`'s exposure by measure, every part of it from the Exposure topic's
+    figures and property's, the book's cuts (industry type, quarter) from `entry`.
+    `by_grade` is `property_grades.insured_value_by_grade`'s answer for it, read for the
+    whole book at once; `classes` is the class tables' answers kept across the book."""
+    out = Held()
+    # The topic's view only where there are exposure rows: vehicles and buildings are read
+    # through the same shared functions the topic reads them with (`app.measures`,
+    # `app.property`), so the history's thousands of rows are not each viewed whole.
+    if submission.exposures:
+        _add_exposure_rows(out, submission, entry, topic.view(db, submission, classes))
+    effective = submission.effective_date or clock.today(db, submission.organisation_id)
+    _add_vehicles(out, submission, entry, effective)
+    _add_insured_value(out, submission, entry, by_grade)
     return out
 
 
