@@ -66,8 +66,6 @@ jobs:
             uv run alembic heads
             exit 1
           fi
-      - name: Test
-        run: uv run pytest -n 4 --dist loadfile --durations=20
       - uses: pnpm/action-setup@v4
         with:
           package_json_file: web/package.json
@@ -76,6 +74,11 @@ jobs:
           node-version: 22
           cache: pnpm
           cache-dependency-path: web/pnpm-lock.yaml
+      - name: Install the web app's packages
+        working-directory: web
+        run: pnpm install --frozen-lockfile
+      - name: Test
+        run: uv run pytest -n 4 --dist loadfile --durations=20
       - name: Verify a recorded summary in Chromium
         working-directory: web
         env:
@@ -84,7 +87,6 @@ jobs:
         run: |
           PGPASSWORD=workbench createdb -h localhost -U workbench recorded_summary
           (cd ../api && uv run python -m app.seed --as-of 2026-11-16 --ground-truth "$RUNNER_TEMP/summary-book.json")
-          pnpm install --frozen-lockfile
           pnpm exec playwright install --with-deps chromium
           pnpm test:recorded-summary
       - name: Bill of materials (Python, CycloneDX 1.5)
