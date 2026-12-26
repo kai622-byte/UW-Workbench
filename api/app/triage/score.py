@@ -64,7 +64,7 @@ from app.models import (
 )
 from app.people import names as people_names
 from app.rules.industry import MISSING_WORDS, Industry, Missing, industry_of
-from app.rules.values import LINE_LABELS, Reader, Subject
+from app.rules.values import LINE_LABELS, Read, Reader, Subject
 from app.rules.vocabulary import Vocabulary, vocabulary
 from app.rules.wording import outcome_label, word_rule
 from app.triage import hit_ratio as hr
@@ -301,6 +301,46 @@ def premiums_of(
     return found
 
 
+@dataclass(frozen=True)
+class Inputs:
+    """What one scoring reads, before anything is worked out from it. Plain values and rows
+    already loaded, never the session, the reader or the submission, whose records load when
+    they are first used. A test can write one by hand."""
+
+    settings: Settings
+    vocab: Vocabulary
+    # The lines requested and not dropped, and the dropped ones as the submission holds them.
+    lines: list[Line]
+    dropped_lines: list[dict[str, Any]]
+    # The appetite version's rules and passages, and its results in the order of the rules.
+    rules: dict[uuid.UUID, Rule]
+    passages: dict[uuid.UUID, GuidePassage]
+    results: list[RuleResult]
+    # The rules that lacked only a dropped line's value (`_unknown_only_on_dropped`).
+    only_dropped_lacked: set[uuid.UUID]
+    # By line.
+    premiums: dict[str, tiers.Premium]
+    governing_states: dict[str, Read]
+
+    @property
+    def dropped(self) -> set[str]:
+        return {item["line"] for item in self.dropped_lines}
+
+
+@dataclass(frozen=True)
+class Fired:
+    """What the appetite rules came to: each entry a rule that fired, as it is kept."""
+
+    by_line: dict[str, list[dict[str, Any]]]
+    # On the submission itself, or on records that give no requested line a tier.
+    on_submission: list[dict[str, Any]]
+    unevaluated: list[dict[str, Any]]
+    # Every line the rules suggest declining, all of them when the submission is.
+    declined_lines: set[str]
+    whole_decline: bool
+    decline_unknown: bool
+
+
 def work_out_from(
     db: Session,
     submission: Submission,
@@ -338,139 +378,38 @@ def work_out_from(
     passages = _passages_of(db, org, version.id)
     results.sort(key=lambda r: rules[r.rule_id].ordinal)
 
-    def passage_of(rule: Rule) -> dict[str, Any] | None:
-        p = passages.get(rule.passage_id) if rule.passage_id else None
-        if p is None:
-            return None
-        return {"id": str(p.id), "locator": p.locator, "text": p.text, "context": p.context}
-
-    # -- each appetite rule that fired, by line ---------------------------------------
-    by_line: dict[str, list[dict[str, Any]]] = {x.value: [] for x in lines}
-    on_submission: list[dict[str, Any]] = []
-    unevaluated: list[dict[str, Any]] = []
-    declined_lines: set[str] = set()
-    whole_decline = False
-    decline_unknown = False
-    appetite_rules: list[dict[str, Any]] = []
-    for result in results:
-        rule = rules[result.rule_id]
-        outcome = RuleOutcome(rule.outcome)
-        if outcome == RuleOutcome.RECOMMEND:
-            continue
-        kind = RuleResultKind(result.result)
-        if _only_dropped(rule, result, dropped):
-            continue
-        if kind == RuleResultKind.COULD_NOT_EVALUATE and _unknown_only_on_dropped(
-            rule, result, dropped, lines, reader
-        ):
-            continue
-        if kind == RuleResultKind.COULD_NOT_EVALUATE:
-            if outcome == RuleOutcome.DECLINE:
-                decline_unknown = True
-            if outcome in TIER_RULES:
-                unevaluated.append(
-                    {
-                        "rule_id": str(rule.id),
-                        "name": rule.name,
-                        "outcome": outcome.value,
-                        "word": outcome_label(outcome, rule.applies_to),
-                        "line": rule.line.value if rule.line else None,
-                        "missing_fields": list(result.missing_fields or []),
-                    }
-                )
-            continue
-        if kind != RuleResultKind.FIRED:
-            continue
-        subjects = list(result.subjects or [])
-        subject_lines = sorted(
-            {s["line"] for s in subjects if s.get("line") in by_line},
-            key=tiers.line_order,
-        )
-        # Only a rule on the submission itself counts on every requested line (T4). One
-        # that fired on records with no line (a named insured), or only on records of a
-        # line not requested, is listed with the submission's rules, as the evaluator kept
-        # it, and gives no line a tier.
-        on_whole = RuleSubject(rule.applies_to) == RuleSubject.SUBMISSION
-        if outcome == RuleOutcome.DECLINE:
-            if on_whole:
-                whole_decline = True
-            declined_lines.update(subject_lines)
-        entry = {
-            "rule_id": str(rule.id),
-            "name": rule.name,
-            "rule_set": rule.rule_set,
-            "outcome": outcome.value,
-            "tier": tiers.of_outcome(outcome).value,
-            "word": outcome_label(outcome, rule.applies_to),
-            "message": rule.message,
-            "wording": word_rule(vocab, rule),
-            "passage": passage_of(rule),
-            "on_submission": on_whole,
-            "subjects": [s.get("label") for s in subjects],
-            "facts": [
-                {"field": f["field"], "status": f.get("status"), "fact_id": f.get("fact_id")}
-                for f in (result.facts_read or [])
-            ],
-        }
-        appetite_rules.append(entry)
-        if on_whole or not subject_lines:
-            on_submission.append(entry)
-        for line in subject_lines:
-            by_line[line].append(entry)
-    if whole_decline:
-        declined_lines.update(x.value for x in lines)
-
-    # -- each line's tier, and the submission's average (T4 to T6) ------------------------
-    reads: list[tuple[str, uuid.UUID, str]] = []
-    line_rows: list[dict[str, Any]] = []
-    averaged: list[tiers.LineIn] = []
-    premiums = premiums_of(db, submission, source=source)
-    for line in lines:
-        subject = Subject(RuleSubject.LINE, line.value, line, LINE_LABELS[line.value])
-        state_read = reader.read(subject, "governing_state")
-        reads.append(
-            ("submission", submission.id, f"requested_coverage.{line.value}.governing_state")
-        )
-        state = None if state_read.missing else str(state_read.value).strip().upper()
-        line_tier = tiers.worst(
-            [
-                *(e["tier"] for e in by_line[line.value]),
-                *(e["tier"] for e in on_submission if e["on_submission"]),
-            ]
-        )
-        premium = premiums.get(line.value)
-        reads.append(
-            ("submission", submission.id, f"requested_coverage.{line.value}.expiring_premium")
-        )
-        averaged.append(tiers.LineIn(line.value, LINE_LABELS[line.value], line_tier, premium))
-        line_rows.append(
-            {
-                "line": line.value,
-                "label": LINE_LABELS[line.value],
-                "tier": line_tier.value,
-                "word": tiers.word(line_tier),
-                "decline_suggested": line.value in declined_lines,
-                "rules": by_line[line.value],
-                "governing_state": state,
-                "governing_state_facts": [
-                    {"field": f["field"], "status": f.get("status")} for f in state_read.facts
-                ],
-                "premium": _premium_out(premium),
-            }
-        )
-    for item in submission.dropped_lines or []:
-        line_value = item["line"]
-        averaged.append(
-            tiers.LineIn(line_value, LINE_LABELS.get(line_value, line_value), Tier.NONE)
-        )
-    average = tiers.average(averaged, settings.tier_values, dropped)
-    for row in line_rows:
-        found = next((x for x in average.lines if x["line"] == row["line"]), None)
-        row["value"] = found["value"] if found else None
-        row["weight"] = found["weight"] if found else None
-        row["left_out"] = next(
-            (x["why"] for x in average.left_out if x["line"] == row["line"]), None
-        )
+    given = Inputs(
+        settings=settings,
+        vocab=vocab,
+        lines=lines,
+        dropped_lines=submission.dropped_lines or [],
+        rules=rules,
+        passages=passages,
+        results=results,
+        # Asked before the premiums are read: it reads each line still requested.
+        only_dropped_lacked={
+            r.rule_id
+            for r in results
+            if r.result == RuleResultKind.COULD_NOT_EVALUATE
+            and rules[r.rule_id].outcome != RuleOutcome.RECOMMEND
+            and _unknown_only_on_dropped(rules[r.rule_id], r, dropped, lines, reader)
+        },
+        premiums=premiums_of(db, submission, source=source),
+        governing_states={
+            x.value: reader.read(
+                Subject(RuleSubject.LINE, x.value, x, LINE_LABELS[x.value]), "governing_state"
+            )
+            for x in lines
+        },
+    )
+    fired = _rules_that_fired(given)
+    on_submission, unevaluated = fired.on_submission, fired.unevaluated
+    line_rows, averaged, average = _line_tiers(given, fired)
+    reads: list[tuple[str, uuid.UUID, str]] = [
+        ("submission", submission.id, f"requested_coverage.{line.value}.{held}")
+        for line in lines
+        for held in ("governing_state", "expiring_premium")
+    ]
 
     # -- the playbook's flags, once per passage (T12 to T14) -------------------------------
     playbook_flags = _playbook_flags(db, submission, playbook, settings, dropped)
@@ -571,9 +510,9 @@ def work_out_from(
                 found_missing["blocks_decline"] = True
     # Contract section 6: a decline rule that could not be evaluated means needs
     # information, whatever else applied; only then is a decline suggested.
-    if decline_unknown:
+    if fired.decline_unknown:
         state = ScoreState.NEEDS_INFORMATION
-    elif whole_decline or every_line:
+    elif fired.whole_decline or every_line:
         state = ScoreState.DECLINE_SUGGESTED
     elif score_value is None:
         state = ScoreState.NEEDS_INFORMATION
@@ -700,6 +639,141 @@ def work_out_from(
             else None
         ),
     )
+
+
+def _rules_that_fired(given: Inputs) -> Fired:
+    """Which appetite rules count on which line, and which could not be answered."""
+    lines, dropped, passages = given.lines, given.dropped, given.passages
+
+    def passage_of(rule: Rule) -> dict[str, Any] | None:
+        p = passages.get(rule.passage_id) if rule.passage_id else None
+        if p is None:
+            return None
+        return {"id": str(p.id), "locator": p.locator, "text": p.text, "context": p.context}
+
+    by_line: dict[str, list[dict[str, Any]]] = {x.value: [] for x in lines}
+    on_submission: list[dict[str, Any]] = []
+    unevaluated: list[dict[str, Any]] = []
+    declined_lines: set[str] = set()
+    whole_decline = False
+    decline_unknown = False
+    for result in given.results:
+        rule = given.rules[result.rule_id]
+        outcome = RuleOutcome(rule.outcome)
+        if outcome == RuleOutcome.RECOMMEND:
+            continue
+        kind = RuleResultKind(result.result)
+        if _only_dropped(rule, result, dropped):
+            continue
+        if kind == RuleResultKind.COULD_NOT_EVALUATE and rule.id in given.only_dropped_lacked:
+            continue
+        if kind == RuleResultKind.COULD_NOT_EVALUATE:
+            if outcome == RuleOutcome.DECLINE:
+                decline_unknown = True
+            if outcome in TIER_RULES:
+                unevaluated.append(
+                    {
+                        "rule_id": str(rule.id),
+                        "name": rule.name,
+                        "outcome": outcome.value,
+                        "word": outcome_label(outcome, rule.applies_to),
+                        "line": rule.line.value if rule.line else None,
+                        "missing_fields": list(result.missing_fields or []),
+                    }
+                )
+            continue
+        if kind != RuleResultKind.FIRED:
+            continue
+        subjects = list(result.subjects or [])
+        subject_lines = sorted(
+            {s["line"] for s in subjects if s.get("line") in by_line},
+            key=tiers.line_order,
+        )
+        # Only a rule on the submission itself counts on every requested line (T4). One
+        # that fired on records with no line (a named insured), or only on records of a
+        # line not requested, is listed with the submission's rules, as the evaluator kept
+        # it, and gives no line a tier.
+        on_whole = RuleSubject(rule.applies_to) == RuleSubject.SUBMISSION
+        if outcome == RuleOutcome.DECLINE:
+            if on_whole:
+                whole_decline = True
+            declined_lines.update(subject_lines)
+        entry = {
+            "rule_id": str(rule.id),
+            "name": rule.name,
+            "rule_set": rule.rule_set,
+            "outcome": outcome.value,
+            "tier": tiers.of_outcome(outcome).value,
+            "word": outcome_label(outcome, rule.applies_to),
+            "message": rule.message,
+            "wording": word_rule(given.vocab, rule),
+            "passage": passage_of(rule),
+            "on_submission": on_whole,
+            "subjects": [s.get("label") for s in subjects],
+            "facts": [
+                {"field": f["field"], "status": f.get("status"), "fact_id": f.get("fact_id")}
+                for f in (result.facts_read or [])
+            ],
+        }
+        if on_whole or not subject_lines:
+            on_submission.append(entry)
+        for line in subject_lines:
+            by_line[line].append(entry)
+    if whole_decline:
+        declined_lines.update(x.value for x in lines)
+    return Fired(
+        by_line, on_submission, unevaluated, declined_lines, whole_decline, decline_unknown
+    )
+
+
+def _line_tiers(
+    given: Inputs, fired: Fired
+) -> tuple[list[dict[str, Any]], list[tiers.LineIn], tiers.Average]:
+    """Each line's tier, the lines that are averaged, and the submission's tier as their
+    average (T4 to T6)."""
+    by_line, on_submission = fired.by_line, fired.on_submission
+    line_rows: list[dict[str, Any]] = []
+    averaged: list[tiers.LineIn] = []
+    for line in given.lines:
+        state_read = given.governing_states[line.value]
+        state = None if state_read.missing else str(state_read.value).strip().upper()
+        line_tier = tiers.worst(
+            [
+                *(e["tier"] for e in by_line[line.value]),
+                *(e["tier"] for e in on_submission if e["on_submission"]),
+            ]
+        )
+        premium = given.premiums.get(line.value)
+        averaged.append(tiers.LineIn(line.value, LINE_LABELS[line.value], line_tier, premium))
+        line_rows.append(
+            {
+                "line": line.value,
+                "label": LINE_LABELS[line.value],
+                "tier": line_tier.value,
+                "word": tiers.word(line_tier),
+                "decline_suggested": line.value in fired.declined_lines,
+                "rules": by_line[line.value],
+                "governing_state": state,
+                "governing_state_facts": [
+                    {"field": f["field"], "status": f.get("status")} for f in state_read.facts
+                ],
+                "premium": _premium_out(premium),
+            }
+        )
+    for item in given.dropped_lines:
+        line_value = item["line"]
+        averaged.append(
+            tiers.LineIn(line_value, LINE_LABELS.get(line_value, line_value), Tier.NONE)
+        )
+    average = tiers.average(averaged, given.settings.tier_values, given.dropped)
+    for row in line_rows:
+        found = next((x for x in average.lines if x["line"] == row["line"]), None)
+        row["value"] = found["value"] if found else None
+        row["weight"] = found["weight"] if found else None
+        row["left_out"] = next(
+            (x["why"] for x in average.left_out if x["line"] == row["line"]), None
+        )
+    return line_rows, averaged, average
 
 
 def _premium_out(premium: tiers.Premium | None) -> dict[str, Any] | None:
