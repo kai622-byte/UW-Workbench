@@ -13,6 +13,7 @@ const { options } = ts.parseJsonConfigFileContent(config, ts.sys, folder);
 const program = ts.createProgram([path.resolve(process.argv[2])], options);
 const checker = program.getTypeChecker();
 const client = program.getSourceFiles().find((f) => f.fileName.endsWith("/lib/api/client.ts"));
+if (!client) throw new Error("lib/api/client.ts, which every call goes through, is not there. If it moved, change this script.");
 
 const found = [];
 /** Notes a difference: the place's name, where the web app writes it, and the API's class. */
@@ -35,7 +36,7 @@ function published(s) {
     const { empty, kinds } = published(schema.components.schemas[id]);
     return { empty, kinds: kinds.map((k) => ({ id, ...k })) };
   }
-  const choices = (s.anyOf ?? s.oneOf ?? s.allOf ?? []).map(published);
+  const choices = (s.anyOf ?? s.oneOf ?? []).map(published);
   const kinds = choices.flatMap((c) => c.kinds);
   if (s.properties) {
     const fields = Object.entries(s.properties).map(([name, p]) => [name, { inside: () => published(p) }]);
@@ -50,7 +51,7 @@ function published(s) {
 
 /** What a type of the web app's says, as the compiler reads it. */
 function written(type) {
-  const { Any, Intersection, Null, Object: Shape, Unknown } = ts.TypeFlags;
+  const { Intersection, Null, Object: Shape, Unknown } = ts.TypeFlags;
   const choices = type.isUnion() ? type.types : [type];
   const kinds = choices.filter((t) => t.flags & (Shape | Intersection)).map((t) => {
     const item = checker.getIndexTypeOfType(t, ts.IndexKind.Number);
@@ -62,7 +63,7 @@ function written(type) {
     const fields = new Map(own.map((p) => [p.name, field(p)]));
     return { form: ".", id: t.id, symbol: t.aliasSymbol ?? t.symbol, fields };
   });
-  return { empty: choices.some((t) => t.flags & (Any | Unknown | Null)), kinds };
+  return { empty: choices.some((t) => t.flags & (Unknown | Null)), kinds };
 }
 
 /** Whether a side names a field, here or inside its lists and maps. */
@@ -107,7 +108,7 @@ function compareFields(shapes, { id: server, fields }, at, apiSends) {
 const routes = new Map();
 for (const [url, methods] of Object.entries(schema.paths))
   for (const [method, route] of Object.entries(methods))
-    routes.set(`${method.toUpperCase()} ${url.replace(/^\/api/, "").replace(/\{[^}]+\}/g, "{}")}`, route);
+    routes.set(`${method.toUpperCase()} ${url.replace(/\{[^}]+\}/g, "{}")}`, route);
 
 /** The functions of client.ts that make a call, each with the method it sends unless told. */
 const METHOD = { request: "GET", download: "GET", post: "POST", postReading: "POST" };
@@ -139,18 +140,20 @@ function address(e, queries) {
   return url;
 }
 
-/** The names of the filters given to `queryString`. None when the query is written otherwise. */
+/** The names of the filters given to `queryString`. None when the query is written otherwise, or
+ * holds a `...free` that names nothing. */
 function filters(query) {
   if (!ts.isCallExpression(query) || query.expression.getText() !== "queryString") return [];
-  const { kinds } = written(checker.getTypeAtLocation(query.arguments[0]));
-  return kinds.flatMap((k) => [...(k.fields?.keys() ?? [])]);
+  const [given] = query.arguments;
+  if (given.properties?.some((p) => p.expression && !names(written(checker.getTypeAtLocation(p.expression))))) return [];
+  return written(checker.getTypeAtLocation(given)).kinds.flatMap((k) => [...(k.fields?.keys() ?? [])]);
 }
 
 /** The names a form is filled with, in the arrow function that sends it. */
 function filled(call, form) {
   const fields = new Map();
   (function visit(node) {
-    if (ts.isCallExpression(node) && node.expression.getText() === `${form?.getText()}.append`)
+    if (ts.isCallExpression(node) && node.expression.getText().startsWith(`${form?.getText()}.`))
       fields.set(plainText(node.arguments[0]), { node });
     ts.forEachChild(node, visit);
   })(ts.findAncestor(call, ts.isArrowFunction) ?? call);
@@ -177,7 +180,7 @@ function read(call, helper) {
   const url = address(to, queries);
   if (url.includes("?")) throw new Unreadable(); // filters go through `queryString`
   const at = { name: `${method} ${url}`, node: call };
-  const route = routes.get(at.name);
+  const route = routes.get(`${method} /api${url}`);
   if (!route) return report("no such address", at);
 
   const taken = (route.parameters ?? []).filter((p) => p.in === "query").map((p) => p.name);
@@ -206,6 +209,7 @@ function read(call, helper) {
 /** The function a name stands for, when it is one that can reach the API. */
 function reaches(name) {
   let symbol = checker.getSymbolAtLocation(name);
+  if (ts.isShorthandPropertyAssignment(name.parent)) symbol = checker.getShorthandAssignmentValueSymbol(name.parent);
   if (symbol?.flags & ts.SymbolFlags.Alias) symbol = checker.getAliasedSymbol(symbol);
   const file = symbol?.valueDeclaration?.getSourceFile();
   const known = file === client ? CLIENT : file?.isDeclarationFile ? BROWSER : [];
@@ -215,7 +219,7 @@ function reaches(name) {
 /** Reads the call that such a name makes, or reports that it cannot be read. */
 function follow(name, helper) {
   const call = name.parent;
-  if (ts.isImportOrExportSpecifier(call) || ts.isFunctionDeclaration(call)) return;
+  if (ts.isImportOrExportSpecifier(call)) return;
   // The functions of client.ts hand on the address they are given.
   const within = name.getSourceFile() === client && ts.findAncestor(name, ts.isFunctionDeclaration);
   if (within && CLIENT.includes(within.name.text)) return;
@@ -232,7 +236,7 @@ function follow(name, helper) {
 }
 
 for (const file of program.getSourceFiles())
-  if (!file.isDeclarationFile && !file.fileName.includes("node_modules"))
+  if (!file.isDeclarationFile)
     (function visit(node) {
       const helper = ts.isIdentifier(node) && reaches(node);
       if (helper) follow(node, helper);
