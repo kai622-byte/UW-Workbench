@@ -143,3 +143,69 @@ export async function plantedClaimFile(page: Page): Promise<{ id: string; insure
   }
   throw new Error("no open submission carries the planted claim");
 }
+
+/**
+ * Setup: a file of the test's own in review, for general liability and `more`, so the test
+ * neither depends on what the day's sample data holds nor takes a file another test needs.
+ * An outside product delivers it (as in ingestion.spec.ts, through the API), the listeners
+ * clear and triage it, and a person who can assign moves it on. Nobody is assigned, so no
+ * follow-up to a broker comes of it. Returns its id.
+ */
+export async function fileInReview(page: Page, ...more: ("excess" | "property")[]): Promise<string> {
+  const post = async (path: string, headers: Record<string, string>, data: unknown) => {
+    const response = await page.request.post(path, { headers, data });
+    expect(response.ok(), await response.text()).toBeTruthy();
+    return response.json();
+  };
+  const stamp = `${Date.now()}`;
+  const product = "Browser test ingestor";
+  const admin = await sessionOf(page, "Rowan Castellane");
+  const { key } = await post("/api/ingestion/senders", admin, { name: `Browser test ${stamp}`, product });
+  const brokers = (await (await page.request.get("/api/ingestion/brokers", { headers: admin })).json()) as {
+    email_domain: string | null;
+  }[];
+  const domain = brokers.find((b) => b.email_domain)!.email_domain;
+
+  const day = (ahead: number) => new Date(Date.now() + ahead * 86_400_000).toISOString().slice(0, 10);
+  const effective = day(40);
+  const fiveYearsBefore = new Date(effective);
+  fiveYearsBefore.setUTCFullYear(fiveYearsBefore.getUTCFullYear() - 5);
+  const address = { street: `${stamp.slice(-4)} Larkmoor Way`, city: "Columbus", state: "OH", postal_code: "43215" };
+  // Two exposure rows and two claims, so that removing or excluding one leaves another; a
+  // founding year, or that key figure reads "unknown"; and a loss run over the five policy
+  // years, or no year of the loss tables draws a figure.
+  const records: Record<string, Record<string, unknown>> = {
+    insured: { legal_name: `Larkmoor Dining ${stamp} LLC`, tax_id: `00-${stamp.slice(-7)}`, ...address, sic_code: "7642", year_established: 2004, annual_revenue: "2500000" },
+    submission: { effective_date: effective, lines: ["general_liability", ...more] },
+    "coverage.general_liability": { governing_state: "OH", each_occurrence: "1000000", general_aggregate: "2000000" },
+    "exposures[0]": { line: "general_liability", state: "OH", measure: "sales", amount: "2500000" },
+    "exposures[1]": { line: "general_liability", state: "OH", measure: "payroll", amount: "800000" },
+    // Neither claim number holds the other: a test picks a claim's row by its number.
+    "claims[0]": { claim_number: `BT-${stamp}-A`, line: "general_liability", status: "closed", date_of_loss: day(-500), paid: "12000", reserved: "0" },
+    "claims[1]": { claim_number: `BT-${stamp}-B`, line: "general_liability", status: "closed", date_of_loss: day(-100), paid: "1500", reserved: "0" },
+    "loss_periods[0]": { line: "general_liability", period_start: fiveYearsBefore.toISOString().slice(0, 10), period_end: effective, valuation_date: day(0) },
+  };
+  if (more.includes("excess")) records["coverage.excess"] = { governing_state: "OH", limit: "5000000" };
+  if (more.includes("property")) {
+    records["coverage.property"] = { governing_state: "OH", deductible: "10000" };
+    records["buildings[0]"] = { location_number: 1, building_number: 1, ...address, building_value: "1500000" };
+  }
+  const values = Object.entries(records).flatMap(([record, fields]) =>
+    Object.entries(fields).map(([field, value]) => ({ path: `${record}.${field}`, value })),
+  );
+  const { submission_id: id } = await post(
+    "/api/ingestion/deliveries",
+    { "X-Workbench-Sender-Key": key },
+    { external_id: `browser-${stamp}`, product, broker: { name: "New Producer", email: `new.producer@${domain}` }, values },
+  );
+
+  const manager = await sessionOf(page, "Constance Achterberg");
+  let version = 0;
+  await expect(async () => {
+    const file = await (await page.request.get(`/api/submissions/${id}`, { headers: manager })).json();
+    expect(file.stage).toBe("triaged");
+    version = file.version;
+  }).toPass({ timeout: 60_000 });
+  await post(`/api/submissions/${id}/triage/move-to-review`, { ...manager, "X-Submission-Version": String(version) }, {});
+  return id;
+}
