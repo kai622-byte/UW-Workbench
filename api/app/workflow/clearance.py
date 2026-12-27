@@ -201,6 +201,46 @@ def _resolve(
     finding.resolved_at = datetime.now(UTC)
 
 
+def resolution_refusal(
+    db: Session,
+    submission: Submission,
+    finding: ClearanceFinding,
+    resolution: ClearanceResolution,
+    other: Submission | None,
+) -> str | None:
+    """Why the flag cannot be answered this way as the other submission stands, or None.
+    Only reads. Its words name the other submission: refuse one the person may not open
+    before asking. A decision asks with it locked and read again."""
+    # The incumbent keeps the account against its own bound policy (contract A-C2):
+    # "the other proceeds" stands although that policy has ended.
+    incumbent_is_other = finding.basis.get("incumbent") == "other"
+    if (
+        resolution == ClearanceResolution.THE_OTHER_PROCEEDS
+        and other is not None
+        and other.stage in ENDED_STAGES
+        and not incumbent_is_other
+    ):
+        return (
+            f"{other.reference} has ended ({other.stage.value.replace('_', ' ')}):"
+            " carry on, or let this one proceed"
+        )
+    if resolution == ClearanceResolution.THIS_ONE_PROCEEDS:
+        if other is None:
+            return "The other submission no longer exists"
+        if other.stage == Stage.READY_FOR_RATING:
+            return (
+                f"{other.reference} is already ready for rating: carry on, or let the other proceed"
+            )
+    # Displacing the incumbent's or the cleared broker needs an effective broker of record
+    # letter (whole-path 10.3, B1).
+    from app import clock
+    from app.clearance import letters
+
+    return letters.waits_for(
+        db, submission, finding, resolution, other, clock.today(db, submission.organisation_id)
+    )
+
+
 def resolve_clearance(
     db: Session,
     submission: Submission,
@@ -236,36 +276,9 @@ def resolve_clearance(
         # Checked as it stands now, under a lock: it may have moved on since the flag.
         db.execute(select(Submission.id).where(Submission.id == other.id).with_for_update())
         db.refresh(other)
-    # The incumbent keeps the account against its own bound policy (contract A-C2):
-    # "the other proceeds" stands although that policy has ended.
-    incumbent_is_other = finding.basis.get("incumbent") == "other"
-    if (
-        resolution == ClearanceResolution.THE_OTHER_PROCEEDS
-        and other is not None
-        and other.stage in ENDED_STAGES
-        and not incumbent_is_other
-    ):
-        raise Refused(
-            f"{other.reference} has ended ({other.stage.value.replace('_', ' ')}):"
-            " carry on, or let this one proceed"
-        )
-    if resolution == ClearanceResolution.THIS_ONE_PROCEEDS:
-        if other is None:
-            raise Refused("The other submission no longer exists")
-        if other.stage == Stage.READY_FOR_RATING:
-            raise Refused(
-                f"{other.reference} is already ready for rating: carry on, or let the other proceed"
-            )
-    # Displacing the incumbent's or the cleared broker needs an effective broker of record
-    # letter (whole-path 10.3, B1).
-    from app import clock
-    from app.clearance import letters
-
-    waiting = letters.waits_for(
-        db, submission, finding, resolution, other, clock.today(db, submission.organisation_id)
-    )
-    if waiting is not None:
-        raise Refused(waiting)
+    refusal = resolution_refusal(db, submission, finding, resolution, other)
+    if refusal is not None:
+        raise Refused(refusal)
 
     label = wording.RESOLUTION_LABELS[resolution]
     _resolve(finding, resolution, reason, user)
