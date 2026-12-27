@@ -223,6 +223,8 @@ def test_each_scheduler_picks_its_threads(monkeypatch: pytest.MonkeyPatch) -> No
         (jobs, "process_in_new_session"),
         (jobs, "reread_in_new_session"),
         (guide_upload, "draft_in_new_session"),
+        (guide_upload, "ask_in_new_session"),
+        (guide_upload, "reply_in_new_session"),
         (assistant, "reply_in_new_session"),
         (replay, "run_in_new_session"),
     ]:
@@ -232,10 +234,12 @@ def test_each_scheduler_picks_its_threads(monkeypatch: pytest.MonkeyPatch) -> No
     jobs.Scheduler(tasks).email(some)
     jobs.Scheduler(tasks).document(some)
     guide_upload.Scheduler(tasks).draft(some)
+    guide_upload.Scheduler(tasks).ask(some)
+    guide_upload.Scheduler(tasks).reply(some, some)
     assistant.Scheduler(tasks).reply(some, some)
     replay.Scheduler(tasks).replay(some)
     asyncio.run(tasks())
-    assert asked == ["intake", "intake", "other", "other", "other"]
+    assert asked == ["intake", "intake", *["other"] * 5]
 
 
 def test_the_health_check_reads_the_database_one_call_at_a_time(
