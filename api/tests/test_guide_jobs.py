@@ -15,10 +15,11 @@ from app import llm
 from app.guide import chat, drafting, upload
 from app.models import ActivityEvent, ConfigMessage
 from fastapi.testclient import TestClient
-from sqlalchemy import func, select
+from sqlalchemy import event, func, select
 from sqlalchemy.orm import Session
 from uw_evals.drafting import DraftingAnswerKey
-from uw_synth.inputs import APPETITE_GUIDE
+from uw_evals.playbook import PlaybookAnswerKey
+from uw_synth.inputs import APPETITE_GUIDE, PLAYBOOK
 
 SignIn = Callable[[str], dict[str, str]]
 
@@ -71,19 +72,26 @@ def model(monkeypatch: pytest.MonkeyPatch) -> DraftingAnswerKey:
     return made
 
 
-@pytest.fixture(params=["with its work half stored", "at the save"])
+@pytest.fixture(params=["with its work half stored", "during a flush", "at the save"])
 def break_once(
     request: pytest.FixtureRequest, jobs: Jobs, monkeypatch: pytest.MonkeyPatch
 ) -> Callable[[Any, str], None]:
-    """Break the next job that calls `name` of `module`: right after that call, or when the
-    job saves."""
+    """Break the next job that calls `name` of `module`: right after that call, while the call
+    writes its first rows, or when the job saves. A failed write is the hardest on the job:
+    until the work is undone, its session can read nothing, not even the version's id."""
+
+    def refuse(*_: Any) -> None:
+        raise RuntimeError("it broke")
 
     def install(module: Any, name: str) -> None:
         real = getattr(module, name)
 
-        def once(*args: Any, **more: Any) -> Any:
+        def once(db: Session, *args: Any, **more: Any) -> Any:
             monkeypatch.setattr(module, name, real)
-            done = real(*args, **more)
+            if request.param == "during a flush":
+                event.listen(db, "after_flush_postexec", refuse, once=True)
+                return real(db, *args, **more)
+            done = real(db, *args, **more)
             if request.param == "at the save":
                 jobs.failing_saves = 1
                 return done
@@ -97,10 +105,11 @@ def break_once(
 class Draft:
     """One uploaded guide, as its owner works on it through the API."""
 
-    def __init__(self, client: TestClient, headers: dict[str, str], db: Session) -> None:
+    def __init__(self, client: TestClient, headers: dict[str, str], db: Session, kind: str) -> None:
         self._client, self._headers, self._db = client, headers, db
-        file = {"file": ("appetite-guide.xlsx", APPETITE_GUIDE.read_bytes())}
-        answer = self._send("POST", "/api/guide/upload", files=file)
+        path = PLAYBOOK if kind == "playbook" else APPETITE_GUIDE
+        file = {"file": (path.name, path.read_bytes())}
+        answer = self._send("POST", f"/api/guide/upload?kind={kind}", files=file)
         self.id = uuid.UUID(answer["version_id"])
 
     def _send(self, method: str, url: str, **more: Any) -> dict[str, Any]:
@@ -132,8 +141,8 @@ class Draft:
 
 
 @pytest.fixture
-def upload_guide(client: TestClient, sign_in: SignIn, db: Session) -> Callable[[], Draft]:
-    return lambda: Draft(client, sign_in("margarethe"), db)
+def upload_guide(client: TestClient, sign_in: SignIn, db: Session) -> Callable[..., Draft]:
+    return lambda kind="appetite_rules": Draft(client, sign_in("margarethe"), db, kind)
 
 
 def _logged(caplog: pytest.LogCaptureFixture) -> list[tuple[str, str, str]]:
@@ -166,12 +175,12 @@ def test_drafting_that_breaks_leaves_a_note_and_no_rule(
     upload.ask_in_new_session(draft.id)
     assert model.calls == ["guide.draft"]
 
-    draft.post("draft")  # drafted again
+    draft.post("draft")
     state, _, rules = draft.drafted()
     assert (state, rules) == ("drafted", RULES)
     assert draft.chat() == ("idle", None, None, QUESTIONS)
     assert model.calls == ["guide.draft", "guide.draft", "guide.ask"]
-    assert (jobs.most, jobs.open) == (1, 0)  # one session at a time, closed at the end
+    assert (jobs.most, jobs.open) == (1, 0)
 
 
 def test_asking_that_breaks_leaves_a_note_and_the_drafted_rules(
@@ -181,7 +190,7 @@ def test_asking_that_breaks_leaves_a_note_and_the_drafted_rules(
     break_once: Callable[[Any, str], None],
     caplog: pytest.LogCaptureFixture,
 ) -> None:
-    break_once(chat, "_add")  # after the first question
+    break_once(chat, "_add")  # at the first question
     draft = upload_guide()
     state, _, rules = draft.drafted()
     assert (state, rules) == ("drafted", RULES)  # saved before the assistant was asked
@@ -193,9 +202,26 @@ def test_asking_that_breaks_leaves_a_note_and_the_drafted_rules(
         ("ERROR", f"asking failed for version {draft.id}", "RuntimeError('it broke')")
     ]
 
-    draft.post("ask")  # asked again
+    draft.post("ask")
     assert draft.chat() == ("idle", None, None, QUESTIONS)
     assert (jobs.most, jobs.open) == (1, 0)
+
+
+def test_a_playbook_without_questions_does_not_wait_for_the_assistant(
+    upload_guide: Callable[..., Draft],
+    jobs: Jobs,
+    db: Session,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """With no question to store, only the saved entry says that the assistant is done."""
+    monkeypatch.setattr(llm, "get_client", PlaybookAnswerKey)
+    draft = upload_guide("playbook")
+    assert jobs.open == 0
+    asked = select(ActivityEvent).where(
+        ActivityEvent.subject_id == draft.id, ActivityEvent.action == "guide.asked"
+    )
+    assert [e.details["questions"] for e in db.scalars(asked)] == [0]
+    assert draft.chat() == ("idle", None, None, 0)
 
 
 def test_a_reply_that_breaks_leaves_a_note_and_nothing_it_proposed(
@@ -220,7 +246,7 @@ def test_a_reply_that_breaks_leaves_a_note_and_nothing_it_proposed(
         ("ERROR", f"replying failed for version {draft.id}", "RuntimeError('it broke')")
     ]
 
-    draft.post("messages", body="Flag restaurants with liquor")  # written again
+    draft.post("messages", body="Flag restaurants with liquor")
     assert draft.chat() == ("idle", None, None, QUESTIONS + 3)
     assert draft.drafted()[2] == RULES + 1
     assert (jobs.most, jobs.open) == (1, 0)
