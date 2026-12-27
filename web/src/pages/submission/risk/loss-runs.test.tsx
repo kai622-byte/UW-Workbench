@@ -36,6 +36,35 @@ let requests: URL[];
 /** How long the API takes to answer for the losses, in milliseconds. */
 let answerAfter: number;
 let claims: Claim[];
+/** The summary's `stale_since`: set once a claim's own POST has succeeded. */
+let changedSince: string | null;
+/** How each request for the summary was made: GET reads it, POST asks for a new one. */
+let summaryMethods: string[];
+
+/** A written summary whose one sentence cites a loss. */
+const sentence = "One fall claim is on the loss runs.";
+const writtenSummary = (staleSince: string | null): SummaryView => ({
+  model_configured: true,
+  requested_by: null,
+  my_feedback: null,
+  earlier: 0,
+  summary: {
+    id: "sum1",
+    model: "claude-opus-5-5",
+    prompt_version: "summary-1",
+    written_at: "2026-11-17T09:14:00Z",
+    stale_since: staleSince,
+    sections: {
+      opening: [{ text: sentence, cites: ["C1"] }],
+      lines: [],
+      missing: [],
+      sources: { C1: { kind: "claim", label: "Claim GL-1", text: "Slip and fall", ref: { loss_id: "c1" } } },
+      dropped: 0,
+      dropped_reasons: [],
+      limited: true,
+    },
+  },
+});
 
 const exposure = {
   effective_date: "2027-01-01",
@@ -53,18 +82,25 @@ beforeEach(() => {
   requests = [];
   answerAfter = 0;
   claims = [];
+  changedSince = null;
+  summaryMethods = [];
   session.set("test-token");
   vi.stubGlobal(
     "fetch",
-    vi.fn(async (input: RequestInfo | URL) => {
+    vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
       const url = new URL(String(input), "http://localhost");
       requests.push(url);
       if (url.pathname === "/api/views") return new Response(JSON.stringify(views), { status: 200 });
       if (url.pathname === "/api/submissions/s1/exposure") return new Response(JSON.stringify(exposure), { status: 200 });
       if (url.pathname === "/api/me") return new Response(JSON.stringify({ permissions: [] }), { status: 200 });
       if (url.pathname === "/api/submissions/s1/summary") {
-        const summary: SummaryView = { model_configured: true, summary: null, requested_by: null, my_feedback: null, earlier: 0 };
-        return new Response(JSON.stringify(summary), { status: 200 });
+        summaryMethods.push(init?.method ?? "GET");
+        return new Response(JSON.stringify(writtenSummary(changedSince)), { status: 200 });
+      }
+      // Leaving out, putting back and adding a claim. Nothing has changed until it answers.
+      if (init?.method === "POST" && /^\/api\/submissions\/s1\/claims(\/c1\/exclude)?$/.test(url.pathname)) {
+        await new Promise((resolve) => setTimeout(resolve, 20));
+        changedSince = "2026-11-17T10:00:00Z";
       }
       if (url.pathname === "/api/submissions/s1/rows/exposures") {
         return new Response(JSON.stringify({ kind: "exposures", id: "e1", removed_at: null, removed_reason: null }), {
@@ -338,8 +374,6 @@ describe("LossRunsPanel and the summary", () => {
     excluded_at: null,
     proposed: [],
   };
-  const summaryRequests = () => requests.filter((url) => url.pathname === "/api/submissions/s1/summary");
-
   it.each([
     ["left out", false, "Exclude", /Exclude claim GL-1/],
     ["put back", true, "Include", /Include claim GL-1/],
@@ -356,8 +390,9 @@ describe("LossRunsPanel and the summary", () => {
         <Card submission={submission} can={can} onChanged={() => {}} />
       </AuthProvider>,
     );
-    await screen.findByText("No summary has been written yet.");
-    expect(summaryRequests()).toHaveLength(1);
+    const outOfDate = /A value it cites has changed since it was written/;
+    await screen.findByText(sentence);
+    expect(screen.queryByText(outOfDate)).toBeNull();
 
     await user.click(await screen.findByRole("button", { name: button }));
     const dialog = screen.getByRole("form", { name: form });
@@ -369,6 +404,8 @@ describe("LossRunsPanel and the summary", () => {
       await user.click(within(dialog).getByRole("button", { name: button }));
     }
 
-    await waitFor(() => expect(summaryRequests()).toHaveLength(2));
+    expect(await screen.findByText(outOfDate)).toBeInTheDocument();
+    expect(within(screen.getByRole("region", { name: "Written by AI" })).getByText(sentence)).toBeInTheDocument();
+    expect(summaryMethods).toEqual(["GET", "GET"]);
   });
 });
