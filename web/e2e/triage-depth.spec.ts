@@ -1,4 +1,4 @@
-import { expect, test } from "@playwright/test";
+import { expect, test, type Locator } from "@playwright/test";
 
 import { assignTo, everyonesQueue, fileId, sessionOf, signIn, topic } from "./helpers";
 
@@ -24,23 +24,23 @@ test("an assignment rule assigned a triaged submission, and the file says which"
   // Assigned to is hidden at first: show every column to find her rows by name.
   // The rules assign what triage scored: her rule-assigned files wait in To work.
   await page.goto(everyonesQueue("tab=to_work&hide=none"));
-  const links = page.getByRole("row").filter({ hasText: "Priya Venkataraman" }).getByRole("link");
-  await expect(links.first()).toBeVisible();
+  const rows = page.getByRole("row").filter({ hasText: "Priya Venkataraman" });
+  await expect(rows.first()).toBeVisible();
   // A person may have given her a file too: open the first a rule gave her.
   const headers = await sessionOf(page, "Constance Achterberg");
-  let ruled: string | null = null;
-  for (const link of await links.all()) {
-    const href = await link.getAttribute("href");
-    const id = href?.match(/^\/submissions\/([^/?]+)/)?.[1];
+  let ruled: Locator | null = null;
+  for (const row of await rows.all()) {
+    const link = row.getByRole("link").first();
+    const id = (await link.getAttribute("href"))?.match(/^\/submissions\/([^/?]+)/)?.[1];
     if (!id) continue;
     const triage = (await (await page.request.get(`/api/submissions/${id}/triage`, { headers })).json()) as { assigned_by: unknown };
     if (triage.assigned_by) {
-      ruled = href;
+      ruled = link;
       break;
     }
   }
   expect(ruled, "a file in To work that an assignment rule gave her").toBeTruthy();
-  await page.goto(ruled!);
+  await ruled!.click();
   await topic(page, "Triage").click();
   await page.getByText("Versions and assignment").click();
   await expect(

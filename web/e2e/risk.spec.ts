@@ -1,6 +1,6 @@
 import { expect, test } from "@playwright/test";
 
-import { everyonesQueue, fileInReview, openTopic, signIn } from "./helpers";
+import { everyonesQueue, fileInReview, openTopic, signIn, topic } from "./helpers";
 
 /*
  * Risk analysis on the seeded book: the seed's triage step moved part of
@@ -16,7 +16,8 @@ test("the Loss runs topic shows each line's policy years and the claims, and a c
   await signIn(page, "Priya Venkataraman");
   await page.goto(`/submissions/${await fileInReview(page, "excess")}`);
   await expect(page.getByRole("heading", { level: 1 })).toBeVisible();
-  await openTopic(page, "Loss runs");
+  // Listed with no "More topics" to open first: in review it is at hand.
+  await topic(page, "Loss runs").click();
   const region = page.getByRole("region", { name: "Loss runs" });
   await expect(region.getByRole("table", { name: /losses by policy year$/ }).first()).toBeVisible();
   await region.getByRole("button", { name: "As reported: undeveloped, untrended" }).click();

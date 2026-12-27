@@ -170,25 +170,30 @@ export async function fileInReview(page: Page, ...more: ("excess" | "property")[
   const effective = day(40);
   const fiveYearsBefore = new Date(effective);
   fiveYearsBefore.setUTCFullYear(fiveYearsBefore.getUTCFullYear() - 5);
-  const address = { street: `${stamp.slice(-4)} Larkmoor Way`, city: "Columbus", state: "OH", postal_code: "43215" };
+  const address = { street: `${stamp} Larkmoor Way`, city: "Columbus", state: "OH", postal_code: "43215" };
   // Two exposure rows and two claims, so that removing or excluding one leaves another; a
   // founding year, or that key figure reads "unknown"; and a loss run over the five policy
-  // years, or no year of the loss tables draws a figure.
+  // years, or no year of the loss tables draws a figure. Every limit and value is given: with
+  // one unknown the overview opens its limits and draws no button for the test to click. No
+  // amount a check reads is matched by another or by a total, so showing the wrong one fails.
   const records: Record<string, Record<string, unknown>> = {
     insured: { legal_name: `Larkmoor Dining ${stamp} LLC`, tax_id: `00-${stamp.slice(-7)}`, ...address, sic_code: "7642", year_established: 2004, annual_revenue: "2500000" },
     submission: { effective_date: effective, lines: ["general_liability", ...more] },
     "coverage.general_liability": { governing_state: "OH", each_occurrence: "1000000", general_aggregate: "2000000" },
-    "exposures[0]": { line: "general_liability", state: "OH", measure: "sales", amount: "2500000" },
+    "exposures[0]": { line: "general_liability", state: "OH", measure: "sales", amount: "1900000" },
     "exposures[1]": { line: "general_liability", state: "OH", measure: "payroll", amount: "800000" },
     // Neither claim number holds the other: a test picks a claim's row by its number.
     "claims[0]": { claim_number: `BT-${stamp}-A`, line: "general_liability", status: "closed", date_of_loss: day(-500), paid: "12000", reserved: "0" },
     "claims[1]": { claim_number: `BT-${stamp}-B`, line: "general_liability", status: "closed", date_of_loss: day(-100), paid: "1500", reserved: "0" },
     "loss_periods[0]": { line: "general_liability", period_start: fiveYearsBefore.toISOString().slice(0, 10), period_end: effective, valuation_date: day(0) },
   };
-  if (more.includes("excess")) records["coverage.excess"] = { governing_state: "OH", limit: "5000000" };
+  if (more.includes("excess")) {
+    records["coverage.excess"] = { governing_state: "OH", limit: "5000000" };
+    records["underlying[0]"] = { line: "employers_liability", limit_each: "500000", limit_aggregate: "700000" };
+  }
   if (more.includes("property")) {
     records["coverage.property"] = { governing_state: "OH", deductible: "10000" };
-    records["buildings[0]"] = { location_number: 1, building_number: 1, ...address, building_value: "1500000" };
+    records["buildings[0]"] = { location_number: 1, building_number: 1, ...address, building_value: "1500000", contents_value: "400000", business_income_value: "200000" };
   }
   const values = Object.entries(records).flatMap(([record, fields]) =>
     Object.entries(fields).map(([field, value]) => ({ path: `${record}.${field}`, value })),

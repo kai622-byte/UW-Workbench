@@ -13,9 +13,9 @@ test("adjust the endorsements, hand off, record quoted then bound", async ({ pag
   await signIn(page, "Priya Venkataraman");
   // Its own file: handing one off takes it from every test that looks for a file in review.
   const id = await fileInReview(page);
-  await assignTo(page, id, "Priya Venkataraman");
   await page.goto(`/submissions/${id}`);
   await expect(page.getByRole("heading", { level: 1 })).toBeVisible();
+  await assignTo(page, id, "Priya Venkataraman");
 
   await topic(page, "Endorsements, hand-off").click();
   const panel = page.getByRole("region", { name: "Endorsements, hand-off" });

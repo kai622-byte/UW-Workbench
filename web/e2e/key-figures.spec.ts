@@ -42,7 +42,7 @@ test("the key figures stand after the score, each opening its topic with the sam
   const amountOf = async (key: string) =>
     (await figure(page, key).getByRole("link").first().innerText()).split("\n")[0]!.trim();
   const more = card.getByRole("button", { name: "Show limits and exposures" });
-  if (await more.isVisible()) await more.click();
+  await more.click();
   const asked = await amountOf("general_liability.asked_for");
   const [occurrence] = asked.split(" / ");
   await figure(page, "general_liability.asked_for").getByRole("link").first().click();
