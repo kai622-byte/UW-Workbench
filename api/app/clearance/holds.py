@@ -1,6 +1,6 @@
 """What holds the hand-off at clearance (whole-path 10.3, B2; depth contract DP6): one
-check, which the hand-off's workflow file calls as the hand-off's refusal. The hand-off is
-refused, saying why, while a possible sanctions match waits on a person (or the names are
+check, which the hand-off's workflow file asks before whose submission it is. The hand-off
+is refused, saying why, while a possible sanctions match waits on a person (or the names are
 not screened yet), and while the clearance has lapsed or been revoked: such a submission
 needs clearing again.
 """
@@ -11,7 +11,7 @@ from sqlalchemy.orm import object_session
 
 from app import clock
 from app.clearance import sanctions, window
-from app.models import Submission, User
+from app.models import Submission
 
 SANCTIONS = "A possible sanctions match waits on a person: decide it at clearance first"
 NOT_SCREENED = "Not through OFAC screening"
@@ -40,10 +40,3 @@ def reason(submission: Submission, *, fresh: bool = False) -> str | None:
 
 def hand_off_held(submission: Submission) -> bool:
     return reason(submission) is not None
-
-
-def refuse(submission: Submission, user: User) -> str | None:
-    """`Action.refuse` for the hand-off: the hold, before whose submission it is."""
-    from app.workflow.ownership import assigned_to_you
-
-    return reason(submission) or assigned_to_you(submission, user)
