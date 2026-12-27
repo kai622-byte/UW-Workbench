@@ -12,7 +12,8 @@ import { assignTo, fileInReview, fileStage, signIn, topic } from "./helpers";
 test("adjust the endorsements, hand off, record quoted then bound", async ({ page }) => {
   await signIn(page, "Priya Venkataraman");
   // Its own file: handing one off takes it from every test that looks for a file in review.
-  const id = await fileInReview(page);
+  // Two lines with different endorsements: what is added to the first is looked up there alone.
+  const id = await fileInReview(page, "property");
   await page.goto(`/submissions/${id}`);
   await expect(page.getByRole("heading", { level: 1 })).toBeVisible();
   await assignTo(page, id, "Priya Venkataraman");

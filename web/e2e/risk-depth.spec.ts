@@ -206,6 +206,9 @@ test("a draft for the broker is written from what is missing and copied; nothing
   await form.getByRole("button", { name: "Write the draft" }).click();
   // The new draft comes first, above any written before it.
   await expect(region.locator("[data-draft]")).toHaveCount(before + 1);
+  // A second one joins it: the topic shows every draft, not only the newest.
+  await form.getByRole("button", { name: "Write the draft" }).click();
+  await expect(region.locator("[data-draft]")).toHaveCount(before + 2);
   const draft = region.locator("[data-draft]").first();
   await expect(draft.getByText("Missing information")).toBeVisible();
   await expect(draft.getByText(/Thank you for the submission/)).toBeVisible();

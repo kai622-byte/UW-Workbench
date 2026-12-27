@@ -172,8 +172,8 @@ export async function fileInReview(page: Page, ...more: ("excess" | "property")[
   fiveYearsBefore.setUTCFullYear(fiveYearsBefore.getUTCFullYear() - 5);
   const address = { street: `${stamp} Larkmoor Way`, city: "Columbus", state: "OH", postal_code: "43215" };
   // Two exposure rows and two claims, so that removing or excluding one leaves another; a
-  // founding year, or that key figure reads "unknown"; and a loss run over the five policy
-  // years, or no year of the loss tables draws a figure. Every limit and value is given: with
+  // founding year, or that key figure reads "unknown"; and each line's loss run over the five
+  // policy years, or no year of its loss table draws a figure. Every limit and value is given: with
   // one unknown the overview opens its limits and draws no button for the test to click. No
   // amount a check reads is matched by another or by a total, so showing the wrong one fails.
   const records: Record<string, Record<string, unknown>> = {
@@ -185,8 +185,10 @@ export async function fileInReview(page: Page, ...more: ("excess" | "property")[
     // Neither claim number holds the other: a test picks a claim's row by its number.
     "claims[0]": { claim_number: `BT-${stamp}-A`, line: "general_liability", status: "closed", date_of_loss: day(-500), paid: "12000", reserved: "0" },
     "claims[1]": { claim_number: `BT-${stamp}-B`, line: "general_liability", status: "closed", date_of_loss: day(-100), paid: "1500", reserved: "0" },
-    "loss_periods[0]": { line: "general_liability", period_start: fiveYearsBefore.toISOString().slice(0, 10), period_end: effective, valuation_date: day(0) },
   };
+  for (const [i, line] of ["general_liability", ...more].entries()) {
+    records[`loss_periods[${i}]`] = { line, period_start: fiveYearsBefore.toISOString().slice(0, 10), period_end: effective, valuation_date: day(0) };
+  }
   if (more.includes("excess")) {
     records["coverage.excess"] = { governing_state: "OH", limit: "5000000" };
     records["underlying[0]"] = { line: "employers_liability", limit_each: "500000", limit_aggregate: "700000" };
