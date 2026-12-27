@@ -9,6 +9,10 @@ fails is logged and leaves an attention item on the submission; it undoes nothin
 `mode` decides how listeners run: "background" (the API: a worker thread after the
 response), "inline" (straight after the commit, in the caller's thread) or "off" (the
 seed, which runs each stage's step itself, and most tests).
+
+A program that ends by itself first waits until `unfinished` is empty, as `app.intake.poll`
+does: one listener's change asks for the next, and Python takes on no new background work
+once the main program is over.
 """
 
 from __future__ import annotations
@@ -16,7 +20,7 @@ from __future__ import annotations
 import logging
 import uuid
 from collections.abc import Callable, Iterator
-from concurrent.futures import ThreadPoolExecutor
+from concurrent.futures import Future, ThreadPoolExecutor
 from contextlib import contextmanager
 from dataclasses import dataclass
 from importlib import import_module
@@ -48,6 +52,11 @@ class Pending:
     submission_id: uuid.UUID
     organisation_id: uuid.UUID
     payload: Any
+
+
+# Queued or running in the background. What a listener asks for is in here before that
+# listener is out, so once this is empty nothing is still to come.
+unfinished: dict[Future[None], Pending] = {}
 
 
 def resolve(target: str) -> Callable[..., None]:
@@ -84,7 +93,9 @@ def _after_commit(session: Session) -> None:
         if mode == "inline":
             run(item)
         elif mode == "background":
-            _executor.submit(run, item)
+            future = _executor.submit(run, item)
+            unfinished[future] = item
+            future.add_done_callback(unfinished.pop)
 
 
 @event.listens_for(Session, "after_rollback")
@@ -112,7 +123,10 @@ def run(item: Pending) -> None:
             db.commit()
         except Exception as exc:
             log.exception("listener %s failed for submission %s", item.target, item.submission_id)
-            db.rollback()
+            # Not `rollback`, which a session refuses when the failure came just after its
+            # commit. Closing keeps what the undone work asked for, so that is dropped here.
+            db.close()
+            db.info.pop(_PENDING, None)
             # A failure is news to whoever has the file open: it raises the version.
             db.info[FOLLOW_UP] = False
             submission = db.get(Submission, item.submission_id)
