@@ -5,13 +5,23 @@ import type { ReactNode } from "react";
 import { MemoryRouter, useLocation } from "react-router";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
-import { session, type Claim, type ExposureView, type Losses, type SavedView, type SubmissionDetail } from "@/lib/api";
+import {
+  session,
+  type Claim,
+  type ExposureView,
+  type Losses,
+  type SavedView,
+  type SubmissionDetail,
+  type SummaryView,
+} from "@/lib/api";
+import { AuthProvider } from "@/lib/auth";
 import { UrlScope } from "@/lib/url-state";
 
 import { EXPOSURE_TOPIC } from "../exposure";
+import { SUMMARY_CARD } from "../summary";
 import { LossRunsPanel } from "./loss-runs";
 
-const submission = { id: "s1", reference: "SUB-2026-00001" } as SubmissionDetail;
+const submission = { id: "s1", reference: "SUB-2026-00001", lines: ["general_liability"] } as unknown as SubmissionDetail;
 
 const view = (id: string, name: string, state: Record<string, string>): SavedView => ({
   id,
@@ -51,6 +61,11 @@ beforeEach(() => {
       requests.push(url);
       if (url.pathname === "/api/views") return new Response(JSON.stringify(views), { status: 200 });
       if (url.pathname === "/api/submissions/s1/exposure") return new Response(JSON.stringify(exposure), { status: 200 });
+      if (url.pathname === "/api/me") return new Response(JSON.stringify({ permissions: [] }), { status: 200 });
+      if (url.pathname === "/api/submissions/s1/summary") {
+        const summary: SummaryView = { model_configured: true, summary: null, requested_by: null, my_feedback: null, earlier: 0 };
+        return new Response(JSON.stringify(summary), { status: 200 });
+      }
       if (url.pathname === "/api/submissions/s1/rows/exposures") {
         return new Response(JSON.stringify({ kind: "exposures", id: "e1", removed_at: null, removed_reason: null }), {
           status: 200,
@@ -296,5 +311,64 @@ describe("LossRunsPanel views", () => {
 
     await waitFor(() => expect(requests.some((url) => url.pathname === "/api/submissions/s1/rows/exposures")).toBe(true));
     await waitFor(() => expect(developedRequests().length).toBeGreaterThan(before));
+  });
+});
+
+describe("LossRunsPanel and the summary", () => {
+  const claim: Claim = {
+    id: "c1",
+    line: "general_liability",
+    policy_year: 2025,
+    policy_period_start: null,
+    policy_period_end: null,
+    carrier: null,
+    claim_number: "GL-1",
+    date_of_loss: "2025-03-01",
+    date_reported: null,
+    description: "Slip and fall",
+    paid: "1000.00",
+    reserved: "0.00",
+    incurred: "1000.00",
+    status: "closed",
+    valuation_date: null,
+    excluded: false,
+    excluded_reason: null,
+    source: { kind: "person", label: "A person", document_id: null, filename: null, page: null, quote: null, cell: null, anchors: [] },
+    excluded_by: null,
+    excluded_at: null,
+    proposed: [],
+  };
+  const summaryRequests = () => requests.filter((url) => url.pathname === "/api/submissions/s1/summary");
+
+  it.each([
+    ["left out", false, "Exclude", /Exclude claim GL-1/],
+    ["put back", true, "Include", /Include claim GL-1/],
+    ["added", false, "Add a claim", /Add a claim/],
+  ])("asks for the summary again after a claim is %s", async (_, excluded, button, form) => {
+    const user = userEvent.setup();
+    claims = [{ ...claim, excluded }];
+    const Card = SUMMARY_CARD.card;
+    const can = (action: string) => action === "exclude_claim" || action === "add_claim";
+    await renderPanel(
+      undefined,
+      can,
+      <AuthProvider>
+        <Card submission={submission} can={can} onChanged={() => {}} />
+      </AuthProvider>,
+    );
+    await screen.findByText("No summary has been written yet.");
+    expect(summaryRequests()).toHaveLength(1);
+
+    await user.click(await screen.findByRole("button", { name: button }));
+    const dialog = screen.getByRole("form", { name: form });
+    if (button === "Add a claim") {
+      await user.type(within(dialog).getByRole("textbox", { name: /Claim number/ }), "GL-2");
+      await user.click(within(dialog).getByRole("button", { name: "Add the claim" }));
+    } else {
+      await user.type(within(dialog).getByRole("textbox"), "Duplicate of another claim");
+      await user.click(within(dialog).getByRole("button", { name: button }));
+    }
+
+    await waitFor(() => expect(summaryRequests()).toHaveLength(2));
   });
 });
