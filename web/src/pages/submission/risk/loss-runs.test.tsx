@@ -5,13 +5,23 @@ import type { ReactNode } from "react";
 import { MemoryRouter, useLocation } from "react-router";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
-import { session, type Claim, type ExposureView, type Losses, type SavedView, type SubmissionDetail } from "@/lib/api";
+import {
+  session,
+  type Claim,
+  type ExposureView,
+  type Losses,
+  type SavedView,
+  type SubmissionDetail,
+  type SummaryView,
+} from "@/lib/api";
+import { AuthProvider } from "@/lib/auth";
 import { UrlScope } from "@/lib/url-state";
 
 import { EXPOSURE_TOPIC } from "../exposure";
+import { SUMMARY_CARD } from "../summary";
 import { LossRunsPanel } from "./loss-runs";
 
-const submission = { id: "s1", reference: "SUB-2026-00001" } as SubmissionDetail;
+const submission = { id: "s1", reference: "SUB-2026-00001", lines: ["general_liability"] } as unknown as SubmissionDetail;
 
 const view = (id: string, name: string, state: Record<string, string>): SavedView => ({
   id,
@@ -26,6 +36,35 @@ let requests: URL[];
 /** How long the API takes to answer for the losses, in milliseconds. */
 let answerAfter: number;
 let claims: Claim[];
+/** The summary's `stale_since`: set once a claim's own POST has succeeded. */
+let changedSince: string | null;
+/** How each request for the summary was made: GET reads it, POST asks for a new one. */
+let summaryMethods: string[];
+
+/** A written summary whose one sentence cites a loss. */
+const sentence = "One fall claim is on the loss runs.";
+const writtenSummary = (staleSince: string | null): SummaryView => ({
+  model_configured: true,
+  requested_by: null,
+  my_feedback: null,
+  earlier: 0,
+  summary: {
+    id: "sum1",
+    model: "claude-opus-5-5",
+    prompt_version: "summary-1",
+    written_at: "2026-11-17T09:14:00Z",
+    stale_since: staleSince,
+    sections: {
+      opening: [{ text: sentence, cites: ["C1"] }],
+      lines: [],
+      missing: [],
+      sources: { C1: { kind: "claim", label: "Claim GL-1", text: "Slip and fall", ref: { loss_id: "c1" } } },
+      dropped: 0,
+      dropped_reasons: [],
+      limited: true,
+    },
+  },
+});
 
 const exposure = {
   effective_date: "2027-01-01",
@@ -43,14 +82,26 @@ beforeEach(() => {
   requests = [];
   answerAfter = 0;
   claims = [];
+  changedSince = null;
+  summaryMethods = [];
   session.set("test-token");
   vi.stubGlobal(
     "fetch",
-    vi.fn(async (input: RequestInfo | URL) => {
+    vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
       const url = new URL(String(input), "http://localhost");
       requests.push(url);
       if (url.pathname === "/api/views") return new Response(JSON.stringify(views), { status: 200 });
       if (url.pathname === "/api/submissions/s1/exposure") return new Response(JSON.stringify(exposure), { status: 200 });
+      if (url.pathname === "/api/me") return new Response(JSON.stringify({ permissions: [] }), { status: 200 });
+      if (url.pathname === "/api/submissions/s1/summary") {
+        summaryMethods.push(init?.method ?? "GET");
+        return new Response(JSON.stringify(writtenSummary(changedSince)), { status: 200 });
+      }
+      // Leaving out, putting back and adding a claim. Nothing has changed until it answers.
+      if (init?.method === "POST" && /^\/api\/submissions\/s1\/claims(\/c1\/exclude)?$/.test(url.pathname)) {
+        await new Promise((resolve) => setTimeout(resolve, 20));
+        changedSince = "2026-11-17T10:00:00Z";
+      }
       if (url.pathname === "/api/submissions/s1/rows/exposures") {
         return new Response(JSON.stringify({ kind: "exposures", id: "e1", removed_at: null, removed_reason: null }), {
           status: 200,
@@ -296,5 +347,65 @@ describe("LossRunsPanel views", () => {
 
     await waitFor(() => expect(requests.some((url) => url.pathname === "/api/submissions/s1/rows/exposures")).toBe(true));
     await waitFor(() => expect(developedRequests().length).toBeGreaterThan(before));
+  });
+});
+
+describe("LossRunsPanel and the summary", () => {
+  const claim: Claim = {
+    id: "c1",
+    line: "general_liability",
+    policy_year: 2025,
+    policy_period_start: null,
+    policy_period_end: null,
+    carrier: null,
+    claim_number: "GL-1",
+    date_of_loss: "2025-03-01",
+    date_reported: null,
+    description: "Slip and fall",
+    paid: "1000.00",
+    reserved: "0.00",
+    incurred: "1000.00",
+    status: "closed",
+    valuation_date: null,
+    excluded: false,
+    excluded_reason: null,
+    source: { kind: "person", label: "A person", document_id: null, filename: null, page: null, quote: null, cell: null, anchors: [] },
+    excluded_by: null,
+    excluded_at: null,
+    proposed: [],
+  };
+  it.each([
+    ["left out", false, "Exclude", /Exclude claim GL-1/],
+    ["put back", true, "Include", /Include claim GL-1/],
+    ["added", false, "Add a claim", /Add a claim/],
+  ])("asks for the summary again after a claim is %s", async (_, excluded, button, form) => {
+    const user = userEvent.setup();
+    claims = [{ ...claim, excluded }];
+    const Card = SUMMARY_CARD.card;
+    const can = (action: string) => action === "exclude_claim" || action === "add_claim";
+    await renderPanel(
+      undefined,
+      can,
+      <AuthProvider>
+        <Card submission={submission} can={can} onChanged={() => {}} />
+      </AuthProvider>,
+    );
+    const outOfDate = /A value it cites has changed since it was written/;
+    await screen.findByText(sentence);
+    expect(screen.queryByText(outOfDate)).toBeNull();
+
+    await user.click(await screen.findByRole("button", { name: button }));
+    const dialog = screen.getByRole("form", { name: form });
+    if (button === "Add a claim") {
+      await user.type(within(dialog).getByRole("textbox", { name: /Claim number/ }), "GL-2");
+      await user.click(within(dialog).getByRole("button", { name: "Add the claim" }));
+    } else {
+      await user.type(within(dialog).getByRole("textbox"), "Duplicate of another claim");
+      await user.click(within(dialog).getByRole("button", { name: button }));
+    }
+
+    expect(await screen.findByText(outOfDate)).toBeInTheDocument();
+    expect(within(screen.getByRole("region", { name: "Written by AI" })).getByText(sentence)).toBeInTheDocument();
+    expect(summaryMethods).toEqual(["GET", "GET"]);
   });
 });

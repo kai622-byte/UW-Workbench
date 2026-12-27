@@ -12,6 +12,7 @@ import type { ReactNode } from "react";
 import { BarChart, ShareBar, slotOf, Swatch, type ChartSlot } from "@/components/ui/chart";
 import { Notice, Working } from "@/components/ui/marks";
 import { NativeSelect } from "@/components/ui/native-select";
+import { Unknown } from "@/components/ui/states";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import {
   api,
@@ -148,7 +149,9 @@ function InsuredFigures({
   );
 }
 
-function show(e: PortfolioExposures, value: string): string {
+/** A total, or "unknown" when the API gives none. */
+function show(e: PortfolioExposures, value: string | null): ReactNode {
+  if (value === null) return <Unknown />;
   return e.money ? formatMoney(value) : formatNumber(value);
 }
 
@@ -165,7 +168,7 @@ function Summary({ e, bar }: { e: PortfolioExposures; bar: PortfolioQuery }) {
         <>
           <CountLink bar={bar} queue={e.lacking_queue} count={lacking} label={`lacking ${e.label.toLowerCase()}`} /> of{" "}
           {formatNumber(applies)} submission{applies === 1 ? "" : "s"} it applies to {lacking === 1 ? "lacks" : "lack"} it, so
-          the total is short of the whole.{" "}
+          the total is {e.value === null ? "unknown" : "short of the whole"}.{" "}
         </>
       );
   }
@@ -201,7 +204,8 @@ const compactMoney = new Intl.NumberFormat("en-US", {
 });
 const compactNumber = new Intl.NumberFormat("en-US", { notation: "compact", minimumFractionDigits: 0, maximumFractionDigits: 1 });
 
-function compact(e: PortfolioExposures, value: string): string {
+function compact(e: PortfolioExposures, value: string | null): string {
+  if (value === null) return "unknown";
   return (e.money ? compactMoney : compactNumber).format(Number(value));
 }
 
@@ -259,6 +263,8 @@ function Breakdown({
                 display: compact(e, r.value),
                 slot: slotFor(e, r, bySegment),
                 unknown: r.key === "unknown",
+                // No amount draws no bar, and its row still opens.
+                linkable: r.value === null,
                 href: linkToQueue(e.measure === "bound" ? { ...r.queue, outcome: "bound" } : r.queue),
                 detail: [
                   `${formatNumber(r.submissions)} submission${r.submissions === 1 ? "" : "s"}`,
