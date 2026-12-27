@@ -7,14 +7,15 @@ from __future__ import annotations
 
 import sys
 from collections import Counter
+from collections.abc import Callable
 from datetime import UTC, date, datetime, timedelta
 from pathlib import Path
 from typing import Any
 
 import pytest
-from app.clearance import engine, letters
+from app.clearance import engine, letters, sanctions
 from app.enums import ClearanceKind, RoleKey, Stage
-from app.models import ActivityEvent, ClearanceFinding, DecisionBasis, Event, Submission
+from app.models import ActivityEvent, ClearanceFinding, DecisionBasis, Event, Insured, Submission
 from app.workflow.version import VERSION_HEADER
 from fastapi.testclient import TestClient
 from sqlalchemy import select
@@ -28,10 +29,12 @@ from test_clearance import (
     SignIn,
     _expiring,
     _letter_document,
+    _near_match,
     _open,
     _pair,
     _record,
     _unique,
+    _wholesale,
 )
 from test_clearance import book as book
 from test_clearance import on_day as on_day
@@ -226,6 +229,178 @@ def test_the_incumbent_and_the_cleared_broker_give_way_only_to_a_letter(
     if holds_until:
         gives_way.stage, gives_way.cleared_until = Stage.CLEARED, holds_until
         db.flush()
+    before = _stored(db)
+    response = _answer(client, sign_in("priya"), flag, resolution)
+    words = (
+        f"Displacing {displaced} needs an effective broker of record letter appointing"
+        f" {proceeds.broker.name} for general liability"
+    )
+    assert (response.status_code, response.json()) == (422, {"detail": words})
+    assert _stored(db) == before
+
+
+def test_two_retailers_of_one_wholesaler_are_two_brokers(
+    client: TestClient, sign_in: SignIn, db: Session, book: Book, on_day: Any
+) -> None:
+    """Both submissions come from the same wholesaler. The clearance is the first retailer's,
+    so the second one proceeds only with a letter that appoints it."""
+    wholesaler, _, first_retailer, retailer = _wholesale(book)
+    insured = book.insured(_unique("Ashcombe Looms"))
+    first = book.submission(insured, broker=5, received=NOW - timedelta(days=1))
+    this = book.submission(insured, broker=5)
+    first.retail_broker_id, this.retail_broker_id = first_retailer.id, retailer.id
+    db.flush()
+    engine.run(db, first)
+    engine.run(db, this)
+    assert (first.stage, first.broker_id, this.broker_id) == (
+        Stage.CLEARED,
+        wholesaler.id,
+        wholesaler.id,
+    )
+    [flag] = _open(db, this)
+    assert (flag.kind, flag.other_submission_id) == (ClearanceKind.COMPETING_BROKER, first.id)
+
+    before = _stored(db)
+    response = _answer(client, sign_in("priya"), flag, "this_one_proceeds")
+    words = (
+        "Displacing the cleared broker needs an effective broker of record letter appointing"
+        f" {retailer.name} for general liability"
+    )
+    assert (response.status_code, response.json()) == (422, {"detail": words})
+    assert _stored(db) == before
+
+
+# How a broker comes to ask for an account that another one holds. Each gives this submission, on
+# which clearance raised the flag, and the other one. `act` is a step that a person takes, and
+# `on_day` moves the calendar.
+Act = Callable[..., None]
+Pair = tuple[Submission, Submission]
+Story = Callable[[Book, Act, Any], Pair]
+EARLIER = NOW - timedelta(days=1)
+
+
+def _sent(
+    book: Book, insured: Insured, broker: int, received: datetime = NOW, **given: Any
+) -> Submission:
+    """A submission as clearance leaves it."""
+    submission = book.submission(insured, broker=broker, received=received, **given)
+    engine.run(book.db, submission)
+    return submission
+
+
+def _this_one_names_no_start_date(book: Book, act: Act, on_day: Any) -> Pair:
+    insured = book.insured(_unique("Ashcombe Looms"))
+    other = _sent(book, insured, 0, EARLIER)
+    this = _sent(book, insured, 1, effective=None)
+    assert not engine.qualifies(this)
+    return this, other
+
+
+def _the_incumbent_names_no_start_date(book: Book, act: Act, on_day: Any) -> Pair:
+    insured, _ = _expiring(book, broker=0)
+    other = _sent(book, insured, 0, EARLIER, effective=None)
+    assert other.stage == Stage.EXTRACTED
+    return _sent(book, insured, 1), other
+
+
+def _the_incumbents_is_not_read_yet(book: Book, act: Act, on_day: Any) -> Pair:
+    insured, _ = _expiring(book, broker=0)
+    other = book.submission(insured, broker=0, received=EARLIER, stage=Stage.RECEIVED)
+    return _sent(book, insured, 1), other
+
+
+def _the_incumbents_was_a_duplicate(book: Book, act: Act, on_day: Any) -> Pair:
+    insured, _ = _expiring(book, broker=0)
+    _sent(book, insured, 0, EARLIER - timedelta(days=1))
+    other = _sent(book, insured, 0, EARLIER)
+    this = _sent(book, insured, 1)
+    [duplicate] = _open(book.db, other)
+    act("priya", other, f"{duplicate.id}/resolve", resolution="blocked_as_duplicate")
+    assert other.stage == Stage.BLOCKED
+    return this, other
+
+
+def _the_incumbents_clearance_ran_out(book: Book, act: Act, on_day: Any) -> Pair:
+    insured, _ = _expiring(book, broker=0)
+    other = _sent(book, insured, 0, EARLIER)
+    this = _sent(book, insured, 1)
+    assert other.cleared_until is not None
+    on_day(other.cleared_until + timedelta(days=1))
+    return this, other
+
+
+def _the_incumbent_comes_last(book: Book, act: Act, on_day: Any) -> Pair:
+    insured, _ = _expiring(book, broker=1)
+    other = _sent(book, insured, 0, EARLIER)
+    [competing] = _open(book.db, other)
+    act("priya", other, f"{competing.id}/resolve", resolution="carry_on")
+    assert other.stage == Stage.CLEARED
+    other.stage = Stage.READY_FOR_RATING
+    return _sent(book, insured, 1), other
+
+
+def _the_first_ones_clearance_was_escalated(book: Book, act: Act, on_day: Any) -> Pair:
+    insured = book.insured(_unique("Ashcombe Looms"))
+    other = _sent(book, insured, 0, EARLIER)
+    act("priya", other, "escalate")
+    return _sent(book, insured, 1), other
+
+
+def _this_ones_clearance_was_revoked(book: Book, act: Act, on_day: Any) -> Pair:
+    insured = book.insured(_unique("Ashcombe Looms"))
+    this = _sent(book, insured, 1)
+    other = _sent(book, insured, 0, EARLIER)
+    engine.run(book.db, this)
+    act("priya", this, "escalate")
+    act("silas", this, "revoke")
+    return this, other
+
+
+def _the_name_is_close_to_a_listed_one(book: Book, act: Act, on_day: Any) -> Pair:
+    other = _near_match(book)
+    engine.run(book.db, other)
+    this = _sent(book, other.insured, 1, NOW + timedelta(hours=1))
+    assert sanctions.undecided(book.db, this)
+    return this, other
+
+
+@pytest.mark.parametrize(
+    ("story", "resolution", "displaced"),
+    [
+        # The second broker does not say when the cover should start.
+        (_this_one_names_no_start_date, "this_one_proceeds", "the cleared broker"),
+        # The incumbent does not say it, so its own submission is not cleared yet.
+        (_the_incumbent_names_no_start_date, "this_one_proceeds", "the incumbent"),
+        # The incumbent's submission is not read yet. By hand: its stage, as intake gives it.
+        (_the_incumbents_is_not_read_yet, "this_one_proceeds", "the incumbent"),
+        # The incumbent sent it twice. A person blocked the second one after this flag was raised.
+        (_the_incumbents_was_a_duplicate, "this_one_proceeds", "the incumbent"),
+        # The incumbent's clearance ran out last night. The day's scheduled work has not run yet.
+        (_the_incumbents_clearance_ran_out, "this_one_proceeds", "the incumbent"),
+        # The incumbent sends its own when the other broker's is ready for rating already.
+        # By hand: that stage, as the hand-off gives it.
+        (_the_incumbent_comes_last, "the_other_proceeds", "the incumbent"),
+        # A person escalated the first broker's clearance. Nobody has revoked it.
+        (_the_first_ones_clearance_was_escalated, "this_one_proceeds", "the cleared broker"),
+        # This one was cleared before the flag was found. Then one person escalated its
+        # clearance and another revoked it.
+        (_this_ones_clearance_was_revoked, "this_one_proceeds", "the cleared broker"),
+        # Nobody has decided yet whether the insured is the one on the sanctions list.
+        (_the_name_is_close_to_a_listed_one, "this_one_proceeds", "the cleared broker"),
+    ],
+)
+def test_nobody_takes_the_account_over_without_a_letter(
+    client: TestClient, sign_in: SignIn, db: Session, book: Book, on_day: Any,
+    story: Story, resolution: str, displaced: str,
+) -> None:  # fmt: skip
+    def act(who: str, submission: Submission, step: str, **more: str) -> None:
+        path = f"/api/submissions/{submission.id}/clearance/{step}"
+        done = client.post(path, headers=sign_in(who), json={"reason": "Checked", **more})
+        assert done.status_code == 200, done.text
+
+    this, other = story(book, act, on_day)
+    [flag] = [f for f in _open(db, this) if f.other_submission_id == other.id]
+    proceeds = other if resolution == "the_other_proceeds" else this
     before = _stored(db)
     response = _answer(client, sign_in("priya"), flag, resolution)
     words = (
