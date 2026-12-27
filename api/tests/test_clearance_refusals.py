@@ -151,6 +151,37 @@ def test_where_the_other_submission_stands_decides_what_can_be_answered(
     assert untouched == (set() if outcome[0] == "cleared" else {"decision_basis"})
 
 
+@pytest.mark.parametrize(
+    ("stands", "resolution", "words"),
+    [
+        (Stage.WITHDRAWN, "the_other_proceeds", ENDED.format("withdrawn")),
+        (Stage.READY_FOR_RATING, "this_one_proceeds", READY),
+    ],
+)
+def test_where_the_other_stands_decides_for_a_cleared_submission_too(
+    client: TestClient, sign_in: SignIn, db: Session, book: Book, on_day: Any,
+    stands: Stage, resolution: str, words: str,
+) -> None:  # fmt: skip
+    """The other broker's submission came first but was read later. By then this one was
+    cleared, and clearance found the flag when it looked again."""
+    insured = book.insured(_unique("Corriemoor Foods"))
+    this = book.submission(insured, broker=1)
+    engine.run(db, this)
+    assert this.stage == Stage.CLEARED
+    other = book.submission(insured, broker=0, received=NOW - timedelta(days=1))
+    engine.run(db, this)
+    [flag] = _open(db, this)
+    assert (flag.other_submission_id, this.stage) == (other.id, Stage.CLEARED)
+    other.stage = stands
+    db.flush()
+
+    before = _stored(db)
+    response = _answer(client, sign_in("priya"), flag, resolution)
+    detail = f"{other.reference} {words}"
+    assert (response.status_code, response.json()) == (422, {"detail": detail})
+    assert _stored(db) == before
+
+
 def test_a_duplicate_of_a_withdrawn_submission_can_still_be_blocked(
     client: TestClient, sign_in: SignIn, db: Session, book: Book
 ) -> None:
@@ -229,6 +260,27 @@ def test_a_letter_that_is_not_in_force_yet_lets_nobody_proceed(
         f"A broker of record letter for {broker} is pending: it takes effect on Nov 26, 2026"
         " unless rescinded"
     )
+
+
+def test_a_letter_in_force_for_another_line_lets_nobody_proceed(
+    client: TestClient, sign_in: SignIn, db: Session, book: Book, on_day: Any
+) -> None:
+    this, flag, _ = _flagged(book, "other")
+    # This broker asks for property too, and that is the line its letter names.
+    this.lines = ["general_liability", "property"]
+    headers = sign_in("priya")
+    document = _letter_document(book, this, datetime(2026, 11, 2, 15, tzinfo=UTC))
+    assert _record(client, headers, this, document, lines=["property"]).status_code == 200
+    letters.make_effective(db, book.org, DAY)
+
+    before = _stored(db)
+    response = _answer(client, headers, flag, "this_one_proceeds")
+    words = (
+        f"The letter for {this.broker.name} covers property only; the flag is about general"
+        " liability"
+    )
+    assert (response.status_code, response.json()) == (422, {"detail": words})
+    assert _stored(db) == before
 
 
 @pytest.mark.parametrize("stands", [Stage.CLEARED, Stage.READY_FOR_RATING, Stage.DECLINED])
