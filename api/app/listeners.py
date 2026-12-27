@@ -123,7 +123,10 @@ def run(item: Pending) -> None:
             db.commit()
         except Exception as exc:
             log.exception("listener %s failed for submission %s", item.target, item.submission_id)
-            db.rollback()
+            # Not `rollback`, which a session refuses when the failure came just after its
+            # commit. Closing keeps what the undone work asked for, so that is dropped here.
+            db.close()
+            db.info.pop(_PENDING, None)
             # A failure is news to whoever has the file open: it raises the version.
             db.info[FOLLOW_UP] = False
             submission = db.get(Submission, item.submission_id)

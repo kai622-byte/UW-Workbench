@@ -19,7 +19,7 @@ from app.enums import EmailStatus, Stage
 from app.intake import poll
 from app.models import EmailSubmission, InboundEmail, Score, Submission
 from sqlalchemy import Engine, func, select
-from sqlalchemy.orm import Session
+from sqlalchemy.orm import Session, sessionmaker
 from uw_evals.dataset import SampleInbox as Inbox
 
 DEPLOY = Path(__file__).resolve().parents[2] / "infra/azure/deploy-review.sh"
@@ -194,3 +194,35 @@ def test_the_wait_fits_the_time_limit_of_the_scheduled_check() -> None:
     assert command, "the scheduled check is no longer in the script"
     limit = int(re.findall(r"replicaTimeout: (\d+)", before_its_command)[-1])
     assert limit > poll.FOLLOW_ON_SECONDS
+
+
+@pytest.mark.parametrize("fails", ["before its save", "just after it"])
+def test_work_that_fails_leaves_a_note_on_the_submission(
+    fails: str, db: Session, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    submission = db.scalars(select(Submission).order_by(Submission.reference).limit(1)).one()
+    before, version = list(submission.attention), submission.version
+    job = listeners.Pending("work", submission.id, submission.organisation_id, None)
+
+    def work(session: Session, written: Submission, _payload: object) -> None:
+        written.reference = "set by the work"
+        listeners.queue(session, [job])
+        if fails == "before its save":
+            raise ValueError
+
+    def refuse(*_: object) -> None:  # as Python does when the program is over
+        raise RuntimeError("cannot schedule new futures after interpreter shutdown")
+
+    on_the_test = sessionmaker(db.connection(), join_transaction_mode="create_savepoint")
+    monkeypatch.setattr(listeners, "get_sessionmaker", lambda: on_the_test)
+    monkeypatch.setattr(listeners, "resolve", lambda _target: work)
+    monkeypatch.setattr(listeners, "mode", "background")
+    # A failing job is itself open. The old code has no list of them.
+    monkeypatch.setattr(listeners, "unfinished", {Future(): job}, raising=False)
+    # Work that is undone asks for nothing: the note could not be saved if it did.
+    monkeypatch.setattr(listeners._executor, "submit", refuse)
+    listeners.run(job)
+    db.refresh(submission)
+    assert [note["code"] for note in submission.attention[len(before) :]] == ["listener_failed"]
+    assert submission.version == version + 1  # whoever has the file open is told
+    assert (submission.reference == "set by the work") == (fails == "just after it")
