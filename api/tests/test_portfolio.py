@@ -253,13 +253,86 @@ def test_each_measure_says_how_many_lack_it(db: Session, book: Book) -> None:
     assert (revenue.lacking, revenue.not_applicable) == (1, 0)
     assert revenue.value == Decimal("2000000")
     tiv = views.exposures(db, book.org, book.filters, "total_insured_value")
-    assert (tiv.lacking, tiv.not_applicable, tiv.value) == (1, 2, Decimal(0))
+    assert (tiv.lacking, tiv.not_applicable, tiv.value) == (1, 2, None)
     vehicles = views.exposures(db, book.org, book.filters, "vehicles")
     assert (vehicles.lacking, vehicles.not_applicable, vehicles.value) == (0, 2, Decimal(4))
     premises = views.exposures(db, book.org, book.filters, "premises")
     assert (premises.lacking, premises.value) == (2, Decimal(1))
     assert gl.id  # the submission without revenue is counted, never as zero revenue
     assert sum(r.lacking for r in revenue.by_state) == 1
+
+
+def test_a_group_whose_every_amount_is_missing_is_unknown(db: Session, book: Book) -> None:
+    def ask(
+        reference: str,
+        state: str | None,
+        *,
+        value: int | None = None,
+        lines: tuple[Line, ...] = (Line.PROPERTY,),
+        revenue: Decimal | None = Decimal("1000000"),
+    ) -> None:
+        """A submission in a state (None: no state named), read in the order of its
+        reference. With a value it has one building of that insured value; without one it
+        has no building, so its insured value is missing."""
+        states = dict.fromkeys(lines, state) if state else {}
+        submission = book.add(lines=lines, states=states, revenue=revenue)
+        submission.reference = reference
+        if value is not None:
+            location = Location(
+                organisation_id=book.org, submission_id=submission.id, number=1,
+                street="1 A St", city="Austin", state="TX", postal_code="73301",
+            )  # fmt: skip
+            db.add(location)
+            db.flush()
+            db.add(
+                Building(organisation_id=book.org, location_id=location.id, number=1,
+                         building_value=Decimal(value), contents_value=Decimal(0),
+                         business_income_value=Decimal(0))
+            )  # fmt: skip
+        db.flush()
+
+    ask("PF-1", "TX", lines=(Line.GENERAL_LIABILITY,))  # nobody there asked for property
+    # Vermont is read before Alaska, so only the order by name puts Alaska first.
+    ask("PF-2", "VT", revenue=None)
+    ask("PF-3", "AK", revenue=Decimal(0))
+    ask("PF-4", "OH", value=111)
+    ask("PF-5", "OH")  # one of Ohio's two amounts is missing
+    ask("PF-6", "NY", value=500)
+    ask("PF-7", None, value=900)  # no state: the largest, and still last
+
+    e = views.exposures(db, book.org, book.filters, "total_insured_value")
+    assert [(r.key, r.value, r.lacking, r.submissions) for r in e.by_state] == [
+        ("NY", Decimal(500), 0, 1),
+        ("OH", Decimal(111), 1, 2),
+        ("TX", Decimal(0), 0, 1),
+        ("AK", None, 1, 1),
+        ("VT", None, 1, 1),
+        ("unknown", Decimal(900), 0, 1),
+    ]
+    assert (e.value, e.lacking, e.not_applicable) == (Decimal(1511), 3, 1)
+    [industry] = e.by_industry_type
+    assert (industry.value, industry.lacking) == (Decimal(1511), 3)
+
+    # The same for the headline and for industry types, when the filters leave one group.
+    for state, value, lacking in (("VT", None, 1), ("TX", Decimal(0), 0), ("OH", Decimal(111), 1)):
+        only = PortfolioFilters(broker_id=book.broker.id, state=state)
+        e = views.exposures(db, book.org, only, "total_insured_value")
+        assert (e.value, e.lacking) == (value, lacking), state
+        [industry] = e.by_industry_type
+        assert (industry.value, industry.lacking) == (value, lacking), state
+
+    # A measure of no particular line, which every submission should have.
+    only = PortfolioFilters(broker_id=book.broker.id, state="VT")
+    revenue = views.exposures(db, book.org, only, "annual_revenue")
+    assert (revenue.value, revenue.by_state[0].value, revenue.lacking) == (None, None, 1)
+    # A revenue of 0 is an amount: it is not missing, and its group is not unknown.
+    only = PortfolioFilters(broker_id=book.broker.id, state="AK")
+    revenue = views.exposures(db, book.org, only, "annual_revenue")
+    assert (revenue.value, revenue.by_state[0].value, revenue.lacking) == (
+        Decimal(0),
+        Decimal(0),
+        0,
+    )
 
 
 def test_team_and_producer_rates(db: Session, book: Book) -> None:
@@ -479,4 +552,4 @@ def test_the_closed_history_carries_states_underwriters_and_exposures(db: Sessio
     with_property = [s for s in history if Line.PROPERTY.value in s.lines]
     assert with_property
     o = views.exposures(db, history[0].organisation_id, PortfolioFilters(), "total_insured_value")
-    assert o.value > 0
+    assert o.value is not None and o.value > 0

@@ -262,7 +262,14 @@ def exposures(
     applies = [e for e in entries if line is None or line in e.lines]
     # Submissions and bound policies are never missing; the other measures can be.
     lack: Queue = {} if measure in ("submissions", "bound") else {"lacking": measure}
-    lacking = [e for e in applies if _value(e, measure) is None]
+
+    def total(members: list[Entry]) -> tuple[Decimal | None, int]:
+        """The sum of the known amounts, and how many of those the measure applies to lack
+        theirs. No sum when it applies to some and none of them has an amount: unknown, not 0."""
+        amounts = [_value(e, measure) for e in members if line is None or line in e.lines]
+        known = [v for v in amounts if v is not None]
+        value = sum(known, Decimal(0)) if known or not amounts else None
+        return value, len(amounts) - len(known)
 
     segment_of = industry_segments(db, organisation_id)
 
@@ -273,40 +280,31 @@ def exposures(
                 grouped[pair].append(e)
         out = []
         for (key, row_label), members in grouped.items():
-            known = [
-                v
-                for e in members
-                if line is None or line in e.lines
-                for v in [_value(e, measure)]
-                if v is not None
-            ]
+            value, lacking = total(members)
             out.append(
                 ExposureRow(
                     key=key,
                     label=row_label,
                     segment=segment_of.get(key) if name == "industry_type" else None,
                     submissions=len(members),
-                    value=sum(known, Decimal(0)),
-                    lacking=sum(
-                        1
-                        for e in members
-                        if (line is None or line in e.lines) and _value(e, measure) is None
-                    ),
+                    value=value,
+                    lacking=lacking,
                     queue=row_queue(f, name, key),
                     lacking_queue={**row_queue(f, name, key), **lack},
                 )
             )
-        # Largest first; "unknown" always last.
-        out.sort(key=lambda r: (r.key == UNKNOWN, -r.value, r.label))
+        # Largest first, then those with no amount by name; the "Unknown" row always last.
+        out.sort(key=lambda r: (r.key == UNKNOWN, r.value is None, -(r.value or 0), r.label))
         return out
 
+    value, lacking = total(entries)
     return ExposuresOut(
         measure=measure,
         label=label,
         money=money,
         submissions=len(entries),
-        value=sum((v for e in applies for v in [_value(e, measure)] if v is not None), Decimal(0)),
-        lacking=len(lacking),
+        value=value,
+        lacking=lacking,
         lacking_queue=lack,
         not_applicable=len(entries) - len(applies),
         applies_to=line,

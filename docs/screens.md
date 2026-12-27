@@ -703,6 +703,7 @@ Premises   …   [Add a premises]
 - On Targets replace Effective date with Target year. Preserve the chosen period for other views. Show the calendar year of effective dates, the company totals, annual targets and expected company progress. With filters, add the selected contribution alongside the company counts. A company count opens the whole company's matching submissions. A contribution opens only the selected subset.
 - Over time uses the shared Underwriter selector. Returning from a count restores the grouping and filters, including the quarter or person selected.
 - Brokers starts with Broker, Submissions, Quoted, Bound, Quote rate, Bind rate for the selected period and Hit ratio for the last 24 months. Keep the counts behind each rate in reach. Choose Indications for the other measures and expand “How these rates work” for definitions.
+- Exposures, the insured's figures: a total that applies to some submissions and has no amount from any of them says “unknown” in the headline, the table and the chart, never $0 or 0.
 
 ```
 [Effective: last month ▾]     last month · last quarter · this year · last year · last 365 days and later · any · between…
