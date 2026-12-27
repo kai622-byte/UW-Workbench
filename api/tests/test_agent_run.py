@@ -7,6 +7,7 @@ with no model. None reaches the platform. The helpers here are used by the other
 
 from __future__ import annotations
 
+import hashlib
 import uuid
 from collections.abc import Callable
 from datetime import UTC, datetime, timedelta
@@ -565,6 +566,7 @@ def test_a_web_finding_is_hidden_while_triaged_and_no_other_is(
 # -- A19: deleting the email ---------------------------------------------------------------------
 
 
+@pytest.mark.parametrize("role", ["origin", "follow_up"])
 @pytest.mark.parametrize("platform_answers", [True, False])
 def test_deleting_the_email_takes_the_runs_and_asks_the_platform(
     db: Session,
@@ -572,7 +574,10 @@ def test_deleting_the_email_takes_the_runs_and_asks_the_platform(
     sign_in: Callable[[str], dict[str, str]],
     agent_replay: Any,
     platform_answers: bool,
+    role: str,
 ) -> None:
+    """The submission an email only added to stays. Its runs may quote the email, so they
+    go as they do with a submission the email opened."""
     from app.intake.deletion import delete_email
     from app.models import EmailSubmission, InboundEmail
 
@@ -598,7 +603,7 @@ def test_deleting_the_email_takes_the_runs_and_asks_the_platform(
             organisation_id=submission.organisation_id,
             inbound_email_id=email.id,
             submission_id=submission.id,
-            role="origin",
+            role=role,
         )
     )
     db.flush()
@@ -611,14 +616,24 @@ def test_deleting_the_email_takes_the_runs_and_asks_the_platform(
         run.id,
     )
     submission_id = submission.id
-    keys = delete_email(db, email, person(db, RoleKey.UNDERWRITER), "sent to us by mistake")
+    assert key is not None and result_id is not None
+    recorded = hashlib.sha256(get_store().get(key)).hexdigest()
+    proof: dict[str, str | None] = {}
+    keys = delete_email(
+        db, email, person(db, RoleKey.UNDERWRITER), "sent to us by mistake", proof=proof
+    )
     assert runner.forgotten == []  # the platform is asked only once the deletion committed
     db.commit()
     assert key in keys
-    from app.intake.erasure import drain
+    from app.intake.erasure import drain, fingerprint
 
+    assert proof[fingerprint(key)] == recorded  # what a recovery checks names the record too
     drain(db, submission.organisation_id)
     assert runner.forgotten == [session_id]
+    with pytest.raises(FileNotFoundError):
+        get_store().get(key)
+    left = db.scalars(select(Submission.id).where(Submission.id == submission_id)).all()
+    assert left == ([submission_id] if role == "follow_up" else [])
     assert db.get(AgentRun, run_id) is None
     assert db.get(OutsideDataResult, result_id) is None
     assert not db.scalars(
