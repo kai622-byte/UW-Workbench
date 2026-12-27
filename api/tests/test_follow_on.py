@@ -91,7 +91,10 @@ def check(_organisation):
     ask("check")
     if ending == "fails":
         raise ConnectionError("the mailbox did not answer")
-    return 1  # one new email
+    # The count is of new emails. One that a check stored but could not move is worked by the next
+    # check, which does not count it: there is work to wait for although nothing is new. The limit
+    # is one for the check, however many it counts: three, so that a limit for each email shows.
+    return 0 if ending == "finds nothing new" else 3
 
 def run(job):
     halfway.wait()
@@ -141,7 +144,7 @@ def _check(
     return ended.returncode, [float(now) for now in ended.stdout.split()], ended.stderr.splitlines()
 
 
-@pytest.mark.parametrize("ending", ["answers", "fails"])
+@pytest.mark.parametrize("ending", ["answers", "finds nothing new", "fails"])
 @pytest.mark.parametrize(
     ("asks", "hung"),
     [
