@@ -110,6 +110,7 @@ class Book:
             stage=stage,
             stage_entered_at=received,
             received_at=received,
+            created_at=datetime.now(UTC),  # the program's day, not the database's real one
             requested_coverage={},
         )
         self.db.add(submission)

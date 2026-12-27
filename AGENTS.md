@@ -36,7 +36,7 @@ cd api && uv run alembic revision --autogenerate -m "..."   # new migration (con
 cd api && uv run alembic check                              # models and migrations agree
 ```
 
-Python tests need PostgreSQL with PostGIS. They use `TEST_DATABASE_URL`, from the environment, else `.env`, else the `workbench_test` database on localhost:5432. Each Conductor workspace has its own pair of databases on one shared server, and its own ports, written to `.env` by `scripts/conductor/setup.sh`; archiving the workspace drops them. No test calls a live model: install the answer-key stand-in with the `model` or `use_model` fixture (`api/tests/conftest.py`), or replay recordings.
+Python tests need PostgreSQL with PostGIS. They use `TEST_DATABASE_URL`, from the environment, else `.env`, else the `workbench_test` database on localhost:5432. Each Conductor workspace has its own pair of databases on one shared server, and its own ports, written to `.env` by `scripts/conductor/setup.sh`; archiving the workspace drops them. No test calls a live model: install the answer-key stand-in with the `model` or `use_model` fixture (`api/tests/conftest.py`), or replay recordings. Every run of `api/tests`, and of the whole set, stands in the week of December 14 to 20, 2026, on the real weekday and at the real time of day (`WEEK` in `api/tests/conftest.py`); the database, and a program a test starts, keep the real date. Take a test's days from the sample book or from the program's own today, never from the day you write it. `TESTS_STAND_ON=2027-03-14T20:30` (New York time) stands a run on another moment.
 
 ## Data
 

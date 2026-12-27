@@ -12,11 +12,13 @@ from __future__ import annotations
 import os
 import shutil
 import tempfile
+import time
 import uuid
 from collections.abc import Callable, Iterator
-from datetime import date, timedelta
+from datetime import UTC, date, datetime, timedelta
 from pathlib import Path
 from typing import Any
+from zoneinfo import ZoneInfo
 
 from dotenv import dotenv_values
 from sqlalchemy.engine import make_url
@@ -80,6 +82,7 @@ os.environ.update(
 
 import httpx
 import pytest
+import time_machine
 from alembic import command
 from app import clock, llm
 from app.auth.deps import SESSION_HEADER
@@ -102,6 +105,12 @@ from uw_synth import Dataset, generate
 from uw_synth.documents import RenderedEmail
 
 AS_OF = date(2026, 11, 16)
+OFFICE = ZoneInfo("America/New_York")
+# Every run of api/tests, and of the whole set, stands in the week of December 14 to 20, 2026:
+# WEEK is its Monday, inside the 60 days a clearance of the sample book lasts. The weekday and
+# the time of day stay the real ones, so what goes wrong on a weekend still shows. The database
+# keeps the real date, and a date read while this file loads is still the real one.
+WEEK = AS_OF + timedelta(weeks=4)
 CALENDAR_SHIFT = "TEST_CALENDAR_SHIFT_WEEKS"
 
 
@@ -264,6 +273,37 @@ def _build_seeded_template(config: pytest.Config, dataset: Dataset) -> None:
         session.commit()
     engine.dispose()
     _copy_database(TEST_DATABASE, OWN_TEMPLATE)
+
+
+def _stands_on(started: float) -> datetime:
+    """Where in WEEK a run stands that really starts at `started`: the same weekday and time of
+    day in the office. TESTS_STAND_ON names another moment, in the office's time, to try a change
+    of year or of the clocks."""
+    if named := os.environ.get("TESTS_STAND_ON"):
+        return datetime.fromisoformat(named).replace(tzinfo=OFFICE)
+    real = datetime.fromtimestamp(started, OFFICE)
+    return real + (WEEK - (real.date() - timedelta(days=real.weekday())))
+
+
+def pytest_configure(config: pytest.Config) -> None:
+    # The workers start after the main process has seeded, so all count from its start. The
+    # tool puts the process in the zone of the moment it gets. Given in UTC, where GitHub
+    # stands, the office's day and UTC's differ in a test run as they do there.
+    started = float(os.environ.setdefault("TESTS_STARTED", str(time.time())))
+    moment = _stands_on(started).astimezone(UTC) + timedelta(seconds=time.time() - started)
+    time_machine.travel(moment, tick=True).start()
+
+
+@pytest.fixture
+def stands_on() -> Callable[[float], datetime]:
+    """A test cannot import this file: loading it again names the worker's database wrongly."""
+    return _stands_on
+
+
+def pytest_terminal_summary(terminalreporter: pytest.TerminalReporter, exitstatus: int) -> None:
+    if exitstatus:
+        day = datetime.now(OFFICE).strftime("%A, %B %-d, %Y")
+        terminalreporter.write_line(f"These tests ran as if today were {day} (WEEK in {__file__}).")
 
 
 def pytest_sessionstart(session: pytest.Session) -> None:
