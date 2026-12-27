@@ -12,6 +12,8 @@ from __future__ import annotations
 
 import argparse
 import logging
+import os
+import sys
 import time
 import uuid
 from collections.abc import Callable
@@ -21,6 +23,7 @@ from datetime import UTC, datetime
 from sqlalchemy import select, text
 from sqlalchemy.orm import Session
 
+from app import listeners
 from app.db import get_sessionmaker
 from app.enums import EmailSource
 from app.intake import jobs, pipeline, startup
@@ -29,6 +32,10 @@ from app.intake.mailbox import Mailbox, from_settings
 from app.models import MailboxStatus, Organisation
 
 log = logging.getLogger(__name__)
+
+# How long a check waits for the work its emails caused. Clearance and triage take seconds;
+# reading a late document for the playbook asks the model.
+FOLLOW_ON_SECONDS = 600
 
 
 class NotTakenIn(Exception):
@@ -153,6 +160,20 @@ def _check_locked(
     return len(new)
 
 
+def _finish_follow_on() -> None:
+    """The check is over when its emails are cleared and triaged, not when they are read."""
+    until = time.monotonic() + FOLLOW_ON_SECONDS
+    while unfinished := list(listeners.unfinished.values()):
+        if time.monotonic() >= until:
+            for item in unfinished:
+                log.error("gave up on %s for submission %s", item.target, item.submission_id)
+            # An ordinary end waits for these threads without a limit. A forced one prints no
+            # traceback, so a check that had failed says so here.
+            log.error("ended by force after %d s", FOLLOW_ON_SECONDS, exc_info=sys.exception())
+            os._exit(1)
+        time.sleep(0.1)
+
+
 def main() -> None:
     parser = argparse.ArgumentParser(description="Take in email waiting in the mailbox.")
     parser.add_argument("--every", type=int, default=0, help="seconds between checks; 0 runs once")
@@ -169,6 +190,9 @@ def main() -> None:
             if not args.every:
                 raise
             log.exception("checking the mailbox failed; trying again in %ss", args.every)
+        finally:
+            if not args.every:
+                _finish_follow_on()
         if not args.every:
             return
         time.sleep(args.every)
