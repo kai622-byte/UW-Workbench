@@ -10,8 +10,10 @@ from __future__ import annotations
 import hashlib
 import logging
 import uuid
+from collections.abc import Callable
 from dataclasses import dataclass
 from datetime import UTC, datetime, timedelta
+from functools import partial
 from typing import Annotated, Literal
 
 from fastapi import BackgroundTasks, Depends
@@ -330,24 +332,63 @@ def _failed(db: Session, version: ConfigVersion, reason: str) -> None:
     )
 
 
+def _ask_failed(db: Session, version: ConfigVersion, reason: str) -> None:
+    chat.record(
+        db,
+        version,
+        chat.ASK_FAILED,
+        "The assistant could not ask its questions",
+        {"reason": reason},
+    )
+
+
+def _reply_failed(db: Session, version: ConfigVersion, reason: str, message_id: uuid.UUID) -> None:
+    chat.record(
+        db,
+        version,
+        chat.REPLY_FAILED,
+        "The assistant could not reply",
+        {"reason": reason, "message_id": str(message_id)},
+    )
+
+
+def _saved(
+    db: Session,
+    version: ConfigVersion,
+    doing: str,
+    work: Callable[[Session, ConfigVersion], object],
+    failed: Callable[[Session, ConfigVersion, str], None],
+) -> bool:
+    """Do a job's `work` on a version, save it, and say whether it was saved.
+
+    The job checks first that the version is still a draft, and `work` saves nothing itself.
+    A failure that `work` notes, such as a missing model, is saved like the rest. If `work`
+    breaks instead, or the save does, all of it is undone. What stays is a line in the
+    operator's log and the reason that `failed` records, both naming the job by `doing`.
+    That note goes on the same session: the pool has no connection to spare for a second."""
+    version_id = version.id
+    try:
+        work(db, version)
+        db.commit()
+    except Exception as exc:
+        log.exception("%s failed for version %s", doing, version_id)
+        db.rollback()
+        again = db.get(ConfigVersion, version_id)
+        if again is not None:
+            failed(db, again, f"{doing.capitalize()} stopped unexpectedly: {type(exc).__name__}")
+            db.commit()
+        return False
+    return True
+
+
 def draft_in_new_session(version_id: uuid.UUID) -> None:
     """The drafting job: its own session, its start committed before the model is asked."""
     with get_sessionmaker()() as db:
         version = db.get(ConfigVersion, version_id)
         if version is None or version.status != VersionStatus.DRAFT:
             return
-        try:
-            draft(db, version)
-            db.commit()
-        except Exception as exc:
-            log.exception("drafting failed for version %s", version_id)
-            db.rollback()
-            version = db.get(ConfigVersion, version_id)
-            if version is not None:
-                _failed(db, version, f"Drafting stopped unexpectedly: {type(exc).__name__}")
-                db.commit()
-            return
-        ask_in_session(db, version_id)
+        if _saved(db, version, "drafting", draft, _failed):
+            ask_in_session(db, version_id)
 
 
 def ask_in_session(db: Session, version_id: uuid.UUID) -> None:
@@ -357,20 +398,7 @@ def ask_in_session(db: Session, version_id: uuid.UUID) -> None:
         return
     if state(db, version).state != "drafted":
         return
-    try:
-        chat.ask(db, version)
-        db.commit()
-    except Exception as exc:
-        log.exception("asking failed for version %s", version_id)
-        db.rollback()
-        chat.record(
-            db,
-            db.get_one(ConfigVersion, version_id),
-            chat.ASK_FAILED,
-            "The assistant could not ask its questions",
-            {"reason": f"Asking stopped unexpectedly: {type(exc).__name__}"},
-        )
-        db.commit()
+    _saved(db, version, "asking", chat.ask, _ask_failed)
 
 
 def ask_in_new_session(version_id: uuid.UUID) -> None:
@@ -384,23 +412,13 @@ def reply_in_new_session(version_id: uuid.UUID, message_id: uuid.UUID) -> None:
         version = db.get(ConfigVersion, version_id)
         if version is None or version.status != VersionStatus.DRAFT:
             return
-        try:
-            chat.reply(db, version, message_id)
-            db.commit()
-        except Exception as exc:
-            log.exception("replying failed for version %s", version_id)
-            db.rollback()
-            chat.record(
-                db,
-                db.get_one(ConfigVersion, version_id),
-                chat.REPLY_FAILED,
-                "The assistant could not reply",
-                {
-                    "reason": f"Replying stopped unexpectedly: {type(exc).__name__}",
-                    "message_id": str(message_id),
-                },
-            )
-            db.commit()
+        _saved(
+            db,
+            version,
+            "replying",
+            partial(chat.reply, message_id=message_id),
+            partial(_reply_failed, message_id=message_id),
+        )
 
 
 class Scheduler:
