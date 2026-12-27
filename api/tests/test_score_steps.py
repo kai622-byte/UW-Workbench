@@ -139,7 +139,7 @@ def asked_for(
                 "reason": "Sent elsewhere",
                 "user_id": str(an_id(12)),
                 "user": "An underwriter",
-                "at": "2026-11-13T15:00:00+00:00",
+                "at": "2026-11-14T16:00:00+00:00",
             }
             for line in dropped
         ],
@@ -949,6 +949,12 @@ def test_with_no_model_the_likelihood_is_the_broker_s_record(
     found = likelihood(given(Run(asked_for(GL)), record=record))
     assert (found["level"], found["helps"]) == (level, helps)
     assert (found["words"], found["model"]) == (words, None)
+
+
+def test_a_factor_just_below_50_counts_against_the_broker() -> None:
+    record = broker_record(11, 40, (74, 269))
+    assert record.factor == Decimal("49.99")
+    assert likelihood(given(Run(asked_for(GL)), record=record))["helps"] is False
 
 
 @pytest.mark.parametrize(

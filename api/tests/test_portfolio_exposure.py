@@ -41,6 +41,7 @@ from app.models import (
 from app.outside import location_grades
 from app.portfolio import bands, exposure, premium
 from app.portfolio.book import read
+from app.portfolio.cuts import condition
 from fastapi.testclient import TestClient
 from sqlalchemy import select
 from sqlalchemy.orm import Session
@@ -760,8 +761,19 @@ def test_each_measure_adds_up_its_stored_rows_and_opens_their_submissions(
     files = {e.id: e for e in read(db, book.org, book.filters)}
 
     def stored(table: Any) -> Any:
-        rows = select(table).where(table.submission_id.in_(files), table.removed_at.is_(None))
+        rows = select(table).where(
+            table.organisation_id == book.org,
+            table.submission_id.in_(files),
+            table.removed_at.is_(None),
+        )
         return db.scalars(rows).all()
+
+    def added(rows: list[_Row]) -> tuple[Any, Any, int]:
+        """The exact sum, what is known of it, and how many rows lack something."""
+        given = [amount for r in rows for amount in r.amounts if amount is not None]
+        known = sum(given) if given else None
+        unknown = sum(None in r.amounts for r in rows)
+        return None if unknown else known, known, unknown
 
     def row(of: Any, amounts: list[Any], cuts: dict[str, Any]) -> _Row:
         file = files[of.submission_id]
@@ -783,7 +795,11 @@ def test_each_measure_adds_up_its_stored_rows_and_opens_their_submissions(
         for b in p.buildings
         if b.removed_at is None and Line.PROPERTY in files[p.submission_id].lines
     ]
-    on_flood = select(LocationGrade).where(LocationGrade.subject == GradeSubject.FLOOD)
+    on_flood = select(LocationGrade).where(
+        LocationGrade.organisation_id == book.org,
+        LocationGrade.location_id.in_([p.id for p, _ in buildings]),
+        LocationGrade.subject == GradeSubject.FLOOD,
+    )
     flood = {g.location_id: g.grade for g in db.scalars(on_flood)}
     assert [p.id in flood for p, _ in buildings].count(True) == 1, "one of the two is graded"
     expected = {
@@ -817,25 +833,29 @@ def test_each_measure_adds_up_its_stored_rows_and_opens_their_submissions(
         out, _, _ = exposure.book(db, book.org, book.filters, measure)
         assert measure in {(o.line, o.measure, o.unit) for o in out.options}
         assert out.measure is not None
+        total = out.measure.total
+        assert (total.value, total.known, total.unknown) == added(rows), measure
         charts = {c.dim: c for c in out.measure.charts}
         assert set(charts) == _CUTS[measure] | {"quarter", "industry_type"}, measure
         for dim in rows[0].cuts:
             parts: dict[str, list[_Row]] = defaultdict(list)
             for r in rows:
                 parts[r.cuts[dim] or "unknown"].append(r)
-            # The sum of what is given, how many rows lack something, and their files.
+            shown = [p for p in charts[dim].parts if p.risks]
             assert {
-                p.key: (p.amount.known or 0, p.amount.unknown, p.risks)
-                for p in charts[dim].parts
-                if p.risks
+                p.key: (p.amount.value, p.amount.known, p.amount.unknown, p.risks) for p in shown
             } == {
-                part: (
-                    sum(amount or 0 for r in here for amount in r.amounts),
-                    sum(None in r.amounts for r in here),
-                    len({r.file for r in here}),
-                )
-                for part, here in parts.items()
+                part: (*added(here), len({r.file for r in here})) for part, here in parts.items()
             }, (measure, dim)
-            for part, here in parts.items():
-                opened = exposure.members(db, book.org, [*measure, dim, part])
-                assert opened & files.keys() == {r.file for r in here}, (measure, dim, part)
+            for p in shown:
+                # The link as the chart gives it, read as the queue reads it.
+                opened = select(Submission.id).where(
+                    Submission.organisation_id == book.org,
+                    Submission.id.in_(files),
+                    condition(db, book.org, p.cut),
+                )
+                assert set(db.scalars(opened)) == {r.file for r in parts[p.key]}, (
+                    measure,
+                    dim,
+                    p.key,
+                )
