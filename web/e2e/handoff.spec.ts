@@ -1,69 +1,22 @@
-import { expect, test, type Page } from "@playwright/test";
+import { expect, test } from "@playwright/test";
 
-import { assignTo, everyonesQueue, fileId, fileStage, plantedClaimFile, signIn, topic } from "./helpers";
+import { assignTo, fileInReview, fileStage, signIn, topic } from "./helpers";
 
 /*
- * The hand-off on the seeded book: the seed's hand-off step approved
- * the endorsement rules and recommended endorsements on every submission in review. An
+ * The hand-off, on a file of the test's own: the seed's hand-off step approved the
+ * endorsement rules, and a file moved on to review gets its recommendations. An
  * underwriter removes one and adds another, each with a reason, hands the submission
  * off ready for rating, then records it quoted and bound with the premium as reported.
  */
 
-/**
- * A submission in review of this test's own. The clearance test resolves the flag waiting
- * on a person, which blocks the other submission it names, one in review: so skip every
- * submission a waiting flag names. Take the last that is left, as the other tests that
- * open a submission in review take the first.
- */
-async function openOwnInReview(page: Page) {
-  await page.goto("/clearance");
-  const waiting = page.getByRole("button", { name: /^Waiting on a person \d+$/ });
-  await expect(waiting).toBeVisible();
-  const flags = Number((await waiting.textContent())!.match(/\d+/)![0]);
-  const flagged = page.getByRole("table", { name: /^Clearance/ }).locator("tbody a[href^='/submissions/']");
-  if (flags > 0) await expect(flagged.first()).toBeVisible();
-  const named = new Set(await flagged.evaluateAll((links) => links.map((a) => a.getAttribute("href")?.split("?")[0] ?? null)));
-  // A related file may be named in the flag without a link in the visible columns.
-  const holds = await page.evaluate(async () => {
-    const headers = { "X-Workbench-Session": localStorage.getItem("uw.session.token") ?? "" };
-    const response = await fetch("/api/clearance?tab=waiting&page_size=200", { headers });
-    if (!response.ok) throw new Error("Cannot check the files on both sides of clearance");
-    const queue = await response.json() as {
-      items: { submission: { id: string }; item: { other: { id: string } | null } | null }[];
-    };
-    return queue.items.flatMap(row => [row.submission.id, row.item?.other?.id]);
-  });
-  for (const id of holds) if (id) named.add(`/submissions/${id}`);
-  // A possible sanctions match holds the hand-off: skip those files too.
-  await page.goto("/clearance?tab=sanctions");
-  const sanctions = page.getByRole("button", { name: /^OFAC \d+$/ });
-  await expect(sanctions).toBeVisible();
-  if (Number((await sanctions.textContent())!.match(/\d+/)![0]) > 0) {
-    const held = page.getByRole("table", { name: /^Clearance/ }).locator("tbody a[href^='/submissions/']");
-    await expect(held.first()).toBeVisible();
-    for (const href of await held.evaluateAll((links) => links.map((a) => a.getAttribute("href")))) {
-      named.add(href ? (href.split("?")[0] ?? null) : null);
-    }
-  }
-
-  await page.goto(everyonesQueue("tab=in_review"));
-  const rows = page.getByRole("table", { name: /Work queue/ }).locator("tbody tr");
-  await expect(rows.first()).toBeVisible();
-  // Not the planted claim's file: the playbook test reads it.
-  named.add(`/submissions/${(await plantedClaimFile(page)).id}`);
-  const hrefs = await rows.evaluateAll((trs) =>
-    trs.map((tr) => tr.querySelector("a[href^='/submissions/']")?.getAttribute("href") ?? null),
-  );
-  const own = hrefs.filter((href) => href && !named.has(href) && !named.has(href.split("?")[0] ?? null)).at(-1);
-  expect(own, "a submission in review that no clearance flag names").toBeTruthy();
-  await page.goto(own!);
-  await expect(page.getByRole("heading", { level: 1 })).toBeVisible();
-}
-
 test("adjust the endorsements, hand off, record quoted then bound", async ({ page }) => {
   await signIn(page, "Priya Venkataraman");
-  await openOwnInReview(page);
-  await assignTo(page, fileId(page), "Priya Venkataraman");
+  // Its own file: handing one off takes it from every test that looks for a file in review.
+  // Two lines with different endorsements: what is added to the first is looked up there alone.
+  const id = await fileInReview(page, "property");
+  await page.goto(`/submissions/${id}`);
+  await expect(page.getByRole("heading", { level: 1 })).toBeVisible();
+  await assignTo(page, id, "Priya Venkataraman");
 
   await topic(page, "Endorsements, hand-off").click();
   const panel = page.getByRole("region", { name: "Endorsements, hand-off" });

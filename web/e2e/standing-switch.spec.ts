@@ -56,7 +56,9 @@ test("the configuration owner switches file status and follow-ups off and on: th
   await api(owner, "/tick/switch", "PUT", { on: true });
   const before = await api<BriefNow>(priya, "/brief");
   // A file of hers with something asked of the broker, to follow up herself.
-  const file = before.standing.files?.find((f) => f.open_asks > 0);
+  // The picture is as of its last run: an earlier test may have ended a file in it since.
+  const open = await api<{ items: { id: string }[] }>(priya, "/submissions?underwriter=anyone&open=true&page_size=200");
+  const file = before.standing.files?.find((f) => f.open_asks > 0 && open.items.some((s) => s.id === f.submission_id));
   // Said in the report, never passed over in silence: a day with no brief, or no file to follow up.
   if (!before.written) test.info().annotations.push({ type: "skipped", description: "today's brief is not written: its checks are left out" });
   if (!file) test.info().annotations.push({ type: "skipped", description: "no file of hers has something asked: the Drafts checks are left out" });

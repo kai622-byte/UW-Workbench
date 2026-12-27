@@ -155,10 +155,14 @@ test("a recorded-tier count stays limited to the selected tier", async ({ page }
 
 test("target rows outside the selected book show no matches", async ({ page }) => {
   await signIn(page, "Silas Thorvaldsen");
-  await page.goto("/portfolio/targets?state=CA");
+  await page.goto("/portfolio/targets");
   const states = page.getByRole("table", { name: "Mix by governing state" });
+  // Which states have submissions in the year the page opens on depends on the day.
+  const label = await states.getByRole("link", { name: /company submissions, [A-Z]{2}:/ }).first().getAttribute("aria-label");
+  const state = label?.match(/submissions, ([A-Z]{2}):/)?.[1];
+  await page.goto(`/portfolio/targets?state=${state}`);
   await expect(states.getByText("No matches").first()).toBeVisible();
-  await expect(states.getByRole("link", { name: /filtered submissions, CA/ })).toBeVisible();
+  await expect(states.getByRole("link", { name: new RegExp(`filtered submissions, ${state}:`) })).toBeVisible();
 });
 
 test("an open count stays limited to the selected stage", async ({ page }) => {

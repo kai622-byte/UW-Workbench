@@ -1,6 +1,6 @@
 import { expect, test, type Page } from "@playwright/test";
 
-import { everyonesQueue, partTab, sessionOf, signIn, topic } from "./helpers";
+import { everyonesQueue, fileInReview, partTab, sessionOf, signIn, topic } from "./helpers";
 
 /*
  * The risk stage's depth on the seeded book: the Casualty exposures topic with a row
@@ -9,20 +9,19 @@ import { everyonesQueue, partTab, sessionOf, signIn, topic } from "./helpers";
  * is sent. Runs on the twin with no model key: nothing here asks a model.
  */
 
-/** The seed puts one in-review file on the waiting tab. It stays out of the
- * concurrent hand-off and delivery tests, which change files on the In review tab. */
+/** A liability file of the test's own, or the one the seed puts on the waiting tab. */
 async function openInReview(page: Page, topicKey: string, fixture: "waiting" | "liability" = "liability") {
-  const queue = fixture === "waiting" ? "tab=waiting" : "tab=in_review&line=general_liability";
-  await page.goto(everyonesQueue(`${queue}&stage=in_review&sort=reference&order=asc`));
-  const rows = page.getByRole("table", { name: /Work queue/ }).locator("tbody tr");
-  // Exposure edits use a single-line liability file. The claim test edits a
-  // multi-line file, and grade refreshes take place on property files.
-  const secondLine = page.getByRole("list", { name: "Lines" }).getByRole("listitem").nth(1);
-  const file = (fixture === "waiting" ? rows : rows.filter({ hasNot: secondLine })).first().getByRole("link");
-  await expect(file).toBeVisible();
-  const href = await file.getAttribute("href");
+  let href: string;
+  if (fixture === "waiting") {
+    await page.goto(everyonesQueue("tab=waiting&stage=in_review&sort=reference&order=asc"));
+    const file = page.getByRole("table", { name: /Work queue/ }).locator("tbody tr").first().getByRole("link");
+    await expect(file).toBeVisible();
+    href = (await file.getAttribute("href")) ?? "";
+  } else {
+    href = `/submissions/${await fileInReview(page)}`;
+  }
   // Straight to the topic through the address, as a link to it would.
-  await page.goto(`${href?.split("?")[0]}?topic=${topicKey}`);
+  await page.goto(`${href.split("?")[0]}?topic=${topicKey}`);
   await expect(page.getByRole("heading", { level: 1 })).toBeVisible();
 }
 
@@ -207,6 +206,9 @@ test("a draft for the broker is written from what is missing and copied; nothing
   await form.getByRole("button", { name: "Write the draft" }).click();
   // The new draft comes first, above any written before it.
   await expect(region.locator("[data-draft]")).toHaveCount(before + 1);
+  // A second one joins it: the topic shows every draft, not only the newest.
+  await form.getByRole("button", { name: "Write the draft" }).click();
+  await expect(region.locator("[data-draft]")).toHaveCount(before + 2);
   const draft = region.locator("[data-draft]").first();
   await expect(draft.getByText("Missing information")).toBeVisible();
   await expect(draft.getByText(/Thank you for the submission/)).toBeVisible();

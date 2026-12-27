@@ -1,6 +1,6 @@
-import { expect, test, type Page } from "@playwright/test";
+import { expect, test } from "@playwright/test";
 
-import { everyonesQueue, openTopic, signIn } from "./helpers";
+import { everyonesQueue, fileInReview, openTopic, signIn, topic } from "./helpers";
 
 /*
  * Risk analysis on the seeded book: the seed's triage step moved part of
@@ -10,36 +10,16 @@ import { everyonesQueue, openTopic, signIn } from "./helpers";
  * what the rules found and what is missing. Runs on the twin with no model key.
  */
 
-/** A submission in review with at least one claim, opened at its Loss runs topic. */
-async function openLossRuns(page: Page) {
-  // Other tests edit single-line liability and property files. Take the links
-  // once so deliveries arriving during the test cannot change the row order.
-  await page.goto(everyonesQueue("tab=in_review&sort=reference&order=asc"));
-  const lines = page.getByRole("list", { name: "Lines" });
-  const links = page.getByRole("table", { name: /Work queue/ }).locator("tbody tr")
-    .filter({ has: lines.getByRole("listitem").nth(1) })
-    .filter({ hasNot: lines.getByRole("img", { name: /^Property\b/ }) })
-    .getByRole("link");
-  await expect(links.first()).toBeVisible();
-  const hrefs = await links.evaluateAll((all) => all.map((a) => (a as HTMLAnchorElement).href));
-  for (const href of hrefs) {
-    await page.goto(href);
-    await expect(page.getByRole("heading", { level: 1 })).toBeVisible();
-    const topic = page.getByRole("navigation", { name: "Topics" }).getByRole("button", { name: "Loss runs" });
-    await topic.click();
-    const region = page.getByRole("region", { name: "Loss runs" });
-    await expect(region.getByRole("table", { name: /losses by policy year$/ }).first()).toBeVisible();
-    const claims = region.getByRole("table", { name: "Claims" }).locator("tbody tr");
-    if ((await claims.count()) > 0) return region;
-  }
-  throw new Error("No submission in review has a claim");
-}
-
 test("the Loss runs topic shows each line's policy years and the claims, and a claim is excluded and included", async ({
   page,
 }) => {
   await signIn(page, "Priya Venkataraman");
-  const region = await openLossRuns(page);
+  await page.goto(`/submissions/${await fileInReview(page, "excess")}`);
+  await expect(page.getByRole("heading", { level: 1 })).toBeVisible();
+  // Listed with no "More topics" to open first: in review it is at hand.
+  await topic(page, "Loss runs").click();
+  const region = page.getByRole("region", { name: "Loss runs" });
+  await expect(region.getByRole("table", { name: /losses by policy year$/ }).first()).toBeVisible();
   await region.getByRole("button", { name: "As reported: undeveloped, untrended" }).click();
   await expect(region.getByText(/5 policy years before .* · as reported: undeveloped, untrended/)).toBeVisible();
   const lines = region.getByRole("table", { name: /losses by policy year$/ });

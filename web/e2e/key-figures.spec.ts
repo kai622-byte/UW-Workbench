@@ -1,34 +1,14 @@
 import { expect, test, type Page } from "@playwright/test";
 
-import { fileId, signIn, topic } from "./helpers";
-
-async function headers(page: Page) {
-  const token = await page.evaluate(() => localStorage.getItem("uw.session.token"));
-  return { "X-Workbench-Session": token ?? "" };
-}
-
-/**
- * Open the first submission in review asking for general liability, excess and property
- * (the owner's example was one such). It may sit under the In review tab or, waiting on
- * the broker, under that tab: found through the queue's own answer, then opened.
- */
-async function openTheExample(page: Page) {
-  const found = (await (
-    await page.request.get("/api/submissions?stage=in_review&line=property&underwriter=anyone&sort=reference&order=asc&page_size=200", {
-      headers: await headers(page),
-    })
-  ).json()) as { items: { id: string; lines: string[] }[] };
-  const example = found.items.find((s) => ["general_liability", "excess", "property"].every((l) => s.lines.includes(l)));
-  expect(example, "a seeded file in review asking for general liability, excess and property").toBeTruthy();
-  await page.goto(`/submissions/${example!.id}`);
-  await expect(page.getByRole("heading", { level: 1 })).toBeVisible();
-}
+import { fileId, fileInReview, signIn, topic } from "./helpers";
 
 const figure = (page: Page, key: string) => page.locator(`[data-figure="${key}"]`);
 
 test("the key figures stand after the score, each opening its topic with the same figure", async ({ page }) => {
   await signIn(page, "Priya Venkataraman");
-  await openTheExample(page);
+  // The owner's example asked for these three lines.
+  await page.goto(`/submissions/${await fileInReview(page, "excess", "property")}`);
+  await expect(page.getByRole("heading", { level: 1 })).toBeVisible();
   const overview = page.getByRole("region", { name: "Overview" });
   const card = overview.locator("section", { has: page.getByRole("heading", { name: "Key figures" }) });
   await expect(card).toBeVisible();
@@ -62,7 +42,7 @@ test("the key figures stand after the score, each opening its topic with the sam
   const amountOf = async (key: string) =>
     (await figure(page, key).getByRole("link").first().innerText()).split("\n")[0]!.trim();
   const more = card.getByRole("button", { name: "Show limits and exposures" });
-  if (await more.isVisible()) await more.click();
+  await more.click();
   const asked = await amountOf("general_liability.asked_for");
   const [occurrence] = asked.split(" / ");
   await figure(page, "general_liability.asked_for").getByRole("link").first().click();
