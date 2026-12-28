@@ -8,6 +8,7 @@ capture, storage, routing, the provider interface, the checks and the facts.
 from __future__ import annotations
 
 import hashlib
+import re
 import uuid
 from collections.abc import Callable
 from decimal import Decimal
@@ -50,6 +51,24 @@ SignIn = Callable[[str], dict[str, str]]
 
 def _submission(db: Session, email: dict[str, Any], index: int = 0) -> Submission:
     return db.get_one(Submission, uuid.UUID(email["submissions"][index]["id"]))
+
+
+@pytest.mark.parametrize(
+    ("received", "year"),
+    [
+        ("Wed, 16 Dec 2026 17:00:00 +0000", 2026),
+        # In UTC it is the new year, and in the office December 31, 19:00 and 23:59.
+        ("Fri, 01 Jan 2027 00:00:00 +0000", 2026),
+        ("Fri, 01 Jan 2027 04:59:00 +0000", 2026),
+        ("Fri, 01 Jan 2027 05:00:00 +0000", 2027),
+    ],
+)
+def test_a_submission_is_numbered_in_the_office_s_year(
+    upload: Upload, model: AnswerKeyModel, inbox: Inbox, db: Session, received: str, year: int
+) -> None:
+    sent = re.sub(rb"(?m)^Date: .*$", f"Date: {received}".encode(), inbox.standard.data, count=1)
+    email = upload(inbox.standard.model_copy(update={"data": sent}))
+    assert _submission(db, email).reference.startswith(f"SUB-{year}-")
 
 
 def test_an_email_becomes_a_structured_submission(

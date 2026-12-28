@@ -12,6 +12,7 @@ from datetime import datetime
 from typing import Any
 
 import pytest
+import time_machine
 from app import storage
 from app.enums import DeliveryStatus, DocumentType, Evidence, FactSource, Stage
 from app.ingestion.keys import KEY_HEADER
@@ -25,7 +26,7 @@ from app.models import (
     VehicleGroup,
 )
 from fastapi.testclient import TestClient
-from sqlalchemy import func, select
+from sqlalchemy import func, select, text
 from sqlalchemy.orm import Session
 from uw_synth import Dataset
 from uw_synth.deliver import (
@@ -159,6 +160,25 @@ def test_a_delivery_in_each_line_lands_as_a_submission(
             sent["content_base64"]
         )
         assert document.inbound_email_id is None
+
+
+@pytest.mark.parametrize(
+    ("received", "year"),
+    [
+        ("2026-12-16T17:00Z", 2026),
+        # In UTC it is the new year, and in the office December 31, 19:00 and 23:59.
+        ("2027-01-01T00:00Z", 2026),
+        ("2027-01-01T04:59Z", 2026),
+        ("2027-01-01T05:00Z", 2027),
+    ],
+)
+def test_a_delivery_is_numbered_in_the_office_s_year(
+    client: TestClient, db: Session, key: str, batch: dict[str, Any], received: str, year: int
+) -> None:
+    db.execute(text("set local timezone to 'UTC'"))  # as on Azure, whatever this server has
+    with time_machine.travel(datetime.fromisoformat(received)):
+        out = _post(client, key, batch["property"]).json()
+    assert _submission(db, out).reference.startswith(f"SUB-{year}-")
 
 
 def test_a_delivered_document_came_with_its_values_and_is_not_read_again(

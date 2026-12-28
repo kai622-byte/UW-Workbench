@@ -502,10 +502,12 @@ def test_the_cuo_sets_a_target_and_sees_the_mix_against_it(
     again = client.put("/api/portfolio/targets", headers=headers, json={**body, "target": 9})
     assert again.json()["id"] == response.json()["id"]
     events = db.scalars(
-        select(ActivityEvent).where(
+        select(ActivityEvent)
+        .where(
             ActivityEvent.action == "portfolio.target_set",
             ActivityEvent.subject_id == uuid.UUID(response.json()["id"]),
         )
+        .order_by(ActivityEvent.occurred_at)
     ).all()
     assert [e.details["target"] for e in events] == [7, 9]
     assert "changed from 7 to 9" in events[-1].summary

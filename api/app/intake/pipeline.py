@@ -19,7 +19,7 @@ from typing import Any
 from sqlalchemy import func, select
 from sqlalchemy.orm import Session, object_session
 
-from app import activity, llm, storage, waiting, workflow
+from app import activity, clock, llm, storage, waiting, workflow
 from app.clearance import window as clearance_window
 from app.config import get_settings
 from app.enums import (
@@ -802,10 +802,11 @@ def _create_submission(
     lines = [line for line in entry.get("lines", []) if line in valid]
     effective = _parse_date(entry.get("effective_date"))
     premiums, unclear = _premiums(entry, lines)
+    in_office = email.received_at.astimezone(clock.zone(db, organisation_id))
     submission = Submission(
         id=uuid.uuid4(),
         organisation_id=organisation_id,
-        reference=next_reference(db, organisation_id, email.received_at.year),
+        reference=next_reference(db, organisation_id, in_office.year),
         insured_id=insured.id,
         broker_id=broker.id,
         producer_id=producer.id if producer else None,

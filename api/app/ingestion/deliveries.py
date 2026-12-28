@@ -31,7 +31,7 @@ from sqlalchemy import text as sql
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
-from app import activity, facts, storage
+from app import activity, clock, facts, storage
 from app.enums import (
     ActorType,
     DeliveryStatus,
@@ -492,10 +492,11 @@ def _open_submission(
     lines = _lines(payload)
     assumed = not lines and _value(payload, "submission.lines") is None
     received = delivery.received_at or datetime.now(UTC)
+    in_office = received.astimezone(clock.zone(db, organisation_id))
     submission = Submission(
         id=uuid.uuid4(),
         organisation_id=organisation_id,
-        reference=next_reference(db, organisation_id, received.year),
+        reference=next_reference(db, organisation_id, in_office.year),
         insured_id=insured.id,
         broker_id=broker.id,
         producer_id=producer.id if producer else None,
