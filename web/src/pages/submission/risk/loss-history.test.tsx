@@ -343,11 +343,13 @@ describe("LossHistoryCard, a year of two loss runs", () => {
   const autoTable = () => table("Commercial auto losses by policy year");
   const cellsOf = (t: HTMLElement, row: string) => within(rowOf(t, row)).getAllByRole("cell");
   const dateCell = (t: HTMLElement, row: string) => cellsOf(t, row)[6]!;
-  /** The date cell's lines, each a line of its own in the cell's own ink and size. */
+  /** The date cell's lines, each a line of its own in the cell's own ink and size. A line is
+   * positioned so that the word only a screen reader hears, which is taken out of the flow,
+   * stays inside the table's scroll box; loose, it widens a narrow page. */
   const dates = (t: HTMLElement, row: string) => {
     const cell = dateCell(t, row);
     const lines = [...cell.children];
-    for (const line of lines) expect(line.className).toBe("block");
+    for (const line of lines) expect(line.className).toBe("relative block");
     return (lines.length ? lines : [cell]).map((line) => line.textContent);
   };
   const hover = (t: HTMLElement, row: string) => (cellsOf(t, row)[5]!.firstElementChild as HTMLElement).title.split("\n");

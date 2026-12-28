@@ -64,7 +64,8 @@ function Exposure({ line, cell, view }: { line: LossLine; cell: DevelopedCell; v
 function LossDates({ cell }: { cell: DevelopedCell }) {
   const dates = cell.loss_runs.length ? cell.loss_runs.map((run) => run.valuation_date) : [cell.valuation_date];
   return [...new Set(dates)].map((date, i) => (
-    <span key={date ?? "unknown"} className="block">
+    // Positioned: loose, the sr-only word leaves the table's scroll box and widens the page.
+    <span key={date ?? "unknown"} className="relative block">
       {i > 0 && <span className="sr-only">and </span>}
       {date ? formatDate(date) : <Unknown />}
     </span>
