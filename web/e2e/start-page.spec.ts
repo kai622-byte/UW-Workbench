@@ -23,7 +23,7 @@ test("the account menu remembers the start page for this person only", async ({ 
   await signIn(page, "Silas Thorvaldsen");
   await expect(page).toHaveURL(/\/portfolio\/overview/);
   await account.click();
-  await page.getByRole("link", { name: "Work queue" }).click();
+  await page.getByRole("navigation", { name: "Main" }).getByRole("link", { name: "Work queue" }).click();
   await expect(home).toBeHidden();
   await page.reload();
   await expect(page).toHaveURL(/\/queue/);

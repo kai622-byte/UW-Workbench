@@ -202,6 +202,49 @@ jobs:
       - name: Every request, sent again
         run: SEND_AGAIN=1 uv run pytest -n 4 --dist loadfile --tb=no -rN
 
+  # The same tests that run on the review link after a merge, before it: on this version of
+  # the app, in two halves side by side, each with a database of its own.
+  browser:
+    name: Browser tests (${{ matrix.part }})
+    if: github.event_name != 'workflow_dispatch'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    strategy:
+      fail-fast: false
+      matrix:
+        part: [1/2, 2/2]
+    services:
+      postgres:
+        image: postgis/postgis:16-3.4
+        env:
+          POSTGRES_USER: workbench
+          POSTGRES_PASSWORD: workbench
+          POSTGRES_DB: workbench_test
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -h 127.0.0.1 -U workbench -d workbench_test"
+          --health-interval 3s
+          --health-timeout 3s
+          --health-retries 40
+    steps:
+      - uses: actions/checkout@v4
+      - uses: astral-sh/setup-uv@v5
+        with:
+          enable-cache: true
+      - run: uv sync --all-packages --frozen
+      - uses: pnpm/action-setup@v4
+        with:
+          package_json_file: web/package.json
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: pnpm
+          cache-dependency-path: web/pnpm-lock.yaml
+      - run: pnpm --dir web install --frozen-lockfile
+      - run: pnpm --dir web exec playwright install --with-deps chromium
+      - run: bash scripts/ci/browser-tests.sh ${{ matrix.part }}
+
   # A separate runner keeps the socket-only rehearsal apart from the API service database
   # and gives the installed browser and restore tests their own bounded time.
   apps:
