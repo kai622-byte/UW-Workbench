@@ -246,7 +246,7 @@ Without Docker, `scripts/local-postgres.sh start` runs a PostgreSQL 16 that is i
 ## Test
 
 ```sh
-make check       # lint, type-check and test, the same as CI
+make check       # lint, type-check and test; CI also runs the browser tests (AGENTS.md, Commands)
 make lint
 make typecheck
 make test

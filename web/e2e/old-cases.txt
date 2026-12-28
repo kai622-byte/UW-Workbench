@@ -1,0 +1,43 @@
+agent.spec.ts › the agent's topic offers the run, and with no model it is refused in words
+brief.spec.ts › follow-ups to one contact, copied twice, then none: the owner's path
+clearance-depth.spec.ts › a broker of record letter is recorded and takes effect when today moves on
+clearance-depth.spec.ts › a possible match from OFAC screening, on the stand-in, is decided by a person and ends nothing
+clearance-depth.spec.ts › an escalated clearance is revoked by a person who may revoke one
+clearance.spec.ts › resolving a competing-broker flag changes both submissions
+depth-machinery.spec.ts › an action on a file that changed since it was opened is refused and reloaded
+handoff-depth.spec.ts › an indication is drafted, copied and recorded; it stays open and nothing is sent
+handoff-depth.spec.ts › an outcome file's rows wait for a person: one settled, one dismissed with a reason
+playbook.spec.ts › the Triage topic offers to read the planted submission for the playbook
+property.spec.ts › a premises added by hand, removed with a reason and restored
+property.spec.ts › a premises' link to the review screen opens at its buildings' values
+property.spec.ts › a rule on a premises' grade fires on the premises with that grade
+property.spec.ts › general liability without property shows the parts that need property greyed
+property.spec.ts › the four parts of Property exposures on a seeded property submission in review
+review-link.spec.ts › a reader without the permission sees the evidence but no review actions
+review-link.spec.ts › a value is confirmed on the review screen
+review-link.spec.ts › an underwriter sees the seeded work queue and a submission
+risk-depth.spec.ts › Vehicles is a part of Casualty exposures, opened by the old address and by the summary
+risk-depth.spec.ts › a named insured is added under the first named insured, then removed
+risk-depth.spec.ts › as reported, a line's five-year total gives its years' exposure added up and the newest year's loss evaluation date
+risk.spec.ts › the Findings topic says what the rules found and what is missing
+risk.spec.ts › with no model configured the summary card says so and shows nothing else
+risk.spec.ts › workplace safety is labelled synthetic with when it was fetched
+standing-switch.spec.ts › the configuration owner switches file status and follow-ups off and on: the owner's path
+submission-file.spec.ts › More topics previews on hover, pins on click and keeps the chosen topic visible
+submission-file.spec.ts › Topics on a phone › touch opens More topics without hover and keeps the selected topic when folded
+submission-file.spec.ts › files open as tabs, kept on reload; closing the last returns to the queue
+submission-file.spec.ts › one topic at a time, Overview first; the list goes to one and back keeps what was typed
+submission-file.spec.ts › the names stay where they are; a chosen topic's boxes sit beside its name
+table-toolbars.spec.ts › Narrow 768px panes and 375px mobile viewports keep toolbars and forms inside the viewport
+tier-score.spec.ts › a file with two lines shows the three readings apart, and takes an estimated premium
+tier-score.spec.ts › the Loss runs topic heads each line's table with its mark, as the header draws it
+tier-score.spec.ts › the Triage topic's tier table shows each line as its mark, its governing state under it
+tier-score.spec.ts › the file's header shows a file triage has not reached with each line a plain tag
+tier-score.spec.ts › the file's header shows each requested line as the queue does, after the stage
+tier-score.spec.ts › the key to a line's colour stands at the foot of the main menu, the same in both themes
+tier-score.spec.ts › the overview's Score card draws a line and its tier in a reason as one mark in the tier's colour, where the API placed it
+triage-depth.spec.ts › a line is dropped with a reason, leaves the score, and is restored
+triage-depth.spec.ts › an assignment rule assigned a triaged submission, and the file says which
+triage-depth.spec.ts › the CUO reads a replay: how tiers and order would differ, each row opening its file
+triage.spec.ts › a person declines a submission whose decline is suggested, with a reason
+triage.spec.ts › a submission's Triage topic shows the three readings apart

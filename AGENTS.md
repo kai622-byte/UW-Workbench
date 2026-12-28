@@ -25,7 +25,9 @@ make poll                   # check the mailbox once: INTAKE_MAILBOX through Gra
 make tick                   # run the scheduled work now for today (each person's brief)
 make eval                   # accuracy per field from recorded model responses, for one route (CI runs this)
 make eval-record            # same, calling the model for anything not recorded (needs the route's key)
-make check                  # lint + typecheck + test for Python and web (what CI runs)
+make check                  # lint + typecheck + test for Python and web; CI runs this and the next two
+SEND_AGAIN=1 uv run pytest -n 4 --dist loadfile   # examples of the API tests' requests, sent again with odd values and twice (api/tests/closer_look)
+bash scripts/ci/browser-tests.sh   # the browser tests as a pull request runs them, on a database and ports of their own
 make audit                  # check both lockfiles, including development tools, against advisories
 make cso                    # pre-release security checks (Docker and test PostgreSQL required)
 make fmt                    # ruff format and autofix
@@ -129,6 +131,7 @@ Python tests need PostgreSQL with PostGIS. They use `TEST_DATABASE_URL`, from th
 - **Only `app/llm.py` imports a model SDK.** That is the Anthropic SDK, and the OpenAI SDK for the GPT route. `MODEL_ROUTE` chooses the route: `anthropic` (the default, `ANTHROPIC_API_KEY`), or Claude (`foundry-claude`) or a GPT deployment (`foundry-gpt`) through Microsoft Foundry (`FOUNDRY_API_KEY`, the route's address, the deployment in `MODEL_NAME`). A route never falls back to another, and a schema or PDF a route cannot take is refused with its reason before the call (`docs/lanes/bg-foundry-route.md`). Recordings and accuracy reports are per route. Never commit a key. It also holds the calls that run an underwriter agent; the loop sits behind the interface in `app/agent/`, and no test calls a live agent. Each model task has a prompt version beside its prompt; change the wording, change the version. The answer-key stand-in (`evals/uw_evals/answer_key_model.py`) is for tests only: never wire it into the product, and never report its results as accuracy.
 - **Azure is the platform.** Blob Storage, Azure Database for PostgreSQL, Entra ID, Key Vault, Container Apps, Microsoft Foundry. Do not add AWS or other cloud SDKs. Keep every Azure service behind a small module with a local stand-in, so the stack runs offline.
 - Verify user-facing changes in a real browser against the stack running in your own workspace (Playwright is available), not only with unit tests. Review links are gated for the owner; agents cannot sign in through the gate.
+- **A browser test makes its own submission** (`fileInReview` in `web/e2e/helpers.ts`, or a delivery); it may open and count the list. The tests older than this rule stand in `web/e2e/old-cases.txt`, and what the closer look found when it came in stands in `api/tests/closer_look/old_places.txt`. Both lists only get shorter: put a new case right, do not list it.
 
 ## Working in lanes
 
