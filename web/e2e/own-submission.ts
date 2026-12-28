@@ -12,6 +12,7 @@ import type { Reporter, Suite, TestCase, TestResult } from "@playwright/test/rep
  * old-cases.txt names the tests that did so when this check came in. It only gets shorter.
  */
 const BY_ID = /"[A-Z]+ \/api\/submissions\/([0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12})/g;
+const ASKED = /"[A-Z]+ \/api\//;
 const byId = (log: string) => new Set([...log.matchAll(BY_ID)].map((asked) => asked[1]!));
 
 export default class OwnSubmission implements Reporter {
@@ -63,7 +64,7 @@ export default class OwnSubmission implements Reporter {
   }
 
   async onEnd() {
-    if (this.unread || this.log().length === this.began || byId(this.log()).size === 0) {
+    if (this.unread || !ASKED.test(this.log().slice(this.began)) || byId(this.log()).size === 0) {
       console.log("The API's log or the database could not be read, or shows nothing of these tests: this check saw nothing.");
       return { status: "failed" as const };
     }
@@ -81,7 +82,8 @@ export default class OwnSubmission implements Reporter {
   }
 }
 
-/** "risk.spec.ts › the Findings topic …": no line number, so moving a test changes nothing. */
+/** "risk.spec.ts › the Findings topic …", with the groups around a test between the two: no line
+ * number, so moving a test changes nothing. Before the file, `titlePath` names the project. */
 function named(test: TestCase): string {
-  return `${test.location.file.split("/").at(-1)} › ${test.title}`;
+  return test.titlePath().slice(2).join(" › ");
 }

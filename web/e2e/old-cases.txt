@@ -24,10 +24,10 @@ risk.spec.ts › with no model configured the summary card says so and shows not
 risk.spec.ts › workplace safety is labelled synthetic with when it was fetched
 standing-switch.spec.ts › the configuration owner switches file status and follow-ups off and on: the owner's path
 submission-file.spec.ts › More topics previews on hover, pins on click and keeps the chosen topic visible
+submission-file.spec.ts › Topics on a phone › touch opens More topics without hover and keeps the selected topic when folded
 submission-file.spec.ts › files open as tabs, kept on reload; closing the last returns to the queue
 submission-file.spec.ts › one topic at a time, Overview first; the list goes to one and back keeps what was typed
 submission-file.spec.ts › the names stay where they are; a chosen topic's boxes sit beside its name
-submission-file.spec.ts › touch opens More topics without hover and keeps the selected topic when folded
 table-toolbars.spec.ts › Narrow 768px panes and 375px mobile viewports keep toolbars and forms inside the viewport
 tier-score.spec.ts › a file with two lines shows the three readings apart, and takes an estimated premium
 tier-score.spec.ts › the Loss runs topic heads each line's table with its mark, as the header draws it

@@ -13,7 +13,7 @@ cd "$(dirname "$0")/../.."
 part="${1:-1/1}" api="${BROWSER_API_PORT:-8017}" web="${BROWSER_WEB_PORT:-5187}"
 export BROWSER_DATABASE_URL="${BROWSER_DATABASE_URL:-postgresql://workbench:workbench@localhost:5432/workbench_browser}"
 database="${BROWSER_DATABASE_URL##*/}"
-case "$database" in *_browser) ;; *) echo "The database is dropped first: its name has to end in _browser." >&2; exit 2 ;; esac
+[[ "$database" =~ ^[a-z0-9_]{1,55}_browser$ ]] || { echo "The database is dropped first: its name has to end in _browser, in small letters, digits and _, 63 at most." >&2; exit 2; }
 logs="$PWD/.local/browser-tests"
 rm -rf "$logs" && mkdir -p "$logs"
 # Every setting at its default, so that none comes from a workspace's .env: no model key, no live
