@@ -277,8 +277,7 @@ def _build_seeded_template(config: pytest.Config, dataset: Dataset) -> None:
 
 def _stands_on(started: float) -> datetime:
     """Where in WEEK a run stands that really starts at `started`: the same weekday and time of
-    day in the office. TESTS_STAND_ON names another moment, in the office's time, to try a change
-    of year or of the clocks."""
+    day in the office. TESTS_STAND_ON names another moment, in the office's time."""
     if named := os.environ.get("TESTS_STAND_ON"):
         return datetime.fromisoformat(named).replace(tzinfo=OFFICE)
     real = datetime.fromtimestamp(started, OFFICE)
