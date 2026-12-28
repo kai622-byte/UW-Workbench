@@ -8,7 +8,7 @@ from datetime import UTC, date, datetime
 from decimal import Decimal
 
 import pytest
-from app.enums import ExposurePeriodKind, Line, RoleKey, Stage
+from app.enums import ExposurePeriodKind, Line, LossStatus, RoleKey, Stage
 from app.models import (
     Broker,
     ExposurePeriod,
@@ -545,6 +545,7 @@ def test_a_shared_year_that_cannot_be_worked_out(db: Session, shared: Submission
     db.expire(shared)
     cell = _cell(db, shared)
     assert [r.valuation_date for r in cell.loss_runs] == [NEW, None]  # a missing date last
+    assert [r.missing for r in cell.loss_runs] == [[], ["no valuation date"]]
     assert cell.missing == ["no valuation date", "exposure unknown"]
     assert cell.developed_trended is None
     assert developed.view(db, shared).lines[0].developed_total is None
@@ -632,10 +633,12 @@ def test_a_shared_year_adds_up_every_claim_of_every_loss_run(
     def run(
         start: date, end: date, valued: date, *claims: tuple[date, int, int], line: Line = gl
     ) -> None:
-        """A loss run with its claims, each a date of loss, paid and reserved."""
+        """A loss run with its claims, each a date of loss, paid and reserved. A claim with a
+        reserve, or with nothing paid yet, is open."""
         _run(db, s, start, end, valued, line)
         for day, paid, reserved in claims:
-            _claim(db, s, day, line=line, paid=paid, reserved=reserved)
+            claim = _claim(db, s, day, line=line, paid=paid, reserved=reserved)
+            claim.status = LossStatus.OPEN if reserved or not paid else LossStatus.CLOSED
 
     run(date(2022, 7, 1), date(2023, 7, 1), OLD)
     run(
@@ -651,6 +654,7 @@ def test_a_shared_year_adds_up_every_claim_of_every_loss_run(
         NEW,
         (date(2024, 2, 1), 25_000, 0),
         (date(2024, 5, 1), 15_000, 25_000),
+        (date(2024, 5, 2), 0, 0),
     )
     run(
         date(2024, 7, 1),
@@ -693,6 +697,14 @@ def test_a_shared_year_adds_up_every_claim_of_every_loss_run(
         (date(2025, 6, 1), 2_000, 7_000),
         line=car,
     )
+    # Sales for the period of the loss run that covers most of 2024.
+    db.add(
+        ExposurePeriod(
+            organisation_id=s.organisation_id, submission_id=s.id, line=gl, measure="sales",
+            period_start=date(2025, 1, 1), period_end=date(2025, 7, 1),
+            amount=Decimal(2_000_000), kind=ExposurePeriodKind.AUDITED,
+        )
+    )  # fmt: skip
     # Left out by a person: in no figure, though its loss run holds other claims.
     _claim(db, s, date(2024, 6, 1), paid=500_000).excluded = True
     db.flush()
@@ -702,16 +714,42 @@ def test_a_shared_year_adds_up_every_claim_of_every_loss_run(
     cells = {(name, c.year): c for name, line in lines.items() for c in line.cells}
     # Each year, then its loss runs, newest evaluation date and then later period first.
     assert _figures(cells["general_liability", 2023]) == [
-        (4, Decimal(95_000), Decimal("268397.70")),
-        (2, Decimal(65_000), Decimal("150820.80")),
+        (5, Decimal(95_000), Decimal("268397.70")),
+        (3, Decimal(65_000), Decimal("150820.80")),
         (2, Decimal(30_000), Decimal("117576.90")),
     ]
+    # All that a loss run's entry holds. It has no exposure and no rate of its own.
+    assert [r.model_dump() for r in cells["general_liability", 2023].loss_runs] == [
+        {
+            "year": 2023, "count": 3, "open": 2,
+            "paid": 40_000, "reserved": 25_000, "incurred": 65_000,
+            "period_start": date(2024, 1, 1), "period_end": date(2024, 7, 1),
+            "valuation_date": NEW, "age_months": 35,
+            "development_factor": Decimal("1.92"), "factor_months": 24,
+            "trend_rate": Decimal("0.06"), "trend_years": Decimal("3.25"),
+            "trend_factor": Decimal("1.2085"), "developed_trended": Decimal("150820.80"),
+            "exposure": None, "per_unit": None, "missing": [], "loss_runs": [],
+        },
+        {
+            "year": 2023, "count": 2, "open": 1,
+            "paid": 14_000, "reserved": 16_000, "incurred": 30_000,
+            "period_start": date(2023, 7, 1), "period_end": date(2024, 1, 1),
+            "valuation_date": OLD, "age_months": 18,
+            "development_factor": Decimal("3.15"), "factor_months": 12,
+            "trend_rate": Decimal("0.06"), "trend_years": Decimal("3.75"),
+            "trend_factor": Decimal("1.2442"), "developed_trended": Decimal("117576.90"),
+            "exposure": None, "per_unit": None, "missing": [], "loss_runs": [],
+        },
+    ]  # fmt: skip
     assert _figures(cells["general_liability", 2024]) == [
         (6, Decimal(70_000), Decimal("236191.45")),
         (2, Decimal(50_000), Decimal("179565.75")),
         (2, Decimal(12_000), Decimal("26839.30")),
         (2, Decimal(8_000), Decimal("29786.40")),
     ]
+    year_2024 = cells["general_liability", 2024]
+    assert year_2024.exposure is not None
+    assert [r.exposure for r in year_2024.loss_runs] == [None, None, None]
     assert _figures(cells["commercial_auto", 2024]) == [
         (4, Decimal(50_000), Decimal("71352.30")),
         (2, Decimal(10_000), Decimal("16675.50")),
@@ -720,4 +758,4 @@ def test_a_shared_year_adds_up_every_claim_of_every_loss_run(
     assert [
         (line.total.count, line.total.incurred, line.developed_total)
         for line in (lines["general_liability"], lines["commercial_auto"])
-    ] == [(11, Decimal(175_000), Decimal("538965.10")), (4, Decimal(50_000), Decimal("71352.30"))]
+    ] == [(12, Decimal(175_000), Decimal("538965.10")), (4, Decimal(50_000), Decimal("71352.30"))]

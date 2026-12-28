@@ -330,8 +330,8 @@ describe("LossHistoryCard, a year of two loss runs", () => {
 
   /** Commercial auto, the second line, with `shared` as a year of several loss runs. The year's
    * age and trend are those of the run that covers most of it, and the line's totals hold the
-   * year. `older` makes 2024 a second shared year, without claims. */
-  function serve(runs: DevelopedCell[], cell: Partial<DevelopedCell> = {}, shared = 2026, older: DevelopedCell[] = []) {
+   * year. `older` and `line` change the 2024 cell and the line, for a second shared year. */
+  function serve(runs: DevelopedCell[], cell: Partial<DevelopedCell> = {}, shared = 2026, older: Partial<DevelopedCell> = {}, line: Partial<Developed["lines"][number]> = {}) {
     const figures = {
       count: 2,
       incurred: "200000.00",
@@ -345,11 +345,11 @@ describe("LossHistoryCard, a year of two loss runs", () => {
     };
     const cells = autoYears("2026-11-15").map((c) => {
       if (c.year === shared) return { ...c, ...figures, loss_runs: runs };
-      return c.year === 2024 && older.length ? { ...c, loss_runs: older } : c;
+      return c.year === 2024 ? { ...c, ...older } : c;
     });
     const total = { count: figures.count, open: 0, paid: "200000.00", reserved: "0.00", incurred: figures.incurred, state: "known" };
     const lines = developed.lines.map((l) =>
-      l.line === "commercial_auto" ? { ...l, cells, total, developed_total: figures.developed_trended } : l,
+      l.line === "commercial_auto" ? { ...l, cells, total, developed_total: figures.developed_trended, ...line } : l,
     );
     vi.stubGlobal(
       "fetch",
@@ -403,24 +403,50 @@ describe("LossHistoryCard, a year of two loss runs", () => {
     expect(note().nextElementSibling).toHaveTextContent(/^A year no loss run covers/);
   });
 
-  it("shows each date once and every loss run in the hover, newest first, in every shared year", async () => {
-    // The old carrier's loss run to August 1 covers most of 2026 and is the older one; a short
-    // policy and one from October 1 follow, both valued on December 1. 150,000, 40,000 and
-    // 10,000 come to 232,920, 61,002 and 15,096, together 309,018.
-    const run = (start: string, end: string, valued: string, incurred: string, age: number, years: string, factor: string) =>
-      year(2026, { period_start: start, period_end: end, valuation_date: valued, incurred, age_months: age, trend_years: years, trend_factor: factor });
-    const threeRuns = [
-      run("2026-10-01", "2027-01-01", "2026-12-01", "10000.00", 2, "0.13", "1.0064"),
-      run("2026-08-01", "2026-10-01", "2026-12-01", "40000.00", 4, "0.34", "1.0167"),
-      run("2026-01-01", "2026-08-01", "2026-11-01", "150000.00", 10, "0.71", "1.0352"),
-    ];
-    // 2024: a change of carrier on April 1, neither loss run with a claim.
-    const older = [
+  it("shows a date that two loss runs have once, and both in the hover", async () => {
+    // 2024 is shared too, by two loss runs with no claim.
+    const empty = [
       year(2024, { period_start: "2024-04-01", valuation_date: "2025-09-30", age_months: 17, trend_years: "2.38", trend_factor: "1.1231" }),
       year(2024, { period_end: "2024-04-01", valuation_date: "2025-01-01", trend_years: "2.88", trend_factor: "1.1509" }),
     ];
-    const main = { valuation_date: "2026-11-01", age_months: 10, trend_years: "0.71", trend_factor: "1.0352" };
-    serve(threeRuns, { ...main, developed_trended: "309018.00" }, 2026, older);
+    serve([fromApril, { ...toApril, valuation_date: "2026-12-01" }], {}, 2026, { loss_runs: empty });
+    mount("developed");
+    const ca = await autoTable();
+    expect(dates(ca, "2026")).toEqual(["Dec 1, 2026"]);
+    expect(hover(ca, "2026")).toEqual([HEADER, FROM_APRIL, `Dec 1, 2026 ${TO_APRIL}`]);
+    expect(dates(ca, "2024")).toEqual(["Sep 30, 2025", "and Jan 1, 2025"]);
+    expect(hover(ca, "2024")[0]).toBe("incurred $0 as reported, from 2 loss runs");
+  });
+
+  it("shows each date once and every loss run in the hover, newest first, in every shared year", async () => {
+    // 2026: the old carrier's loss run to August 1 covers most of it and is the older one; a
+    // short policy and one from October 1 follow, both valued on December 1. 150,000, 40,000
+    // and 10,000 come to 232,920, 61,002 and 15,096, together 309,018.
+    const threeRuns = [
+      year(2026, { count: 1, incurred: "10000.00", paid: "10000.00", developed_trended: "15096.00", period_start: "2026-10-01", valuation_date: "2026-12-01", age_months: 2, trend_years: "0.13", trend_factor: "1.0064" }),
+      year(2026, { count: 1, incurred: "40000.00", paid: "40000.00", developed_trended: "61002.00", period_start: "2026-08-01", period_end: "2026-10-01", valuation_date: "2026-12-01", age_months: 4, trend_years: "0.34", trend_factor: "1.0167" }),
+      year(2026, { count: 2, incurred: "150000.00", paid: "150000.00", developed_trended: "232920.00", period_end: "2026-08-01", valuation_date: "2026-11-01", age_months: 10, trend_years: "0.71", trend_factor: "1.0352" }),
+    ];
+    // 2024: the change of carrier on April 1. 100,000 x 3.1500 x 1.1827 = 372,550.50 up to it,
+    // 60,000 x 1.9200 x 1.1488 = 132,341.76 from it, together 504,892.26.
+    const fromApril2024 = { period_start: "2024-04-01", valuation_date: "2026-12-01", age_months: 32, development_factor: "1.9200", factor_months: 24, trend_rate: "0.06", trend_years: "2.38", trend_factor: "1.1488" };
+    const older = {
+      ...fromApril2024,
+      count: 2,
+      incurred: "160000.00",
+      paid: "160000.00",
+      developed_trended: "504892.26",
+      loss_runs: [
+        year(2024, { ...fromApril2024, count: 1, incurred: "60000.00", paid: "60000.00", developed_trended: "132341.76" }),
+        year(2024, { count: 1, incurred: "100000.00", paid: "100000.00", developed_trended: "372550.50", period_end: "2024-04-01", valuation_date: "2025-01-01", development_factor: "3.1500", trend_rate: "0.06", trend_years: "2.88", trend_factor: "1.1827" }),
+      ],
+    };
+    const main = { count: 4, period_end: "2026-08-01", valuation_date: "2026-11-01", age_months: 10, trend_years: "0.71", trend_factor: "1.0352" };
+    const line = {
+      total: { count: 6, open: 0, paid: "360000.00", reserved: "0.00", incurred: "360000.00", state: "known" as const },
+      developed_total: "813910.26",
+    };
+    serve(threeRuns, { ...main, developed_trended: "309018.00" }, 2026, older, line);
     mount("developed");
     const ca = await autoTable();
     expect(dates(ca, "2026")).toEqual(["Dec 1, 2026", "and Nov 1, 2026"]);
@@ -430,9 +456,15 @@ describe("LossHistoryCard, a year of two loss runs", () => {
       "Dec 1, 2026 (covers Aug 1, 2026 to Oct 1, 2026): incurred $40,000 · factor 1.5 at 12 months (4 months old) · trend ×1.0167 over 0.34 years",
       "Nov 1, 2026 (covers Jan 1, 2026 to Aug 1, 2026): incurred $150,000 · factor 1.5 at 12 months (10 months old) · trend ×1.0352 over 0.71 years",
     ]);
-    expect(dates(ca, "2024")).toEqual(["Sep 30, 2025", "and Jan 1, 2025"]);
-    expect(hover(ca, "2024")[0]).toBe("incurred $0 as reported, from 2 loss runs");
-    for (const row of ["2026", "5 years"]) expect(cellsOf(ca, row)[5]).toHaveTextContent(/^\$309,018$/);
+    expect(dates(ca, "2024")).toEqual(["Dec 1, 2026", "and Jan 1, 2025"]);
+    expect(hover(ca, "2024")).toEqual([
+      "incurred $160,000 as reported, from 2 loss runs",
+      "Dec 1, 2026 (covers Apr 1, 2024 to Jan 1, 2025): incurred $60,000 · factor 1.9200 at 24 months (32 months old) · trend ×1.1488 over 2.38 years",
+      "Jan 1, 2025 (covers Jan 1, 2024 to Apr 1, 2024): incurred $100,000 · factor 3.1500 at 12 months (12 months old) · trend ×1.1827 over 2.88 years",
+    ]);
+    expect(cellsOf(ca, "2026")[5]).toHaveTextContent(/^\$309,018$/);
+    expect(cellsOf(ca, "2024")[5]).toHaveTextContent(/^\$504,892$/);
+    expect(cellsOf(ca, "5 years")[5]).toHaveTextContent(/^\$813,910$/);
   });
 
   it("shows a missing loss evaluation date as unknown, and the figure as unknown with the reason", async () => {
