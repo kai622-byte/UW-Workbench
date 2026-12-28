@@ -63,6 +63,12 @@ class Book:
         )
         self.count = 0
 
+    def tax_id(self) -> str:
+        """A tax ID no insured of the sample book can hold, as its generator draws
+        00-1000000 to 00-9999999, and another one at each call."""
+        self.count += 1
+        return f"00-0{self.count:06d}"
+
     def insured(self, name: str, tax_id: str | None = None, street: str | None = None,
                 postal_code: str | None = None, address: bool = True) -> Insured:  # fmt: skip
         """An insured with a mailing address of its own (so it qualifies), unless
@@ -110,6 +116,7 @@ class Book:
             stage=stage,
             stage_entered_at=received,
             received_at=received,
+            created_at=datetime.now(UTC),  # the program's day, not the database's real one
             requested_coverage={},
         )
         self.db.add(submission)
@@ -314,7 +321,7 @@ def test_no_line_in_common_is_no_clash(db: Session, book: Book) -> None:
 
 
 def _pair(book: Book, kind: str) -> tuple[Submission, Submission]:
-    insured = book.insured(_unique("Corriemoor Foods"), f"00-{uuid.uuid4().int % 10**7:07d}")
+    insured = book.insured(_unique("Corriemoor Foods"), book.tax_id())
     first = book.submission(insured, broker=0, received=NOW - timedelta(days=2),
                             stage=Stage.CLEARED)  # fmt: skip
     later = book.submission(insured, broker=0 if kind == "duplicate" else 1)
@@ -582,8 +589,15 @@ def test_the_seed_finds_what_the_generator_planted(db: Session, dataset: Dataset
 
 
 def test_the_clearance_queue_shows_each_flag_beside_its_other_submission(
-    client: TestClient, sign_in: SignIn
+    client: TestClient, sign_in: SignIn, db: Session, book: Book
 ) -> None:
+    # "Cleared today" counts from the office's midnight, which may have passed since the
+    # seed cleared its own. The tab lists clearances, so a file that has since moved on,
+    # as each of the seed's has, stays in it.
+    own = book.submission(book.insured(_unique("Quorrel Ventures"), book.tax_id()))
+    engine.run(db, own)
+    assert own.stage == Stage.CLEARED
+    workflow.moves.move_stage(db, own, Stage.TRIAGED, actor_label="triage")
     body = client.get("/api/clearance", headers=sign_in("ignatius")).json()
     tabs = {t["key"]: t["count"] for t in body["tabs"]}
     # The duplicate, the competing broker and the two wholesale cases (generator 0.6.0),
@@ -602,10 +616,13 @@ def test_the_clearance_queue_shows_each_flag_beside_its_other_submission(
         kinds.add(item["finding"]["kind"])
     assert kinds == {"duplicate", "competing_broker", "second_wholesaler"}
     cleared = client.get(
-        "/api/clearance", headers=sign_in("ignatius"), params={"tab": "cleared_today"}
+        "/api/clearance",
+        headers=sign_in("ignatius"),
+        params={"tab": "cleared_today", "page_size": 200},
     ).json()
-    assert cleared["items"][0]["cleared_by"] == "The system"
-    assert cleared["items"][0]["how"] == "nothing to flag"
+    [row] = [r for r in cleared["items"] if r["submission"]["id"] == str(own.id)]
+    assert row["cleared_by"] == "The system"
+    assert row["how"] == "nothing to flag"
     searched = client.get(
         "/api/clearance",
         headers=sign_in("ignatius"),
@@ -814,7 +831,7 @@ def test_the_seed_marks_the_planted_renewals(db: Session, dataset: Dataset) -> N
 
 def _expiring(book: Book, broker: int = 0) -> tuple[Insured, Submission]:
     """An insured whose policy, bound through `broker`, expires on 1 January 2027."""
-    insured = book.insured(_unique("Sablecroft Hotels"), f"00-{uuid.uuid4().int % 10**7:07d}")
+    insured = book.insured(_unique("Sablecroft Hotels"), book.tax_id())
     policy = book.submission(
         insured,
         broker=broker,
