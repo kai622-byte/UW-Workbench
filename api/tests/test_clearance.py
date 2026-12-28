@@ -592,10 +592,12 @@ def test_the_clearance_queue_shows_each_flag_beside_its_other_submission(
     client: TestClient, sign_in: SignIn, db: Session, book: Book
 ) -> None:
     # "Cleared today" counts from the office's midnight, which may have passed since the
-    # seed cleared its own.
+    # seed cleared its own. The tab lists clearances, so a file that has since moved on,
+    # as each of the seed's has, stays in it.
     own = book.submission(book.insured(_unique("Quorrel Ventures"), book.tax_id()))
     engine.run(db, own)
     assert own.stage == Stage.CLEARED
+    workflow.moves.move_stage(db, own, Stage.TRIAGED, actor_label="triage")
     body = client.get("/api/clearance", headers=sign_in("ignatius")).json()
     tabs = {t["key"]: t["count"] for t in body["tabs"]}
     # The duplicate, the competing broker and the two wholesale cases (generator 0.6.0),
@@ -614,10 +616,13 @@ def test_the_clearance_queue_shows_each_flag_beside_its_other_submission(
         kinds.add(item["finding"]["kind"])
     assert kinds == {"duplicate", "competing_broker", "second_wholesaler"}
     cleared = client.get(
-        "/api/clearance", headers=sign_in("ignatius"), params={"tab": "cleared_today"}
+        "/api/clearance",
+        headers=sign_in("ignatius"),
+        params={"tab": "cleared_today", "page_size": 200},
     ).json()
-    assert cleared["items"][0]["cleared_by"] == "The system"
-    assert cleared["items"][0]["how"] == "nothing to flag"
+    [row] = [r for r in cleared["items"] if r["submission"]["id"] == str(own.id)]
+    assert row["cleared_by"] == "The system"
+    assert row["how"] == "nothing to flag"
     searched = client.get(
         "/api/clearance",
         headers=sign_in("ignatius"),
