@@ -169,6 +169,39 @@ jobs:
           DATABASE_URL: ${{ env.TEST_DATABASE_URL }}
         run: uv run alembic check
 
+  # What the API's tests ask for, sent once more in other ways (api/tests/closer_look). It
+  # disturbs some tests that count calls, so it is no part of the job above. It is red if it
+  # finds something or could not look; which tests were disturbed is left out of the log.
+  closer-look:
+    name: Closer look at the API's requests
+    if: github.event_name != 'workflow_dispatch'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    services:
+      postgres:
+        image: postgis/postgis:16-3.4
+        env:
+          POSTGRES_USER: workbench
+          POSTGRES_PASSWORD: workbench
+          POSTGRES_DB: workbench_test
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -h 127.0.0.1 -U workbench -d workbench_test"
+          --health-interval 3s
+          --health-timeout 3s
+          --health-retries 40
+    env:
+      TEST_DATABASE_URL: postgresql+psycopg://workbench:workbench@localhost:5432/workbench_test
+    steps:
+      - uses: actions/checkout@v4
+      - uses: astral-sh/setup-uv@v5
+        with:
+          enable-cache: true
+      - run: uv sync --all-packages --frozen
+      - name: Every request, sent again
+        run: SEND_AGAIN=1 uv run pytest -n 4 --dist loadfile --tb=no -rN
+
   # A separate runner keeps the socket-only rehearsal apart from the API service database
   # and gives the installed browser and restore tests their own bounded time.
   apps:
@@ -241,6 +274,9 @@ jobs:
       - name: Source comment policy
         working-directory: .
         run: python scripts/ci/comment-policy.py
+      - name: Lists of old cases only get shorter
+        working-directory: .
+        run: bash scripts/ci/lists-only-shrink.sh "origin/${GITHUB_BASE_REF:-main}"
       - name: Lint
         run: pnpm lint
       - name: Type-check

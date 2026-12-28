@@ -11,6 +11,7 @@ from __future__ import annotations
 
 import os
 import shutil
+import sys
 import tempfile
 import time
 import uuid
@@ -291,6 +292,9 @@ def pytest_configure(config: pytest.Config) -> None:
     started = float(os.environ.setdefault("TESTS_STARTED", str(time.time())))
     moment = _stands_on(started).astimezone(UTC) + timedelta(seconds=time.time() - started)
     time_machine.travel(moment, tick=True).start()
+    # The closer look (closer_look/__init__.py) watches what every test asks for.
+    sys.path.insert(0, str(Path(__file__).parent))
+    config.pluginmanager.import_plugin("closer_look")
 
 
 @pytest.fixture
