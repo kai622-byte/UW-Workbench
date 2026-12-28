@@ -193,8 +193,17 @@ test("the whole way: a request, the API's log, what reads it, the exit code", { 
   symlinkSync(resolve("node_modules"), join(root, "node_modules"));
   command(root, "psql", `echo ${SEEDED}`);
   writeFileSync(join(root, "api.log"), "");
+  // Tests this short are over while the check still asks the database after the one before. So this
+  // reporter, behind the check, says which test it has seen begin, and each waits for its turn.
+  writeFileSync(join(root, "begun.ts"), `
+    import { writeFileSync } from "node:fs";
+    export default class {
+      onBegin() { writeFileSync("${root}/begun", ""); }
+      onTestBegin(test) { writeFileSync("${root}/begun", test.title); }
+    }
+  `);
   writeFileSync(join(root, "a.spec.ts"), `
-    import { appendFileSync } from "node:fs";
+    import { appendFileSync, readFileSync } from "node:fs";
     import { createServer } from "node:http";
     import { test } from "@playwright/test";
     const api = createServer((asked, answer) => {
@@ -204,10 +213,13 @@ test("the whole way: a request, the API's log, what reads it, the exit code", { 
     test.beforeAll(() => new Promise((ready) => api.listen(0, ready)));
     test.afterAll(() => api.close());
     for (const [title, id] of [["opens its own", "${id(2)}"], ["opens one of the book", "${SEEDED}"]])
-      test(title, ({ request }) => request.get(\`http://localhost:\${api.address().port}/api/submissions/\${id}\`));
+      test(title, async ({ request }) => {
+        while (readFileSync("${root}/begun", "utf8") !== title) await new Promise((soon) => setTimeout(soon, 5));
+        await request.get(\`http://localhost:\${api.address().port}/api/submissions/\${id}\`);
+      });
   `);
   const run = (...only: string[]) =>
-    spawnSync("node_modules/.bin/playwright", ["test", "-c", root, `--reporter=list,${resolve("e2e/none-left-out.ts")},${resolve("e2e/own-submission.ts")}`, ...only], {
+    spawnSync("node_modules/.bin/playwright", ["test", "-c", root, `--reporter=list,${resolve("e2e/none-left-out.ts")},${resolve("e2e/own-submission.ts")},${join(root, "begun.ts")}`, ...only], {
       env: { ...process.env, PATH: `${root}:${process.env.PATH}`, API_LOG: join(root, "api.log"), BROWSER_DATABASE_URL: "postgresql://localhost:1/none" },
       encoding: "utf8",
     });
