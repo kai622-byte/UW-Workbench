@@ -10,6 +10,9 @@ the loss trend from the middle of the policy period to the effective date. Set a
 year's exposure, itself trended for a money measure, only when an `exposure_period` of the
 line starts and ends within 31 days of the loss run's period. No proration.
 
+In a year that several loss runs share, each claim is developed and trended from its own loss
+run and the year is their sum, set against no figure per unit (plan section 14, point 78).
+
 A year with no loss run, no valuation date or no factor says which is missing, and so does
 one whose periods differ or whose exposure is unknown. The factors are the current load of
 the pricing actuary's table, which the view names. Nothing here is a premium, nothing is
@@ -27,9 +30,9 @@ from sqlalchemy.orm import Session
 
 from app import measures
 from app.enums import MEASURE_KINDS, ExposureMeasure, FactorKind, Line
-from app.models import ExposurePeriod, FactorLoad, FactorRow, LossPeriod, Submission
+from app.models import ExposurePeriod, FactorLoad, FactorRow, Loss, LossPeriod, Submission
 from app.risk import factors
-from app.risk.grid import Grid, PolicyYear, loss_grid
+from app.risk.grid import Grid, PolicyYear, cell, loss_grid
 from app.risk.schemas import (
     DevelopedCellOut,
     DevelopedExposureOut,
@@ -128,16 +131,39 @@ def agree(a_start: date, a_end: date, b_start: date, b_end: date) -> bool:
     return abs((a_start - b_start).days) <= AGREE_DAYS and abs((a_end - b_end).days) <= AGREE_DAYS
 
 
-def _period_for(submission: Submission, line: Line, year: PolicyYear) -> LossPeriod | None:
-    """The loss run's period that covers most of the policy year."""
-    best: tuple[int, LossPeriod] | None = None
-    for period in submission.loss_periods:
-        if Line(period.line) != line:
-            continue
-        overlap = (min(period.period_end, year.end) - max(period.period_start, year.start)).days
-        if overlap > 0 and (best is None or overlap > best[0]):
-            best = (overlap, period)
-    return best[1] if best else None
+def _run_of(claim: Loss, runs: list[LossPeriod]) -> LossPeriod:
+    """The loss run a claim comes from: the one that starts on the day the claim's own policy
+    period starts; else the last to begin of those that cover its date of loss. Where none
+    covers the day, the last that began on or before it (a loss run may print its last day,
+    not the day after), else the first of `runs`."""
+    for run in runs:
+        if run.period_start == claim.policy_period_start:
+            return run
+    day = claim.date_of_loss
+    assert day is not None  # the grid places only dated claims in a year
+    begun = [r for r in runs if r.period_start <= day]
+    covering = [r for r in begun if day < r.period_end]
+    return max(covering or begun, key=lambda r: r.period_start, default=runs[0])
+
+
+def _runs_of(
+    submission: Submission, line: Line, year: PolicyYear, claims: list[Loss]
+) -> list[tuple[LossPeriod, list[Loss]]]:
+    """The year's loss runs, each with its claims of the year, the one that covers most of the
+    year first. Another counts when it covers more than AGREE_DAYS of the year or holds a claim."""
+
+    def days(run: LossPeriod) -> int:
+        return (min(run.period_end, year.end) - max(run.period_start, year.start)).days
+
+    runs = [p for p in submission.loss_periods if Line(p.line) == line and days(p) > 0]
+    if not runs:
+        return []
+    runs.sort(key=days, reverse=True)
+    held: dict[LossPeriod, list[Loss]] = {run: [] for run in runs}
+    for claim in claims:
+        held[_run_of(claim, runs)].append(claim)
+    main, *others = held.items()
+    return [main, *((r, own) for r, own in others if own or days(r) > AGREE_DAYS)]
 
 
 def _measure(
@@ -207,22 +233,18 @@ def _exposure(
     )
 
 
-def _cell(
-    submission: Submission,
-    grid: Grid,
-    line: Line,
+def _of_run(
     year: PolicyYear,
-    measure: ExposureMeasure | None,
+    reported: LossGridCell,
+    line: Line,
+    period: LossPeriod,
     table: Table,
     effective: date,
 ) -> DevelopedCellOut:
-    reported = grid.out.cells[line.value][str(year.label)]
-    period = _period_for(submission, line, year)
+    """The losses as reported, developed and trended from one loss run's own period and loss
+    evaluation date."""
     out = _as_reported(year, reported, [])
     missing = out.missing  # the cell's own list: pydantic copied the one it was given
-    if reported.state == "no_loss_run" or period is None:
-        missing.append("no loss run")
-        return out
     out.period_start, out.period_end = period.period_start, period.period_end
     out.valuation_date = period.valuation_date
     if reported.state == "unknown" or reported.incurred is None:
@@ -253,6 +275,40 @@ def _cell(
         out.developed_trended = (
             reported.incurred * out.development_factor * out.trend_factor
         ).quantize(CENT)
+    return out
+
+
+def _cell(
+    submission: Submission,
+    grid: Grid,
+    line: Line,
+    year: PolicyYear,
+    measure: ExposureMeasure | None,
+    table: Table,
+    effective: date,
+) -> DevelopedCellOut:
+    reported = grid.out.cells[line.value][str(year.label)]
+    runs = _runs_of(submission, line, year, grid.claims[line.value, year.label])
+    if reported.state == "no_loss_run" or not runs:
+        return _as_reported(year, reported, ["no loss run"])
+    period = runs[0][0]  # covers most of the year: its dates and exposure stand for the year
+    out = _of_run(year, reported, line, period, table, effective)
+    missing = out.missing
+    if len(runs) > 1:
+        newest_first = sorted(
+            runs,
+            key=lambda r: (r[0].valuation_date or date.min, r[0].period_start),
+            reverse=True,
+        )
+        out.loss_runs = [
+            _of_run(year, cell(True, own), line, run, table, effective) for run, own in newest_first
+        ]
+        # A claim that may fall in the year leaves it unknown, whatever the parts give.
+        if reported.state == "known":
+            out.developed_trended = _developed_total(out.loss_runs)
+        undated = any(run.valuation_date is None for run, _ in runs)
+        if undated and "no valuation date" not in missing:
+            missing.append("no valuation date")
     if measure is None:
         if line != Line.EXCESS:  # excess sets its losses against none of its own
             missing.append("exposure unknown")
@@ -261,7 +317,12 @@ def _cell(
         out.exposure = exposure
         if why:
             missing.append(why)
-        elif exposure is not None and out.developed_trended is not None and exposure.trended:
+        elif (
+            exposure is not None
+            and out.developed_trended is not None
+            and exposure.trended
+            and not out.loss_runs  # the exposure is one loss run's, the losses are several's
+        ):
             scale, _ = scale_of(measure)
             out.per_unit = (out.developed_trended / exposure.trended * scale).quantize(CENT)
     return out

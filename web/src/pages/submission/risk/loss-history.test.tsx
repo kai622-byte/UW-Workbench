@@ -28,6 +28,7 @@ const year = (y: number, cell: Partial<DevelopedCell>): DevelopedCell => ({
   exposure: null,
   per_unit: null,
   missing: [],
+  loss_runs: [],
   ...cell,
 });
 

@@ -607,11 +607,16 @@ class DevelopedCellOut(BaseModel):
     trend_factor: Decimal | None = None
     developed_trended: Decimal | None = None
     exposure: DevelopedExposureOut | None = None
-    # Developed and trended losses for a unit of the scale; only where the periods agree.
+    # Developed and trended losses for a unit of the scale; only where the periods agree and
+    # one loss run covers the year.
     per_unit: Decimal | None = None
     # What is missing, in words: no loss run, no valuation date, no development factor,
     # no loss trend, incurred unknown, periods differ, exposure unknown.
     missing: list[str]
+    # In a year that several loss runs share, each with its own claims, age and factors, newest
+    # loss evaluation date first; the year's figure is their sum and the fields above are those
+    # of the one that covers most of the year. Empty for a year with one.
+    loss_runs: list[DevelopedCellOut] = []
 
 
 class DevelopedLineOut(BaseModel):
