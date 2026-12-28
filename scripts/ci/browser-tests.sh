@@ -12,8 +12,9 @@ cd "$(dirname "$0")/../.."
 
 part="${1:-1/1}" api="${BROWSER_API_PORT:-8017}" web="${BROWSER_WEB_PORT:-5187}"
 export BROWSER_DATABASE_URL="${BROWSER_DATABASE_URL:-postgresql://workbench:workbench@localhost:5432/workbench_browser}"
-database="${BROWSER_DATABASE_URL##*/}"
-[[ "$database" =~ ^[a-z0-9_]{1,55}_browser$ ]] || { echo "The database is dropped first: its name has to end in _browser, in small letters, digits and _, 63 at most." >&2; exit 2; }
+[[ "$BROWSER_DATABASE_URL" =~ ^postgres(ql)?://[^/?#]+/([a-z][a-z0-9_]{0,54}_browser)$ ]] || { echo "The database is dropped first. Name it as postgresql://server/name: small letters, digits and _, 63 at most, ending in _browser." >&2; exit 2; }
+database="${BASH_REMATCH[2]}"
+unset "${!PG@}" # what the shell says of a server would come before the address
 logs="$PWD/.local/browser-tests"
 rm -rf "$logs" && mkdir -p "$logs"
 # Every setting at its default, so that none comes from a workspace's .env: no model key, no live
@@ -27,7 +28,7 @@ for name, field in Settings.model_fields.items():
 eval "$defaults"
 export DATABASE_URL="postgresql+psycopg://${BROWSER_DATABASE_URL#*://}" LOCAL_STORAGE_DIR="$logs/files" ALLOW_SET_DATE=true API_LOG="$logs/api.log"
 
-psql -q "${BROWSER_DATABASE_URL%/*}/postgres" -c "drop database if exists $database with (force)" -c "create database $database"
+psql -Xq "${BROWSER_DATABASE_URL%/*}/postgres" -c "drop database if exists $database with (force)" -c "create database $database"
 (cd web && pnpm exec vite build --logLevel error)
 (cd api && uv run python -m app.seed --ground-truth "$logs/book.json")
 trap 'kill $(jobs -p) 2>/dev/null || true' EXIT

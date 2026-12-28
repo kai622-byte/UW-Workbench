@@ -11,9 +11,9 @@ import type { Reporter, Suite, TestCase, TestResult } from "@playwright/test/rep
  *
  * old-cases.txt names the tests that did so when this check came in. It only gets shorter.
  */
-const BY_ID = /"[A-Z]+ \/api\/submissions\/([0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12})/g;
+const BY_ID = /"[A-Z]+ \/api\/submissions\/([0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12})/gi;
 const ASKED = /"[A-Z]+ \/api\//;
-const byId = (log: string) => new Set([...log.matchAll(BY_ID)].map((asked) => asked[1]!));
+const byId = (log: string) => new Set([...log.matchAll(BY_ID)].map((asked) => asked[1]!.toLowerCase()));
 
 export default class OwnSubmission implements Reporter {
   private began = 0;
@@ -29,14 +29,14 @@ export default class OwnSubmission implements Reporter {
     const before = this.unread;
     this.unread = true;
     read();
-    this.unread = before;
+    this.unread = before || this.there.size === 0;
   }
 
   protected log(): string {
     return readFileSync(process.env.API_LOG!, "utf8");
   }
   protected submissions(): string[] {
-    return execFileSync("psql", ["-Atc", "select id from submission", process.env.BROWSER_DATABASE_URL!], { encoding: "utf8" }).split("\n").filter(Boolean);
+    return execFileSync("psql", ["-XAtc", "select id from submission", process.env.BROWSER_DATABASE_URL!], { encoding: "utf8" }).split("\n").filter(Boolean);
   }
   protected old(): string[] {
     return readFileSync(new URL("old-cases.txt", import.meta.url), "utf8").split("\n").filter(Boolean);
