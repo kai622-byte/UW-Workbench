@@ -16,12 +16,14 @@ from types import SimpleNamespace
 from typing import Annotated, Any
 
 import pytest
+from app.auth.cases import restrict
+from app.auth.permissions import Permission, has_permission
 from app.db import get_db
 from app.main import app
-from app.models import Building, Fact, Location, Organisation, Submission
+from app.models import Building, Fact, Location, Organisation, Submission, User
 from fastapi import Depends, HTTPException, Request
 from fastapi.testclient import TestClient
-from sqlalchemy import and_, delete, exists, func, or_, select, union_all, update
+from sqlalchemy import and_, delete, event, exists, func, or_, select, union_all, update
 from sqlalchemy.orm import Session, aliased
 
 from closer_look import WEEKDAY, WRITE, every_test, judged, sent_again, statements
@@ -34,6 +36,7 @@ BUILDINGS = select(Building).join(Location, Location.id == Building.location_id)
 THERE = aliased(Location)
 OF_THERE = select(THERE.id).where(THERE.submission_id == Submission.id)
 NEWEST = select(func.max(Submission.received_at))
+ASSIGN = Permission.SUBMISSION_ASSIGN
 
 
 @pytest.mark.parametrize(
@@ -165,6 +168,21 @@ def test_a_query_is_held_to_the_rules_and_a_row_looked_up_by_its_id_is_not(db: S
     }
 
 
+def test_the_conditions_added_to_every_query_name_the_organisation(db: Session) -> None:
+    """A person who sees only some cases gets them by `restrict`, in each query they cause. Its
+    conditions are no part of the query as it is written, so they are looked at here."""
+    people = db.scalars(select(User).order_by(User.id)).all()
+    restrict(db, next(p for p in people if not has_permission(p.role_keys, ASSIGN)))
+    added: list[Any] = []
+    event.listen(db, "do_orm_execute", lambda state: added.extend(state.statement._with_options))
+    db.scalars(select(Submission.id).limit(1))
+    assert added and all(list(statements._parts(option.where_criteria)) for option in added)
+    found = {
+        option.entity.class_.__name__: statements.look(option.where_criteria) for option in added
+    }
+    assert not any(found.values()), f"Look at each SELECT in app/auth/cases.py: {found}"
+
+
 @pytest.mark.parametrize(
     ("options", "read", "asked"),
     [
@@ -258,9 +276,10 @@ def test_a_request_without_json_is_sent_twice_too(
     assert again(planted, **sent) == ["sent-twice POST /api/planted submission.stage_entered_at"]
 
 
+@pytest.mark.parametrize("screen", ["/queue", ""])
 @pytest.mark.parametrize("beside", [{}, {"files": {"file": ("b.pdf", b"c")}}])
 def test_the_text_of_a_form_gets_odd_values(
-    again: Callable[..., list[str]], beside: dict[str, Any]
+    again: Callable[..., list[str]], beside: dict[str, Any], screen: str
 ) -> None:
     async def planted(request: Request) -> None:
         form = await request.form()
@@ -269,7 +288,7 @@ def test_the_text_of_a_form_gets_odd_values(
         if len(str(form["screen"])) > 300:
             raise OverflowError("past the column")
 
-    sent = {"data": {"said": "two words & more", "screen": "/queue"}, **beside}
+    sent = {"data": {"said": "two words & more", "screen": screen}, **beside}
     assert again(planted, **sent) == [
         "odd-value POST /api/planted said",
         "odd-value POST /api/planted screen",
@@ -293,6 +312,18 @@ def test_the_second_of_two_equal_requests_may_be_refused_and_may_not_break(
         first(db).attention = [{"code": "done"}]
 
     assert again(planted) == found
+
+
+def test_a_request_that_cannot_be_sent_again_is_no_disturbed_test(
+    client: TestClient, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    before = dict(FOUND)
+    monkeypatch.setattr(sent_again, "AGAIN", True)
+    monkeypatch.setattr(sent_again, "taken_back", lambda _: 1 / 0)
+    monkeypatch.setattr(sent_again, "TRIED", set())
+    assert client.post("/api/nowhere", json={"a": 1}).status_code == 404
+    found = [FOUND.pop(place) for place in set(FOUND) - set(before)]
+    assert [(f.rule, f.where) for f in found] == [("odd-value", "POST /api/nowhere")]
 
 
 def planted(line: int, function: str = "names", table: str = "person") -> Found:
@@ -365,11 +396,22 @@ SENT = (
     "from closer_look import sent_again; sent_again.TRIED.update({('a', 'b', 'c'), ('a', '', '0')})"
 )
 NOTED = "from closer_look.found import note; note('sent-twice', 'POST /a', 'POST /a', 'Again.')"
+BREAKS = "pass\nimport pytest\n@pytest.fixture(autouse=True)\ndef broken(): {}"
 LOST = """import os, pytest
 @pytest.hookimpl(tryfirst=True)
 def pytest_sessionfinish():
     if os.environ.get("PYTEST_XDIST_WORKER") == "gw1":
         os._exit(3)
+"""
+PAGE = """from sqlalchemy import Column, Integer, MetaData, Table, create_engine, func, select
+from sqlalchemy.orm import Session
+row = Table("row", MetaData(), Column("id", Integer), Column("organisation_id", Integer))
+def page():
+    engine = create_engine("sqlite://")
+    row.metadata.create_all(engine)
+    newest = select(func.max(row.c.id)).where(row.c.organisation_id == 1).scalar_subquery()
+    with Session(engine) as db:
+        db.execute(select(row.c.id, newest)).all()
 """
 
 
@@ -420,7 +462,9 @@ def small(tmp_path: Path) -> Small:
         ("test_more", ["pass\nimport no_such_module"], [], 2, "could not be read"),
         ("test_more", ["import os; os._exit(3)"], ["-n", "2"], 1, "a worker was lost"),
         ("test_more", ["import pytest; pytest.exit('enough')"], [], 2, "ended early"),
-        ("conftest", ["pass\ndef pytest_runtest_setup(): 1 / 0"], [], 1, "one test in twenty"),
+        # The body of such a test never ran, or left something behind.
+        ("test_more", [BREAKS.format("1 / 0; yield")], ["-n", "2"], 1, "set-up or tear-down"),
+        ("test_more", [BREAKS.format("yield; 1 / 0")], ["-n", "2"], 1, "set-up or tear-down"),
         # Here pytest prints its own error, and no summary to add a sentence to.
         ("conftest", ["pass\ndef pytest_runtestloop(): 1 / 0"], [], 3, None),
         ("test_more", ["pass"], ["-n", "2", "-k", "no_such_test"], 5, "ran no test"),
@@ -464,14 +508,44 @@ def test_a_run_of_some_tests_neither_shortens_the_list_nor_asks_for_it(
     assert small.list.read_text() == before
 
 
-def test_a_run_with_a_skipped_test_neither_shortens_the_list_nor_asks_for_it(small: Small) -> None:
+@pytest.mark.parametrize(
+    "skips",
+    [
+        "import pytest; pytest.skip('not on this computer')",
+        "pass\nimport pytest; pytest.importorskip('no_such_module')",  # the whole file
+    ],
+)
+def test_a_run_with_a_skipped_test_neither_shortens_the_list_nor_asks_for_it(
+    small: Small, skips: str
+) -> None:
     before = small.list.read_text()
-    small.add("test_other", "import pytest; pytest.skip('not on this computer')")
+    small.add("test_other", skips)
     ended, said = small.run("-n", "2")
     assert ended == 0 and "40 passed, 1 skipped" in said, said
     ended, said = small.run("-n", "2", CLOSER_LOOK="write")
     assert ended == 1 and "Not written: it was a run of some tests" in said, said
     assert small.list.read_text() == before
+
+
+def test_a_second_read_in_a_listed_statement_goes_the_whole_way(small: Small) -> None:
+    """From the statement through a worker and the list to the message and the exit code."""
+    (small.folder / "app").mkdir()
+    (small.folder / "app" / "__init__.py").touch()
+    page = small.folder / "app" / "page.py"
+    page.write_text(PAGE)
+    small.add("test_page", *["from app.page import page; page()"] * 2)
+    (small.folder / "tests" / "test_page_too.py").write_text("from test_page import *")
+    small.list.write_text("")
+    assert small.run("-n", "2", CLOSER_LOOK="write")[0] == 0
+    assert small.list.read_text().count("look") == 1
+    ended, said = small.run("-n", "2")
+    assert ended == 0 and "closer look" not in said, said
+    page.write_text(PAGE.replace(".where(row.c.organisation_id == 1)", ""))
+    ended, said = small.run("-n", "2")
+    assert ended == 1 and "45 passed" in said, said
+    assert said.count("[own-rows] This reads row without its organisation") == 2, said
+    ended, said = small.run("-n", "2", GITHUB_ACTIONS="true")
+    assert ended == 1 and "1 new. This log does not say where." in said, said
 
 
 def test_a_worker_lost_after_its_last_test_is_red_though_no_test_failed(small: Small) -> None:

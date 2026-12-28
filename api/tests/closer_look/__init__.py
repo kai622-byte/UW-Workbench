@@ -3,9 +3,9 @@
 A pytest plugin that `conftest.py` registers. It needs no list of routes, queries or files:
 what a test reaches is covered, so a new route is covered by its first test.
 
-An ordinary run looks at the statements. With SEND_AGAIN=1 each request is sent again as
-well, which some tests that count calls do not bear: that run is a job of its own, and only
-what the closer look finds decides it.
+An ordinary run looks at the statements. With SEND_AGAIN=1 requests are sent again as well,
+which some tests that count calls do not bear: that run is a job of its own, and only what
+the closer look finds decides it.
 
 `old_places.txt` holds a fingerprint of each place that was there when its rule came in. It
 only gets shorter (scripts/ci/lists-only-shrink.sh). After code has moved, or a place was put
@@ -52,6 +52,8 @@ def pytest_collectreport(report: pytest.CollectReport) -> None:
     """With workers, a run goes on without a file it cannot import."""
     if report.failed:
         MISSED.append("a test file could not be read")
+    if report.skipped:
+        LEFT_OUT.append(1)
 
 
 @pytest.hookimpl(optionalhook=True)
@@ -69,6 +71,8 @@ def pytest_testnodedown(node: Any) -> None:
 def pytest_runtest_logreport(report: pytest.TestReport) -> None:
     if report.skipped:
         LEFT_OUT.append(1)
+    if report.failed and report.when != "call":
+        MISSED.append("the set-up or tear-down of a test broke")
     if report.when == "teardown":
         ENDED.append(report.nodeid)
 

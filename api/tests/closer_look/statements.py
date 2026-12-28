@@ -143,7 +143,7 @@ def look(statement: Any) -> list[tuple[str, str]]:
 RULES = ("own-rows", "removed-rows", "asked-again", "too-much-asked")
 SAY = {
     "own-rows": "This reads {table} without its organisation: add"
-    " `<Model>.organisation_id == ...` to the conditions.",
+    " `<Model>.organisation_id == ...` to the conditions, to those of an inner SELECT too.",
     "removed-rows": "This reads {table} and does not say whether it takes the rows a person"
     " removed: add `<Model>.removed_at.is_(None)`, or name it where they are wanted.",
 }
@@ -167,9 +167,11 @@ def _before(conn: Any, cursor: Any, sql: str, values: Any, context: Any, many: b
         return
     if sql not in SEEN:
         SEEN[sql] = look(statement)
-    for rule, table in SEEN[sql]:
+    for (rule, table), times in Counter(SEEN[sql]).items():
         say = SAY[rule].format(table=table)
-        note(rule, f"{file} {function} {table}", f"{file}:{line}", say)
+        for n in range(times):  # each SELECT of a statement that reads it so is a place
+            at = f"{file}:{line}" + f" ({n + 1})" * (n > 0)
+            note(rule, f"{file} {function} {table}", at, say)
 
 
 def count_of(method: str, route: str) -> None:

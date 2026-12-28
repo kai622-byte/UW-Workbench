@@ -26,7 +26,7 @@ make tick                   # run the scheduled work now for today (each person'
 make eval                   # accuracy per field from recorded model responses, for one route (CI runs this)
 make eval-record            # same, calling the model for anything not recorded (needs the route's key)
 make check                  # lint + typecheck + test for Python and web; CI runs this and the next two
-SEND_AGAIN=1 uv run pytest -n 4 --dist loadfile   # every request of the API's tests, sent again in other ways (api/tests/closer_look)
+SEND_AGAIN=1 uv run pytest -n 4 --dist loadfile   # examples of the API tests' requests, sent again with odd values and twice (api/tests/closer_look)
 bash scripts/ci/browser-tests.sh   # the browser tests as a pull request runs them, on a database and ports of their own
 make audit                  # check both lockfiles, including development tools, against advisories
 make cso                    # pre-release security checks (Docker and test PostgreSQL required)

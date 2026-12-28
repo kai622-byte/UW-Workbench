@@ -1,4 +1,4 @@
-"""Each request of a test, sent again before the test sends it, and taken back.
+"""Requests of the tests, sent again before the test sends them, and taken back.
 
 - With a value nobody expects in the place of one of its own: a very long text, a number
   past every column, the edge of the calendar. The answer may refuse it, and is never a
@@ -8,7 +8,9 @@
   that changes nothing keeps its rows.
 
 The tests bring the requests, the people and the state, so a new route or a new field is
-covered by the first test that uses it. Each value of each route is tried once.
+covered by the first test that uses it with success. In each process each odd value is tried
+once for each field of a route (of a list, for its first entry), and a change is sent twice
+for five requests of a route. The tests that commit (`committed_client`) are left alone.
 """
 
 from __future__ import annotations
@@ -92,7 +94,7 @@ def read(raw: bytes, kind: str) -> Any:
         return json.loads(raw) if raw else None
     if kind.startswith("multipart/"):
         return {field[2].decode(): field[3].decode() for field in FIELD.finditer(raw)}
-    return dict(parse_qsl(raw.decode())) if "urlencoded" in kind else None
+    return dict(parse_qsl(raw.decode(), keep_blank_values=True)) if "urlencoded" in kind else None
 
 
 def written(raw: bytes, kind: str, body: Any) -> bytes:
@@ -244,7 +246,10 @@ def _send(client: TestClient, request: httpx2.Request, **options: Any) -> httpx2
     if own is None or not request.url.path.startswith("/api/"):
         return original(client, request, **options)
     if AGAIN:
-        replay(client, request, next(own()), route)
+        try:
+            replay(client, request, next(own()), route)
+        except Exception as broke:  # not one of the tests that sending again disturbs
+            note("odd-value", route, route, f"This request could not be sent again: {broke!r}.")
     statements.ASKED.clear()
     try:
         return original(client, request, **options)
