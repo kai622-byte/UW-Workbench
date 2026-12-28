@@ -201,7 +201,7 @@ A person adds, corrects or removes an exposure row, an earlier year and an under
 
 The "developed and trended" view of `docs/screens.md` section 12 sets a year's losses against that year's exposure. Proposed:
 
-- A rate is shown for a year only when an `exposure_period` of the same line starts and ends within 31 days of the `loss_period`. Otherwise the two are shown side by side and the rate says "periods differ". The workbench does not prorate.
+- A rate is shown for a year only when an `exposure_period` of the same line starts and ends within 31 days of the `loss_period`. Otherwise the two are shown side by side and the rate says "periods differ". The workbench does not prorate. A year that several loss runs share has no rate.
 - The measure the losses are set against is chosen on screen from those that have years: by default sales for general liability (payroll, then area, when sales has none), payroll for workers compensation, power units for commercial auto, insured value for property. Excess shows none of its own.
 - The scale is the screen's (per 1M of sales, payroll or insured value; per power unit; per 100 employees). It is not a bureau's rating unit and nothing is rated.
 - The pricing actuary's factor table (plan Step 5, "Losses developed and trended") should carry, beside the development and trend factors, an exposure trend by line and money measure, so that the developed and trended view compares years on one level. Counts take none. Without the factor the view says the exposure is as reported. This is a suggestion to that item's part of the contract, not a new record here.
