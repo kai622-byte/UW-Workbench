@@ -369,9 +369,9 @@ NINE_MONTHS = (NEW_YEAR, date(2024, 10, 1), NEW)
 LAST_QUARTER = (date(2024, 10, 1), YEAR_END, NEW)
 
 
-def _load_shared(db: Session, person: Callable[[RoleKey], User]) -> None:
+def _load_shared(db: Session, person: Callable[[RoleKey], User], more: bytes = b"") -> None:
     actuary = person(RoleKey.PRICING_ACTUARY)
-    factors.load(db, actuary.organisation_id, SHARED, "t.csv", note=None, synthetic=False,
+    factors.load(db, actuary.organisation_id, SHARED + more, "t.csv", note=None, synthetic=False,
                  user=actuary)  # fmt: skip
 
 
@@ -401,14 +401,14 @@ def _run(
 
 def _claim(
     db: Session, s: Submission, day: date | None, names: date | None = None,
-    line: Line = Line.GENERAL_LIABILITY,
+    line: Line = Line.GENERAL_LIABILITY, paid: int = 100_000, reserved: int = 0,
 ) -> Loss:  # fmt: skip
-    """A claim of 100,000. `names` is the start of the policy period it names. Its record has a
-    valuation date of its own, which is not the loss run's."""
+    """A claim, of 100,000 paid unless told otherwise. `names` is the start of the policy period
+    it names. Its record has a valuation date of its own, which is not the loss run's."""
     claim = Loss(
         id=uuid.uuid4(), organisation_id=s.organisation_id, submission_id=s.id, line=line,
         claim_number=uuid.uuid4().hex[:8], date_of_loss=day, policy_period_start=names,
-        paid=Decimal(100_000), reserved=Decimal(0), valuation_date=date(2026, 6, 30),
+        paid=Decimal(paid), reserved=Decimal(reserved), valuation_date=date(2026, 6, 30),
     )  # fmt: skip
     db.add(claim)
     db.flush()
@@ -586,3 +586,138 @@ def test_a_loss_run_some_days_off_the_policy_year_changes_nothing(
     cell = developed.view(db, s).lines[0].cells[3]
     assert [r.valuation_date for r in cell.loss_runs] == [date(2026, 12, 5), date(2026, 12, 4)]
     assert cell.developed_trended == Decimal("565541.70")
+
+
+# Commercial auto's factors, added to the table above.
+CAR = (
+    b"commercial_auto,development,12,,1.50,\n"
+    b"commercial_auto,development,24,,1.20,\n"
+    b"commercial_auto,loss_trend,,,,0.05\n"
+)
+
+
+def _figures(cell: DevelopedCellOut) -> list[tuple[int | None, Decimal | None, Decimal | None]]:
+    """The year, then each of its loss runs: reported claims, incurred, developed and trended."""
+    return [(c.count, c.incurred, c.developed_trended) for c in (cell, *cell.loss_runs)]
+
+
+def test_a_shared_year_adds_up_every_claim_of_every_loss_run(
+    db: Session, person: Callable[[RoleKey], User]
+) -> None:
+    """Policy years run July to July. A loss run's development factor goes by its age in whole
+    months at its evaluation date. Trend runs from the middle of its period to July 1, 2027, in
+    years of 365.25 days to two places, and the multiplier is taken to four. Each loss run is
+    its claims' paid plus reserved x factor x multiplier.
+
+    General liability, 6% a year:
+      2023  Jul 2023 to Jan 2024: 18 months 3.15, 3.75 years 1.2442,  30,000 = 117,576.90
+            Jan to Jul 2024:      35 months 1.92, 3.25 years 1.2085,  65,000 = 150,820.80
+            year: 95,000 and 268,397.70
+      2024  Jul to Oct 2024:       6 months 3.15, 2.87 years 1.1820,   8,000 =  29,786.40
+            Oct 2024 to Jan 2025: 26 months 1.92, 2.62 years 1.1649,  12,000 =  26,839.30
+            Jan to Jul 2025:      23 months 3.15, 2.25 years 1.1401,  50,000 = 179,565.75
+            year: 70,000 and 236,191.45
+      2025  one loss run:         17 months 3.15, 1.50 years 1.0913,  10,000 =  34,375.95
+      five years: 175,000 and 538,965.10
+    Commercial auto, 5% a year, 2024 only:
+            Jul 2024 to Mar 2025: 29 months 1.20, 2.67 years 1.1391,  40,000 =  54,676.80
+            Mar to Jul 2025:      21 months 1.50, 2.17 years 1.1117,  10,000 =  16,675.50
+            year and five years: 50,000 and 71,352.30
+    """
+    _load_shared(db, person, more=CAR)
+    s = _submission(db)
+    s.effective_date = date(2027, 7, 1)
+    gl, car = Line.GENERAL_LIABILITY, Line.COMMERCIAL_AUTO
+
+    def run(
+        start: date, end: date, valued: date, *claims: tuple[date, int, int], line: Line = gl
+    ) -> None:
+        """A loss run with its claims, each a date of loss, paid and reserved."""
+        _run(db, s, start, end, valued, line)
+        for day, paid, reserved in claims:
+            _claim(db, s, day, line=line, paid=paid, reserved=reserved)
+
+    run(date(2022, 7, 1), date(2023, 7, 1), OLD)
+    run(
+        date(2023, 7, 1),
+        date(2024, 1, 1),
+        OLD,
+        (date(2023, 8, 1), 10_000, 0),
+        (date(2023, 11, 1), 4_000, 16_000),
+    )
+    run(
+        date(2024, 1, 1),
+        date(2024, 7, 1),
+        NEW,
+        (date(2024, 2, 1), 25_000, 0),
+        (date(2024, 5, 1), 15_000, 25_000),
+    )
+    run(
+        date(2024, 7, 1),
+        date(2024, 10, 1),
+        OLD,
+        (date(2024, 7, 15), 1_000, 0),
+        (date(2024, 9, 1), 2_000, 5_000),
+    )
+    run(
+        date(2024, 10, 1),
+        date(2025, 1, 1),
+        NEW,
+        (date(2024, 10, 15), 3_000, 0),
+        (date(2024, 12, 1), 4_000, 5_000),
+    )
+    run(
+        date(2025, 1, 1),
+        date(2025, 7, 1),
+        NEW,
+        (date(2025, 2, 1), 6_000, 0),
+        (date(2025, 5, 1), 9_000, 35_000),
+    )
+    run(date(2025, 7, 1), date(2026, 7, 1), NEW, (date(2025, 9, 1), 10_000, 0))
+    run(date(2026, 7, 1), date(2027, 7, 1), NEW)
+    for year in (2022, 2023, 2025, 2026):
+        run(date(year, 7, 1), date(year + 1, 7, 1), NEW, line=car)
+    run(
+        date(2024, 7, 1),
+        date(2025, 3, 1),
+        NEW,
+        (date(2024, 8, 1), 20_000, 0),
+        (date(2025, 1, 15), 5_000, 15_000),
+        line=car,
+    )
+    run(
+        date(2025, 3, 1),
+        date(2025, 7, 1),
+        NEW,
+        (date(2025, 4, 1), 1_000, 0),
+        (date(2025, 6, 1), 2_000, 7_000),
+        line=car,
+    )
+    # Left out by a person: in no figure, though its loss run holds other claims.
+    _claim(db, s, date(2024, 6, 1), paid=500_000).excluded = True
+    db.flush()
+    db.expire(s)
+
+    lines = {line.line: line for line in developed.view(db, s).lines}
+    cells = {(name, c.year): c for name, line in lines.items() for c in line.cells}
+    # Each year, then its loss runs, newest evaluation date and then later period first.
+    assert _figures(cells["general_liability", 2023]) == [
+        (4, Decimal(95_000), Decimal("268397.70")),
+        (2, Decimal(65_000), Decimal("150820.80")),
+        (2, Decimal(30_000), Decimal("117576.90")),
+    ]
+    assert _figures(cells["general_liability", 2024]) == [
+        (6, Decimal(70_000), Decimal("236191.45")),
+        (2, Decimal(50_000), Decimal("179565.75")),
+        (2, Decimal(12_000), Decimal("26839.30")),
+        (2, Decimal(8_000), Decimal("29786.40")),
+    ]
+    assert _figures(cells["commercial_auto", 2024]) == [
+        (4, Decimal(50_000), Decimal("71352.30")),
+        (2, Decimal(10_000), Decimal("16675.50")),
+        (2, Decimal(40_000), Decimal("54676.80")),
+    ]
+    assert [
+        (line.total.count, line.total.incurred, line.developed_total)
+        for line in (lines["general_liability"], lines["commercial_auto"])
+    ] == [(11, Decimal(175_000), Decimal("538965.10")), (4, Decimal(50_000), Decimal("71352.30"))]
