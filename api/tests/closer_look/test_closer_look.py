@@ -18,10 +18,10 @@ from typing import Annotated, Any
 import pytest
 from app.db import get_db
 from app.main import app
-from app.models import Fact, Location, Organisation, Submission
-from fastapi import Depends, Request
+from app.models import Building, Fact, Location, Organisation, Submission
+from fastapi import Depends, HTTPException, Request
 from fastapi.testclient import TestClient
-from sqlalchemy import and_, delete, exists, select, union_all, update
+from sqlalchemy import and_, delete, exists, func, or_, select, union_all, update
 from sqlalchemy.orm import Session, aliased
 
 from closer_look import WEEKDAY, WRITE, every_test, judged, sent_again, statements
@@ -29,6 +29,11 @@ from closer_look.found import FOUND, Found, fingerprints
 
 OTHER = aliased(Submission)
 FACTS_OF_B = and_(Fact.submission_id == Submission.id, Fact.organisation_id == "b")
+OF_B, STAYS = Submission.organisation_id == "b", Location.removed_at.is_(None)
+BUILDINGS = select(Building).join(Location, Location.id == Building.location_id)
+THERE = aliased(Location)
+OF_THERE = select(THERE.id).where(THERE.submission_id == Submission.id)
+NEWEST = select(func.max(Submission.received_at))
 
 
 @pytest.mark.parametrize(
@@ -63,6 +68,27 @@ FACTS_OF_B = and_(Fact.submission_id == Submission.id, Fact.organisation_id == "
         ),
         # An outer join gives every submission back, whatever it asks of the facts.
         (select(Submission).outerjoin(Fact, FACTS_OF_B), ["own-rows"]),
+        # Removed rows come in by a join too, on either side of it.
+        (BUILDINGS.where(Location.organisation_id == "b", STAYS), ["removed-rows"]),
+        (
+            BUILDINGS.where(Location.organisation_id == "b", Building.removed_at.is_(None)),
+            ["removed-rows"],
+        ),
+        (
+            select(Submission)
+            .outerjoin(Location, Location.submission_id == Submission.id)
+            .where(OF_B),
+            ["removed-rows"],
+        ),
+        (select(THERE).where(THERE.organisation_id == "b"), ["removed-rows"]),
+        (select(Submission).where(OF_B, exists(OF_THERE)), ["removed-rows"]),
+        # A SELECT that has no other table reads its own, though the one around it has the same.
+        (select(Submission).where(OF_B, Submission.id.in_(select(Submission.id))), ["own-rows"]),
+        (
+            select(Submission).where(OF_B, Submission.received_at == NEWEST.scalar_subquery()),
+            ["own-rows"],
+        ),
+        (select(Submission.id, NEWEST.scalar_subquery()).where(OF_B), ["own-rows"]),
     ],
 )
 def test_a_planted_statement_is_found(statement: Any, found: list[str]) -> None:
@@ -85,13 +111,30 @@ def test_a_planted_statement_is_found(statement: Any, found: list[str]) -> None:
         select(Fact).join(Submission).where(Submission.organisation_id == "b"),
         select(Fact)
         .join(Location, Location.submission_id == Fact.submission_id)
-        .where(Fact.organisation_id == "b"),
+        .where(Fact.organisation_id == "b", STAYS),
         select(Organisation).where(Organisation.name == "a"),
         select(Submission).join(Fact, FACTS_OF_B),
         select(Submission).outerjoin(Fact, FACTS_OF_B).where(Submission.organisation_id == "b"),
         select(Submission)
         .outerjoin(Fact, Fact.submission_id == Submission.id)
         .where(Submission.organisation_id == "b"),
+        BUILDINGS.where(Location.organisation_id == "b", STAYS, Building.removed_at.is_(None)),
+        select(Submission)
+        .outerjoin(Location, and_(Location.submission_id == Submission.id, STAYS))
+        .where(OF_B),
+        select(THERE).where(THERE.organisation_id == "b", THERE.removed_at.is_(None)),
+        select(THERE).where(
+            THERE.organisation_id == "b", or_(THERE.number == 1, THERE.removed_at.is_not(None))
+        ),
+        select(Submission).where(OF_B, exists(OF_THERE.where(THERE.removed_at.is_(None)))),
+        select(Submission).where(OF_B, Submission.id.in_(select(Submission.id).where(OF_B))),
+        select(Submission).where(
+            OF_B, Submission.received_at == NEWEST.where(OF_B).scalar_subquery()
+        ),
+        select(
+            Submission.id,
+            OF_THERE.correlate(Submission).where(THERE.removed_at.is_(None)).scalar_subquery(),
+        ).where(OF_B),
     ],
 )
 def test_a_right_statement_is_left_alone(statement: Any) -> None:
@@ -120,6 +163,47 @@ def test_a_query_is_held_to_the_rules_and_a_row_looked_up_by_its_id_is_not(db: S
         ("own-rows", f"api/app/planted.py by_query {table}", "api/app/planted.py:2")
         for table in ("submission", "fact")
     }
+
+
+@pytest.mark.parametrize(
+    ("options", "read", "asked"),
+    [
+        ("load_only(Submission.id)", "row.received_at", 1),  # a field that was not loaded
+        ("lazyload(Submission.locations)", "len(row.locations)", 1),
+        ("selectinload(Submission.locations)", "len(row.locations)", 0),
+        ("load_only(Submission.id, Submission.received_at)", "row.received_at", 0),
+    ],
+)
+def test_what_rows_load_by_themselves_is_counted(
+    db: Session, options: str, read: str, asked: int
+) -> None:
+    lines = f"""from app.models import Submission
+from sqlalchemy import select
+from sqlalchemy.orm import lazyload, load_only, selectinload
+def page(db):
+    for row in db.scalars(select(Submission).options({options}).limit(101)).unique(): {read}"""
+    planted: dict[str, Any] = {}
+    exec(compile(lines, "/app/planted.py", "exec"), planted)
+    before = dict(FOUND)
+    db.expunge_all()
+    statements.ASKED.clear()
+    planted["page"](db)
+    statements.count_of("GET", "/api/planted")
+    found = [FOUND.pop(place) for place in set(FOUND) - set(before)]
+    assert [f.at for f in found if f.rule == "asked-again"] == ["api/app/planted.py:5"] * asked
+    assert {f.where for f in found if f.rule == "own-rows"} == {
+        "api/app/planted.py page submission"
+    }
+
+
+def test_what_the_answer_loads_is_counted_for_its_route(db: Session) -> None:
+    before = dict(FOUND)
+    statements.ASKED.clear()
+    for row in db.scalars(select(Submission).limit(101)):
+        db.refresh(row, ["received_at"])
+    statements.count_of("GET", "/api/planted")
+    found = [FOUND.pop(place) for place in set(FOUND) - set(before)]
+    assert [(f.rule, f.where) for f in found] == [("asked-again", "GET /api/planted")]
 
 
 @pytest.fixture
@@ -172,6 +256,43 @@ def test_a_request_without_json_is_sent_twice_too(
         first(db).stage_entered_at = datetime.now(UTC)
 
     assert again(planted, **sent) == ["sent-twice POST /api/planted submission.stage_entered_at"]
+
+
+@pytest.mark.parametrize("beside", [{}, {"files": {"file": ("b.pdf", b"c")}}])
+def test_the_text_of_a_form_gets_odd_values(
+    again: Callable[..., list[str]], beside: dict[str, Any]
+) -> None:
+    async def planted(request: Request) -> None:
+        form = await request.form()
+        assert form["said"] == "two words & more", "the other fields stay as they are"
+        assert not beside or await form["file"].read() == b"c"  # type: ignore[union-attr]
+        if len(str(form["screen"])) > 300:
+            raise OverflowError("past the column")
+
+    sent = {"data": {"said": "two words & more", "screen": "/queue"}, **beside}
+    assert again(planted, **sent) == [
+        "odd-value POST /api/planted said",
+        "odd-value POST /api/planted screen",
+    ]
+
+
+@pytest.mark.parametrize(
+    ("answer", "found"),
+    [
+        (RuntimeError("written twice"), ["sent-twice POST /api/planted the second time"]),
+        (HTTPException(500), ["sent-twice POST /api/planted the second time"]),
+        (HTTPException(409), []),
+    ],
+)
+def test_the_second_of_two_equal_requests_may_be_refused_and_may_not_break(
+    again: Callable[..., list[str]], answer: Exception, found: list[str]
+) -> None:
+    def planted(db: Annotated[Session, Depends(get_db)]) -> None:
+        if first(db).attention == [{"code": "done"}]:
+            raise answer
+        first(db).attention = [{"code": "done"}]
+
+    assert again(planted) == found
 
 
 def planted(line: int, function: str = "names", table: str = "person") -> Found:
@@ -243,6 +364,7 @@ def test_the_list_is_written_on_a_weekday_of_the_tests_own_week(
 SENT = (
     "from closer_look import sent_again; sent_again.TRIED.update({('a', 'b', 'c'), ('a', '', '0')})"
 )
+NOTED = "from closer_look.found import note; note('sent-twice', 'POST /a', 'POST /a', 'Again.')"
 LOST = """import os, pytest
 @pytest.hookimpl(tryfirst=True)
 def pytest_sessionfinish():
@@ -304,6 +426,8 @@ def small(tmp_path: Path) -> Small:
         ("test_more", ["pass"], ["-n", "2", "-k", "no_such_test"], 5, "ran no test"),
         ("test_more", ["assert False"], ["-x"], 1, "ended early"),
         ("test_right", ["pass"] * 40, ["-n", "2"], 1, "hardly a request was sent again"),
+        # What it found decides, though the failed test alone would not.
+        ("test_more", [NOTED + "; assert False"], ["-n", "2"], 1, None),
     ],
 )
 def test_the_second_run_is_green_only_if_it_looked(
@@ -337,6 +461,16 @@ def test_a_run_of_some_tests_neither_shortens_the_list_nor_asks_for_it(
     ended, said = small.run("-n", "2", PYTEST_ADDOPTS=shlex.quote(some), CLOSER_LOOK="write")
     works = f"TESTS_STAND_ON={WEEKDAY} CLOSER_LOOK=write uv run pytest"
     assert ended == 1 and f"This works on every day of the week: {works}" in said, said
+    assert small.list.read_text() == before
+
+
+def test_a_run_with_a_skipped_test_neither_shortens_the_list_nor_asks_for_it(small: Small) -> None:
+    before = small.list.read_text()
+    small.add("test_other", "import pytest; pytest.skip('not on this computer')")
+    ended, said = small.run("-n", "2")
+    assert ended == 0 and "40 passed, 1 skipped" in said, said
+    ended, said = small.run("-n", "2", CLOSER_LOOK="write")
+    assert ended == 1 and "Not written: it was a run of some tests" in said, said
     assert small.list.read_text() == before
 
 

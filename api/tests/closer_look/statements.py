@@ -7,6 +7,7 @@
 
 A row looked up by its id (`Session.get`) is not held to the first two: the database is asked
 only when the row is not in memory already, so what a run saw would differ from the next one.
+Nor is what rows load by themselves: it follows a row that a statement found. Both are counted.
 """
 
 from __future__ import annotations
@@ -33,6 +34,8 @@ EQUAL = {operators.eq, operators.in_op, operators.is_not_distinct_from}
 
 ASKED: Counter[tuple[str, int, str, str]] = Counter()  # by the request under way
 SEEN: dict[str, list[tuple[str, str]]] = {}
+Tables = frozenset[Any]
+NONE: Tables = frozenset()
 
 
 def _tables(source: Any, joined: list[Any], ons: list[Any], loose: list[Any]) -> Iterator[Any]:
@@ -58,22 +61,31 @@ def _ands(clause: Any) -> Iterator[Any]:
         yield clause
 
 
-def _parts(element: Any, outer: frozenset[Any] = frozenset()) -> Iterator[tuple[Any, Any]]:
-    """A statement and each SELECT inside it, with the tables of the statements around it: a
-    condition may name one of those. A subquery in a FROM clause stands alone."""
+def _parts(element: Any, around: Tables = NONE, near: Tables = NONE) -> Iterator[Any]:
+    """A statement and each SELECT inside it, each with its own FROM clauses and with the tables
+    of all the statements around it; `near` are those of the next one. SQLAlchemy says which of
+    these a SELECT only refers to. A subquery in a FROM clause stands alone."""
     if isinstance(element, Subquery | CTE):
-        outer = frozenset()
+        around = near = NONE
     if isinstance(element, Select | Update | Delete):
-        yield element, outer
-        for source in _froms(element):
-            joined: list[Any] = []
-            outer |= {*_tables(source, joined, [], []), *joined}
+        froms = [element.table] if isinstance(element, Update | Delete) else []
+        if isinstance(element, Select):
+            state: Any = element._compile_state_factory(element, element._default_compiler())
+            froms = state._get_display_froms(around, near)
+        yield element, tuple(froms), around
+        near = frozenset(table for source in froms for table in source._from_objects)
+        around |= near
     for child in element.get_children():
-        yield from _parts(child, outer)
+        yield from _parts(child, around, near)
 
 
-def _froms(part: Any) -> list[Any]:
-    return list(part.get_final_froms()) if isinstance(part, Select) else [part.table]
+def _removal(clause: Any) -> Iterator[Any]:
+    """The tables whose `removed_at` a condition names. What a SELECT inside it says is its own."""
+    if isinstance(clause, Column) and clause.name == "removed_at":
+        yield clause.table
+    elif not isinstance(clause, Select):
+        for child in clause.get_children():
+            yield from _removal(child)
 
 
 def _limits(conditions: list[Any]) -> tuple[set[Any], list[set[Any]]]:
@@ -104,30 +116,27 @@ def _spread(held: set[Any], ties: list[set[Any]]) -> set[Any]:
 def look(statement: Any) -> list[tuple[str, str]]:
     """(rule, table) for each table of the statement that is not limited as it must be."""
     found: list[tuple[str, str]] = []
-    for part, outer in dict.fromkeys(_parts(statement)):
+    for part, froms, around in dict.fromkeys(_parts(statement)):
         joined: list[Any] = []
         ons: list[Any] = []
         loose: list[Any] = []
-        named = [
-            table
-            for source in _froms(part)
-            for table in _tables(source, joined, ons, loose)
-            if table not in outer
-        ]
-        conditions = [c for where in part._where_criteria for c in _ands(where)]
-        limited, ties = _limits([*conditions, *ons])
+        named = [table for source in froms for table in _tables(source, joined, ons, loose)]
+        conditions = [c for where in part._where_criteria for c in _ands(where)] + ons
+        limited, ties = _limits(conditions)
         loosely_limited, loose_ties = _limits(loose)
-        held = _spread(limited | outer, ties)
+        held = _spread(limited | around - {*named, *joined}, ties)
         reached = _spread(held | loosely_limited | set(named), ties + loose_ties)
-        said = " ".join(str(c) for c in conditions)
-        for leaf in (*named, *joined):
-            table = leaf.element if isinstance(leaf, Alias) else leaf
-            if not isinstance(table, Table):
-                continue
-            if ORGANISATION in table.c and leaf not in (held if leaf in named else reached):
-                found.append(("own-rows", table.name))
-            if leaf in named and "removed_at" in table.c and f"{leaf.name}.removed_at" not in said:
-                found.append(("removed-rows", table.name))
+        said = {table for c in conditions for table in _removal(c)}
+        loosely_said = said | {table for c in loose for table in _removal(c)}
+        for leaves, own, says in ((named, held, said), (joined, reached, loosely_said)):
+            for leaf in leaves:
+                table = leaf.element if isinstance(leaf, Alias) else leaf
+                if not isinstance(table, Table):
+                    continue
+                if ORGANISATION in table.c and leaf not in own:
+                    found.append(("own-rows", table.name))
+                if "removed_at" in table.c and leaf not in says:
+                    found.append(("removed-rows", table.name))
     return found
 
 
@@ -141,7 +150,7 @@ SAY = {
 
 
 def _mark(state: ORMExecuteState) -> None:
-    # What the ORM asks by itself follows a row that a statement already found.
+    # True for what the application asks, False for what its rows load by themselves.
     state.update_execution_options(
         closer_look=not (state.is_relationship_load or state.is_column_load)
     )
@@ -149,27 +158,32 @@ def _mark(state: ORMExecuteState) -> None:
 
 def _before(conn: Any, cursor: Any, sql: str, values: Any, context: Any, many: bool) -> None:
     statement = getattr(getattr(context, "compiled", None), "statement", None)
-    if statement is None or not context.execution_options.get("closer_look"):
+    ours = context.execution_options.get("closer_look")
+    if statement is None or ours is None:
+        return
+    file, line, function, by_id = asked_by()
+    ASKED[(file, line, function, sql)] += 1
+    if not ours or by_id or not file:
         return
     if sql not in SEEN:
         SEEN[sql] = look(statement)
-    file, line, function, by_id = asked_by()
-    if file:
-        ASKED[(file, line, function, sql)] += 1
-        for rule, table in () if by_id else SEEN[sql]:
-            say = SAY[rule].format(table=table)
-            note(rule, f"{file} {function} {table}", f"{file}:{line}", say)
+    for rule, table in SEEN[sql]:
+        say = SAY[rule].format(table=table)
+        note(rule, f"{file} {function} {table}", f"{file}:{line}", say)
 
 
 def count_of(method: str, route: str) -> None:
     """After each request: how often it asked one question, and how many in all."""
+    page = f"{method} {route}"
     for (file, line, function, _), times in ASKED.items():
         if method == "GET" and times > SAME:
-            say = f"`{method} {route}` asks this {times} times: read the rows it needs at once."
-            note("asked-again", f"{file} {function}", f"{file}:{line}", say)
+            say = f"`{page}` asks this {times} times: read the rows and fields it needs at once."
+            # Without a file, the answer asked for it as it was written out.
+            where, at = (f"{file} {function}", f"{file}:{line}") if file else (page, page)
+            note("asked-again", where, at, say)
     if (total := sum(ASKED.values())) > IN_ALL:
         say = f"One request asks the database {total} questions: start it as background work."
-        note("too-much-asked", f"{method} {route}", f"{method} {route}", say)
+        note("too-much-asked", page, page, say)
     ASKED.clear()
 
 

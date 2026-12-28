@@ -33,7 +33,7 @@ WEEKDAY = "2026-12-16T12:00"  # in the tests' own week (WEEK in conftest.py)
 WRITE = f"TESTS_STAND_ON={WEEKDAY} CLOSER_LOOK=write {COMMAND}"
 RAN = (pytest.ExitCode.OK, pytest.ExitCode.TESTS_FAILED)
 SAID: list[str] = []
-LEFT_OUT: list[int] = []  # how many tests -k, -m, --lf or --deselect left out
+LEFT_OUT: list[int] = []  # how many tests -k, -m, --lf, --deselect or a skip left out
 MISSED: list[str] = []  # what a run could not look at although it went on
 ENDED: list[str] = []  # the tests that ran to their end
 SENT: list[tuple[int, int]] = []  # by each process: odd values, and requests sent twice
@@ -67,6 +67,8 @@ def pytest_testnodedown(node: Any) -> None:
 
 
 def pytest_runtest_logreport(report: pytest.TestReport) -> None:
+    if report.skipped:
+        LEFT_OUT.append(1)
     if report.when == "teardown":
         ENDED.append(report.nodeid)
 
@@ -88,7 +90,7 @@ def no_answer(session: pytest.Session, again: bool) -> str:
         return "a test failed, and stopped before it had asked for everything" if failed else ""
     if failed * 20 > collected:  # some tests do not bear it; many mean something else is wrong
         return "more than one test in twenty failed"
-    # A whole run sends some 2,200 values, and some 400 requests twice.
+    # A whole run sends more than 2,000 values, and some 400 requests twice.
     fewest = min(sum(values) for values in zip(*SENT, strict=True))
     return "hardly a request was sent again" if fewest * 100 < collected else ""
 

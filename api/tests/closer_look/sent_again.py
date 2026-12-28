@@ -3,8 +3,9 @@
 - With a value nobody expects in the place of one of its own: a very long text, a number
   past every column, the edge of the calendar. The answer may refuse it, and is never a
   server error.
-- Once more as it is, as a double click or a retry sends it: a time that says when
-  something was done keeps its first value, and a save that changes nothing keeps its rows.
+- Once more as it is, as a double click or a retry sends it: it may be refused, and is never
+  a server error. A time that says when something was done keeps its first value, and a save
+  that changes nothing keeps its rows.
 
 The tests bring the requests, the people and the state, so a new route or a new field is
 covered by the first test that uses it. Each value of each route is tried once.
@@ -18,7 +19,9 @@ import uuid
 from collections.abc import Callable, Iterator
 from contextlib import contextmanager
 from datetime import date
+from functools import partial
 from typing import Any
+from urllib.parse import parse_qsl, urlencode
 
 import httpx2
 from fastapi.testclient import TestClient
@@ -36,6 +39,8 @@ LATEST = re.compile(
     r"^(updated|changed|last|seen|opened|fetched|checked|ran|refreshed|read|started|finished"
     r"|claimed|heartbeat)_|_(changed|seen|opened)_at$"
 )
+# A text field in a form with files: a file has more after its name.
+FIELD = re.compile(rb'(name="([^"]+)"\r\n\r\n)(.*?)(?=\r\n--)', re.S)
 SENDS = 5  # how often a route is tried twice: not every request changes a record
 TRIED: set[tuple[str, str, str]] = set()
 Path = tuple[str | int, ...]
@@ -81,6 +86,24 @@ def changed(body: Any, at: Path, value: Any) -> Any:
     return copy
 
 
+def read(raw: bytes, kind: str) -> Any:
+    """The body as values with names: JSON, or the text fields of a form."""
+    if kind.startswith("application/json"):
+        return json.loads(raw) if raw else None
+    if kind.startswith("multipart/"):
+        return {field[2].decode(): field[3].decode() for field in FIELD.finditer(raw)}
+    return dict(parse_qsl(raw.decode())) if "urlencoded" in kind else None
+
+
+def written(raw: bytes, kind: str, body: Any) -> bytes:
+    """The body with other values. The files of a form stay as they are."""
+    if kind.startswith("application/json"):
+        return json.dumps(body).encode()
+    if kind.startswith("multipart/"):
+        return FIELD.sub(lambda field: field[1] + body[field[2].decode()].encode(), raw)
+    return urlencode(body).encode()
+
+
 @contextmanager
 def taken_back(db: Session) -> Iterator[None]:
     """What happens inside is undone, commits included."""
@@ -123,15 +146,16 @@ def _statement(state: ORMExecuteState) -> None:
 
 def twice(send: Callable[[], httpx2.Response], route: str) -> None:
     global WATCHED
-    if send().status_code >= 400:
+    if _answer(send)[0] >= 400:
         return
     DID.clear()
     WATCHED = True
-    try:
-        again = send()
-    finally:
-        WATCHED = False
-    if again.status_code >= 400:
+    status, error = _answer(send)
+    WATCHED = False
+    if status >= 500:
+        say = f"The same request again is a server error ({error}): refuse it with a reason."
+        note("sent-twice", f"{route} the second time", route, say)
+    if status >= 400:
         return
     for name in DID.get("moved", ()):
         say = f"{name} says when it was done, and the same request again moves it: keep the first."
@@ -154,17 +178,16 @@ def how_many() -> tuple[int, int]:
 
 
 def replay(client: TestClient, request: httpx2.Request, db: Session, route: str) -> None:
-    raw = request.read()
-    json_body = request.headers.get("content-type", "").startswith("application/json")
+    raw, kind = request.read(), request.headers.get("content-type", "")
     try:
-        body = json.loads(raw) if raw and json_body else None
+        body = read(raw, kind)
     except ValueError:  # the test itself sends what is no JSON
         return
     query = dict(request.url.params)
     kept = {k: v for k, v in request.headers.items() if k not in {"content-length", "host"}}
 
-    def send(query: dict[str, Any] = query, body: Any = body) -> httpx2.Response:
-        content = json.dumps(body) if body is not None else raw or None
+    def send(query: dict[str, Any] = query, body: Any = None) -> httpx2.Response:
+        content = raw or None if body is None else written(raw, kind, body)
         built = client.build_request(
             request.method, request.url.path, params=query or None, headers=kept, content=content
         )
@@ -179,19 +202,17 @@ def replay(client: TestClient, request: httpx2.Request, db: Session, route: str)
     if not todo and double is None:
         return
     with taken_back(db):
-        if _status(send) >= 400:
+        if _answer(send)[0] >= 400:
             return
     for at, _, (what, value) in todo:
         TRIED.add((route, _words(at), what))
+        name = str(at[0])
+        if name.startswith("?"):
+            oddly = partial(send, {**query, name[1:]: str(value)})
+        else:
+            oddly = partial(send, body=changed(body, at, value))
         with taken_back(db):
-            try:
-                if str(at[0]).startswith("?"):
-                    status = send(query={**query, str(at[0])[1:]: str(value)}).status_code
-                else:
-                    status = send(body=changed(body, at, value)).status_code
-                error = f"{status}"
-            except Exception as raised:
-                status, error = 500, f"{type(raised).__name__}: {raised}".splitlines()[0][:200]
+            status, error = _answer(oddly)
         if status >= 500:
             say = f"{what} in `{_words(at)}` is a server error ({error}): refuse it with a reason."
             note("odd-value", f"{route} {_words(at)}", route, say)
@@ -201,11 +222,13 @@ def replay(client: TestClient, request: httpx2.Request, db: Session, route: str)
             twice(send, route)
 
 
-def _status(send: Callable[[], httpx2.Response]) -> int:
+def _answer(send: Callable[[], httpx2.Response]) -> tuple[int, str]:
+    """The status, and what broke. What the server raises comes out of the client here."""
     try:
-        return send().status_code
-    except Exception:
-        return 500
+        status = send().status_code
+        return status, str(status)
+    except Exception as raised:
+        return 500, f"{type(raised).__name__}: {raised}".splitlines()[0][:200]
 
 
 def _words(at: Path) -> str:
