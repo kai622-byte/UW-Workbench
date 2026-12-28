@@ -551,6 +551,8 @@ export interface DevelopedCell {
   } | null;
   per_unit: string | null;
   missing: string[];
+  /** The loss runs of a year that several share, newest loss evaluation date first; else empty. */
+  loss_runs: DevelopedCell[];
 }
 
 export interface Developed {

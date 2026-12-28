@@ -116,6 +116,8 @@ class Grid:
     years: list[PolicyYear]
     # Per line, the five-year total: None when a year has no loss run.
     totals: dict[str, LossGridCell]
+    # The counted claims that fall in each year, by line and year.
+    claims: dict[tuple[str, int], list[Loss]]
     # Counted claims the grid could not place: no date of loss, or no line.
     unplaced: list[Loss]
     # Counted claims dated outside the five years.
@@ -140,6 +142,7 @@ def loss_grid(submission: Submission) -> Grid | None:
     ]  # fmt: skip
     cells: dict[str, dict[str, LossGridCell]] = {}
     totals: dict[str, LossGridCell] = {}
+    placed: dict[tuple[str, int], list[Loss]] = {}
 
     def may_fall_in(claim: Loss, line: Line, start: date, end: date) -> bool:
         """A claim not placed for sure that could belong to `line` between the dates."""
@@ -167,10 +170,13 @@ def loss_grid(submission: Submission) -> Grid | None:
                 and year.start <= c.date_of_loss < year.end
             ]
             in_line += claims
+            placed[line.value, year.label] = claims
             uncertain = any(may_fall_in(c, line, year.start, year.end) for c in unplaced)
             row[str(year.label)] = cell(covered, claims, uncertain)
         cells[line.value] = row
         uncertain = any(may_fall_in(c, line, first, last) for c in unplaced)
         totals[line.value] = cell(every_year, in_line, uncertain)
     out = LossGridOut(years=[y.label for y in years], lines=lines, cells=cells)
-    return Grid(out=out, years=years, totals=totals, unplaced=unplaced, outside=outside)
+    return Grid(
+        out=out, years=years, totals=totals, claims=placed, unplaced=unplaced, outside=outside
+    )

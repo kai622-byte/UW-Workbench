@@ -6,7 +6,8 @@
  * the loss trend to the effective date, from the pricing actuary's current factor load, which
  * it names; paid and reserved stay as reported. As reported: undeveloped, untrended. The
  * exposure is the year's where its period agrees with the loss run's within 31 days. Never a
- * premium. Every figure comes from the API.
+ * premium. A year that several loss runs share shows each loss evaluation date, and its hover
+ * names each loss run. Every figure comes from the API.
  */
 
 import { keepPreviousData, useQuery } from "@tanstack/react-query";
@@ -59,6 +60,29 @@ function Exposure({ line, cell, view }: { line: LossLine; cell: DevelopedCell; v
   return <Unknown>{cell.missing.includes(PERIODS_DIFFER) ? PERIODS_DIFFER : "unknown"}</Unknown>;
 }
 
+/** The loss evaluation date, or each of them in a year that several loss runs share. */
+function LossDates({ cell }: { cell: DevelopedCell }) {
+  const dates = cell.loss_runs.length ? cell.loss_runs.map((run) => run.valuation_date) : [cell.valuation_date];
+  return [...new Set(dates)].map((date, i) => (
+    // Positioned: loose, the sr-only word leaves the table's scroll box and widens the page.
+    <span key={date ?? "unknown"} className="relative block">
+      {i > 0 && <span className="sr-only">and </span>}
+      {date ? formatDate(date) : <Unknown />}
+    </span>
+  ));
+}
+
+const factorWords = (cell: DevelopedCell) => [
+  cell.development_factor ? `factor ${cell.development_factor} at ${cell.factor_months} months (${cell.age_months} months old)` : null,
+  cell.trend_factor ? `trend ×${cell.trend_factor} over ${cell.trend_years} years` : null,
+];
+
+/** A shared year's hover line for one loss run. Its figure is left out: rounded, the lines
+ * could add up to a dollar more than the year's. */
+const runWords = (run: DevelopedCell) =>
+  `${formatDate(run.valuation_date)} (covers ${formatDate(run.period_start)} to ${formatDate(run.period_end)}): ` +
+  [`incurred ${formatMoney(run.incurred)}`, ...factorWords(run)].join(" · ");
+
 function DevelopedLoss({ cell, scale }: { cell: DevelopedCell; scale: string | null }) {
   if (cell.developed_trended === null) {
     return (
@@ -74,14 +98,12 @@ function DevelopedLoss({ cell, scale }: { cell: DevelopedCell; scale: string | n
       </>
     );
   }
-  const title = [
-    `incurred ${formatMoney(cell.incurred)} as reported`,
-    cell.development_factor ? `factor ${cell.development_factor} at ${cell.factor_months} months (${cell.age_months} months old)` : null,
-    cell.trend_factor ? `trend ×${cell.trend_factor} over ${cell.trend_years} years` : null,
-    cell.per_unit !== null && scale ? `${formatMoney(cell.per_unit)} ${scale}` : null,
-  ]
-    .filter(Boolean)
-    .join(" · ");
+  const reported = `incurred ${formatMoney(cell.incurred)} as reported`;
+  const title = cell.loss_runs.length
+    ? [`${reported}, from ${cell.loss_runs.length} loss runs`, ...cell.loss_runs.map(runWords)].join("\n")
+    : [reported, ...factorWords(cell), cell.per_unit !== null && scale ? `${formatMoney(cell.per_unit)} ${scale}` : null]
+        .filter(Boolean)
+        .join(" · ");
   return <span title={title}>{formatMoney(cell.developed_trended)}</span>;
 }
 
@@ -121,7 +143,9 @@ function YearRow({ line, cell, view }: { line: LossLine; cell: DevelopedCell; vi
       <td className={CELL}>
         {view === "developed" ? <DevelopedLoss cell={cell} scale={line.scale} /> : <Amount value={cell.incurred} />}
       </td>
-      <td className={CELL}>{cell.valuation_date ? formatDate(cell.valuation_date) : <Unknown />}</td>
+      <td className={CELL}>
+        <LossDates cell={cell} />
+      </td>
     </tr>
   );
 }
@@ -176,8 +200,8 @@ function TotalRow({ line, view }: { line: LossLine; view: LossView }) {
       <td className={CELL}>
         {view === "developed" ? (
           <NotApplicable />
-        ) : newest?.valuation_date ? (
-          formatDate(newest.valuation_date)
+        ) : newest ? (
+          <LossDates cell={newest} />
         ) : (
           <Unknown />
         )}
@@ -334,6 +358,13 @@ export function LossHistoryCard({ submissionId, lineTiers, losses, view, measure
             evaluation date, times the loss trend from the middle of the policy year to {formatDate(d.effective_date)}.
             Paid and reserved are as reported, and a money exposure is trended. It shows losses developed and
             trended, never a premium, and no rule or score reads it.
+          </p>
+        )}
+        {d.lines.some((line) => line.cells.some((cell) => cell.loss_runs.length > 0)) && (
+          <p className="text-xs text-faint">
+            Where more than one loss run covers a year,{" "}
+            {view === "developed" && "each claim is developed and trended from its own loss run, and "}each loss
+            evaluation date is shown.
           </p>
         )}
         <p className="text-xs text-faint">
