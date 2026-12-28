@@ -9,8 +9,7 @@ on two clocks or of some tests only is red.
 from __future__ import annotations
 
 import os
-from collections.abc import Callable, Generator, Iterable
-from dataclasses import dataclass
+from collections.abc import Generator, Iterable
 from datetime import UTC, datetime, timedelta
 from typing import Any
 from zoneinfo import ZoneInfo
@@ -20,27 +19,18 @@ from sqlalchemy import Engine, text
 
 OFFICE = ZoneInfo("America/New_York")
 FOLLOW_UP = "api/tests/test_followups.py::test_reassignment_withholds_entire_follow_up"
-# Why a test may fail on a weekend: no brief is written, so what stands in it is empty. The
-# same test failing at any other place is a failure like all others.
-NO_BRIEF = pytest.RaisesExc(AssertionError, match=r"^assert '[^']+' in '\{\}'")
-
-
-@dataclass(frozen=True)
-class Day:
-    what: str
-    is_it: Callable[[datetime], bool]
-    # The tests known to fail there, and no others. One that passes, is gone or fails in
-    # another way makes the run red: then it leaves this list.
-    fail: tuple[str, ...] = ()
-
-
-DAYS = {
-    "2026-12-19T20:30": Day(
-        "a Saturday",
-        lambda day: day.weekday() == 5,
+# Why a test may fail on a weekend: no brief is written, so what stands in it is empty and the
+# draft's number is not there. The same test failing at any other place, or under a mark of
+# somebody else, is a failure like all others.
+NO_BRIEF = pytest.RaisesExc(AssertionError, match=r"^assert '[0-9a-f-]{36}' in '\{\}'")
+WHY = "DAYS: no brief is written on a weekend"
+# The moments, and the tests known to fail there and no others. One that passes, is gone or
+# fails in another way makes the run red: then it leaves this list.
+DAYS: dict[str, frozenset[str]] = {
+    "2026-12-19T20:30": frozenset(  # a Saturday
         (f"{FOLLOW_UP}[False]", f"{FOLLOW_UP}[True]"),
     ),
-    "2026-12-31T20:30": Day("December 31", lambda day: (day.month, day.day) == (12, 31)),
+    "2026-12-31T20:30": frozenset(),  # in UTC it is the next month and the next year
 }
 NAMED = os.environ.get("TESTS_STAND_ON", "")
 # By each process with a database, as soon as it has it: program, database, last row written.
@@ -52,19 +42,19 @@ MARKED: set[str] = set()  # with xfail, by somebody else than this file
 SAID: list[str] = []
 
 
-def elsewhere(day: Day, program: datetime) -> str:
-    """Why the program is not on `day`; empty if it is."""
-    here = program.astimezone(OFFICE)
-    if not day.is_it(here):
-        return f"the program stood on {here:%A, %B %-d, %Y}, which is not {day.what}"
+def elsewhere(named: str, program: datetime) -> str:
+    """Why the program is not on the day of `named`; empty if it is."""
+    here, day = program.astimezone(OFFICE), datetime.fromisoformat(named)
+    if here.date() != day.date():
+        return f"the program stood on {here:%A, %B %-d, %Y}, and not on {day:%A, %B %-d, %Y}"
     if here.date() == program.astimezone(UTC).date():
         return f"at {here:%H:%M} in New York it is the same day in UTC"
     return ""
 
 
-def wrong(day: Day, program: datetime, database: datetime, written: datetime) -> str:
-    """Why these clocks are not those of `day`; empty if they are."""
-    if why := elsewhere(day, program):
+def wrong(named: str, program: datetime, database: datetime, written: datetime) -> str:
+    """Why these clocks are not those of `named`; empty if they are."""
+    if why := elsewhere(named, program):
         return why
     if abs(database - program) > timedelta(seconds=30):
         return f"the database's clock said {database:%Y-%m-%d %H:%M} UTC"
@@ -92,14 +82,14 @@ def pytest_fixture_setup(fixturedef: Any) -> Generator[None, Any, Any]:
     return made
 
 
-def known() -> tuple[str, ...]:
-    return DAYS[NAMED].fail if NAMED in DAYS else ()
+def known() -> frozenset[str]:
+    return DAYS.get(NAMED, frozenset())
 
 
 def pytest_collection_modifyitems(items: list[pytest.Item]) -> None:
     for item in items:
         if item.nodeid in known():
-            item.add_marker(pytest.mark.xfail(strict=True, raises=NO_BRIEF, reason="DAYS"))
+            item.add_marker(pytest.mark.xfail(strict=True, raises=NO_BRIEF, reason=WHY))
 
 
 def pytest_deselected(items: list[pytest.Item]) -> None:
@@ -112,11 +102,11 @@ def pytest_collectreport(report: pytest.CollectReport) -> None:
 
 
 def pytest_runtest_logreport(report: pytest.TestReport) -> None:
-    marked = hasattr(report, "wasxfail")
-    if marked and report.nodeid not in known():
+    mark = getattr(report, "wasxfail", None)
+    if mark is not None and (mark != WHY or report.nodeid not in known()):
         MARKED.add(report.nodeid)
     elif report.skipped:
-        (FAILED_AS_KNOWN if marked else LEFT_OUT).add(report.nodeid)
+        (FAILED_AS_KNOWN if mark else LEFT_OUT).add(report.nodeid)
 
 
 @pytest.hookimpl(optionalhook=True)
@@ -134,25 +124,24 @@ def does_not_count(session: pytest.Session) -> Iterable[str]:
     if NAMED not in DAYS:
         yield f"no day is known for '{NAMED}': {', '.join(DAYS)}"
         return
-    day = DAYS[NAMED]
     if not STOOD:
         yield "nobody looked where the clocks stood"
     for clock in STOOD:
-        if why := wrong(day, *map(datetime.fromisoformat, clock)):
+        if why := wrong(NAMED, *map(datetime.fromisoformat, clock)):
             yield why
     for program in ENDED:
-        if why := elsewhere(day, datetime.fromisoformat(program)):
+        if why := elsewhere(NAMED, datetime.fromisoformat(program)):
             yield f"when a process ended, {why}"
     if closer_look.MISSED:
         yield closer_look.MISSED[0]
     elif len(closer_look.ENDED) < session.testscollected or not session.testscollected:
         yield "it ended early or ran no test"
-    if gone := sorted({*day.fail} - FAILED_AS_KNOWN):
+    if gone := sorted(known() - FAILED_AS_KNOWN):
         yield f"known to fail here, and did not, or not as known: {', '.join(gone)}"
     if LEFT_OUT:
         yield f"{len(LEFT_OUT)} left out, for example {min(LEFT_OUT)}"
     if MARKED:
-        yield f"marked xfail, and here only the tests in DAYS may fail: {', '.join(sorted(MARKED))}"
+        yield f"marked xfail, and not by DAYS: {', '.join(sorted(MARKED))}"
     if not closer_look.every_test(session.config, session.testscollected, []):
         yield "it was a run of some tests"
 
