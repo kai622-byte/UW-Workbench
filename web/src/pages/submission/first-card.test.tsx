@@ -1,0 +1,257 @@
+import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
+import { render, screen, within } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
+import { MemoryRouter, useLocation } from "react-router";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+
+import { api, ApiError, type ActivityEvent, type Findings, type Handoff, type SubmissionDetail, type Triage } from "@/lib/api";
+import { formatDateTime } from "@/lib/format";
+
+import { FirstCard } from "./first-card";
+import type { Decided } from "./shared";
+
+vi.mock("@/lib/auth", () => ({ useAuth: () => ({ user: { id: "priya", name: "Priya Venkataraman" } }) }));
+
+const AT = "2026-12-29T15:00:00Z";
+const WHEN = formatDateTime(AT);
+const PRIYA = { id: "priya", name: "Priya Venkataraman" };
+const HALIMA = { id: "halima", name: "Halima Osei" };
+
+const moved = (to: string, by: string | null = PRIYA.name, details: object = {}): ActivityEvent => ({
+  id: to, occurred_at: AT, actor_type: by ? "user" : "system", actor_name: by ?? "workflow",
+  action: "submission.stage_changed", summary: "Moved", details: { to_stage: to, ...details },
+});
+const findings = {
+  missing: [
+    { kind: "proposed_value", field: "insured.sic_code", line: null, label: "SIC code is unconfirmed" },
+    { kind: "loss_run_year", field: null, line: "excess", label: "Excess loss run for 2024" },
+  ],
+  unevaluated: [{ name: "Habitational", missing_labels: ["year built"] }],
+  notes: [{ text: "Ask about the roof" }], documents: [{ kind: "document", field: null, line: null, label: "Named insureds" }],
+  needs_attention: 17,
+} as unknown as Findings;
+const recommended = (n: number) => ({
+  ran_at: AT, version_number: 1, waiting: null,
+  lines: [{ line: "excess", selections: Array.from({ length: n + 2 }, (_, i) => ({ selection: { recommended: i < n } })) }],
+}) as unknown as Handoff;
+
+function file(stage: string, more: object = {}) {
+  const action = (name: string, allowed = true) => ({ name, label: name, needs_person: true, allowed, reason: null, role_allows: true });
+  return {
+    id: "s1", stage, stage_label: { declined: "Declined", withdrawn: "Withdrawn", bound: "Bound", lost: "Lost", blocked: "Blocked at clearance", ready_for_rating: "Ready for rating" }[stage] ?? stage,
+    stage_entered_at: "2026-12-27T11:30:00Z", assigned_underwriter: PRIYA,
+    allowed_actions: ["adjust_endorsements", "hand_off", "review_facts", "copy_draft"].map((name) => action(name)),
+    ...more,
+  } as unknown as SubmissionDetail;
+}
+
+function Address() {
+  const { pathname, search } = useLocation();
+  return <output data-testid="address">{pathname + search}</output>;
+}
+
+async function show(s: SubmissionDetail, { decided = null, may = [] as string[] }: { decided?: Decided | null; may?: string[] } = {}) {
+  const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+  const can = (name: string) => may.includes(name) || s.allowed_actions.some((a) => (a.name as string) === name && a.allowed);
+  render(
+    <QueryClientProvider client={client}>
+      <MemoryRouter initialEntries={["/submissions/s1?loss_runs.page=2"]}>
+        <FirstCard submission={s} can={can} onChanged={vi.fn()} decided={decided} claim={<button>Assign to me</button>} />
+        <Address />
+      </MemoryRouter>
+    </QueryClientProvider>,
+  );
+  const card = (await screen.findAllByRole("region"))[0]!;
+  return card;
+}
+const links = (card: HTMLElement) => within(card).queryAllByRole("link").map((link) => link.textContent);
+
+beforeEach(() => {
+  vi.spyOn(api, "activity").mockResolvedValue([]);
+  vi.spyOn(api, "findings").mockResolvedValue(findings);
+  vi.spyOn(api, "waitingOn").mockResolvedValue({ current: null, parties: [] });
+  vi.spyOn(api, "handoff").mockResolvedValue(recommended(9));
+  vi.spyOn(api, "summary").mockResolvedValue({ summary: null, model_configured: false } as never);
+  vi.spyOn(api, "triage").mockResolvedValue({ lines: [], missing: [], flags: null } as unknown as Triage);
+});
+afterEach(() => vi.restoreAllMocks());
+
+describe("Continue review", () => {
+  it("leads to the value to check, lists what else is open, and says that it stops nothing", async () => {
+    vi.mocked(api.activity).mockResolvedValue([moved("in_review")]);
+    const card = await show(file("in_review"));
+    expect(await within(card).findByText("Still open (4)")).toBeVisible();
+    expect(within(card).getByRole("heading", { level: 2 })).toHaveTextContent("Continue review");
+    expect(within(card).getByText(`Risk review started by Priya Venkataraman on ${WHEN}`)).toBeVisible();
+    expect(links(card)).toEqual(["Check the value and its source", "Review broker requests"]);
+    expect(within(card).getAllByRole("listitem").map((li) => li.textContent)).toEqual([
+      "Habitational needs year built", "Ask about the roof", "Excess loss run for 2024", "Named insureds",
+    ]);
+    // Once: it is the next step, not one of what else is open.
+    expect(within(card).getAllByText("SIC code is unconfirmed")).toHaveLength(1);
+    expect(card).toHaveTextContent(/Open items do not stop the hand-off\.$/);
+    // A link inside the file keeps what the other topics hold in the address.
+    await userEvent.click(within(card).getByRole("link", { name: "Review broker requests" }));
+    expect(screen.getByTestId("address")).toHaveTextContent("/submissions/s1?loss_runs.page=2&topic=drafts");
+  });
+
+  it("then leads to the endorsements, by their number", async () => {
+    vi.mocked(api.findings).mockResolvedValue({ ...findings, missing: [], unevaluated: [], notes: [], documents: [] });
+    const card = await show(file("in_review"));
+    expect(await within(card).findByText("Look through the 9 recommended endorsements, then hand the file off.")).toBeVisible();
+    expect(within(card).getByText("No open findings.")).toBeVisible();
+    expect(links(card)).toEqual(["Endorsements and hand-off"]);
+  });
+
+  it("on hold leads to the clearance, and does not say that open items stop nothing", async () => {
+    vi.mocked(api.findings).mockResolvedValue({ ...findings, missing: [] });
+    const s = file("in_review");
+    const card = await show({ ...s, allowed_actions: s.allowed_actions.map((a) => ((a.name as string) === "hand_off" ? { ...a, allowed: false, reason: "A sanctions match is open" } : a)) });
+    expect(await within(card).findByText("This file cannot be handed off yet. A sanctions match is open.")).toBeVisible();
+    expect(links(card)[0]).toBe("Clearance");
+    expect(card).not.toHaveTextContent("Open items do not stop the hand-off.");
+  });
+
+  it("says who sent a file on without what was missing, and their reason without the server's words", async () => {
+    const long = "The broker promised the industry type by Friday. ".repeat(5).trim();
+    vi.mocked(api.activity).mockResolvedValue([moved("in_review", HALIMA.name, { reason: `sent on without the missing information: ${long}` })]);
+    const card = await show(file("in_review"));
+    expect(await within(card).findByText(`Sent on to review by Halima Osei on ${WHEN}`)).toBeVisible();
+    const reason = within(card).getByText(`Reason: ${long}`);
+    expect(reason).toHaveClass("line-clamp-2");
+    await userEvent.click(within(card).getByRole("button", { name: "Show all" }));
+    expect(reason).not.toHaveClass("line-clamp-2");
+  });
+
+  it.each([
+    ["nobody's name is known", () => Promise.resolve([moved("in_review", null)])],
+    ["the activity cannot be read", () => Promise.reject(new TypeError("Failed to fetch"))],
+  ])("invents no name when %s", async (_why, answer) => {
+    vi.mocked(api.activity).mockImplementation(answer);
+    const card = await show(file("in_review"));
+    expect(await within(card).findByText(`In review since ${formatDateTime("2026-12-27T11:30:00Z")}`)).toBeVisible();
+  });
+
+  it("without the findings says so, leads nowhere, and reads them again on demand", async () => {
+    vi.mocked(api.findings).mockRejectedValueOnce(new ApiError(503, "The database is starting", null));
+    const card = await show(file("in_review"));
+    expect(await within(card).findByRole("alert")).toHaveTextContent("Could not load findings. The database is starting. Try again");
+    expect(links(card)).toEqual([]);
+    expect(card).not.toHaveTextContent(/Still open|No open findings/);
+    expect(card).toHaveTextContent("Open items do not stop the hand-off.");
+    await userEvent.click(within(card).getByRole("button", { name: "Try again" }));
+    expect(await within(card).findByRole("link", { name: "Check the value and its source" })).toBeVisible();
+  });
+
+  it("without the wait goes on as if there were none, and says so", async () => {
+    vi.mocked(api.waitingOn).mockRejectedValue(new TypeError("Failed to fetch"));
+    const card = await show(file("in_review"));
+    expect(await within(card).findByRole("alert")).toHaveTextContent(
+      "Could not load whether this file waits on somebody. The workbench did not answer. Try again",
+    );
+    expect(within(card).getByRole("link", { name: "Check the value and its source" })).toBeVisible();
+  });
+
+  it("shows the wait and the guide's suggestion for a line, each with the way to its place", async () => {
+    vi.mocked(api.waitingOn).mockResolvedValue({
+      current: { party: "broker", party_words: "the broker", thing: "loss runs", due_on: "2026-12-20", since: "2026-12-10", set_by: null, overdue: true }, parties: [],
+    });
+    vi.mocked(api.triage).mockResolvedValue({ lines: [{ line: "excess", decline_suggested: true }, { line: "property", decline_suggested: false }], flags: null, missing: [] } as unknown as Triage);
+    const card = await show(file("in_review"));
+    expect(await within(card).findByText(/loss runs · Since Dec 10, 2026 · Due Dec 20, 2026 \(overdue\)/)).toBeVisible();
+    expect(await within(card).findByRole("link", { name: "Review XS in Triage" })).toHaveAttribute("href", "/submissions/s1?loss_runs.page=2&topic=triage#line-excess");
+    expect(within(card).getByText(/^The guide suggests declining XS\./)).toBeVisible();
+    // Overdue, it holds nothing: the value to check still comes first.
+    expect(links(card)[0]).toBe("Check the value and its source");
+  });
+
+  it("only informs on somebody else's file, and says when it had been started before", async () => {
+    const s = file("in_review", { assigned_underwriter: HALIMA, allowed_actions: file("in_review").allowed_actions.map((a) => ({ ...a, allowed: (a.name as string) === "review_facts", reason: "Assigned to someone else" })) });
+    const card = await show(s, { decided: { at: Date.now(), started: true, already: true } });
+    expect(await within(card).findByText("Next step for Halima Osei")).toBeVisible();
+    expect(within(card).getByText("This review had already been started.")).toBeVisible();
+    expect(links(card)).toEqual([]);
+  });
+
+  it("after a start made here asks until each result is there, and otherwise once", async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true, now: new Date(AT) });
+    try {
+      const notYet = { version_number: null, waiting: null, ran_at: null, lines: [] } as unknown as Handoff;
+      vi.mocked(api.handoff).mockResolvedValueOnce(notYet).mockResolvedValueOnce(notYet).mockResolvedValue(recommended(2));
+      vi.mocked(api.triage).mockResolvedValue({ lines: [], missing: [], flags: { playbook_version: 1, read_at: null } } as unknown as Triage);
+      const card = await show(file("in_review"), { decided: { at: Date.now(), started: true, already: false } });
+      await vi.advanceTimersByTimeAsync(3_100);
+      expect(api.handoff).toHaveBeenCalledTimes(3);
+      expect(card).toHaveTextContent("Still open");
+      await vi.advanceTimersByTimeAsync(60_000);
+      // There: not asked for again. Never there: asked for within 20 seconds, then left.
+      expect(api.handoff).toHaveBeenCalledTimes(3);
+      expect(api.summary).toHaveBeenCalledTimes(1);
+      expect(vi.mocked(api.triage).mock.calls.length).toBeGreaterThan(10);
+      expect(vi.mocked(api.triage).mock.calls.length).toBeLessThanOrEqual(15);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it("asks for recommendations that are still to come, also for who comes back a moment after the start", async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    try {
+      vi.mocked(api.handoff).mockResolvedValueOnce({ version_number: null, waiting: null, ran_at: null, lines: [] } as unknown as Handoff);
+      vi.mocked(api.findings).mockResolvedValue({ ...findings, missing: [] });
+      const card = await show(file("in_review"));
+      await vi.advanceTimersByTimeAsync(1_600);
+      expect(await within(card).findByText("Look through the 9 recommended endorsements, then hand the file off.")).toBeVisible();
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it("opened from the queue asks for nothing twice", async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    try {
+      vi.mocked(api.triage).mockResolvedValue({ lines: [], missing: [], flags: { playbook_version: 1, read_at: null } } as unknown as Triage);
+      await show(file("in_review"));
+      await vi.advanceTimersByTimeAsync(30_000);
+      for (const read of [api.activity, api.handoff, api.summary, api.triage, api.findings, api.waitingOn]) expect(read).toHaveBeenCalledTimes(1);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+});
+
+describe("a file that is done, or ended", () => {
+  it.each([
+    ["ready for rating, one's own", file("ready_for_rating"), PRIYA.name, ["record_outcome"], ["Back to the work queue", "Outcomes"],
+      `Ready for ratingHanded off ready for rating by Priya Venkataraman on ${WHEN}.Next stepThis file is done for now. The next one is in your work queue.Back to the work queueWhen you have the outcome, record it under Outcomes.`],
+    ["ready for rating, handed off by a manager for somebody", file("ready_for_rating", { assigned_underwriter: HALIMA }), PRIYA.name, ["record_outcome"], ["Back to the work queue", "Outcomes"], null],
+    ["ready for rating, somebody else's", file("ready_for_rating", { assigned_underwriter: HALIMA }), HALIMA.name, ["record_outcome"], ["Outcomes"],
+      `Ready for ratingHanded off ready for rating by Halima Osei on ${WHEN}.When you have the outcome, record it under Outcomes.`],
+    ["ready for rating, for who records none", file("ready_for_rating", { assigned_underwriter: HALIMA }), HALIMA.name, [], [],
+      `Ready for ratingHanded off ready for rating by Halima Osei on ${WHEN}.The outcome is recorded under Outcomes.`],
+    ["bound", file("bound"), HALIMA.name, [], ["Outcomes"], `BoundRecorded by Halima Osei on ${WHEN}.Outcomes`],
+    ["lost, by an import", file("lost"), null, [], ["Outcomes"], `LostRecorded on ${WHEN}.Outcomes`],
+    ["declined", file("declined"), HALIMA.name, [], [], `DeclinedBy Halima Osei on ${WHEN}.Reason: Outside the appetite`],
+    ["blocked", file("blocked"), null, [], ["Clearance"], `Blocked at clearanceOn ${WHEN}. Clearance`],
+  ])("%s", async (_state, s, by, may, expected, words) => {
+    vi.mocked(api.activity).mockResolvedValue([moved(s.stage, by, s.stage === "declined" ? { reason: "Outside the appetite" } : {})]);
+    const card = await show(s, { may });
+    await vi.waitFor(() => expect(links(card)).toEqual(expected));
+    if (words) await vi.waitFor(() => expect(card.textContent).toBe(words));
+  });
+
+  it("tells a withdrawal before the hand-off from one after it", async () => {
+    vi.mocked(api.activity).mockResolvedValue([moved("withdrawn", PRIYA.name, { from_stage: "ready_for_rating" })]);
+    expect(await show(file("withdrawn"))).toHaveTextContent("Withdrawn");
+    expect(await screen.findByText(`Recorded by Priya Venkataraman on ${WHEN}.`)).toBeVisible();
+    expect(screen.getByRole("link", { name: "Outcomes" })).toBeVisible();
+  });
+
+  it("without the activity names nobody, and reads it again on demand", async () => {
+    vi.mocked(api.activity).mockRejectedValueOnce(new TypeError("Failed to fetch")).mockResolvedValue([moved("declined")]);
+    const card = await show(file("declined"));
+    expect(await within(card).findByRole("alert")).toHaveTextContent("Could not load who did this. The workbench did not answer. Try again");
+    await userEvent.click(within(card).getByRole("button", { name: "Try again" }));
+    expect(await within(card).findByText(`By Priya Venkataraman on ${WHEN}.`)).toBeVisible();
+  });
+});

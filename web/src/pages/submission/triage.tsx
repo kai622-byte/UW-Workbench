@@ -49,11 +49,17 @@ import {
   type LikelihoodToBind,
 } from "@/lib/api";
 import { useAuth } from "@/lib/auth";
-import { formatAsReported, formatDate, formatDateTime, lineCode, plural } from "@/lib/format";
+import { firstLower, formatAsReported, formatDate, formatDateTime, lineCode, plural } from "@/lib/format";
 import { SCORE_STATE_MARK, TIER_MARK } from "@/lib/status";
 import { useTopicLink } from "@/lib/url-state";
 import { cn } from "@/lib/utils";
 
+import { Failed } from "@/components/ui/states";
+import { missingNames, triageWords, waitsOnOthers, whose } from "@/lib/next-step";
+
+import { useDecision } from "./decide";
+import { Ended } from "./first-card";
+import { waitingQuery } from "./risk/waiting";
 import { FlagsHint, openPart, SpottedFlags } from "./flags";
 import { refusedHere, type OverviewCard, type PanelProps, type Topic } from "./shared";
 
@@ -169,7 +175,7 @@ export function reasonAnchor(link: string | null): string | null {
   return null;
 }
 
-const firstLower = (text: string) => text.charAt(0).toLowerCase() + text.slice(1);
+
 
 const SIGN = (helps: boolean | null) => (helps === true ? "+" : helps === false ? "−" : "·");
 
@@ -298,7 +304,9 @@ function ReasonForm({
   pending,
   onSubmit,
   onCancel,
+  children,
 }: {
+  children?: ReactNode;
   label: string;
   confirm: string;
   pending: boolean;
@@ -308,11 +316,12 @@ function ReasonForm({
   const [reason, setReason] = useState("");
   function submit(event: FormEvent) {
     event.preventDefault();
-    if (reason.trim()) onSubmit(reason.trim());
+    if (reason.trim() && !pending) onSubmit(reason.trim());
   }
   return (
     <form onSubmit={submit} className="flex flex-wrap items-end gap-2 animate-enter" aria-label={label}>
-      <label className="block min-w-64 flex-1 text-xs">
+      {children}
+      <label className="block min-w-0 basis-56 flex-1 text-xs">
         <span className="mb-1 block text-muted-foreground">{label} (required)</span>
         <Input
           autoFocus
@@ -333,98 +342,103 @@ function ReasonForm({
   );
 }
 
-type Open = "decline" | "withdraw" | "send_on" | null;
+const FORMS = {
+  send_on: { action: "send_on_to_review", label: "Reason to send it on without the missing information", confirm: "Send on to review" },
+  decline: { action: "decline", label: "Reason for declining", confirm: "Decline" },
+  withdraw: { action: "withdraw", label: "Reason for withdrawing", confirm: "Withdraw" },
+};
+type Form = keyof typeof FORMS;
+const STARTS = "starts document checks, a summary and endorsement recommendations where available.";
 
-const DECISIONS = ["move_to_review", "send_on_to_review", "decline", "withdraw", "drop_line", "restore_line"];
-
-function Decisions({ submission: s, can, onChanged, explain = false }: PanelProps & { explain?: boolean }) {
-  const queryClient = useQueryClient();
-  const [open, setOpen] = useState<Open>(null);
-  const done = (updated?: SubmissionDetail) => {
-    setOpen(null);
-    void queryClient.invalidateQueries({ queryKey: ["triage", s.id] });
-    void queryClient.invalidateQueries({ queryKey: ["findings", s.id] });
-    void queryClient.invalidateQueries({ queryKey: ["ask", s.id] });
-    // A new score can change what may be done next (send on, or move on): ask again.
-    if (!updated) void queryClient.invalidateQueries({ queryKey: ["submission", s.id] });
-    onChanged(updated);
-  };
-  const act = useMutation({
-    mutationFn: async (args: { what: Exclude<Open, null> | "move" | "rescore"; reason?: string }) => {
-      if (args.what === "move") return api.moveToReview(s.id);
-      if (args.what === "decline") return api.decline(s.id, args.reason ?? "");
-      if (args.what === "withdraw") return api.withdraw(s.id, args.reason ?? "");
-      if (args.what === "send_on") return api.sendOnToReview(s.id, args.reason ?? "");
-      await api.rescore(s.id);
-      return undefined;
-    },
-    onSuccess: (updated) => done(updated),
-  });
-  // Outline buttons only: the page's one dark button is the header's (docs/screens.md).
-  const buttons: { name: string; label: string; onClick: () => void }[] = [];
-  if (can("move_to_review"))
-    buttons.push({ name: "move", label: "Move on to review", onClick: () => act.mutate({ what: "move" }) });
-  if (can("send_on_to_review"))
-    buttons.push({ name: "send_on", label: "Send on to review…", onClick: () => setOpen("send_on") });
-  if (can("rescore"))
-    buttons.push({ name: "rescore", label: "Re-score", onClick: () => act.mutate({ what: "rescore" }) });
-  if (can("decline")) buttons.push({ name: "decline", label: "Decline…", onClick: () => setOpen("decline") });
-  if (can("withdraw")) buttons.push({ name: "withdraw", label: "Withdraw…", onClick: () => setOpen("withdraw") });
-  const since = explain && s.stage === "in_review" && (
-    <p className="type-value">In review since {formatDateTime(s.stage_entered_at)}</p>
+function DecisionWords(props: PanelProps) {
+  const { submission: s, can, claim } = props;
+  const { user } = useAuth();
+  const waiting = useQuery(waitingQuery(s.id));
+  const wait = waitsOnOthers(waiting.data);
+  const drafts = useTopicLink("drafts");
+  if (s.stage === "declined" || s.stage === "withdrawn") return <Ended {...props} triage />;
+  if (s.stage !== "triaged" && s.stage !== "in_review") return null;
+  const words = triageWords(s, user?.id);
+  const who = whose(s, user?.id);
+  const right = can("move_to_review") || can("decline") || can("send_on_to_review");
+  return (
+    <>
+      {s.stage === "in_review" && <p className="type-value">In review since {formatDateTime(s.stage_entered_at)}</p>}
+      {waiting.isError && <Failed what="whether this file waits on somebody" error={waiting.error} retry={waiting.refetch} />}
+      {wait && right && <p>{wait} You can decide now anyway.</p>}
+      {words && <p>{words}</p>}
+      {who === "nobody" && <p className="type-meta">{refusedHere(s, ["decline"])}</p>}
+      {who === "take" && claim}
+      {!words && can("move_to_review") && <p className="type-value">Your decision: review this file, decline it or withdraw it.</p>}
+      {s.stage === "triaged" && can("decline") && !can("move_to_review") && !can("send_on_to_review") && (
+        <p>
+          Ask the broker for it, or enter it below if you know it. A person who can send files on can do so without it.{" "}
+          <Link className="link" {...drafts()}>Review broker requests</Link>
+        </p>
+      )}
+    </>
   );
-  if (buttons.length === 0) {
-    // Offered to the role but not to this person on this file: say why, not nothing.
-    const why = refusedHere(s, DECISIONS);
-    return <>{since}{why && <p className="text-muted-foreground">{why}</p>}</>;
-  }
+}
 
-  const forms: Record<Exclude<Open, null>, { label: string; confirm: string }> = {
-    decline: { label: "Reason for declining", confirm: "Decline" },
-    withdraw: { label: "Reason for withdrawing", confirm: "Withdraw" },
-    send_on: { label: "Reason to send it on without the missing information", confirm: "Send on to review" },
-  };
+function Decisions(props: PanelProps & { failure?: ReactNode }) {
+  const { submission: s, can, onChanged } = props;
+  const client = useQueryClient();
+  const [open, setOpen] = useState<Form | null>(null);
+  function refresh(updated?: SubmissionDetail) {
+    for (const key of ["triage", "findings", "ask"]) void client.invalidateQueries({ queryKey: [key, s.id] });
+    if (!updated) void client.invalidateQueries({ queryKey: ["submission", s.id] });
+    onChanged(updated);
+  }
+  const act = useDecision({ ...props, onChanged: refresh });
+  const rescore = useMutation({ mutationFn: () => api.rescore(s.id), onSuccess: () => refresh() });
+  const pending = act.isPending || rescore.isPending;
+  const forms = (Object.keys(FORMS) as Form[]).filter((name) => can(FORMS[name].action));
+  const start = can("move_to_review");
+  const send = can("send_on_to_review");
+  const error = act.error ?? rescore.error;
   return (
     <div className="space-y-2">
-      {since}
-      {explain && can("move_to_review") && (
-        <p className="type-value">Your decision: move this file on to review, decline it or withdraw it.</p>
-      )}
-      <div className="flex flex-wrap items-center gap-2" role="group" aria-label="Triage decisions">
-        {buttons.map((b) => (
-          <Button key={b.name} variant="outline" size="sm" disabled={act.isPending} onClick={b.onClick}>
-            {b.label}
-          </Button>
-        ))}
-        {act.isPending && <Working>Working</Working>}
-      </div>
-      {explain && (can("move_to_review") || can("send_on_to_review") || can("decline")) && (
-        <div className="type-meta text-muted-foreground">
-          {can("move_to_review") && (
-            <p>Moving on to review starts document checks, a summary and endorsement recommendations where available. Open items stay open. Cannot be undone.</p>
+      {props.failure ?? <DecisionWords {...props} />}
+      {!props.failure && (start || forms.length > 0 || can("rescore")) && (
+        <div className="flex flex-wrap items-center gap-x-6 gap-y-2" role="group" aria-label="Triage decisions">
+          <div className="flex flex-wrap items-center gap-2">
+            {start && (
+              <Button variant="outline" size="sm" disabled={pending} onClick={() => act.mutate({ what: "start" })}>
+                Start risk review
+              </Button>
+            )}
+            {forms.map((name) => (
+              <Button key={name} variant="outline" size="sm" disabled={pending} onClick={() => setOpen(name)}>
+                {FORMS[name].confirm}…
+              </Button>
+            ))}
+          </div>
+          {can("rescore") && (
+            <Button variant="outline" size="sm" disabled={pending} onClick={() => rescore.mutate()}>Re-score</Button>
           )}
-          {can("send_on_to_review") && (
-            <p>Sending on starts document checks, a summary and endorsement recommendations where available. Cannot be undone.</p>
-          )}
-          {can("send_on_to_review") && !can("decline") && <p>Send on asks for a reason first.</p>}
-          {can("decline") && <p>{can("send_on_to_review") && "Send on, "}Decline and Withdraw ask for a reason first.</p>}
+          {pending && <Working>Working</Working>}
         </div>
       )}
-      {open && (
+      {!props.failure && s.stage === "triaged" && (start || send || can("decline")) && (
+        <div className="type-meta text-muted-foreground">
+          {start && <p>Start risk review records your decision to continue. It {STARTS} Open items stay open. Cannot be undone.</p>}
+          {send ? <p>{can("decline") ? "All three ask for a reason first." : "Send on asks for a reason first."}</p>
+            : can("decline") && <p>Decline and Withdraw ask for a reason first.</p>}
+        </div>
+      )}
+      {open && forms.includes(open) && (
         <ReasonForm
           key={open}
-          label={forms[open].label}
-          confirm={forms[open].confirm}
-          pending={act.isPending}
-          onSubmit={(reason) => act.mutate({ what: open, reason })}
+          label={FORMS[open].label}
+          confirm={FORMS[open].confirm}
+          pending={pending || !!props.failure}
+          onSubmit={(words) => act.mutate({ what: open, words })}
           onCancel={() => setOpen(null)}
-        />
+        >
+          {open === "send_on" && <p className="w-full type-meta">Sending on {STARTS} Cannot be undone.</p>}
+        </ReasonForm>
       )}
-      {act.error && (
-        <Notice kind="failed" role="alert">
-          {act.error.message}
-        </Notice>
-      )}
+      {error && <Notice kind="failed" role="alert">{error.message}</Notice>}
     </div>
   );
 }
@@ -1132,7 +1146,7 @@ function LikelihoodToBindSection({ likelihood: w }: { likelihood: LikelihoodToBi
 
 /** A score kept from the earlier structure: its number, its earlier tier word and its
  * reasons, marked as kept; it is not worked out again. */
-function KeptScore(props: PanelProps & { triage: Triage }) {
+function KeptScore(props: PanelProps & { triage: Triage; failure?: ReactNode }) {
   const { triage: t } = props;
   const score = t.score!;
   return (
@@ -1257,18 +1271,19 @@ export function TriagePanel(props: PanelProps) {
   }, [triage.data, hash, from]);
 
   if (triage.isPending) return <Working>Loading the score…</Working>;
-  if (triage.isError) return <Notice kind="failed">{triage.error.message}</Notice>;
+  const failure = triage.isError ? <Failed what="the score" error={triage.error} retry={triage.refetch} /> : null;
+  if (!triage.data) return failure;
   const t: Triage = triage.data;
   if (!t.score) {
     return (
       <div className="space-y-3">
         <Notice kind="waiting">{t.waiting ?? "Triage has not run on this submission yet."}</Notice>
         <PremiumEntries submission={s} triage={t} can={can} />
-        <Decisions {...props} />
+        <Decisions {...props} failure={failure} />
       </div>
     );
   }
-  if (t.structure === 1) return <KeptScore {...props} triage={t} />;
+  if (t.structure === 1) return <KeptScore {...props} triage={t} failure={failure} />;
   const score = t.score;
   const premiums = missingPremiums(t.lines);
   const lineCounts = [plural(t.lines.length, "line")];
@@ -1281,11 +1296,11 @@ export function TriagePanel(props: PanelProps) {
       <Card>
         <header className="@container space-y-3 px-2 py-4 sm:px-4">
           <div className="flex flex-wrap items-center gap-x-6 gap-y-2">
-            <div className="flex min-w-0 flex-col items-start justify-items-start gap-1 @min-[338px]:grid @min-[338px]:grid-cols-[auto_auto_auto] @min-[400px]:gap-x-6">
+            <div className="flex min-w-0 flex-col items-start justify-items-start gap-1 @min-[400px]:grid @min-[400px]:grid-cols-[auto_auto_auto] @min-[400px]:gap-x-6">
               <p className="type-label">Appetite tier</p>
               <TierWords tier={t.tier?.tier ?? score.tier} className="col-start-1 row-start-2 @max-[400px]:px-1" />
               <p className="type-label">Score</p>
-              <div className="col-start-2 row-start-2 flex flex-col items-start gap-1 @min-[338px]:contents @min-[736px]:flex @min-[736px]:flex-row @min-[736px]:items-center @min-[736px]:gap-2">
+              <div className="col-start-2 row-start-2 flex flex-col items-start gap-1 @min-[400px]:contents @min-[736px]:flex @min-[736px]:flex-row @min-[736px]:items-center @min-[736px]:gap-2">
                 <ScoreWords
                   state={score.state}
                   value={score.value}
@@ -1319,9 +1334,7 @@ export function TriagePanel(props: PanelProps) {
           ))}
           {score.state === "needs_information" && (
             <p className="text-muted-foreground">
-              Ranking is on hold. To check for a suggested decline, we need{" "}
-              {t.missing.filter((m) => m.blocks_decline).map((m) => firstLower(m.label)).join(", ") || "more information"}.
-              {" "}The file can still go to review with an authorized override and a recorded reason.
+              Ranking is on hold: {missingNames(t) || "more information"} is missing.
             </p>
           )}
           <MissingPremiums triage={t} lines={premiums} />
@@ -1331,7 +1344,7 @@ export function TriagePanel(props: PanelProps) {
               <Link className="link" {...link("guide-notes")}>{t.notes.length === 1 ? "Read it" : "Read them"}</Link>
             </p>
           )}
-          <Decisions {...props} explain />
+          <Decisions {...props} failure={failure} />
         </header>
       </Card>
 
@@ -1463,7 +1476,7 @@ function ScoreCard({ submission: s }: PanelProps) {
       </CardHeader>
       <CardContent className="space-y-3">
         {triage.isPending && <Working>Loading…</Working>}
-        {triage.isError && <Notice kind="failed">{triage.error.message}</Notice>}
+        {triage.isError && <Failed what="the score" error={triage.error} retry={triage.refetch} />}
         {t && !t.score && <Notice kind="waiting">{t.waiting ?? "Not scored yet."}</Notice>}
         {t?.score && (
           <>

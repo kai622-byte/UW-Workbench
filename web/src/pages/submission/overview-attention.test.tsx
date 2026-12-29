@@ -16,7 +16,7 @@ const example: Findings = {
     { kind: "loss_run_year", field: null, line: "excess", label: "Excess loss run for 2024" },
   ],
   documents: [{ kind: "document", field: null, line: null, label: "List of named insureds" }],
-  proposed_total: 196, needs_attention: 3,
+  proposed_total: 196, needs_attention: 7,
 };
 
 function Address() {
@@ -44,10 +44,10 @@ function show({ canCopy = true, answers = example, failed = false } = {}) {
 describe("Review items on the overview", () => {
   it("separates unconfirmed checks from missing information and opens the existing requests", async () => {
     show();
-    expect(screen.getByText("3 items to review")).toBeVisible();
+    expect(screen.getByText("7 items to review")).toBeVisible();
     expect(screen.getByText("Check in the file (1)")).toBeVisible();
     expect(screen.getByText("SIC code is unconfirmed")).toBeVisible();
-    expect(screen.getByRole("link", { name: "View values and sources" })).toHaveAttribute("href", "/submissions/s1/review");
+    expect(screen.queryByText("View values and sources")).toBeNull();
     expect(screen.getByText("Missing information (2)")).toBeVisible();
     expect(screen.getByText("List of named insureds")).not.toBeVisible();
     await userEvent.click(screen.getByText("Show 1 more"));
@@ -56,11 +56,11 @@ describe("Review items on the overview", () => {
     expect(screen.getByText("?loss_runs.page=2&topic=drafts")).toBeVisible();
   });
 
-  it("keeps findings available without a broker action", async () => {
+  it("has no link that repeats the menu, and none at all without a broker action", () => {
     show({ canCopy: false });
-    expect(screen.queryByText("Review broker requests")).toBeNull();
-    await userEvent.click(screen.getByText("View findings"));
-    expect(screen.getByText("?loss_runs.page=2&topic=findings")).toBeVisible();
+    expect(screen.getByText("7 items to review")).toBeVisible();
+    expect(screen.queryAllByRole("link")).toEqual([]);
+    expect(screen.queryAllByRole("button")).toEqual([]);
   });
 
   it("does not turn the total unconfirmed value count into a review alert", () => {
@@ -68,8 +68,11 @@ describe("Review items on the overview", () => {
     expect(screen.queryByText(/to review/)).toBeNull();
   });
 
-  it("reports when the review items could not be checked", async () => {
+  it("reports when the review items could not be checked, and reads them again on demand", async () => {
     show({ failed: true });
-    expect(await screen.findByText(/Could not load findings/)).toBeVisible();
+    expect(await screen.findByRole("alert")).toHaveTextContent("Could not load findings. The workbench did not answer. Try again");
+    vi.spyOn(api, "findings").mockResolvedValueOnce(example);
+    await userEvent.click(screen.getByRole("button", { name: "Try again" }));
+    expect(await screen.findByText("7 items to review")).toBeVisible();
   });
 });

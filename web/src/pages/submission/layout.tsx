@@ -220,6 +220,8 @@ export function useShownTopic(file: string, topics: Topic[], available: (part: T
   return { shown, part, drawn };
 }
 
+const FROM_THE_TOP = new Set(["overview", "triage", "endorsements", "outcomes"]);
+
 /** How far the band reaches beyond its cards; a centred band keeps as much from the window's foot. */
 const BAND_EDGE = 12;
 
@@ -243,7 +245,7 @@ export function useBoxesBesideName(file: string, shown: string, part: string | n
     const section = document.getElementById(sectionId(shown));
     const nav = wrapper?.parentElement?.querySelector('nav[aria-label="Topics"]');
     const button = nav?.querySelector(`[data-topic="${shown}"]`);
-    if (place || !wrapper || !section || !nav || !button) {
+    if (FROM_THE_TOP.has(shown) || place || !wrapper || !section || !nav || !button) {
       setPadding(0);
       return;
     }

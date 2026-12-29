@@ -1,11 +1,11 @@
 import { expect, test } from "@playwright/test";
 
-import { fileStage, fileToWork, signIn } from "./helpers";
+import { fileStage, fileToWork, signIn, topic } from "./helpers";
 
 // 90 characters with the number and "LLC" the setup adds.
 const LONG = "Larkmoor Consolidated Hospitality and Entertainment Venues Management Co";
 
-test("on a phone, by keyboard: Triage opens as a summary, and one click moves the file on", async ({ page }) => {
+test("on a phone, by keyboard: Triage opens as a summary, and one click starts the review", async ({ page }) => {
   await page.setViewportSize({ width: 390, height: 844 });
   // A person who can assign may decide on a file that is nobody's, so no follow-up comes of it.
   await signIn(page, "Constance Achterberg");
@@ -56,8 +56,11 @@ test("on a phone, by keyboard: Triage opens as a summary, and one click moves th
   expect(await decline.evaluate((at: HTMLElement) => at.offsetTop)).toBe(before);
   await triage.getByRole("button", { name: "Cancel" }).click();
 
-  await triage.getByRole("button", { name: "Move on to review" }).click();
+  await triage.getByRole("button", { name: "Start risk review" }).press("Enter");
   await expect(fileStage(page, "In review")).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Continue review" })).toBeFocused();
+  // By keyboard at once; the mouse goes on after a short pause (next-step.spec.ts).
+  await topic(page, "Triage").press("Enter");
   await expect(triage.getByText(/^In review since /)).toBeVisible();
   await expect(triage.getByText(/^Your decision:/)).toHaveCount(0);
 });
@@ -82,10 +85,13 @@ test("closing a second file while typing a reason leaves the tier closed and the
   const reason = triage.getByPlaceholder("Why, for the log");
   await reason.fill("Outside");
   const close = page.getByRole("button", { name: /^Close Alder Mill/ });
+  await page.setViewportSize({ width: 1280, height: 550 });
+  await page.evaluate(() => window.scrollTo(0, 36));
   // Locator.click can scroll a sticky button into the middle of the viewport before mouse-down.
   await expect(close).toBeInViewport({ ratio: 1 });
   const { x, y, width, height } = (await close.boundingBox())!;
   const before = await page.evaluate(() => window.scrollY);
+  expect(before).toBeGreaterThan(0);
   await page.mouse.click(x + width / 2, y + height / 2);
   await expect(close).toHaveCount(0);
   expect(await tier.evaluate((part: HTMLDetailsElement) => part.open)).toBe(false);
@@ -149,7 +155,7 @@ test("the readings fit the box at phone, tablet and desktop widths, including bo
           expect.soft(results[i]!.left, at).toBe(heading.left);
           expect.soft(Math.max(heading.right, results[i]!.right), at).toBeLessThanOrEqual(right + 1);
         }
-        if (width === 768 || width === 800) {
+        if (width < 1024) {
           expect.soft(headings[1]!.top, at).toBeGreaterThan(results[0]!.bottom);
           expect.soft(note.top, at).toBeGreaterThanOrEqual(results[1]!.bottom);
           expect.soft(headings[2]!.top, at).toBeGreaterThanOrEqual(note.bottom);

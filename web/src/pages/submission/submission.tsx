@@ -12,7 +12,7 @@ import { formatDateTime } from "@/lib/format";
 
 import type { PanelProps } from "./shared";
 
-const activityQuery = (id: string) => ({
+export const activityQuery = (id: string) => ({
   queryKey: ["activity", id],
   queryFn: () => api.activity(id),
 });

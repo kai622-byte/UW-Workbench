@@ -6,7 +6,10 @@
  */
 
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { useState, type FormEvent } from "react";
+import { useContext, useEffect, useRef, useState, type FormEvent } from "react";
+import { useLocation } from "react-router";
+
+import { UrlScope } from "@/lib/url-state";
 
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -17,7 +20,7 @@ import { formatDate } from "@/lib/format";
 
 import type { PanelProps } from "../shared";
 
-const waitingQuery = (id: string) => ({ queryKey: ["waiting", id], queryFn: () => api.waitingOn(id) });
+export const waitingQuery = (id: string) => ({ queryKey: ["waiting", id], queryFn: () => api.waitingOn(id) });
 
 /** The file's header line: who it waits on, for what and by when. Nothing when it waits on nobody. */
 export function WaitingLine({ submission: s }: { submission: SubmissionDetail }) {
@@ -52,12 +55,20 @@ export function WaitingControl({ submission: s, can, onChanged }: PanelProps) {
   const error = set.error ?? clear.error;
   const w = view.data?.current ?? null;
   const allowed = can("set_waiting_on");
+  const inFindings = useContext(UrlScope) === "findings";
+  const { hash } = useLocation();
+  const place = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    if (!inFindings || hash !== "#waiting") return;
+    place.current?.focus({ preventScroll: true });
+    place.current?.scrollIntoView({ block: "start" });
+  }, [inFindings, hash]);
   function submit(event: FormEvent) {
     event.preventDefault();
     if (thing.trim()) set.mutate();
   }
   return (
-    <div className="space-y-2">
+    <div className="space-y-2" ref={place} id={inFindings ? "waiting" : undefined} tabIndex={-1}>
       {w ? (
         <p className="flex flex-wrap items-center gap-3">
           <Marked kind="waiting">
