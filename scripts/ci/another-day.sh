@@ -1,17 +1,17 @@
 #!/usr/bin/env bash
 # The whole set of Python tests as of another moment, program and database on one clock.
 #
-#   bash scripts/ci/another-day.sh 2026-12-19T20:30    # New York time, as each of the two jobs in CI
+#   bash scripts/ci/another-day.sh 2026-12-19T20:30    # New York time; with PART=2/3, as a job in CI
 #
 # The database is made anew each time and dropped at the end. Its name comes from this checkout
-# and the moment: the two days, or two checkouts, can run at once, and the next run finds what a
+# and the moment (and PART): two of them can run at once, and the next run finds what a
 # stopped one left. ANOTHER_DAY_DATABASE_URL names another server or database. Which moments
 # there are, and what makes a run count: api/tests/another_day.py.
 set -euo pipefail
 cd "$(dirname "$0")/../.."
 
 moment="${1:?Which moment, in New York time? For example 2026-12-19T20:30}"
-url="${ANOTHER_DAY_DATABASE_URL:-postgresql://workbench:workbench@localhost:5432/run_$(printf %s "$(pwd -P) $moment" | cksum | cut -d' ' -f1)_another_day}"
+url="${ANOTHER_DAY_DATABASE_URL:-postgresql://workbench:workbench@localhost:5432/run_$(printf %s "$(pwd -P) $moment${PART:+ $PART}" | cksum | cut -d' ' -f1)_another_day}"
 # Inside this database now() is replaced for good. So its name says what it is, and no other is taken.
 [[ "$url" =~ ^postgres(ql)?://[^/?#]+/([a-z][a-z0-9_]{0,30}_another_day)$ ]] || { echo "Nothing was done. The run drops the database it is given and moves its clock, so name one as postgresql://server/name: small letters, digits and _, 43 at most, ending in _another_day." >&2; exit 2; }
 database="${BASH_REMATCH[2]}" server="${url%/*}/postgres"

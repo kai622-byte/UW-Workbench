@@ -5,6 +5,7 @@ from __future__ import annotations
 import json
 import os
 import re
+import runpy
 import shutil
 import subprocess
 import sys
@@ -17,6 +18,7 @@ from sqlalchemy import NullPool, create_engine, make_url, text
 
 SATURDAY, LAST = "2026-12-19T20:30", "2026-12-31T20:30"
 ROOT = Path(__file__).parents[2]
+LAST_JOB = runpy.run_path(str(ROOT / "scripts/ci/all_parts.py"))
 
 
 def _at(moment: str) -> datetime:
@@ -266,7 +268,13 @@ def test_a_part_of_a_day_counts_with_the_known_failures_it_has(
 def test_the_workflow_runs_every_day_there_is() -> None:
     workflow = (ROOT / ".github/workflows/ci.yml").read_text()
     (job,) = re.findall(r"^  another-day:\n(?:(?:    .*)?\n)+", workflow, re.MULTILINE)
-    assert re.findall(r'^ +moment: "(.+)"$', job, re.MULTILINE) == list(DAYS)
+    days = re.findall(r'^          - day: (.+)\n            moment: "(.+)"$', job, re.MULTILINE)
+    assert [moment for _, moment in days] == list(DAYS) == list(LAST_JOB["DAYS"])
+    # Every day in every part: GitHub multiplies the two lines, and adds its moment to each day.
+    assert re.findall(r"^        (\w+): \[(.+)\]$", job, re.MULTILINE) == [
+        ("day", ", ".join(day for day, _ in days)),
+        ("part", "1/3, 2/3, 3/3"),
+    ]
     assert "\n      - run: bash scripts/ci/another-day.sh ${{ matrix.moment }}\n" in job
     # What could leave a day out, or make a red run green.
     loose = re.findall(r"^[ -]+((?:if|exclude|continue-on-error):.*)$", job, re.MULTILINE)

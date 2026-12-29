@@ -264,6 +264,17 @@ def test_a_file_skipped_as_a_whole_is_red(workers: str, tmp_path: Path) -> None:
     assert len(said) == 1 and said[0].endswith("as test_gone.py"), said
 
 
+def test_each_job_with_a_part_leaves_its_word() -> None:
+    """What a part cannot say by itself, the last job says: so none runs without a record."""
+    divided = [name for name, lines in _jobs().items() if re.search(r"\bPART[:=]", lines)]
+    assert divided == ["api", "closer-look", "another-day"]
+    assert not re.search(r"\bPART[:=]", WORKFLOW.split("\njobs:\n")[0])
+    for name in divided:
+        assert _jobs()[name].count("PART: ${{ matrix.part }}") == 1
+        assert _jobs()[name].count("PART_RECORD: ${{ runner.temp }}/") == 1
+        assert _jobs()[name].count("name: part-") == 1
+
+
 PAGE = """from sqlalchemy import Column, Integer, MetaData, Table, create_engine, select
 from sqlalchemy.orm import Session
 row = Table("row", MetaData(), Column("id", Integer), Column("organisation_id", Integer))

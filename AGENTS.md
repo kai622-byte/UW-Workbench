@@ -28,7 +28,8 @@ make eval-record            # same, calling the model for anything not recorded 
 make check                  # lint + typecheck + test for Python and web; CI runs this and the next two
 SEND_AGAIN=1 uv run pytest -n 4 --dist loadfile   # examples of the API tests' requests, sent again with odd values and twice (api/tests/closer_look)
 PART=2/4 SEND_AGAIN=1 uv run pytest -n 4 --dist loadfile --ignore=api/tests/test_web_contract.py   # one part of the closer look, the same tests as on a pull request (api/tests/parts.py)
-bash scripts/ci/another-day.sh 2026-12-31T20:30   # every Python test as of that evening, or of Saturday 2026-12-19T20:30, as a pull request runs them (api/tests/another_day.py)
+PART=2/3 uv run pytest -n 4 --dist loadfile   # one part of the ordinary run, as on a pull request
+PART=2/3 bash scripts/ci/another-day.sh 2026-12-31T20:30   # one part of the Python tests as of that evening, or of Saturday 2026-12-19T20:30, as a pull request runs them; without PART all of them (api/tests/another_day.py)
 bash scripts/ci/browser-tests.sh   # the browser tests as a pull request runs them, on a database and ports of their own
 make audit                  # check both lockfiles, including development tools, against advisories
 make cso                    # pre-release security checks (Docker and test PostgreSQL required)
