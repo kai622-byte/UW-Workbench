@@ -9,6 +9,7 @@ template when done.
 
 from __future__ import annotations
 
+import gc
 import os
 import shutil
 import sys
@@ -291,6 +292,11 @@ def pytest_configure(config: pytest.Config) -> None:
     # stands, the office's day and UTC's differ in a test run as they do there.
     started = float(os.environ.setdefault("TESTS_STARTED", str(time.time())))
     moment = _stands_on(started).astimezone(UTC) + timedelta(seconds=time.time() - started)
+    # What is loaded by now stays, and what the tests make is looked through for cycles less often.
+    # In the processes of the tests alone: the app keeps Python's own setting.
+    gc.collect()
+    gc.freeze()
+    gc.set_threshold(100_000, 50, 1000)
     time_machine.travel(moment, tick=True).start()
     # The closer look (closer_look/__init__.py) watches what every test asks for.
     sys.path.insert(0, str(Path(__file__).parent))
