@@ -174,10 +174,14 @@ jobs:
   # finds something or could not look; which tests were disturbed is left out of the log. The
   # file left out needs the web app's packages, sends no request and runs in the job above.
   closer-look:
-    name: Closer look at the API's requests
+    name: Closer look at the API's requests (${{ matrix.part }})
     if: github.event_name != 'workflow_dispatch'
     runs-on: ubuntu-24.04
     timeout-minutes: 20
+    strategy:
+      fail-fast: false
+      matrix:
+        part: [1/4, 2/4, 3/4, 4/4]
     services:
       postgres:
         image: postgis/postgis:16-3.4
@@ -201,7 +205,17 @@ jobs:
           enable-cache: true
       - run: uv sync --all-packages --frozen
       - name: The tests' requests, sent again
-        run: SEND_AGAIN=1 uv run pytest -n 4 --dist loadfile --tb=no -rN --ignore=api/tests/test_web_contract.py
+        env:
+          SEND_AGAIN: "1"
+          PART: ${{ matrix.part }}
+          PART_RECORD: ${{ runner.temp }}/closer-look-${{ strategy.job-index }}.json
+        run: uv run pytest -n 4 --dist loadfile --tb=no -rN --ignore=api/tests/test_web_contract.py
+      - uses: actions/upload-artifact@v4
+        with:
+          name: part-closer-look-${{ strategy.job-index }}
+          path: ${{ runner.temp }}/closer-look-${{ strategy.job-index }}.json
+          if-no-files-found: error
+          overwrite: true
 
   # The whole set as of two other moments, program and database on one clock. The ordinary
   # run stands in one week of December and never sees the end of a month. Which days, what
