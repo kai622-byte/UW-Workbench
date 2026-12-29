@@ -9,6 +9,7 @@ import uuid
 from collections.abc import Callable
 from datetime import date
 from decimal import Decimal
+from functools import partial
 from typing import Any
 
 import pytest
@@ -46,8 +47,9 @@ from app.triage import hit_ratio as hr
 from app.triage import score as scoring
 from app.triage import settings as score_settings
 from app.triage.score import current_score
-from closer_look.sent_again import odd
+from closer_look.sent_again import odd, original, taken_back, twice
 from fastapi.testclient import TestClient
+from httpx2 import Response
 from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 from uw_synth.inputs import LIKELIHOOD_MODEL, PLAYBOOK_FLAGS
@@ -545,20 +547,28 @@ def test_the_assistant_replies_to_a_text_of_any_shape(
     from app.main import app
     from app.triage import assistant
 
-    later = Later(db)
+    later, stand_in = Later(db), AssistantStandIn()
     monkeypatch.setitem(app.dependency_overrides, assistant.get_scheduler, lambda: later)
-    monkeypatch.setattr(llm, "get_client", AssistantStandIn)
+    monkeypatch.setattr(llm, "get_client", lambda: stand_in)
     # It is given the versions and never the text. The test after this one runs it.
     monkeypatch.setattr(replay, "execute", lambda *_: None)
     owner = sign_in("margarethe")
     assert client.post("/api/triage/assistant", headers=owner).status_code == 201
-    said = client.post("/api/triage/assistant/messages", headers=owner, data={"text": text})
+    said = client.post(
+        "/api/triage/assistant/messages",
+        headers=owner,
+        data={"text": text},
+        files=[("files", ("notes.txt", b"Short notice business binds less.", "text/plain"))],
+    )
     if not text.strip() or len(text) > 8000:
         assert said.status_code == 422 and not later.asked
         return
     assert said.status_code == 201, said.text
     reply = later.now()
     assert reply is not None and reply.proposed is not None and reply.proposed["replay_id"]
+    written, sent = stand_in.calls[-1]["parts"]
+    assert written.text.endswith(f"The person now writes: {text}")
+    assert "Short notice business" in sent.text
     kept = db.get_one(ConfigMessage, later.asked[-1][1])
     assert kept.body == text and reply.author == "model"
 
@@ -586,14 +596,35 @@ def test_the_assistants_draft_goes_through_the_usual_decision_and_approval(
         assert started.status_code == 201, started.text
         version_id = started.json()["version"]["id"]
         scores = {s.id for s in db.scalars(select(Score).where(Score.is_current))}
-        said = client.post(
+        message = partial(
+            client.build_request,
+            "POST",
             "/api/triage/assistant/messages",
             headers=owner,
             data={"text": "What if the broker's record counted?"},
             files=[("files", ("notes.txt", b"Short notice business binds less.", "text/plain"))],
         )
+        said = client.send(message())
         assert said.status_code == 201, said.text
         later.now()
+        # The same message again after the reply, as a retry sends it, then taken back.
+        replies: list[tuple[int, ConfigMessage | None]] = []
+
+        def once_more() -> Response:
+            # Not through the closer look's own sending again, which would take over the watch.
+            answer = original(client, message())
+            replies.append((answer.status_code, later.now()))
+            return answer
+
+        # Watched as the closer look watches a request sent twice (rows made anew, times moved);
+        # the first of the two is the one above.
+        sends = iter([lambda: said, once_more])
+        with taken_back(db):
+            twice(lambda: next(sends)(), "POST /api/triage/assistant/messages")
+            assert [(status, reply and reply.author) for status, reply in replies] == [
+                (201, "model")
+            ]
+            assert "Short notice business" in stand_in.calls[-1]["parts"][1].text
         thread = client.get("/api/triage/assistant", headers=owner).json()
         reply = thread["messages"][-1]
         assert reply["author"] == "model"
