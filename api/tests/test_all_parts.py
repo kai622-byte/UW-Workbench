@@ -49,6 +49,12 @@ def test_parts_of_one_whole_are_green() -> None:
     after = {name: part for name, part in found.items() if part["kind"] not in LAST["DAYS"]}
     assert _last(after, "push") == ""
     assert _last(after) == ". ".join(f"{d}: of its parts only [] left word" for d in LAST["DAYS"])
+    # A kind that left no word at all is the one said to have left none, after a merge too.
+    for event, run in (("pull_request", found), ("push", after)):
+        for kind in {part["kind"] for part in run.values()}:
+            rest = [part for part in run.values() if part["kind"] != kind]
+            said = [why for why in LAST["tests"](rest, event) if why.endswith("left word")]
+            assert said == [f"{kind}: of its parts only [] left word"]
 
 
 @pytest.mark.parametrize(
@@ -93,7 +99,7 @@ def test_a_part_that_is_missing_or_ran_less_is_red(
         # Only the closer look may be without the web contract file.
         (YEAR_END, NAMES, "pull_request", [YEAR_END]),
         # The ordinary run is what the others are held against.
-        ("tests", [*NAMES, CONTRACT, "c.py::t"], "push", ["closer-look"]),
+        ("tests", [*NAMES, "c.py::t"], "push", ["closer-look"]),
         ("tests", [], "push", ["tests"]),
     ],
 )
@@ -398,7 +404,13 @@ def test_a_part_says_what_an_undivided_run_says_of_the_list(divided: Divided) ->
     assert divided.run(CLOSER_LOOK="write")[0] == 0
     assert divided.list.read_text().count("look") == 2
     assert divided.everywhere.read_text() == f"{FIRST}\n{SECOND}\n"
-    runs: list[dict[str, str]] = [{}, {"PART": "1/3"}, {"PART": "2/3"}, {"PART": "3/3"}]
+    runs: list[dict[str, str]] = [
+        {},
+        {"PART": "1/1"},
+        {"PART": "1/3"},
+        {"PART": "2/3"},
+        {"PART": "3/3"},
+    ]
     for settings in runs:
         ended, said = divided.run(**settings)
         assert ended == 0 and "closer look:" not in said, said
