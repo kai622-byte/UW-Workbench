@@ -133,12 +133,18 @@ Decline and Withdraw ask for a reason first.
 Details    The explanation behind the summary. Open what you want to check.
 ▸ How the tier was worked out                  3 lines · 1 expiring premium missing
 ▸ How the score was worked out                 from 50, no flag counted
-▸ How the likelihood to bind was worked out    not enough history
-▸ Flags from the playbook                      not checked yet
+▸ How the likelihood to bind was worked out    1 of 3 quotes bound, 10 quotes needed
+▸ Flags from the playbook                      documents not checked yet
 ▸ Versions and assignment
 ```
 
-Each result stands once in the box, with its explanation in one part below. Only “What is missing” opens from the start, between the flags and the versions, with a count and only when a value is missing. A link to a place opens its part, brings the place into view below the header and moves focus there, into the box for an expiring premium. A fresh answer leaves focus alone. An error opens the part it belongs to. Closing a part preserves what was typed. Entering a premium, dropping a line or restoring one leaves the part open.
+Each result stands once in the box, with its explanation in one part below. The three headings line up, as do the three results. On a phone the note about document checks sits below the results.
+
+When several lines lack a premium, the box says “GL, CA and WC have no expiring premium. It only affects the weight of the lines. Enter: GL · CA · WC”. Each line after “Enter:” is a link named for the field, such as “Enter the expiring premium for GL”. A person who cannot enter it sees just the two sentences.
+
+When a value is missing, “What is missing” comes first under Details, open and with a count. The other parts start closed. The tier counts dropped lines separately, as in “2 lines · 1 dropped · 1 expiring premium missing”. The likelihood gives the quote minimum kept with the score, even with no quotes (“no quotes yet, 10 needed”). A score without that minimum keeps “not enough history” when the record is short. Once all flags are confirmed, their count reads “1 flag, confirmed” or “3 flags, all confirmed”.
+
+A link opens its part and moves focus to the place it names. For an expiring premium the top of the line’s row comes into view below the header and the cursor goes into its box. A fresh answer leaves focus alone. An error opens the part it belongs to. Closing a part preserves what was typed. Entering a premium, dropping a line or restoring one leaves the part open.
 
 ## 5. Loss runs topic (m2d)
 
@@ -481,7 +487,7 @@ General liability, Excess, Property · Effective 01 Jan 2027 · 12 Harbor St, Sa
 
 ```
 Line                 Tier            Why                                                                        each line and each tier here
-GL                   (Preferred)     · Restaurants: general liability                                           in the tier's colour, no fill
+GL                   (Preferred)     Restaurants: general liability                                             in the tier's colour, no fill
 Governing state OH                   On general liability, when the industry type is Restaurants: Preferred.
 XS                   (Undesirable)   Suggested: decline this line · …
 Governing state OH
@@ -542,7 +548,7 @@ Plan section 14, point 73. Where a drawing or a sentence elsewhere in this file 
 Larchmere Hotels LLC   Triaged   GL  XS  Prop   Renewal
 
 Line                 Tier            Why
-GL                   Preferred       · Restaurants: general liability
+GL                   Preferred       Restaurants: general liability
 ```
 
 - **The submission's tier keeps its fill**, the tier's word in the first text ink on the tier's colour, as before: the Score card's figure row and the head of the tier's sentence among its reasons, the Triage topic's box, the work queue's Tier column and its card on a phone, and the replays of the CUO view.
