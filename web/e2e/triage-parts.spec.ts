@@ -81,9 +81,12 @@ test("closing a second file while typing a reason leaves the tier closed and the
   await triage.getByRole("button", { name: "Decline…" }).click();
   const reason = triage.getByPlaceholder("Why, for the log");
   await reason.fill("Outside");
-  const before = await page.evaluate(() => window.scrollY);
   const close = page.getByRole("button", { name: /^Close Alder Mill/ });
-  await close.click();
+  // Locator.click can scroll a sticky button into the middle of the viewport before mouse-down.
+  await expect(close).toBeInViewport({ ratio: 1 });
+  const { x, y, width, height } = (await close.boundingBox())!;
+  const before = await page.evaluate(() => window.scrollY);
+  await page.mouse.click(x + width / 2, y + height / 2);
   await expect(close).toHaveCount(0);
   expect(await tier.evaluate((part: HTMLDetailsElement) => part.open)).toBe(false);
   expect(await page.evaluate(() => window.scrollY)).toBe(before);
