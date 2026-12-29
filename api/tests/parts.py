@@ -1,9 +1,10 @@
 """One run of the tests in several parts, each on a machine of its own: PART=2/4.
 
 A pytest plugin that `conftest.py` registers. Every part reads all test files and divides them
-by the same rule, so a new file belongs to a part without being entered anywhere. What a part
-knew of and what it ran goes to PART_RECORD, and the last job of the run (scripts/ci/all_parts.py)
-is red unless the parts together ran every test, each of them once.
+by the same rule, so a new file belongs to a part without being entered anywhere. The closer look
+goes by whole files, because their order decides what it sends again; every other run by tests.
+What a part knew of and what it ran goes to PART_RECORD, and the last job of the run
+(scripts/ci/all_parts.py) is red unless the parts together ran every test, each of them once.
 """
 
 from __future__ import annotations
@@ -16,9 +17,12 @@ from pathlib import Path
 from typing import Any
 
 import pytest
+from closer_look import AGAIN, EVERYWHERE
 
 # Seconds of the heaviest files in the closer look. Only for parts of about equal length: a file
 # that is missing here counts as OTHER, and a number that has grown old costs time, never a test.
+# A number above LONG does more: the file is taken apart and goes first, so the closer look may
+# send other requests again.
 HEAVY = {
     "test_who_may_do_what.py": 63,
     "test_portfolio_exposure.py": 60,
@@ -79,6 +83,12 @@ def which() -> tuple[int, int]:
     return part, parts
 
 
+def own(names: list[str]) -> set[str]:
+    """The tests of this part: every third of three, and for the closer look as dealt out above."""
+    part, parts = which()
+    return deal(names, parts)[part - 1] if AGAIN else set(names[part - 1 :: parts])
+
+
 def pytest_configure(config: pytest.Config) -> None:
     if which()[1] > 1:
         config.option.loadscopereorder = False  # xdist keeps the order made below
@@ -86,14 +96,21 @@ def pytest_configure(config: pytest.Config) -> None:
 
 @pytest.hookimpl(trylast=True)
 def pytest_collection_modifyitems(config: pytest.Config, items: list[pytest.Item]) -> None:
-    part, parts = which()
     names = [item.nodeid for item in items]
     # A file that was skipped as a whole has no test that could be missed: it is named among
     # the known itself, in every part, and so never ran.
     config.stash[ALL] = names + SKIPPED
-    if parts == 1:
+    if which()[1] == 1:
         return
-    mine = deal(names, parts)[part - 1]
+    mine = own(names)
+    if not AGAIN:
+        # With the tests that every part runs (closer_look), and the heaviest files first.
+        mine.update(EVERYWHERE.read_text(encoding="utf-8").splitlines())
+        items[:] = sorted(
+            (item for item in items if item.nodeid in mine),
+            key=lambda item: -HEAVY.get(item.path.name, OTHER),
+        )
+        return
     # Said to be left out: the closer look must not take a part for a run of every test, or it
     # reports the places that only other parts reach as gone, and CLOSER_LOOK=write drops them.
     config.hook.pytest_deselected(items=[item for item in items if item.nodeid not in mine])
@@ -132,6 +149,14 @@ def pytest_sessionfinish(session: pytest.Session) -> None:
     knew = session.config.stash.get(ALL, [])
     if hasattr(session.config, "workeroutput"):
         session.config.workeroutput["knew"] = knew
-    elif record := os.environ.get("PART_RECORD"):
-        said = {"part": which(), "knew": KNEW or [knew], "ran": RAN}
+        return
+    if not KNEW:  # without workers this process collected them
+        KNEW.append(knew)
+    if record := os.environ.get("PART_RECORD"):
+        day = session.config.pluginmanager.get_plugin("another_day")
+        ran = RAN + sorted(day.FAILED_AS_KNOWN if day else [])
+        if not AGAIN:  # what every part runs counts in one
+            ran = [name for name in ran if name in own(KNEW[0])]
+        kind = "closer-look" if AGAIN else day.NAMED if day else "tests"
+        said = {"kind": kind, "part": which(), "knew": KNEW, "ran": ran}
         Path(record).write_text(json.dumps(said), encoding="utf-8")

@@ -98,15 +98,24 @@ def test_the_last_job_needs_every_other_one_and_always_runs() -> None:
     assert "continue-on-error" not in WORKFLOW
 
 
+@pytest.mark.parametrize("kind", ["tests", "closer-look"])
 @pytest.mark.parametrize("count", [1, 2, 3, 4])
-def test_every_test_is_in_one_part_one_of_a_new_file_too(count: int) -> None:
+def test_every_test_is_in_one_part_one_of_a_new_file_too(
+    count: int, kind: str, monkeypatch: pytest.MonkeyPatch
+) -> None:
     files = {f"{path.relative_to(ROOT)}" for path in (ROOT / "api/tests").rglob("test_*.py")}
     names = [
         f"{f}::test_{n}" for f in sorted(files | {"api/tests/test_a_new_one.py"}) for n in "123"
     ]
-    dealt = parts.deal(names, count)
+    monkeypatch.setattr(parts, "AGAIN", kind == "closer-look")
+    dealt = []
+    for part in range(1, count + 1):
+        monkeypatch.setenv("PART", f"{part}/{count}")
+        dealt.append(parts.own(names))
     assert len(dealt) == count and all(dealt)
     assert sorted(name for part in dealt for name in part) == sorted(names)
+    if kind == "tests":
+        return
     # A file is taken apart only if it is long: which test comes first in it decides what the
     # closer look sends again.
     apart = {f for f in files if sum(any(n.startswith(f + "::") for n in d) for d in dealt) > 1}
@@ -131,6 +140,7 @@ def test_the_files_left_whole_keep_the_order_of_the_undivided_run(
         for n in range(count)
     ]
     hook = SimpleNamespace(pytest_deselected=lambda items: None)
+    monkeypatch.setattr(parts, "AGAIN", True)
     orders = []
     for part in range(1, 5):
         monkeypatch.setenv("PART", f"{part}/4")
@@ -147,6 +157,19 @@ def test_the_files_left_whole_keep_the_order_of_the_undivided_run(
         assert order[-len(whole) :] == whole
 
 
+def test_only_three_files_are_taken_apart_and_xdist_keeps_the_order(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """A file above LONG is dealt out test by test and goes first, which changes the requests the
+    closer look sends again. Before naming another here, compare which are still tried."""
+    above = {name for name, seconds in parts.HEAVY.items() if seconds > parts.LONG}
+    assert above == {"test_who_may_do_what.py", "test_portfolio_exposure.py", "test_closer_look.py"}
+    monkeypatch.setenv("PART", "1/4")
+    config: Any = SimpleNamespace(option=SimpleNamespace(loadscopereorder=True))
+    parts.pytest_configure(config)
+    assert config.option.loadscopereorder is False
+
+
 @pytest.mark.parametrize("part", ["0/4", "5/4", "four", ""])
 def test_a_part_that_there_is_not_is_refused(part: str, monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setenv("PART", part)
@@ -154,11 +177,14 @@ def test_a_part_that_there_is_not_is_refused(part: str, monkeypatch: pytest.Monk
         parts.which()
 
 
+OURS = ("PYTEST", "TESTS_", "PART", "SEND_AGAIN", "CLOSER_LOOK", "GITHUB_ACTIONS")
+
+
 def _part(folder: Path, part: str, workers: str) -> dict[str, Any]:
     """What a part of the tests in `folder` wrote down."""
-    env = {k: v for k, v in os.environ.items() if not k.startswith("PYTEST")}
+    env = {k: v for k, v in os.environ.items() if not k.startswith(OURS)}
     env |= {"PYTHONPATH": str(Path(__file__).parent), "PART": part, "PART_RECORD": "said.json"}
-    cmd = [sys.executable, "-m", "pytest", "-p", "parts", "-n", workers, "-q"]
+    cmd = [sys.executable, "-m", "pytest", "-p", "closer_look", "-p", "parts", "-n", workers, "-q"]
     done = subprocess.run(cmd, cwd=folder, env=env, capture_output=True, text=True)
     assert done.returncode == 0, done.stdout + done.stderr
     said: dict[str, Any] = json.loads((folder / "said.json").read_text())
@@ -179,6 +205,7 @@ def test_each_part_writes_down_what_it_knew_of_and_what_truly_ran(
     for part in ("1/2", "2/2"):
         said = _part(tmp_path, part, workers)
         assert said["part"] == [int(n) for n in part.split("/")]
+        assert said["kind"] == "tests"
         assert [len(names) for names in said["knew"]] == [6]
         ran += said["ran"]
     assert sorted(ran) == ["test_one.py::test_runs", "test_two.py::test_runs"]
@@ -204,41 +231,142 @@ def test_a_file_skipped_as_a_whole_is_red(workers: str, tmp_path: Path) -> None:
     assert len(said) == 2 and all(why.endswith("as test_gone.py") for why in said), said
 
 
-def test_only_a_part_may_leave_a_gone_place_unsaid(tmp_path: Path) -> None:
-    """The closer look calls a place on its list gone only after a run of every test. The
-    undivided ordinary run is one, and it is the run GitHub does. A part is not."""
-    assert [name for name, lines in _jobs().items() if re.search(r"\bPART[:=]", lines)] == [
-        "closer-look"
-    ]
-    assert not re.search(r"\bPART[:=]", WORKFLOW.split("\njobs:\n")[0])
-    shutil.copytree(
-        Path(__file__).parent / "closer_look",
-        tmp_path / "closer_look",
-        ignore=lambda *_: ["test_closer_look.py", "__pycache__"],
-    )
-    listed = tmp_path / "closer_look" / "old_places.txt"
-    listed.write_text(f"look {'0' * 16}\n")
-    (tmp_path / "pytest.ini").write_text("[pytest]\ntestpaths = tests\n")
-    (tmp_path / "tests").mkdir()
-    for name in ("test_one.py", "test_two.py"):
-        (tmp_path / "tests" / name).write_text("def test_runs(): pass\n")
-    ours = ("PYTEST", "TESTS_", "PART", "SEND_AGAIN", "CLOSER_LOOK", "GITHUB_ACTIONS")
-    env = {k: v for k, v in os.environ.items() if not k.startswith(ours)}
-    env["PYTHONPATH"] = os.pathsep.join([str(tmp_path), str(Path(__file__).parent)])
+PAGE = """from sqlalchemy import Column, Integer, MetaData, Table, create_engine, select
+from sqlalchemy.orm import Session
+row = Table("row", MetaData(), Column("id", Integer), Column("organisation_id", Integer))
+def page(first):
+    engine = create_engine("sqlite://")
+    row.metadata.create_all(engine)
+    with Session(engine) as db:
+        if first:
+            db.execute(select(row.c.id)).all()
+        else:
+            db.execute(select(row.c.id, row.c.organisation_id)).all()
+"""
+FIRST, SECOND = "tests/test_page.py::test_first", "tests/test_page.py::test_second"
 
-    def run(**settings: str) -> tuple[int, str]:
-        cmd = [sys.executable, "-m", "pytest", "-p", "closer_look", "-p", "parts", "-n", "2"]
+
+class Divided:
+    """A small set of tests of its own with one page. Two of its tests each reach another line of
+    it, and stand so that they fall into different parts."""
+
+    def __init__(self, folder: Path, second: str = "page(False)") -> None:
+        self.folder = folder
+        shutil.copytree(
+            Path(__file__).parent / "closer_look",
+            folder / "closer_look",
+            ignore=lambda *_: ["test_closer_look.py", "__pycache__"],
+        )
+        self.list = folder / "closer_look" / "old_places.txt"
+        self.everywhere = folder / "closer_look" / "in_every_part.txt"
+        self.list.write_text("")
+        self.everywhere.write_text("")
+        (folder / "pytest.ini").write_text("[pytest]\ntestpaths = tests\n")
+        for name in ("app", "tests"):
+            (folder / name).mkdir()
+        (folder / "app" / "__init__.py").touch()
+        (folder / "app" / "page.py").write_text(PAGE)
+        self.second(second)
+
+    def second(self, does: str) -> None:
+        (self.folder / "tests" / "test_page.py").write_text(
+            "from app.page import page\n"
+            f"def test_first(): page(True)\ndef test_second(): {does}\ndef test_third(): pass\n"
+        )
+
+    def run(self, *some: str, **settings: str) -> tuple[int, str]:
+        env = {k: v for k, v in os.environ.items() if not k.startswith(OURS)}
+        env["PYTHONPATH"] = os.pathsep.join([str(self.folder), str(Path(__file__).parent)])
         done = subprocess.run(
-            cmd, cwd=tmp_path, env=env | settings, capture_output=True, text=True, timeout=120
+            [sys.executable, "-m", "pytest", "-p", "closer_look", "-p", "parts", *some],
+            cwd=self.folder,
+            env=env | settings,
+            capture_output=True,
+            text=True,
+            timeout=120,
         )
         return done.returncode, done.stdout + done.stderr
 
-    for undivided in (run(), run(PART="1/1")):
-        assert undivided[0] == 1 and "1 on the list are gone" in undivided[1], undivided[1]
-    for part in ("1/2", "2/2"):
-        ended, said = run(PART=part)
-        assert ended == 0 and "are gone" not in said, said
-    # And a part never writes the list anew from the places it reached.
-    ended, said = run(PART="1/2", CLOSER_LOOK="write")
-    assert "Not written: it was a run of some tests" in said, said
-    assert listed.read_text() == f"look {'0' * 16}\n"
+
+@pytest.fixture
+def divided(tmp_path: Path) -> Divided:
+    return Divided(tmp_path)
+
+
+def test_a_new_line_in_a_listed_place_is_red_in_the_part_that_reaches_it(divided: Divided) -> None:
+    """The place has one line on the list, and no test reaches both lines. Without the tests of
+    in_every_part.txt the second part would take the new line for the old one."""
+    divided.second("pass")
+    assert divided.run(CLOSER_LOOK="write")[0] == 0
+    assert divided.everywhere.read_text() == f"{FIRST}\n"
+    divided.second("page(False)")
+    ended = {
+        part: divided.run("-n", "2", PART=part, GITHUB_ACTIONS="true")
+        for part in ("1/3", "2/3", "3/3")
+    }
+    assert [code for code, _ in ended.values()] == [0, 1, 0], ended
+    assert "1 new. This log does not say where." in ended["2/3"][1], ended
+    assert "page.py" not in ended["2/3"][1], ended
+    # Without the first test in it, this part knows of one line, as the list does.
+    divided.everywhere.write_text("")
+    assert f"places it misses:\n{SECOND}\n" in divided.run(PART="2/3")[1]
+
+
+def test_a_part_says_what_an_undivided_run_says_of_the_list(divided: Divided) -> None:
+    assert divided.run(CLOSER_LOOK="write")[0] == 0
+    assert divided.list.read_text().count("look") == 2
+    assert divided.everywhere.read_text() == f"{FIRST}\n{SECOND}\n"
+    runs: list[dict[str, str]] = [{}, {"PART": "1/3"}, {"PART": "2/3"}, {"PART": "3/3"}]
+    for settings in runs:
+        ended, said = divided.run(**settings)
+        assert ended == 0 and "closer look:" not in said, said
+    # A test of the file reaches its line no longer, and another one does: red until written anew.
+    missing = divided.everywhere.read_text().replace(f"{SECOND}\n", "")
+    divided.everywhere.write_text(missing)
+    for settings in ({}, {"PART": "2/3"}):
+        ended, said = divided.run(**settings)
+        assert ended == 1 and f"places it misses:\n{SECOND}\n" in said, said
+    assert divided.run(PART="1/3")[0] == 1
+    # A run of some tests is no part, and says nothing about the file.
+    assert divided.run(SECOND)[0] == 0
+    # A name in it that no test has any more: red in every part, which says so.
+    divided.everywhere.write_text(f"{FIRST}\n{SECOND}_renamed\n")
+    for settings in runs:
+        ended, said = divided.run(**settings)
+        assert ended == 1 and f"no test any more:\n{SECOND}_renamed\n" in said, said
+    divided.everywhere.write_text(f"{FIRST}\n{SECOND}\n")
+    # And nobody reaches it.
+    divided.second("pass")
+    for settings in runs:
+        ended, said = divided.run(**settings)
+        assert ended == 1 and "1 on the list are gone" in said, said
+
+
+def test_a_part_never_writes_the_list(divided: Divided) -> None:
+    assert divided.run(CLOSER_LOOK="write")[0] == 0
+    before = divided.list.read_text(), divided.everywhere.read_text()
+    divided.second("pass")
+    ended, said = divided.run(PART="1/3", CLOSER_LOOK="write")
+    assert ended == 1 and "Not written: it was a run of some tests" in said, said
+    assert (divided.list.read_text(), divided.everywhere.read_text()) == before
+    # An undivided one takes out the test that reaches nothing any more.
+    assert divided.run(CLOSER_LOOK="write")[0] == 0
+    assert divided.everywhere.read_text() == f"{FIRST}\n"
+    # What is reached before the first test, as by the seed, is on the list and asked of no test.
+    divided.second("pass\npage(False)")
+    assert divided.run(CLOSER_LOOK="write")[0] == 0
+    assert divided.list.read_text().count("look") == 2
+    assert divided.everywhere.read_text() == f"{FIRST}\n"
+    assert divided.run(PART="2/3")[0] == 0
+
+
+def test_what_every_part_runs_counts_once(divided: Divided) -> None:
+    divided.everywhere.write_text(f"{FIRST}\n{SECOND}\n")
+    ran = []
+    for part in ("1/3", "2/3", "3/3"):
+        _, said = divided.run("-n", "2", PART=part, PART_RECORD="said.json")
+        assert f"{3 if part == '3/3' else 2} passed" in said, said
+        written = (divided.folder / "said.json").read_text()
+        assert "page.py" not in written.replace("tests/test_page.py", ""), "it names no place"
+        ran += json.loads(written)["ran"]
+    assert sorted(ran) == [FIRST, SECOND, "tests/test_page.py::test_third"]

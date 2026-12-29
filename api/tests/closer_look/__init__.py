@@ -11,6 +11,11 @@ the closer look finds decides it.
 only gets shorter (scripts/ci/lists-only-shrink.sh). After code has moved, or a place was put
 right, CLOSER_LOOK=write writes the lines of the run it is given to. WRITE stands that run on
 a weekday, so that a test which fails only on a weekend does not stop it.
+
+One part of a divided run sees some of the lines of a place, and could take a new one for the
+one on the list. So every part of a run that does not send again also runs the tests of
+`in_every_part.txt`, which together reach the whole list, and judges it by itself. Nothing about
+a place leaves the machine it was seen on. CLOSER_LOOK=write writes that file too.
 """
 
 from __future__ import annotations
@@ -22,9 +27,11 @@ from typing import Any
 import pytest
 
 from . import sent_again, statements
-from .found import FOUND, Found, fingerprints, keep
+from .found import FOUND, REACHED, Found, fingerprints, keep
 
 OLD = Path(__file__).with_name("old_places.txt")
+EVERYWHERE = Path(__file__).with_name("in_every_part.txt")
+DIVIDED = os.environ.get("PART", "1/1").partition("/")[2] != "1"
 AGAIN = os.environ.get("SEND_AGAIN") == "1"
 RULES = {"sent-twice", "odd-value"} if AGAIN else set(statements.RULES)
 KIND = "again" if AGAIN else "look"
@@ -66,6 +73,8 @@ def pytest_testnodedown(node: Any) -> None:
     SENT.append(output.get("sent", (0, 0)))
     for found in output.get("closer_look", []):
         keep(Found(**found))
+    for test, places in output.get("reached", {}).items():
+        REACHED.setdefault(test, set()).update(map(tuple, places))
 
 
 def pytest_runtest_logreport(report: pytest.TestReport) -> None:
@@ -119,12 +128,31 @@ def judged(found: list[Found], old: set[str], whole: bool, public: bool) -> list
     return said
 
 
+def short_of(tests: list[str]) -> set[tuple[str, str, str]]:
+    """The places that tests of this run reached, and none of these did. What the seed reaches
+    does not count: it reaches less on a weekend."""
+    ours = {place for place, found in FOUND.items() if found.rule in RULES}
+    every, chosen = (set().union(*map(REACHED.__getitem__, t)) for t in (REACHED, tests))
+    return (every & ours) - chosen
+
+
+def enough() -> list[str]:
+    """The tests of in_every_part.txt as far as they reach something, and more until all is."""
+    listed = EVERYWHERE.read_text(encoding="utf-8").splitlines()
+    chosen = [test for test in listed if test in REACHED]
+    while left := short_of(chosen):
+        chosen.append(max(REACHED, key=lambda test: (len(REACHED[test] & left), test)))
+    return sorted(chosen)
+
+
 @pytest.hookimpl(tryfirst=True)
 def pytest_sessionfinish(session: pytest.Session) -> None:
     config = session.config
     if hasattr(config, "workeroutput"):
         config.workeroutput["closer_look"] = [vars(f) for f in FOUND.values()]
         config.workeroutput["left_out"] = LEFT_OUT
+        reached = {} if AGAIN else {test: list(places) for test, places in REACHED.items()}
+        config.workeroutput["reached"] = reached
         config.workeroutput["sent"] = sent_again.how_many()
         return
     SENT.append(sent_again.how_many())
@@ -134,10 +162,13 @@ def pytest_sessionfinish(session: pytest.Session) -> None:
     every = every_test(config, session.testscollected, LEFT_OUT)
     why = no_answer(session, AGAIN)
     if os.environ.get("CLOSER_LOOK") == "write":
-        if every and not why:
+        if every and not why and not DIVIDED:
             kept = [line for line in lines if not line.startswith(KIND)]
             text = "\n".join(sorted({*kept, *(f"{KIND} {mark}" for mark in fingerprints(here))}))
             OLD.write_text(text + "\n", encoding="utf-8")
+            if not AGAIN:
+                chosen = "".join(f"{test}\n" for test in enough())
+                EVERYWHERE.write_text(chosen, encoding="utf-8")
         else:
             why = why or "it was a run of some tests"
             SAID.append(f"Not written: {why}. This works on every day of the week: {WRITE}")
@@ -145,6 +176,13 @@ def pytest_sessionfinish(session: pytest.Session) -> None:
         # A test that is disturbed may never get to its place.
         whole = every and not AGAIN and not why
         SAID.extend(judged(here, old, whole, os.environ.get("GITHUB_ACTIONS") == "true"))
+        listed = set(EVERYWHERE.read_text(encoding="utf-8").splitlines())
+        if lost := sorted(listed - set(ENDED)):
+            if whole:
+                lost.append(f"Write it anew: {WRITE}")
+                SAID.append("In in_every_part.txt, and no test any more:\n" + "\n".join(lost))
+        elif not (SAID or AGAIN or why) and (more := sorted(set(enough()) - listed)):
+            SAID.append("Add to in_every_part.txt, for places it misses:\n" + "\n".join(more))
         if why and (AGAIN or MISSED):
             SAID.append(f"This run says nothing: {why}.")
     # Only "some tests failed" is decided here. A run that ended in another way keeps its code.

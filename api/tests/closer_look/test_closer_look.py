@@ -435,7 +435,7 @@ class Small:
         (self.folder / "tests" / f"{name}.py").write_text("\n".join(tests))
 
     def run(self, *options: str, **settings: str) -> tuple[int, str]:
-        ours = ("PYTEST", "TESTS_", "SEND_AGAIN", "CLOSER_LOOK", "GITHUB_ACTIONS")
+        ours = ("PYTEST", "TESTS_", "PART", "SEND_AGAIN", "CLOSER_LOOK", "GITHUB_ACTIONS")
         clean = {k: v for k, v in os.environ.items() if not k.startswith(ours)}
         done = subprocess.run(
             [sys.executable, "-m", "pytest", "-p", "closer_look", *options],

@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import hashlib
+import os
 import sys
 from collections.abc import Iterable
 from dataclasses import dataclass
@@ -21,6 +22,7 @@ class Found:
 
 
 FOUND: dict[tuple[str, str, str], Found] = {}
+REACHED: dict[str, set[tuple[str, str, str]]] = {}  # by each test
 
 
 def keep(found: Found) -> None:
@@ -42,6 +44,8 @@ def fingerprints(found: Iterable[Found]) -> dict[str, list[Found]]:
 
 
 def note(rule: str, where: str, at: str, say: str) -> None:
+    if test := os.environ.get("PYTEST_CURRENT_TEST"):  # and not the seed
+        REACHED.setdefault(test.rpartition(" ")[0], set()).add((rule, where, at))
     keep(Found(rule, where, at, say))
 
 
