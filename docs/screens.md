@@ -138,13 +138,19 @@ Details    The explanation behind the summary. Open what you want to check.
 ▸ Versions and assignment
 ```
 
-Each result stands once in the box, with its explanation in one part below. The three headings line up, as do the three results. On a phone the note about document checks sits below the results.
+Each result stands once in the box, with its explanation in one part below. When the box has room, the three headings line up, as do the three results. The note about document checks goes beside the score or below the row of results. In a narrower box the readings stack, each under its own heading, with the note under the score.
+
+Someone who may send on a file but cannot decline it sees “Send on asks for a reason first.” When Re-score is the only button, no explanation follows it.
 
 When several lines lack a premium, the box says “GL, CA and WC have no expiring premium. It only affects the weight of the lines. Enter: GL · CA · WC”. Each line after “Enter:” is a link named for the field, such as “Enter the expiring premium for GL”. A person who cannot enter it sees just the two sentences.
 
-When a value is missing, “What is missing” comes first under Details, open and with a count. The other parts start closed. The tier counts dropped lines separately, as in “2 lines · 1 dropped · 1 expiring premium missing”. The likelihood gives the quote minimum kept with the score, even with no quotes (“no quotes yet, 10 needed”). A score without that minimum keeps “not enough history” when the record is short. Once all flags are confirmed, their count reads “1 flag, confirmed” or “3 flags, all confirmed”.
+When a value is missing, “What is missing” comes first under Details, open and with a count. The other parts start closed. The tier counts dropped lines separately, as in “2 lines · 1 dropped · 1 expiring premium missing”.
 
-A link opens its part and moves focus to the place it names. For an expiring premium the top of the line’s row comes into view below the header and the cursor goes into its box. A fresh answer leaves focus alone. An error opens the part it belongs to. Closing a part preserves what was typed. Entering a premium, dropping a line or restoring one leaves the part open.
+When an approved model gives the likelihood to bind, the title names the version, as in “from likelihood model version 3”. Otherwise a short record shows the minimum kept with the score, as in “0 of 1 quote bound, 10 quotes needed” or “no quotes yet, 10 needed”. A score without that minimum keeps “not enough history” when the record is short.
+
+“How the score was worked out” describes the flags counted in that score. “Flags from the playbook” uses the same current reading as the list inside. Its title stands alone while loading. It can say “no approved playbook yet”, “documents not checked yet” or, after a change of version, “not checked for playbook v2 yet”. After a reading under the current version it gives the number of current flags with evidence that have not been dismissed, as in “1 flag, confirmed”, “3 flags, all confirmed” or “3 flags, 2 not yet confirmed”.
+
+A link in the box keeps the open files and other topics’ settings. Each click opens its part and moves focus to the place it names. For an expiring premium the top of the line’s row comes into view below the header and the cursor goes into its box. Closing another file or refreshing the data leaves the part and scroll position alone. An error opens the part it belongs to. Closing a part preserves what was typed. Entering a premium, dropping a line or restoring one leaves the part open.
 
 ## 5. Loss runs topic (m2d)
 
