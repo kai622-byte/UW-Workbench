@@ -10,6 +10,7 @@ from __future__ import annotations
 
 import json
 import os
+from collections import Counter
 from collections.abc import Iterable
 from pathlib import Path
 from typing import Any
@@ -96,10 +97,17 @@ def pytest_collection_modifyitems(config: pytest.Config, items: list[pytest.Item
     # Said to be left out: the closer look must not take a part for a run of every test, or it
     # reports the places that only other parts reach as gone, and CLOSER_LOOK=write drops them.
     config.hook.pytest_deselected(items=[item for item in items if item.nodeid not in mine])
-    # The heaviest file first, so that no worker is left alone with it at the end.
+    # The closer look tries an odd value on the first request that has the field, and a change
+    # twice for the first five of a route: the order of the files decides in which situation. So
+    # the whole files keep the order xdist gives them in an undivided run, most tests first and
+    # ties as collected. Only a file dealt out test by test goes in front of them, for its time.
+    tests = Counter(name.split("::")[0] for name in names)
     items[:] = sorted(
         (item for item in items if item.nodeid in mine),
-        key=lambda item: -HEAVY.get(item.path.name, OTHER),
+        key=lambda item: (
+            HEAVY.get(item.path.name, OTHER) <= LONG,
+            -tests[item.nodeid.split("::")[0]],
+        ),
     )
 
 

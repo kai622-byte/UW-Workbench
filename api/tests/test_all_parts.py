@@ -10,7 +10,9 @@ import runpy
 import shutil
 import subprocess
 import sys
+from collections import Counter
 from pathlib import Path
+from types import SimpleNamespace
 from typing import Any
 
 import parts
@@ -109,6 +111,40 @@ def test_every_test_is_in_one_part_one_of_a_new_file_too(count: int) -> None:
     # closer look sends again.
     apart = {f for f in files if sum(any(n.startswith(f + "::") for n in d) for d in dealt) > 1}
     assert {Path(f).name for f in apart} <= {f for f, s in parts.HEAVY.items() if s > parts.LONG}
+
+
+def test_the_files_left_whole_keep_the_order_of_the_undivided_run(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """In one piece xdist hands out whole files by their number of tests, most first, ties as
+    collected, and that order decides in which situation the closer look sends a request again.
+    The real files, each counted by its test functions; only a file taken apart goes in front."""
+    defined = re.compile(r"^\s*(?:async )?def test_", re.M)
+    tests = {
+        f"{path.relative_to(ROOT)}": len(defined.findall(path.read_text()))
+        for folder in ("api/tests", "synth/tests", "evals/tests")
+        for path in sorted((ROOT / folder).rglob("test_*.py"))
+    }
+    collected = [
+        SimpleNamespace(nodeid=f"{file}::test_{n}", path=ROOT / file)
+        for file, count in tests.items()
+        for n in range(count)
+    ]
+    hook = SimpleNamespace(pytest_deselected=lambda items: None)
+    orders = []
+    for part in range(1, 5):
+        monkeypatch.setenv("PART", f"{part}/4")
+        items: list[Any] = list(collected)
+        parts.pytest_collection_modifyitems(
+            SimpleNamespace(stash=pytest.Stash(), hook=hook),  # type: ignore[arg-type]
+            items,
+        )
+        orders.append(list(dict.fromkeys(item.nodeid.split("::")[0] for item in items)))
+    apart = {file for file, n in Counter(f for order in orders for f in order).items() if n > 1}
+    for order in orders:
+        whole = [file for file in tests if file in order and file not in apart]
+        whole.sort(key=lambda file: -tests[file])
+        assert order[-len(whole) :] == whole
 
 
 @pytest.mark.parametrize("part", ["0/4", "5/4", "four", ""])
