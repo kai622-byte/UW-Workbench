@@ -481,9 +481,9 @@ General liability, Excess, Property · Effective 01 Jan 2027 · 12 Harbor St, Sa
 
 ```
 Line                 Tier            Why                                                                        each line and each tier here
-GL                   (Preferred)     (Preferred) Preferred · Restaurants: general liability                     in the tier's colour, no fill
+GL                   (Preferred)     · Restaurants: general liability                                           in the tier's colour, no fill
 Governing state OH                   On general liability, when the industry type is Restaurants: Preferred.
-XS                   (Undesirable)   (Undesirable) Suggested: decline this line · …
+XS                   (Undesirable)   Suggested: decline this line · …
 Governing state OH
 ```
 
@@ -542,7 +542,7 @@ Plan section 14, point 73. Where a drawing or a sentence elsewhere in this file 
 Larchmere Hotels LLC   Triaged   GL  XS  Prop   Renewal
 
 Line                 Tier            Why
-GL                   Preferred       Preferred  Preferred · Restaurants: general liability
+GL                   Preferred       · Restaurants: general liability
 ```
 
 - **The submission's tier keeps its fill**, the tier's word in the first text ink on the tier's colour, as before: the Score card's figure row and the head of the tier's sentence among its reasons, the Triage topic's box, the work queue's Tier column and its card on a phone, and the replays of the CUO view.
