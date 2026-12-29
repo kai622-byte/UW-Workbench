@@ -21,6 +21,29 @@ async function noSidewaysScroll(page: Page) {
   }
 }
 
+async function besideItsText(page: Page, link: Locator) {
+  const original = page.viewportSize()!;
+  for (const width of [2500, 1440, 768, 390]) {
+    await page.setViewportSize({ width, height: 900 });
+    const gap = await link.evaluate((element) => {
+      const row = element.parentElement!;
+      const words = row.firstElementChild!;
+      const range = document.createRange();
+      const end = Math.max(...Array.from(words.children, (child) => {
+        range.selectNodeContents(child);
+        return range.getBoundingClientRect().right;
+      }));
+      const box = element.getBoundingClientRect();
+      const text = words.getBoundingClientRect();
+      return box.top >= text.bottom
+        ? Math.max(box.top - text.bottom, Math.abs(box.left - text.left))
+        : box.left - end;
+    });
+    expect(gap, `distance from text at ${width}`).toBeLessThanOrEqual(24);
+  }
+  await page.setViewportSize(original);
+}
+
 /** A real click on a scrolled page, so the locator cannot move the page for us. */
 async function clickScrolled(page: Page, element: Locator, twice = false) {
   await expect(page.locator("[data-settling]")).toHaveCount(0);
@@ -47,6 +70,7 @@ test("from the queue to the hand-off by doing what each page says", async ({ pag
   await page.getByRole("link", { name: insured.legal_name }).click();
 
   // The second click of a double click starts nothing and opens nothing.
+  await besideItsText(page, card(page, "Start here").getByRole("link", { name: "Go to Triage" }));
   await card(page, "Start here").getByRole("link", { name: "Go to Triage" }).click();
   await clickScrolled(page, page.getByRole("button", { name: "Start risk review" }), true);
   const review = page.getByRole("heading", { name: "Continue review" });
@@ -68,7 +92,9 @@ test("from the queue to the hand-off by doing what each page says", async ({ pag
 
   // The recommendations come by themselves, and the row leads to them.
   await expect(card(page, "Continue review")).toContainText(/Look through the \d+ recommended endorsements?, then hand the file off\./);
-  await clickScrolled(page, card(page, "Continue review").getByRole("link", { name: "Endorsements and hand-off" }));
+  const endorsements = card(page, "Continue review").getByRole("link", { name: "Endorsements and hand-off" });
+  await besideItsText(page, endorsements);
+  await clickScrolled(page, endorsements);
   await expect(page.getByRole("heading", { name: "Endorsements and hand-off" })).toBeVisible();
   expect(await page.evaluate(() => window.scrollY)).toBe(0);
   await clickScrolled(page, page.getByRole("button", { name: "Hand off ready for rating" }), true);

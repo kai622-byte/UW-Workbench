@@ -36,7 +36,7 @@ function Row({ step, claim, first }: { step: Step; claim?: ReactNode; first?: bo
   return (
     <div className={cn("flex flex-wrap items-center gap-x-5 gap-y-2 rounded-md",
       (step.claim || step.link) && !step.held && "bg-muted p-3")}>
-      <div className="min-w-0 flex-1 basis-72 space-y-1">
+      <div className="min-w-0 space-y-1">
         <Heading className={first ? "type-section-header" : "type-subheading"}>{step.heading}</Heading>
         <p className="measure">{step.sentence}</p>
         {step.note && <p className="measure type-meta">{step.note}</p>}
@@ -136,13 +136,13 @@ function Next({ submission: s, claim, can, decided }: PanelProps) {
           <h2 className="type-section-header" tabIndex={-1}>Continue review</h2>
           <Started submission={s} event={stageChange(activity.data, s.stage)} />
           {decided?.already && <p>This review had already been started.</p>}
-          {activity.isError && <Failed what="who did this" error={activity.error} retry={activity.refetch} />}
+          {activity.isError && <Failed verb="find out" what="who did this" error={activity.error} retry={activity.refetch} />}
         </div>
       )}
       {review && findings.isError ? <Failed what="findings" error={findings.error} retry={findings.refetch} />
         : waiting.isPending || findings.isPending || triage.isPending ? <Working>Loading…</Working>
         : <Row step={step} claim={claim} first={!review} />}
-      {waiting.isError && <Failed what="whether this file waits on somebody" error={waiting.error} retry={waiting.refetch} />}
+      {waiting.isError && <Failed verb="check" what="whether this file waits on somebody" error={waiting.error} retry={waiting.refetch} />}
       {review && (
         <>
           {handoff.isError && <Failed what="the endorsements" error={handoff.error} retry={handoff.refetch} />}
@@ -179,7 +179,7 @@ export function Ended({ submission: s, can, triage }: PanelProps & { triage?: bo
   const activity = useQuery(activityQuery(s.id));
   const outcomes = useTopicLink("outcomes");
   const clearance = useTopicLink("clearance");
-  if (activity.isError) return <Failed what="who did this" error={activity.error} retry={activity.refetch} />;
+  if (activity.isError) return <Failed verb="find out" what="who did this" error={activity.error} retry={activity.refetch} />;
   const event = stageChange(activity.data, s.stage);
   if (!event) return activity.isPending ? <Working>Loading…</Working> : null;
   const name = actor(event);

@@ -147,7 +147,7 @@ describe("Continue review", () => {
     vi.mocked(api.waitingOn).mockRejectedValue(new TypeError("Failed to fetch"));
     const card = await show(file("in_review"));
     expect(await within(card).findByRole("alert")).toHaveTextContent(
-      "Could not load whether this file waits on somebody. The workbench did not answer. Try again",
+      "Could not check whether this file waits on somebody. The workbench did not answer. Try again",
     );
     expect(within(card).getByRole("link", { name: "Check the value and its source" })).toBeVisible();
   });
@@ -250,7 +250,7 @@ describe("a file that is done, or ended", () => {
   it("without the activity names nobody, and reads it again on demand", async () => {
     vi.mocked(api.activity).mockRejectedValueOnce(new TypeError("Failed to fetch")).mockResolvedValue([moved("declined")]);
     const card = await show(file("declined"));
-    expect(await within(card).findByRole("alert")).toHaveTextContent("Could not load who did this. The workbench did not answer. Try again");
+    expect(await within(card).findByRole("alert")).toHaveTextContent("Could not find out who did this. The workbench did not answer. Try again");
     await userEvent.click(within(card).getByRole("button", { name: "Try again" }));
     expect(await within(card).findByText(`By Priya Venkataraman on ${WHEN}.`)).toBeVisible();
   });

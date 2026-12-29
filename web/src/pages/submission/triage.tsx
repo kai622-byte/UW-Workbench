@@ -364,7 +364,7 @@ function DecisionWords(props: PanelProps) {
   return (
     <>
       {s.stage === "in_review" && <p className="type-value">In review since {formatDateTime(s.stage_entered_at)}</p>}
-      {waiting.isError && <Failed what="whether this file waits on somebody" error={waiting.error} retry={waiting.refetch} />}
+      {waiting.isError && <Failed verb="check" what="whether this file waits on somebody" error={waiting.error} retry={waiting.refetch} />}
       {wait && right && <p>{wait} You can decide now anyway.</p>}
       {words && <p>{words}</p>}
       {who === "nobody" && <p className="type-meta">{refusedHere(s, ["decline"])}</p>}

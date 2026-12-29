@@ -1,8 +1,8 @@
 import { describe, expect, it } from "vitest";
 
-import type { SubmissionDetail, WaitingView } from "@/lib/api";
+import type { SubmissionDetail, Triage, WaitingView } from "@/lib/api";
 
-import { beforeReview, inReview, stillOpen, valueToCheck, waitsOnOthers, whose } from "./next-step";
+import { beforeReview, inReview, missingNames, stillOpen, valueToCheck, waitsOnOthers, whose } from "./next-step";
 
 const REASONS = {
   theirs: "Assigned to someone else: only they, or a person who can assign it, may do this",
@@ -52,6 +52,11 @@ it("says whose decision it is from the actions the API allows, and names no role
   }
   // Held by clearance, it is still theirs.
   expect(whose(file("yours", "in_review", { held: "A sanctions match is open" }), "priya")).toBe("yours");
+});
+
+it("keeps abbreviations when naming the missing values in a sentence", () => {
+  const missing = ["SIC code", "ZIP code", "Industry type"].map((label) => ({ label, blocks_decline: true }));
+  expect(missingNames({ missing } as Triage)).toBe("SIC code, ZIP code, industry type");
 });
 
 it("lets a wait hold the next step only while somebody else has to act", () => {

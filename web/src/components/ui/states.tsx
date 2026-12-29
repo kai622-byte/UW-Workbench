@@ -18,12 +18,17 @@ export function Loading({ what, className }: { what: string; className?: string 
   );
 }
 
-export function Failed({ what, error, retry }: { what?: string; error: Error; retry?: () => void }) {
+export function Failed({ what, error, retry, verb = "load" }: {
+  what?: string;
+  error: Error;
+  retry?: () => void;
+  verb?: "load" | "find out" | "check";
+}) {
   return (
     <Notice kind="failed" role="alert">
       {retry ? (
         <>
-          {what && `Could not load ${what}. `}{failureWords(error)}{" "}
+          {what && `Could not ${verb} ${what}. `}{failureWords(error)}{" "}
           <button type="button" className="link" onClick={retry}>Try again</button>
         </>
       ) : `Could not load ${what}: ${error.message}`}
