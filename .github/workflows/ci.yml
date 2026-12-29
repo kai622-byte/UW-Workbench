@@ -78,7 +78,15 @@ jobs:
         working-directory: web
         run: pnpm install --frozen-lockfile
       - name: Test
+        env:
+          PART_RECORD: ${{ runner.temp }}/tests-0.json
         run: uv run pytest -n 4 --dist loadfile --durations=20
+      - uses: actions/upload-artifact@v4
+        with:
+          name: part-tests-0
+          path: ${{ runner.temp }}/tests-0.json
+          if-no-files-found: error
+          overwrite: true
       - name: Verify a recorded summary in Chromium
         working-directory: web
         env:
@@ -483,3 +491,23 @@ jobs:
         env:
           GITLEAKS: ${{ runner.temp }}/gitleaks
         run: bash scripts/ci/secret-scan.sh --all
+
+  # One job, one name: green only if every other job ran and was green, and if the parts of a
+  # divided one were parts of one whole. `always()`: without it a red or missing job would leave
+  # this one skipped, and GitHub shows a skipped job like a green one.
+  all-checks:
+    name: All checks
+    needs: [api, closer-look, another-day, browser, apps, web]
+    if: always() && github.event_name != 'workflow_dispatch'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: part-*
+          path: parts
+          merge-multiple: true
+      - env:
+          RESULTS: ${{ toJSON(needs) }}
+        run: python3 -I scripts/ci/all_parts.py parts
