@@ -21,6 +21,11 @@ import { formatDateTime } from "@/lib/format";
 
 import type { PanelProps } from "./shared";
 
+export function openPart(element: HTMLElement | null) {
+  const part = element?.closest<HTMLDetailsElement>("details[data-detail]");
+  if (part) part.open = true;
+}
+
 const key = (id: string) => ["playbook-flags", id];
 
 export function SpottedFlags({ submission: s, can, onChanged }: PanelProps) {
@@ -34,14 +39,13 @@ export function SpottedFlags({ submission: s, can, onChanged }: PanelProps) {
   const read = useMutation({ mutationFn: () => api.readForPlaybook(s.id), onSuccess: done });
 
   if (flags.isPending) return <Working>Loading the flags from the playbook…</Working>;
-  if (flags.isError) return <Notice kind="failed">{flags.error.message}</Notice>;
+  if (flags.isError) return <Notice kind="failed" ref={openPart}>{flags.error.message}</Notice>;
   const f = flags.data;
   const current = f.flags.filter((x) => x.is_current);
   const earlier = f.flags.filter((x) => !x.is_current);
   const counting = current.filter((x) => x.counts).length;
   return (
-    <section id="playbook-flags" aria-label="Flags from the playbook" className="scroll-mt-20 space-y-2">
-      <h3 className="type-subheading">Flags from the playbook</h3>
+    <section aria-label="Flags from the playbook" className="space-y-2">
       <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
         <p className="text-muted-foreground">
           {f.current_version_number === null
@@ -61,7 +65,7 @@ export function SpottedFlags({ submission: s, can, onChanged }: PanelProps) {
         )}
         {read.isPending && <Working>Reading the documents</Working>}
       </div>
-      {read.error && <Notice kind="failed">{read.error.message}</Notice>}
+      {read.error && <Notice kind="failed" ref={openPart}>{read.error.message}</Notice>}
       {current.length > 0 && (
         <ul className="space-y-3">
           {current.map((flag) => (
@@ -196,7 +200,7 @@ function FlagItem({
         </form>
       )}
       {(confirm.error ?? dismiss.error) && (
-        <Notice kind="failed">{(confirm.error ?? dismiss.error)?.message}</Notice>
+        <Notice kind="failed" ref={openPart}>{(confirm.error ?? dismiss.error)?.message}</Notice>
       )}
       {open && flag.document_id && <Source flag={flag} submissionId={submissionId} />}
     </li>
@@ -209,7 +213,7 @@ function Source({ flag, submissionId }: { flag: SpottedFlag; submissionId: strin
     queryFn: () => api.documents(submissionId),
   });
   const document = documents.data?.find((d) => d.id === flag.document_id);
-  if (documents.isError) return <Notice kind="failed">{documents.error.message}</Notice>;
+  if (documents.isError) return <Notice kind="failed" ref={openPart}>{documents.error.message}</Notice>;
   if (!document) return <Working>Loading the document</Working>;
   return (
     <div aria-label="The source" className="min-h-80 overflow-auto rounded-md border">

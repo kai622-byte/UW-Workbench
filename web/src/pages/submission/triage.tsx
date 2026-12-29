@@ -9,11 +9,11 @@
 
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { ChevronRight } from "lucide-react";
-import { useEffect, useState, type FormEvent, type ReactNode } from "react";
+import { useEffect, useRef, useState, type FormEvent, type ReactNode } from "react";
 import { Link, useLocation } from "react-router";
 
 import { Button } from "@/components/ui/button";
-import { Card, CardBleed, CardContent, CardHeader, CardTitle, SectionCard } from "@/components/ui/card";
+import { Card, CardBleed, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { FeedbackControl } from "@/components/ui/feedback";
 import { Input } from "@/components/ui/input";
 import {
@@ -53,7 +53,7 @@ import { formatAsReported, formatDate, formatDateTime, lineCode, plural } from "
 import { SCORE_STATE_MARK, TIER_MARK } from "@/lib/status";
 import { cn } from "@/lib/utils";
 
-import { SpottedFlags } from "./flags";
+import { openPart, SpottedFlags } from "./flags";
 import { refusedHere, type OverviewCard, type PanelProps, type Topic } from "./shared";
 
 // -- words and marks, shared with the work queue -------------------------------------------
@@ -336,7 +336,7 @@ type Open = "decline" | "withdraw" | "send_on" | null;
 
 const DECISIONS = ["move_to_review", "send_on_to_review", "decline", "withdraw", "drop_line", "restore_line"];
 
-function Decisions({ submission: s, can, onChanged }: PanelProps) {
+function Decisions({ submission: s, can, onChanged, explain = false }: PanelProps & { explain?: boolean }) {
   const queryClient = useQueryClient();
   const [open, setOpen] = useState<Open>(null);
   const done = (updated?: SubmissionDetail) => {
@@ -369,10 +369,13 @@ function Decisions({ submission: s, can, onChanged }: PanelProps) {
     buttons.push({ name: "rescore", label: "Re-score", onClick: () => act.mutate({ what: "rescore" }) });
   if (can("decline")) buttons.push({ name: "decline", label: "Decline…", onClick: () => setOpen("decline") });
   if (can("withdraw")) buttons.push({ name: "withdraw", label: "Withdraw…", onClick: () => setOpen("withdraw") });
+  const since = explain && s.stage === "in_review" && (
+    <p className="type-value">In review since {formatDateTime(s.stage_entered_at)}</p>
+  );
   if (buttons.length === 0) {
     // Offered to the role but not to this person on this file: say why, not nothing.
     const why = refusedHere(s, DECISIONS);
-    return why ? <p className="text-muted-foreground">{why}</p> : null;
+    return <>{since}{why && <p className="text-muted-foreground">{why}</p>}</>;
   }
 
   const forms: Record<Exclude<Open, null>, { label: string; confirm: string }> = {
@@ -382,6 +385,10 @@ function Decisions({ submission: s, can, onChanged }: PanelProps) {
   };
   return (
     <div className="space-y-2">
+      {since}
+      {explain && can("move_to_review") && (
+        <p className="type-value">Your decision: move this file on to review, decline it or withdraw it.</p>
+      )}
       <div className="flex flex-wrap items-center gap-2" role="group" aria-label="Triage decisions">
         {buttons.map((b) => (
           <Button key={b.name} variant="outline" size="sm" disabled={act.isPending} onClick={b.onClick}>
@@ -390,6 +397,17 @@ function Decisions({ submission: s, can, onChanged }: PanelProps) {
         ))}
         {act.isPending && <Working>Working</Working>}
       </div>
+      {explain && (
+        <div className="type-meta text-muted-foreground">
+          {can("move_to_review") && (
+            <p>Moving on to review starts document checks, a summary and endorsement recommendations where available. Open items stay open. Cannot be undone.</p>
+          )}
+          {can("send_on_to_review") && (
+            <p>Sending on starts document checks, a summary and endorsement recommendations where available. Cannot be undone.</p>
+          )}
+          {can("decline") && <p>{can("send_on_to_review") && "Send on, "}Decline and Withdraw ask for a reason first.</p>}
+        </div>
+      )}
       {open && (
         <ReasonForm
           key={open}
@@ -491,7 +509,7 @@ function DroppedLines({ submission: s, can, onChanged, triage: t }: PanelProps &
         </div>
       )}
       {(drop.error ?? restore.error) && (
-        <Notice kind="failed" role="alert">
+        <Notice kind="failed" role="alert" ref={openPart}>
           {(drop.error ?? restore.error)?.message}
         </Notice>
       )}
@@ -649,7 +667,7 @@ function RuleSource({ rule }: { rule: RuleApplied }) {
   );
 }
 
-function RuleLine({ rule }: { rule: RuleApplied }) {
+function RuleLine({ rule, beside }: { rule: RuleApplied; beside?: TriageLine["tier"] }) {
   const declinesLine = rule.outcome === "decline" && !rule.on_submission;
   return (
     <li id={`rule-${rule.rule_id}`} className="scroll-mt-20 space-y-0.5">
@@ -658,7 +676,7 @@ function RuleLine({ rule }: { rule: RuleApplied }) {
           <span>“{rule.message}”</span>
         ) : (
           <>
-            <RuleMark rule={rule} />
+            {rule.tier !== beside && <RuleMark rule={rule} />}
             {declinesLine ? <span>Suggested: decline this line</span> : rule.message !== rule.word && <span>{rule.message}</span>}
           </>
         )}
@@ -703,7 +721,7 @@ function LineRow({ line, weighted, entry, submission, can }: {
         ) : (
           <ul className="space-y-2">
             {line.rules.map((rule) => (
-              <RuleLine key={rule.rule_id} rule={rule} />
+              <RuleLine key={rule.rule_id} rule={rule} beside={line.tier} />
             ))}
           </ul>
         )}
@@ -720,7 +738,7 @@ function LineRow({ line, weighted, entry, submission, can }: {
           </span>
         )}
       </td>
-      <td className="px-4 py-2.5 min-w-48 space-y-2">
+      <td id={`premium-${line.line}`} className="px-4 py-2.5 min-w-48 space-y-2">
         <PremiumHeld line={line} />
         {entry && <EnterValue submission={submission} item={entry} can={can} />}
       </td>
@@ -801,16 +819,25 @@ function EnterValue({ submission, item, can }: { submission: SubmissionDetail; i
         Enter
       </Button>
       {enter.isPending && <Working>Saving</Working>}
-      {enter.error && <Notice kind="failed">{enter.error.message}</Notice>}
+      {enter.error && <Notice kind="failed" ref={openPart}>{enter.error.message}</Notice>}
     </form>
   );
 }
 
-function Section({ title, children, id, meta }: { title: string; children: ReactNode; id?: string; meta?: ReactNode }) {
+function Detail({ id, title, hint, children }: {
+  id: string;
+  title: string;
+  hint?: ReactNode;
+  children: ReactNode;
+}) {
   return (
-    <SectionCard id={id} title={title} meta={meta} level={3}>
-      {children}
-    </SectionCard>
+    <details id={id} data-detail open={id === "missing"} className="rounded-lg border bg-card">
+      <summary className="cursor-pointer rounded-lg px-4 py-3">
+        <h4 className="inline type-subheading">{title}</h4>{" "}
+        {hint && <span className="ml-3 type-meta text-muted-foreground">{hint}</span>}
+      </summary>
+      <div className="space-y-3 px-4 pb-4">{children}</div>
+    </details>
   );
 }
 
@@ -863,11 +890,8 @@ function TierSection(props: PanelProps & { triage: Triage }) {
   const { triage: t, submission: s, can } = props;
   const tier = t.tier;
   return (
-    <Section title="Appetite tier" id="tier">
-      <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
-        <TierWords tier={tier?.tier ?? "none"} />
-        {tier && <p className="measure">{tier.words}</p>}
-      </div>
+    <>
+      {tier && <p className="measure">{tier.words}</p>}
       {tier && (
         <details className="type-body">
           <summary className="link w-fit cursor-pointer">How the lines are weighted</summary>
@@ -930,7 +954,7 @@ function TierSection(props: PanelProps & { triage: Triage }) {
       )}
       {t.notes.length > 0 && (
         <div className="space-y-1">
-          <p className="text-xs text-faint">Needs review · Appetite guide notes that rules cannot express</p>
+          <p id="guide-notes" className="text-xs text-faint">Needs review · Appetite guide notes that rules cannot express</p>
           <ul className="space-y-1">
             {t.notes.map((note, index) => (
               <li key={index}>
@@ -941,7 +965,7 @@ function TierSection(props: PanelProps & { triage: Triage }) {
           </ul>
         </div>
       )}
-    </Section>
+    </>
   );
 }
 
@@ -1024,16 +1048,11 @@ function ComponentRow({ c }: { c: ScoreComponent }) {
 
 /** The score from 50: its components, and the flag score with each red and green passage. */
 function ScoreSection({ triage: t }: { triage: Triage }) {
-  const score = t.score!;
   const read = Object.entries(t.facts_read)
     .map(([status, count]) => `${count} ${status}`)
     .join(", ");
   return (
-    <Section title="Score" id="score">
-      <div className="flex flex-wrap items-baseline gap-x-3 gap-y-1">
-        <ScoreWords state={score.state} value={score.value} figure="type-metric" />
-        {unread(t.flags) && <NotReadYet />}
-      </div>
+    <>
       <CardBleed>
         <table className="w-full text-left">
           <caption className="sr-only">The score's components</caption>
@@ -1047,7 +1066,7 @@ function ScoreSection({ triage: t }: { triage: Triage }) {
             </tr>
           </thead>
           <tbody>
-            {score.components.map((c) => (
+            {t.score!.components.map((c) => (
               <ComponentRow key={c.key} c={c} />
             ))}
           </tbody>
@@ -1055,28 +1074,27 @@ function ScoreSection({ triage: t }: { triage: Triage }) {
       </CardBleed>
       {t.flags && (
         <div className="space-y-2">
-          <h4 className="type-subheading">
+          <h5 className="type-subheading">
             Flag score <span className="tabular-nums">{wholeScore(t.flags.value)}</span>
             <span className="font-normal text-muted-foreground">, from {wholeScore(t.flags.start)}</span>
-          </h4>
+          </h5>
           <p className="measure">{t.flags.words}</p>
           <FlagPassages flags={t.flags} />
         </div>
       )}
       {read && <p className="text-xs text-faint">Values the rules read: {read}</p>}
-    </Section>
+    </>
   );
 }
 
 /** The likelihood to bind, with the broker's record behind it; part of the score only when ticked. */
 function LikelihoodToBindSection({ likelihood: w }: { likelihood: LikelihoodToBind | null }) {
   return (
-    <Section title="Likelihood to bind" id="likelihood_to_bind">
+    <>
       {w ? (
         // A two-up row: the words (2) beside the records table (3), stacked when narrow.
         <div className="flex flex-wrap items-start gap-6">
           <div className="measure min-w-0 flex-[2_1_300px] space-y-2">
-            <p className="type-metric">{w.level_words}</p>
             <p>{w.words}</p>
             <p className="text-muted-foreground">
               {w.in_score
@@ -1108,7 +1126,7 @@ function LikelihoodToBindSection({ likelihood: w }: { likelihood: LikelihoodToBi
       ) : (
         <p className="text-faint">unknown</p>
       )}
-    </Section>
+    </>
   );
 }
 
@@ -1139,18 +1157,65 @@ function KeptScore(props: PanelProps & { triage: Triage }) {
 
 // -- the topic ------------------------------------------------------------------------------------
 
+function missingPremiums(lines: TriageLine[]) {
+  const included = lines.filter((line) => !line.left_out);
+  return included.length > 1 ? included.filter((line) => !line.premium) : [];
+}
+
+function scoreHint(t: Triage) {
+  if (t.score?.state === "needs_information") return "no score yet";
+  if (t.score?.state === "decline_suggested") return "decline suggested";
+  const counted = t.flags?.passages.filter((passage) => passage.counted) ?? [];
+  if (!counted.length) return "from 50, no flag counted";
+  if (counted.length === 1) return `1 ${counted[0]!.colour} flag counted`;
+  return `${counted.length} flags counted`;
+}
+
+function flagsHint(flags: FlagScore | null) {
+  if (!flags || flags.playbook_version === null) return "no approved playbook yet";
+  if (!flags.read_at) return "not checked yet";
+  const spotted = flags.passages.flatMap((passage) => passage.spotted).filter((flag) => flag.counts);
+  if (!spotted.length) return "no flag counted";
+  const waiting = spotted.filter((flag) => flag.status === "recorded").length;
+  if (!waiting) return plural(spotted.length, "flag");
+  if (spotted.length === 1) return "1 flag, not yet confirmed";
+  return `${spotted.length} flags, ${waiting} not yet confirmed`;
+}
+
+function ByLine({ triage: t }: { triage: Triage }) {
+  if (t.score?.state !== "scored" || t.lines.length < 2 || t.lines.every((line) => line.tier === t.tier?.tier)) return null;
+  return (
+    <p className="flex flex-wrap items-baseline gap-x-2 gap-y-1">
+      <span className="type-label">By line</span>
+      {t.lines.map((line, index) => (
+        <span key={line.line}>
+          {index > 0 && <span className="mr-2 text-muted-foreground">·</span>}
+          <LineTierWord tier={line.tier} label={lineCode(line.line)} />
+        </span>
+      ))}
+    </p>
+  );
+}
+
 export function TriagePanel(props: PanelProps) {
   const { submission: s, can } = props;
   const triage = useQuery({ queryKey: ["triage", s.id], queryFn: () => api.triage(s.id) });
   const location = useLocation();
-  // A reason's link leads here with the evidence's place in the address.
+  const followed = useRef<string | null>(null);
   useEffect(() => {
-    if (!triage.data || !location.hash) return;
-    const evidence = document.getElementById(location.hash.slice(1));
-    const source = evidence?.querySelector("details");
+    if (!triage.data || !location.hash || followed.current === location.key) return;
+    const place = document.getElementById(location.hash.slice(1));
+    if (!place) return;
+    followed.current = location.key;
+    openPart(place);
+    const source = place.querySelector("details");
     if (location.hash.startsWith("#rule-") && source) source.open = true;
-    evidence?.scrollIntoView({ block: "start" });
-  }, [triage.data, location.hash]);
+    const target = location.hash.startsWith("#premium-") ? place.querySelector("input") : null;
+    const focus = target ?? place.querySelector<HTMLElement>(":scope > summary") ?? place;
+    if (focus === place) focus.tabIndex = -1;
+    focus.focus({ preventScroll: true });
+    focus.scrollIntoView({ block: "start", inline: target ? "center" : "nearest" });
+  }, [triage.data, location.hash, location.key]);
 
   if (triage.isPending) return <Working>Loading the score…</Working>;
   if (triage.isError) return <Notice kind="failed">{triage.error.message}</Notice>;
@@ -1166,10 +1231,12 @@ export function TriagePanel(props: PanelProps) {
   }
   if (t.structure === 1) return <KeptScore {...props} triage={t} />;
   const score = t.score;
+  const premiums = missingPremiums(t.lines);
+  const ratio = t.likelihood_to_bind?.hit_ratio;
   const missingEntries = t.enterable.filter((e) => !e.may_be_estimated);
 
   return (
-    <div className="space-y-6">
+    <div className="space-y-3">
       <Card>
         <header className="space-y-3 p-4">
           <div className="flex flex-wrap items-center gap-x-6 gap-y-2">
@@ -1190,28 +1257,24 @@ export function TriagePanel(props: PanelProps) {
             </div>
             <ScoreFeedback scoreId={score.id} given={t.my_feedback} />
           </div>
-          <details className="type-meta">
-            <summary className="link w-fit cursor-pointer">Versions and assignment</summary>
-            <p>{score.state === "scored" ? "scored" : "triaged"} under appetite guide v{t.appetite_version} and score
-            settings v{t.settings_version}
-            {t.playbook_version !== null && `, playbook v${t.playbook_version}`}
-            {t.likelihood_to_bind?.model?.evaluated && `, likelihood model v${t.likelihood_to_bind.model.number}`}
-            </p>
-            {t.assigned_by && s.assigned_underwriter && (
-              <p>
-                Assigned to {s.assigned_underwriter.name} by assignment rule {t.assigned_by.rule_ordinal}
-                {t.assigned_by.rule && <span> ({t.assigned_by.rule})</span>}
-              </p>
-            )}
-          </details>
+          <ByLine triage={t} />
           {(!t.appetite_is_current || !t.settings_is_current) && (
             <p className="type-body">Newer versions are available. This score uses the previous settings or guide.</p>
           )}
           {score.state === "decline_suggested" && (
             <p className="text-muted-foreground">
-              The appetite guide suggests declining this submission. You can review the reasons below before deciding.
+              The appetite guide suggests declining this submission. The reasons are under{" "}
+              <Link className="link" to="?topic=triage#tier">How the tier was worked out</Link>.
             </p>
           )}
+          {score.state !== "decline_suggested" && t.lines.filter((line) => line.decline_suggested).map(({ line }) => (
+            <p key={line}>
+              The guide suggests declining {lineCode(line)}.{" "}
+              <Link className="link" to={`?topic=triage#line-${line}`}>
+                {can("drop_line") ? "See why, or drop the line" : "See why"}
+              </Link>
+            </p>
+          ))}
           {score.state === "needs_information" && (
             <p className="text-muted-foreground">
               Ranking is on hold. To check for a suggested decline, we need{" "}
@@ -1219,16 +1282,65 @@ export function TriagePanel(props: PanelProps) {
               {" "}The file can still go to review with an authorized override and a recorded reason.
             </p>
           )}
-          <Decisions {...props} />
+          {premiums.map(({ line }) => (
+            <p key={line}>
+              {lineCode(line)} has no expiring premium. It only affects the weight of the line.{" "}
+              {premiumEntry(t, line) && <Link className="link" to={`?topic=triage#premium-${line}`}>Enter it</Link>}
+            </p>
+          ))}
+          {t.notes.length > 0 && (
+            <p>
+              {plural(t.notes.length, "note")} in the appetite guide {t.notes.length === 1 ? "needs" : "need"} a look.{" "}
+              <Link className="link" to="?topic=triage#guide-notes">{t.notes.length === 1 ? "Read it" : "Read them"}</Link>
+            </p>
+          )}
+          <Decisions {...props} explain />
         </header>
       </Card>
 
-      <TierSection {...props} triage={t} />
-      <ScoreSection triage={t} />
-      <LikelihoodToBindSection likelihood={t.likelihood_to_bind} />
+      <div className="flex flex-wrap items-baseline gap-x-3 gap-y-1">
+        <h3 className="type-section-header">Details</h3>
+        <p className="type-meta text-muted-foreground">The explanation behind the summary. Open what you want to check.</p>
+      </div>
+      <Detail id="tier" title="How the tier was worked out"
+        hint={plural(t.lines.length, "line") + (premiums.length ? ` · ${plural(premiums.length, "expiring premium")} missing` : "")}>
+        <TierSection {...props} triage={t} />
+      </Detail>
+      <Detail id="score" title="How the score was worked out" hint={scoreHint(t)}>
+        <ScoreSection triage={t} />
+        <div className="measure space-y-2">
+          {t.how_worked_out.map((sentence, index) => (
+            <p key={index}>{sentence}</p>
+          ))}
+        </div>
+        {t.earlier.length > 0 && (
+          <details>
+            <summary className="cursor-pointer text-muted-foreground hover:text-foreground">
+              Earlier scores ({t.earlier.length})
+            </summary>
+            <ul className="mt-2 space-y-1">
+              {t.earlier.map((e) => (
+                <li key={e.id} className="text-muted-foreground">
+                  <ScoreWords state={e.state} value={e.value} />, {TIER_WORDS[e.tier]}
+                  {e.structure === 1 && " (earlier structure)"} · {e.trigger ? TRIGGER_WORDS[e.trigger] : "scored"}{" "}
+                  {formatDateTime(e.computed_at)} · appetite guide v{e.appetite_version} · score settings v
+                  {e.settings_version}
+                </li>
+              ))}
+            </ul>
+          </details>
+        )}
+      </Detail>
+      <Detail id="likelihood_to_bind" title="How the likelihood to bind was worked out"
+        hint={ratio?.enough_history ? `${ratio.binds} of ${ratio.quotes} quotes bound` : "not enough history"}>
+        <LikelihoodToBindSection likelihood={t.likelihood_to_bind} />
+      </Detail>
+      <Detail id="playbook-flags" title="Flags from the playbook" hint={flagsHint(t.flags)}>
+        <SpottedFlags {...props} />
+      </Detail>
 
       {t.missing.length > 0 && (
-        <Section title="What is missing" id="missing">
+        <Detail title="What is missing" id="missing" hint={t.missing.length}>
           <ul className="space-y-1">
             {t.missing.map((m) => (
               <li key={m.field}>
@@ -1246,40 +1358,23 @@ export function TriagePanel(props: PanelProps) {
               ))}
             </div>
           )}
-        </Section>
+        </Detail>
       )}
-
-      <SpottedFlags {...props} />
-
-      <details className="space-y-2">
-        <summary className="cursor-pointer text-muted-foreground hover:text-foreground">
-          How the score is worked out (score settings v{t.settings_version})
-        </summary>
-        <div className="mt-2 measure space-y-2">
-          {t.how_worked_out.map((sentence, index) => (
-            <p key={index}>{sentence}</p>
-          ))}
-        </div>
-      </details>
-
-      {t.earlier.length > 0 && (
-        <details>
-          <summary className="cursor-pointer text-muted-foreground hover:text-foreground">
-            Earlier scores ({t.earlier.length})
-          </summary>
-          <ul className="mt-2 space-y-1">
-            {t.earlier.map((e) => (
-              <li key={e.id} className="text-muted-foreground">
-                <ScoreWords state={e.state} value={e.value} />, {TIER_WORDS[e.tier]}
-                {e.structure === 1 && " (earlier structure)"} · {e.trigger ? TRIGGER_WORDS[e.trigger] : "scored"}{" "}
-                {formatDateTime(e.computed_at)} · appetite guide v{e.appetite_version} · score settings v
-                {e.settings_version}
-              </li>
-            ))}
-          </ul>
-        </details>
-      )}
-      <p className="text-xs text-muted-foreground">Scored {formatDateTime(score.computed_at)}.</p>
+      <Detail id="versions" title="Versions and assignment">
+        <p>
+          {score.state === "scored" ? "scored" : "triaged"} under appetite guide v{t.appetite_version} and score
+          settings v{t.settings_version}
+          {t.playbook_version !== null && `, playbook v${t.playbook_version}`}
+          {t.likelihood_to_bind?.model?.evaluated && `, likelihood model v${t.likelihood_to_bind.model.number}`}
+        </p>
+        {t.assigned_by && s.assigned_underwriter && (
+          <p>
+            Assigned to {s.assigned_underwriter.name} by assignment rule {t.assigned_by.rule_ordinal}
+            {t.assigned_by.rule && <span> ({t.assigned_by.rule})</span>}
+          </p>
+        )}
+        <p className="text-xs text-muted-foreground">Scored {formatDateTime(score.computed_at)}.</p>
+      </Detail>
     </div>
   );
 }
@@ -1329,9 +1424,6 @@ function ScoreCard({ submission: s }: PanelProps) {
     <Card className="md:col-span-2 xl:col-span-1">
       <CardHeader>
         <CardTitle>Score</CardTitle>
-        <Link to={`/submissions/${s.id}?topic=triage`} className="link text-xs">
-          Triage
-        </Link>
       </CardHeader>
       <CardContent className="space-y-3">
         {triage.isPending && <Working>Loading…</Working>}

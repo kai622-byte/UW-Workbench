@@ -144,23 +144,28 @@ export async function plantedClaimFile(page: Page): Promise<{ id: string; insure
   throw new Error("no open submission carries the planted claim");
 }
 
-/**
- * Setup: a file of the test's own in review, for general liability and `more`, so the test
- * neither depends on what the day's sample data holds nor takes a file another test needs.
- * An outside product delivers it (as in ingestion.spec.ts, through the API), the listeners
- * clear and triage it, and a person who can assign moves it on. Nobody is assigned, so no
- * follow-up to a broker comes of it. Returns its id.
- */
-export async function fileInReview(page: Page, ...more: ("excess" | "property")[]): Promise<string> {
-  const post = async (path: string, headers: Record<string, string>, data: unknown) => {
-    const response = await page.request.post(path, { headers, data });
-    expect(response.ok(), await response.text()).toBeTruthy();
-    return response.json();
-  };
+type OtherLine = "excess" | "property";
+
+async function post(page: Page, path: string, headers: Record<string, string>, data: unknown) {
+  const response = await page.request.post(path, { headers, data });
+  expect(response.ok(), await response.text()).toBeTruthy();
+  return response.json();
+}
+
+/** Nobody is assigned, so a test file in review never adds to a broker's follow-ups. */
+export async function fileInReview(page: Page, ...more: OtherLine[]): Promise<string> {
+  const { id, version } = await fileToWork(page, "Larkmoor Dining", ...more);
+  const manager = await sessionOf(page, "Constance Achterberg");
+  await post(page, `/api/submissions/${id}/triage/move-to-review`, { ...manager, "X-Submission-Version": String(version) }, {});
+  return id;
+}
+
+/** Deliver a file of the test's own and wait for the listeners to clear and triage it. */
+export async function fileToWork(page: Page, name: string, ...more: OtherLine[]) {
   const stamp = `${Date.now()}`;
   const product = "Browser test ingestor";
   const admin = await sessionOf(page, "Rowan Castellane");
-  const { key } = await post("/api/ingestion/senders", admin, { name: `Browser test ${stamp}`, product });
+  const { key } = await post(page, "/api/ingestion/senders", admin, { name: `Browser test ${stamp}`, product });
   const brokers = (await (await page.request.get("/api/ingestion/brokers", { headers: admin })).json()) as {
     email_domain: string | null;
   }[];
@@ -177,7 +182,7 @@ export async function fileInReview(page: Page, ...more: ("excess" | "property")[
   // one unknown the overview opens its limits and draws no button for the test to click. No
   // amount a check reads is matched by another or by a total, so showing the wrong one fails.
   const records: Record<string, Record<string, unknown>> = {
-    insured: { legal_name: `Larkmoor Dining ${stamp} LLC`, tax_id: `00-${stamp.slice(-7)}`, ...address, sic_code: "7642", year_established: 2004, annual_revenue: "2500000" },
+    insured: { legal_name: `${name} ${stamp} LLC`, tax_id: `00-${stamp.slice(-7)}`, ...address, sic_code: "7642", year_established: 2004, annual_revenue: "2500000" },
     submission: { effective_date: effective, lines: ["general_liability", ...more] },
     "coverage.general_liability": { governing_state: "OH", each_occurrence: "1000000", general_aggregate: "2000000" },
     "exposures[0]": { line: "general_liability", state: "OH", measure: "sales", amount: "1900000" },
@@ -201,6 +206,7 @@ export async function fileInReview(page: Page, ...more: ("excess" | "property")[
     Object.entries(fields).map(([field, value]) => ({ path: `${record}.${field}`, value })),
   );
   const { submission_id: id } = await post(
+    page,
     "/api/ingestion/deliveries",
     { "X-Workbench-Sender-Key": key },
     { external_id: `browser-${stamp}`, product, broker: { name: "New Producer", email: `new.producer@${domain}` }, values },
@@ -213,6 +219,5 @@ export async function fileInReview(page: Page, ...more: ("excess" | "property")[
     expect(file.stage).toBe("triaged");
     version = file.version;
   }).toPass({ timeout: 60_000 });
-  await post(`/api/submissions/${id}/triage/move-to-review`, { ...manager, "X-Submission-Version": String(version) }, {});
-  return id;
+  return { id: id as string, version };
 }

@@ -154,6 +154,13 @@ test("the names stay where they are; a chosen topic's boxes sit beside its name"
   expect(fitted, "a topic whose boxes fit on the screen").toBeGreaterThan(0);
 
   // Too tall for the screen: its first box is at the top, under the header.
+  await topics.locator('[data-topic="triage"]').click();
+  const parts = page.locator("#topic-triage details[data-detail]");
+  await expect(parts.first()).toBeVisible();
+  for (const part of await parts.all()) {
+    if (!(await part.evaluate((at: HTMLDetailsElement) => at.open))) await part.locator(":scope > summary").click();
+  }
+  await landing(keys[0]!);
   const triage = await landing("triage");
   expect(triage.fits).toBe(false);
   expect(Math.abs(triage.top - triage.start)).toBeLessThanOrEqual(1);

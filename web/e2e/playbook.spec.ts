@@ -73,6 +73,7 @@ test("the Triage topic offers to read the planted submission for the playbook", 
   await page.goto(`/submissions/${planted.id}`);
   await expect(page.getByRole("heading", { level: 1, name: planted.insured })).toBeVisible();
   await topic(page, "Triage").click();
+  await page.getByRole("heading", { name: "Flags from the playbook", level: 4 }).click();
   const flags = page.getByRole("region", { name: "Flags from the playbook" });
   await expect(flags.getByText(/^Not read for the playbook yet\./)).toBeVisible();
   await flags.getByRole("button", { name: "Read for the playbook" }).click();

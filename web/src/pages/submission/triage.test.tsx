@@ -241,16 +241,16 @@ function renderPanel(allowed: string[], onChanged = vi.fn(), on: SubmissionDetai
 describe("the Triage topic", () => {
   it("shows the three readings apart: the tier as an average, the score from 50, the likelihood to bind", async () => {
     renderPanel([]);
-    const tier = await screen.findByRole("heading", { name: "Appetite tier" });
-    expect(screen.getByRole("heading", { name: "Score" })).toBeInTheDocument();
-    expect(screen.getByRole("heading", { name: "Likelihood to bind" })).toBeInTheDocument();
+    const tier = await screen.findByRole("heading", { name: "How the tier was worked out", level: 4 });
+    expect(screen.getByRole("heading", { name: "How the score was worked out", level: 4 })).toBeInTheDocument();
+    expect(screen.getByRole("heading", { name: "How the likelihood to bind was worked out", level: 4 })).toBeInTheDocument();
     expect(screen.getByText(/scored under appetite guide v1 and score settings v2, playbook v3/)).toBeInTheDocument();
 
     // The tier: the average in words, why it is not weighted, each line's tier with its rule.
     expect(tier).toBeInTheDocument();
     expect(within(document.getElementById("tier")!).getByText(/Considered: the average of general liability Preferred/)).toBeInTheDocument();
     // The submission's tier keeps its fill, the word in the tier's ink.
-    const submissionTier = within(document.getElementById("tier")!).getByText("Considered");
+    const submissionTier = screen.getByText("Considered", { selector: "[data-tier]" });
     expect(submissionTier).toHaveAttribute("data-tier", "considered");
     expect(submissionTier).toHaveClass("bg-tier-considered", "text-tier-ink");
     expect(screen.getByText("The lines have equal weight because excess has no expiring premium.")).toBeInTheDocument();
@@ -270,9 +270,9 @@ describe("the Triage topic", () => {
     expect(xsTier.className).not.toMatch(/\bbg-tier-/);
     const excess = within(xsRow);
     expect(excess.queryByText("Excess")).not.toBeInTheDocument();
-    // The line's tier, and its rule's: a decline on a line is Undesirable in its colour, not held.
+    // A rule giving the same tier as its line leaves the word to the tier column.
     const undesirable = excess.getAllByText("Undesirable");
-    expect(undesirable).toHaveLength(2);
+    expect(undesirable).toHaveLength(1);
     for (const mark of undesirable) {
       expect(mark).toHaveAttribute("data-tier", "undesirable");
       expect(mark).toHaveClass("text-tier-undesirable");
@@ -293,7 +293,7 @@ describe("the Triage topic", () => {
     expect(within(glRow.cells[1]!).getByText("Preferred")).toHaveAttribute("data-tier", "preferred");
     const gl = within(glRow);
     expect(gl.queryByText("General liability")).not.toBeInTheDocument();
-    expect(gl.getAllByText("Preferred", { selector: "[data-tier]" })).toHaveLength(2);
+    expect(gl.getAllByText("Preferred", { selector: "[data-tier]" })).toHaveLength(1);
     expect(gl.getByText("$12,500.00")).toBeInTheDocument();
     expect(gl.getByText("estimated")).toBeInTheDocument();
     expect(gl.getByText(/On general_liability, when the industry type is Restaurants/)).toBeInTheDocument();
@@ -306,8 +306,8 @@ describe("the Triage topic", () => {
 
     // The score: its components, one counting as 50 with why, two not available yet.
     const score = within(document.getElementById("score")!);
-    expect(score.getByText("40")).toBeInTheDocument();
-    expect(score.getAllByText("Documents haven’t been checked against the playbook.").length).toBeGreaterThan(0);
+    expect(screen.getByText("40")).toBeInTheDocument();
+    expect(screen.getByText("Documents haven’t been checked against the playbook.")).toBeInTheDocument();
     const hit = within(score.getByText("Hit ratio").closest("tr")!);
     expect(hit.getByText(/not enough history: 3 of the 10 quotes needed/)).toBeInTheDocument();
     expect(within(score.getByText("Likelihood to bind").closest("tr")!).getByText("Not available yet")).toBeInTheDocument();
@@ -321,7 +321,7 @@ describe("the Triage topic", () => {
 
     // The likelihood to bind, with the broker's record; ticked into the score here.
     const likelihood = within(document.getElementById("likelihood_to_bind")!);
-    expect(likelihood.getByText("Not enough history")).toBeInTheDocument();
+    expect(screen.getByText("Not enough history")).toBeInTheDocument();
     expect(likelihood.getByText(/The score includes a hit ratio component/)).toBeInTheDocument();
     expect(likelihood.getByText("45 days from receipt to the effective date")).toBeInTheDocument();
 
@@ -471,13 +471,15 @@ describe("the Triage topic", () => {
     expect(screen.getByText("Excess: Adverse, suggested: decline this line")).toBeInTheDocument();
     expect(screen.queryByRole("heading", { name: "Appetite tier" })).not.toBeInTheDocument();
     expect(screen.queryByRole("heading", { name: "Likelihood to bind" })).not.toBeInTheDocument();
+    expect(screen.queryByRole("heading", { name: "Details" })).not.toBeInTheDocument();
+    expect(screen.queryByRole("heading", { name: /How the .* was worked out/ })).not.toBeInTheDocument();
     expect(screen.queryByText(/Appetite fit/)).not.toBeInTheDocument();
   });
 
   it("shows only the decisions the API allows, and a decline needs a reason", async () => {
     const user = userEvent.setup();
     const changed = renderPanel(["decline", "move_to_review"]);
-    await screen.findByRole("heading", { name: "Appetite tier" });
+    await screen.findByRole("heading", { name: "Details" });
     expect(screen.queryByRole("button", { name: "Re-score" })).not.toBeInTheDocument();
     expect(screen.queryByRole("button", { name: "Withdraw…" })).not.toBeInTheDocument();
     await user.click(screen.getByRole("button", { name: "Decline…" }));
@@ -511,7 +513,7 @@ describe("the Triage topic", () => {
         { name: "decline", label: "Decline", needs_person: true, allowed: false, reason: "Your role does not allow this", role_allows: false },
       ],
     } as unknown as SubmissionDetail);
-    await screen.findByRole("heading", { name: "Appetite tier" });
+    await screen.findByRole("heading", { name: "Details" });
     expect(screen.queryByText("Your role does not allow this")).not.toBeInTheDocument();
   });
 
@@ -524,6 +526,208 @@ describe("the Triage topic", () => {
     expect(reasonAnchor("tier")).toBe("tier");
     expect(reasonAnchor("missing")).toBe("missing");
     expect(reasonAnchor(null)).toBeNull();
+  });
+});
+
+describe("Triage in two parts", () => {
+  function part(id: string) {
+    const detail = document.querySelector<HTMLDetailsElement>(`details[data-detail][id="${id}"]`);
+    expect(detail, id).not.toBeNull();
+    return detail!;
+  }
+
+  const title = (id: string) => part(id).querySelector("summary")!;
+  const ready = () => screen.findByRole("heading", { name: "Details" });
+
+  it("folds the explanation away, and says behind each title what waits there", async () => {
+    renderPanel(["drop_line"]);
+    await ready();
+    expect(screen.getByText("The explanation behind the summary. Open what you want to check.")).toBeInTheDocument();
+    const parts = Array.from(document.querySelectorAll("details[data-detail]"));
+    expect(parts.map((item) => item.id)).toEqual(["tier", "score", "likelihood_to_bind", "playbook-flags", "versions"]);
+    for (const item of parts) expect(item).not.toHaveAttribute("open");
+    expect(title("tier")).toHaveTextContent("2 lines · 1 expiring premium missing");
+    expect(title("score")).toHaveTextContent("1 red flag counted");
+    expect(title("likelihood_to_bind")).toHaveTextContent("not enough history");
+    expect(title("playbook-flags")).toHaveTextContent("not checked yet");
+    expect(title("versions")).toHaveTextContent("Versions and assignment");
+    expect(part("versions")).toHaveTextContent(/Scored Nov 17/);
+    expect(part("score")).toHaveTextContent(triage.how_worked_out[0]!);
+    const byLine = screen.getByText("By line").parentElement!;
+    expect(byLine).toHaveTextContent(/GL Preferred.*XS Undesirable/);
+    expect(byLine.querySelector('[data-tier="undesirable"]')).toHaveClass("text-tier-undesirable");
+    expect(screen.getByText("The guide suggests declining XS.")).toBeInTheDocument();
+    expect(screen.getByRole("link", { name: "See why, or drop the line" })).toHaveAttribute("href", expect.stringMatching(/#line-excess$/));
+    expect(screen.getByText("XS has no expiring premium. It only affects the weight of the line.")).toBeInTheDocument();
+    expect(screen.getByRole("link", { name: "Enter it" })).toHaveAttribute("href", expect.stringMatching(/#premium-excess$/));
+  });
+
+  it("says no more than there is: one line, no approved playbook, a likelihood with its quotes", async () => {
+    const likelihood = triage.likelihood_to_bind!;
+    answer = {
+      ...triage,
+      lines: [{ ...triage.lines[0]!, premium: null }],
+      flags: { ...triage.flags!, playbook_version: null, passages: [] },
+      playbook_version: null,
+      likelihood_to_bind: {
+        ...likelihood, level: "average", level_words: "Average",
+        hit_ratio: { ...likelihood.hit_ratio, binds: 8, quotes: 20, enough_history: true, level: "average" },
+      },
+    };
+    renderPanel([]);
+    await ready();
+    expect(title("tier")).toHaveTextContent("1 line");
+    expect(title("tier")).not.toHaveTextContent("missing");
+    expect(title("score")).toHaveTextContent("from 50, no flag counted");
+    expect(title("likelihood_to_bind")).toHaveTextContent("8 of 20 quotes bound");
+    expect(title("playbook-flags")).toHaveTextContent("no approved playbook yet");
+    expect(screen.queryByText("By line")).not.toBeInTheDocument();
+    expect(screen.queryByText(/has no expiring premium\. It only/)).not.toBeInTheDocument();
+  });
+
+  it("leaves a line outside the average out of the missing premium count", async () => {
+    answer = { ...triage, lines: [{ ...triage.lines[0]!, left_out: "N/A", premium: null }, triage.lines[1]!] };
+    renderPanel([]);
+    await ready();
+    expect(title("tier")).not.toHaveTextContent("missing");
+    expect(screen.queryByRole("link", { name: "Enter it" })).not.toBeInTheDocument();
+    expect(screen.getByRole("link", { name: "See why" })).toHaveAttribute("href", expect.stringMatching(/#line-excess$/));
+  });
+
+  it.each([
+    [0, 0, "no flag counted"],
+    [1, 1, "1 flag, not yet confirmed"],
+    [1, 0, "1 flag"],
+    [3, 2, "3 flags, 2 not yet confirmed"],
+  ] as const)("once the documents are read, says how many of the flags (%i) wait for a person (%i)", async (count, waiting, words) => {
+    const passage = triage.flags!.passages[0]!;
+    const spotted = Array.from({ length: count }, (_, i) => ({
+      ...passage.spotted[0]!, id: String(i), status: i < waiting ? "recorded" as const : "confirmed" as const,
+    }));
+    answer = {
+      ...triage,
+      flags: { ...triage.flags!, read_at: "2026-11-18T10:00:00Z", passages: [{ ...passage, spotted }] },
+    };
+    renderPanel([]);
+    await ready();
+    expect(within(title("playbook-flags")).getByText(words)).toBeInTheDocument();
+  });
+
+  it("says above and below the buttons what they do, and only to who has them", async () => {
+    renderPanel(["move_to_review", "decline", "withdraw"]);
+    await ready();
+    expect(screen.getByText("Your decision: move this file on to review, decline it or withdraw it.")).toBeInTheDocument();
+    expect(screen.getByText("Moving on to review starts document checks, a summary and endorsement recommendations where available. Open items stay open. Cannot be undone.")).toBeInTheDocument();
+    expect(screen.getByText("Decline and Withdraw ask for a reason first.")).toBeInTheDocument();
+    expect(screen.queryByText(/Sending on starts/)).not.toBeInTheDocument();
+  });
+
+  it.each([true, false])("with information missing, explains sending on only when allowed (%s)", async (send) => {
+    answer = {
+      ...triage,
+      score: { ...triage.score!, state: "needs_information", value: null },
+      missing: [{ field: "years_in_business", label: "Years in business", rules: 1, blocks_decline: true }],
+    };
+    renderPanel(send ? ["send_on_to_review", "decline", "withdraw"] : ["decline", "withdraw"]);
+    await ready();
+    expect(part("missing")).toHaveAttribute("open");
+    expect(title("missing")).toHaveTextContent(/What is missing\s*1/);
+    expect(title("score")).toHaveTextContent("no score yet");
+    expect(screen.queryByText(/Your decision|Moving on to review starts/)).not.toBeInTheDocument();
+    expect(Boolean(screen.queryByText("Sending on starts document checks, a summary and endorsement recommendations where available. Cannot be undone."))).toBe(send);
+    expect(screen.getByText(`${send ? "Send on, " : ""}Decline and Withdraw ask for a reason first.`)).toBeInTheDocument();
+  });
+
+  it("leads from a suggested decline of the whole file to its reasons", async () => {
+    answer = { ...triage, score: { ...triage.score!, state: "decline_suggested", value: null } };
+    renderPanel([]);
+    await ready();
+    expect(title("score")).toHaveTextContent("decline suggested");
+    const link = screen.getByRole("link", { name: "How the tier was worked out" });
+    expect(link).toHaveAttribute("href", expect.stringMatching(/#tier$/));
+    expect(link.parentElement).toHaveTextContent("The appetite guide suggests declining this submission. The reasons are under How the tier was worked out.");
+    expect(screen.queryByText(/The guide suggests declining XS/)).not.toBeInTheDocument();
+  });
+
+  it("says in review since when, to everybody, once the file is in review", async () => {
+    renderPanel([], vi.fn(), { ...submission, stage: "in_review", stage_entered_at: "2026-11-17T09:00:00Z" });
+    await ready();
+    expect(screen.getByText(/^In review since Nov 17, 9:00 AM/)).toBeInTheDocument();
+    expect(screen.queryByText(/Your decision|ask for a reason first/)).not.toBeInTheDocument();
+  });
+
+  it.each([
+    [1, "1 note in the appetite guide needs a look.", "Read it"],
+    [2, "2 notes in the appetite guide need a look.", "Read them"],
+  ] as const)("leads to the %i notes no rule can express", async (count, words, action) => {
+    answer = { ...triage, notes: Array.from({ length: count }, (_, i) => ({ text: `Note ${i}`, passage: null })) };
+    renderPanel([]);
+    await ready();
+    expect(screen.getByText(words)).toBeInTheDocument();
+    const link = screen.getByRole("link", { name: action });
+    expect(link).toHaveAttribute("href", expect.stringMatching(/#guide-notes$/));
+    await userEvent.click(link);
+    expect(part("tier")).toHaveAttribute("open");
+    expect(document.getElementById("guide-notes")).toHaveFocus();
+  });
+
+  it("opens a part from its link once, with the cursor in the box, and keeps what was typed", async () => {
+    const user = userEvent.setup();
+    const query = new QueryClient();
+    render(
+      <QueryClientProvider client={query}>
+        <MemoryRouter>
+          <AuthProvider>
+            <TriagePanel submission={submission} can={() => true} onChanged={vi.fn()} />
+          </AuthProvider>
+        </MemoryRouter>
+      </QueryClientProvider>,
+    );
+    const link = await screen.findByRole("link", { name: "Enter it" });
+    await user.click(link);
+    const box = within(part("tier")).getByRole("textbox");
+    expect(part("tier")).toHaveAttribute("open");
+    expect(box).toHaveFocus();
+    await user.type(box, "8200");
+    await user.click(title("tier"));
+    expect(part("tier")).not.toHaveAttribute("open");
+    answer = { ...triage, settings_is_current: false };
+    await query.invalidateQueries({ queryKey: ["triage", submission.id] });
+    await screen.findByText(/Newer versions are available/);
+    expect(part("tier")).not.toHaveAttribute("open");
+    expect(box).not.toHaveFocus();
+    await user.click(link);
+    expect(box).toHaveFocus();
+    expect(box).toHaveValue("8200");
+  });
+
+  it("opens the flags when reading them fails", async () => {
+    const fetchAnswer = vi.mocked(fetch).getMockImplementation()!;
+    vi.mocked(fetch).mockImplementation((input, init) =>
+      String(input).endsWith("/flags")
+        ? Promise.resolve(new Response(JSON.stringify({ detail: "Could not load flags" }), { status: 500 }))
+        : fetchAnswer(input, init),
+    );
+    renderPanel([]);
+    expect(await screen.findByText("Could not load flags")).toBeVisible();
+    expect(part("playbook-flags")).toHaveAttribute("open");
+  });
+
+  it("opens the part an error stands in", async () => {
+    const user = userEvent.setup();
+    renderPanel(["enter_value"]);
+    await ready();
+    await user.click(title("tier"));
+    const form = within(part("tier")).getByRole("form", { name: "Excess: expiring premium" });
+    await user.type(within(form).getByRole("textbox"), "400");
+    let reply!: (response: Response) => void;
+    vi.mocked(fetch).mockReturnValueOnce(new Promise<Response>((resolve) => { reply = resolve; }));
+    await user.click(within(form).getByRole("button", { name: "Enter" }));
+    await user.click(title("tier"));
+    expect(part("tier")).not.toHaveAttribute("open");
+    reply(new Response(JSON.stringify({ detail: "Check the amount" }), { status: 422 }));
+    expect(await screen.findByText("Check the amount")).toBeVisible();
+    expect(part("tier")).toHaveAttribute("open");
   });
 });
 
@@ -574,6 +778,7 @@ describe("the Score card's reasons (plan section 14, point 72)", () => {
     renderScoreCard();
     // The whole reason is the link to its evidence, and reads to a screen reader as written.
     const decline = await screen.findByRole("link", { name: DECLINE });
+    expect(screen.queryByRole("link", { name: "Triage" })).not.toBeInTheDocument();
     expect(decline).toHaveAttribute("href", "/submissions/s1?topic=triage#rule-r1");
     expect(marksIn(decline)).toEqual([["General liability: Undesirable", "undesirable", "General liability: Undesirable", "GL Undesirable"]]);
     const lineMark = within(decline).getByRole("img");
