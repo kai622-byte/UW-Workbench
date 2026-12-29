@@ -8,7 +8,7 @@
  * nothing. Shown in the Triage topic (`triage.tsx`).
  */
 
-import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { skipToken, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useState } from "react";
 
 import { DocumentView } from "@/components/DocumentView";
@@ -27,6 +27,22 @@ export function openPart(element: HTMLElement | null) {
 }
 
 const key = (id: string) => ["playbook-flags", id];
+
+/** Observe the answer loaded by SpottedFlags, including changes after a person decides a flag. */
+export function FlagsHint({ id }: { id: string }) {
+  const reading = useQuery<Flags>({ queryKey: key(id), queryFn: skipToken });
+  if (!reading.isSuccess) return null;
+  const { current_version_number: version, last_reading: last, flags } = reading.data;
+  if (version === null) return "no approved playbook yet";
+  if (!last) return "documents not checked yet";
+  if (last.version_number !== version) return `not checked for playbook v${version} yet`;
+  const spotted = flags.filter((flag) => flag.is_current && flag.counts);
+  if (!spotted.length) return "no flag counted";
+  const waiting = spotted.filter((flag) => flag.status === "recorded").length;
+  if (!waiting) return spotted.length === 1 ? "1 flag, confirmed" : `${spotted.length} flags, all confirmed`;
+  if (spotted.length === 1) return "1 flag, not yet confirmed";
+  return `${spotted.length} flags, ${waiting} not yet confirmed`;
+}
 
 export function SpottedFlags({ submission: s, can, onChanged }: PanelProps) {
   const queryClient = useQueryClient();

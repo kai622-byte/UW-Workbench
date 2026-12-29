@@ -1,13 +1,20 @@
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { render, screen, within } from "@testing-library/react";
+import { act, render, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
-import { MemoryRouter } from "react-router";
+import { createMemoryRouter, MemoryRouter, RouterProvider } from "react-router";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
-import { session, type Me, type Reason, type ReasonMark, type RuleApplied, type SubmissionDetail, type Triage } from "@/lib/api";
+import { session, type SpottedFlag, type SpottedFlags, type Me, type Reason, type ReasonMark, type RuleApplied, type SubmissionDetail, type Triage } from "@/lib/api";
 import { AuthProvider } from "@/lib/auth";
 
+import { SubmissionPage } from "./index";
 import { ReasonLists, reasonAnchor, SCORE_CARD, TRIAGE_TOPIC, TriagePanel } from "./triage";
+
+let installed = false;
+vi.mock("@/lib/api", async (load) => ({
+  ...await load<typeof import("@/lib/api")>(),
+  get installed() { return installed ? "rehearsal" : undefined; },
+}));
 
 const submission = {
   id: "s1",
@@ -193,6 +200,19 @@ const kept: Triage = {
 };
 
 let answer: Triage = triage;
+let live: SpottedFlags;
+const reading = { version_number: 1, at: "2026-11-18T10:00:00Z", summary: "Read" };
+
+function flag(id: string, status: SpottedFlag["status"]): SpottedFlag {
+  return {
+    id, status, is_current: true, counts: status !== "dismissed", evidence: "verified",
+    statement: "A claim", quote: "Liquor claim", page: 1, document_id: "d", document_filename: "loss.pdf",
+    outside_finding_id: null, outside_finding_summary: null, outside_finding_synthetic: null,
+    passage: { id: "p", locator: "A1", text: "Liquor claims", context: null, look_for: null },
+    version_id: "v1", version_number: 1, model: "test", prompt_version: "1", spotted_at: reading.at,
+    decided_by: null, decided_at: null, reason: null,
+  };
+}
 
 const me: Me = {
   id: "u1",
@@ -209,6 +229,8 @@ const sent: { method: string; url: string; body: unknown }[] = [];
 
 beforeEach(() => {
   sent.length = 0;
+  installed = false;
+  live = { flags: [], last_reading: null, current_version_number: 1, can_read_again: true };
   answer = triage;
   session.set("test-token");
   vi.stubGlobal(
@@ -217,7 +239,7 @@ beforeEach(() => {
       const url = String(input);
       sent.push({ method: init?.method ?? "GET", url, body: init?.body ? JSON.parse(String(init.body)) : null });
       if (url.endsWith("/api/me")) return new Response(JSON.stringify(me), { status: 200 });
-      if (url.endsWith("/flags")) return new Response(JSON.stringify({ flags: [], last_reading: null, current_version_number: null, can_read_again: false }), { status: 200 }); // prettier-ignore
+      if (url.endsWith("/flags")) return Response.json(live);
       if (url.endsWith("/values")) return new Response(JSON.stringify(answer), { status: 200 });
       const body = url.endsWith("/triage") ? answer : { ...submission, stage: "declined" };
       return new Response(JSON.stringify(body), { status: 200 });
@@ -549,7 +571,7 @@ describe("Triage in two parts", () => {
     expect(title("tier")).toHaveTextContent("2 lines · 1 expiring premium missing");
     expect(title("score")).toHaveTextContent("1 red flag counted");
     expect(title("likelihood_to_bind")).toHaveTextContent("not enough history");
-    expect(title("playbook-flags")).toHaveTextContent("documents not checked yet");
+    expect(await within(title("playbook-flags")).findByText("documents not checked yet")).toBeVisible();
     expect(title("versions")).toHaveTextContent("Versions and assignment");
     expect(part("versions")).toHaveTextContent(/Scored Nov 17/);
     expect(part("score")).toHaveTextContent(triage.how_worked_out[0]!);
@@ -609,6 +631,7 @@ describe("Triage in two parts", () => {
   it.each([
     [1, 3, "1 of 3 quotes bound, 17 quotes needed"],
     [0, 0, "no quotes yet, 17 needed"],
+    [0, 1, "0 of 1 quote bound, 17 quotes needed"],
   ] as const)("explains a short history of %i binds from %i quotes using the saved minimum", async (binds, quotes, words) => {
     const likelihood = triage.likelihood_to_bind!;
     answer = { ...triage, likelihood_to_bind: {
@@ -617,6 +640,22 @@ describe("Triage in two parts", () => {
     renderPanel([]);
     await ready();
     expect(title("likelihood_to_bind")).toHaveTextContent(words);
+  });
+
+  it.each([false, true])("names the model that gave the likelihood, enough quotes or not (%s)", async (enough) => {
+    const likelihood = triage.likelihood_to_bind!;
+    answer = { ...triage, likelihood_to_bind: {
+      ...likelihood, level_words: "Above average", min_quotes: 10,
+      hit_ratio: { ...likelihood.hit_ratio, quotes: enough ? 12 : 3, enough_history: enough },
+      model: {
+        version_id: "m3", number: 3, name: "Model", description: "", synthetic: true,
+        evaluated: true, probability: "0.3", book_average: "0.2", factor: "1.5", inputs: [],
+        fitted_on: { synthetic: true, outcomes: 100, bound: 20, from: likelihood.since, to: likelihood.until, source: "Test" },
+      },
+    } };
+    renderPanel([]);
+    await ready();
+    expect(title("likelihood_to_bind")).toHaveTextContent("from likelihood model version 3");
   });
 
   it("counts dropped lines separately before missing premiums", async () => {
@@ -628,6 +667,7 @@ describe("Triage in two parts", () => {
 
   it("says no more than there is: one line, no approved playbook, a likelihood with its quotes", async () => {
     const likelihood = triage.likelihood_to_bind!;
+    live.current_version_number = null;
     answer = {
       ...triage,
       lines: [{ ...triage.lines[0]!, premium: null }],
@@ -644,7 +684,7 @@ describe("Triage in two parts", () => {
     expect(title("tier")).not.toHaveTextContent("missing");
     expect(title("score")).toHaveTextContent("from 50, no flag counted");
     expect(title("likelihood_to_bind")).toHaveTextContent("8 of 20 quotes bound");
-    expect(title("playbook-flags")).toHaveTextContent("no approved playbook yet");
+    expect(await within(title("playbook-flags")).findByText("no approved playbook yet")).toBeVisible();
     expect(screen.queryByText("By line")).not.toBeInTheDocument();
     expect(screen.queryByText(/has no expiring premium\. It only/)).not.toBeInTheDocument();
   });
@@ -665,17 +705,52 @@ describe("Triage in two parts", () => {
     [3, 0, "3 flags, all confirmed"],
     [3, 2, "3 flags, 2 not yet confirmed"],
   ] as const)("once the documents are read, says how many of the flags (%i) wait for a person (%i)", async (count, waiting, words) => {
-    const passage = triage.flags!.passages[0]!;
-    const spotted = Array.from({ length: count }, (_, i) => ({
-      ...passage.spotted[0]!, id: String(i), status: i < waiting ? "recorded" as const : "confirmed" as const,
-    }));
-    answer = {
-      ...triage,
-      flags: { ...triage.flags!, read_at: "2026-11-18T10:00:00Z", passages: [{ ...passage, spotted }] },
-    };
+    live.last_reading = reading;
+    live.flags = [
+      ...Array.from({ length: count }, (_, i) => flag(String(i), i < waiting ? "recorded" : "confirmed")),
+      { ...flag("earlier", "recorded"), is_current: false },
+      flag("dismissed", "dismissed"),
+    ];
     renderPanel([]);
     await ready();
-    expect(within(title("playbook-flags")).getByText(words)).toBeInTheDocument();
+    expect(await within(title("playbook-flags")).findByText(words)).toBeVisible();
+    expect(title("score")).toHaveTextContent("1 red flag counted");
+    expect(sent.filter(({ url }) => url.endsWith("/flags"))).toHaveLength(1);
+  });
+
+  it.each([
+    [null, null, "no approved playbook yet"],
+    [1, null, "documents not checked yet"],
+    [2, reading, "not checked for playbook v2 yet"],
+  ] as const)("uses the live playbook to say %s, %s, %s", async (version, last, words) => {
+    answer = { ...triage, flags: { ...triage.flags!, read_at: reading.at } };
+    live.current_version_number = version;
+    live.last_reading = last;
+    renderPanel([]);
+    await ready();
+    expect(await within(title("playbook-flags")).findByText(words)).toBeVisible();
+  });
+
+  it("leaves the flags hint empty until the reading arrives", async () => {
+    const respond = vi.mocked(fetch).getMockImplementation()!;
+    vi.mocked(fetch).mockImplementation((input, init) =>
+      String(input).endsWith("/flags") ? new Promise<Response>(() => {}) : respond(input, init),
+    );
+    renderPanel([]);
+    await screen.findByText("Loading the flags from the playbook…");
+    expect(title("playbook-flags")).toHaveTextContent(/^Flags from the playbook$/);
+  });
+
+  it("explains the reason to someone who can send on but cannot decline", async () => {
+    renderPanel(["send_on_to_review", "rescore"]);
+    await ready();
+    expect(screen.getByText("Send on asks for a reason first.")).toBeInTheDocument();
+  });
+
+  it("leaves no empty explanation after Re-score alone", async () => {
+    renderPanel(["rescore"]);
+    await ready();
+    expect(screen.getByRole("group", { name: "Triage decisions" }).nextElementSibling).toBeNull();
   });
 
   it("says above and below the buttons what they do, and only to who has them", async () => {
@@ -767,6 +842,74 @@ describe("Triage in two parts", () => {
     expect(box).toHaveValue("8200");
   });
 
+  async function openWithTabs() {
+    const query = new QueryClient({ defaultOptions: { queries: { retry: false, staleTime: Infinity } } });
+    query.setQueryData(["submission", "s1"], {
+      ...submission, reference: "SUB-2026-00001", insured: { legal_name: "Larkmoor" }, broker: { name: "Brook" },
+      stage_entered_at: reading.at, stage_label: "Triaged", effective_date: "2027-01-01", attention: [],
+      losses: [], loss_periods: [], locations: [], vehicle_groups: [], exposures: [], exposure_periods: [],
+      requested_coverage: {}, named_insureds: [], dropped_lines: [], custom_values: {}, underlying_policies: [],
+      allowed_actions: [{ name: "enter_value", allowed: true }, { name: "decline", allowed: true }],
+    });
+    query.setQueryData(["submission", "s2"], { insured: { legal_name: "Westmere" } });
+    const router = createMemoryRouter([{ path: "/submissions/:id", element: <SubmissionPage /> }], {
+      initialEntries: ["/submissions/s1?topic=triage&files=s1,s2&loss_runs.page=2"],
+    });
+    render(
+      <QueryClientProvider client={query}>
+        <AuthProvider><RouterProvider router={router} /></AuthProvider>
+      </QueryClientProvider>,
+    );
+    return { router, link: await screen.findByRole("link", { name: "Enter it" }) };
+  }
+
+  it("keeps open files and topic parameters on an installed workbench", async () => {
+    installed = true;
+    const { link, router } = await openWithTabs();
+    await userEvent.click(link);
+    expect(screen.getByRole("button", { name: "Close Westmere" })).toBeInTheDocument();
+    const search = new URLSearchParams(router.state.location.search);
+    expect(search.get("files")).toBe("s1,s2");
+    expect(search.get("loss_runs.page")).toBe("2");
+    expect(within(part("tier")).getByRole("textbox")).toHaveFocus();
+  });
+
+  it("rewriting the address with the same history state does not repeat the click", async () => {
+    const { link, router } = await openWithTabs();
+    await userEvent.click(link);
+    await userEvent.click(title("tier"));
+    const { search, hash, state } = router.state.location;
+    await act(async () => router.navigate({ search: search + "&loss_runs.sort=date", hash }, { state, replace: true }));
+    expect(part("tier")).not.toHaveAttribute("open");
+  });
+
+  it("closing a sibling tab does not follow a premium link again", async () => {
+    const user = userEvent.setup();
+    const { link } = await openWithTabs();
+    await user.click(link);
+    const box = within(part("tier")).getByRole("textbox");
+    expect(box).toHaveFocus();
+    await user.click(title("tier"));
+    await user.click(screen.getByRole("button", { name: "Decline…" }));
+    const reason = screen.getByPlaceholderText("Why, for the log");
+    await user.type(reason, "Wrong");
+    const scroll = vi.spyOn(Element.prototype, "scrollIntoView");
+    try {
+      scroll.mockClear();
+      await user.click(screen.getByRole("button", { name: "Close Westmere" }));
+      expect(part("tier")).not.toHaveAttribute("open");
+      expect(box).not.toHaveFocus();
+      expect(scroll).not.toHaveBeenCalled();
+      expect(reason).toHaveValue("Wrong");
+      await user.type(reason, " class");
+      expect(reason).toHaveValue("Wrong class");
+      await user.click(link);
+      expect(box).toHaveFocus();
+    } finally {
+      scroll.mockRestore();
+    }
+  });
+
   it("opens the flags when reading them fails", async () => {
     const fetchAnswer = vi.mocked(fetch).getMockImplementation()!;
     vi.mocked(fetch).mockImplementation((input, init) =>
@@ -777,6 +920,7 @@ describe("Triage in two parts", () => {
     renderPanel([]);
     expect(await screen.findByText("Could not load flags")).toBeVisible();
     expect(part("playbook-flags")).toHaveAttribute("open");
+    expect(title("playbook-flags")).toHaveTextContent(/^Flags from the playbook$/);
   });
 
   it("opens the part an error stands in", async () => {

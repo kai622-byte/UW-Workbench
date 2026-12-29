@@ -1,5 +1,5 @@
 import { createContext, useContext, useEffect, useLayoutEffect, useRef, useState } from "react";
-import { useSearchParams } from "react-router";
+import { useLocation, useSearchParams } from "react-router";
 
 /**
  * The part of the address a screen's state is kept under. The submission file keeps every
@@ -14,6 +14,16 @@ export function topicSearch(topic: string, state: Record<string, string> = {}): 
   const params = new URLSearchParams({ topic });
   for (const [key, value] of Object.entries(state)) if (value) params.set(`${topic}.${key}`, value);
   return `?${params.toString()}`;
+}
+
+/** Keep the open files and each topic's state when linking within a submission. */
+export function useTopicLink(topic: string) {
+  const { search, key } = useLocation();
+  return (place: string) => {
+    const next = new URLSearchParams(search);
+    next.set("topic", topic);
+    return { to: `?${next}#${place}`, state: { topicLink: key } };
+  };
 }
 
 /**

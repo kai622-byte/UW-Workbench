@@ -51,9 +51,10 @@ import {
 import { useAuth } from "@/lib/auth";
 import { formatAsReported, formatDate, formatDateTime, lineCode, plural } from "@/lib/format";
 import { SCORE_STATE_MARK, TIER_MARK } from "@/lib/status";
+import { useTopicLink } from "@/lib/url-state";
 import { cn } from "@/lib/utils";
 
-import { openPart, SpottedFlags } from "./flags";
+import { FlagsHint, openPart, SpottedFlags } from "./flags";
 import { refusedHere, type OverviewCard, type PanelProps, type Topic } from "./shared";
 
 // -- words and marks, shared with the work queue -------------------------------------------
@@ -397,7 +398,7 @@ function Decisions({ submission: s, can, onChanged, explain = false }: PanelProp
         ))}
         {act.isPending && <Working>Working</Working>}
       </div>
-      {explain && (
+      {explain && (can("move_to_review") || can("send_on_to_review") || can("decline")) && (
         <div className="type-meta text-muted-foreground">
           {can("move_to_review") && (
             <p>Moving on to review starts document checks, a summary and endorsement recommendations where available. Open items stay open. Cannot be undone.</p>
@@ -405,6 +406,7 @@ function Decisions({ submission: s, can, onChanged, explain = false }: PanelProp
           {can("send_on_to_review") && (
             <p>Sending on starts document checks, a summary and endorsement recommendations where available. Cannot be undone.</p>
           )}
+          {can("send_on_to_review") && !can("decline") && <p>Send on asks for a reason first.</p>}
           {can("decline") && <p>{can("send_on_to_review") && "Send on, "}Decline and Withdraw ask for a reason first.</p>}
         </div>
       )}
@@ -1161,13 +1163,14 @@ function missingPremiums(lines: TriageLine[]) {
 }
 
 function MissingPremiums({ triage, lines }: { triage: Triage; lines: TriageLine[] }) {
+  const link = useTopicLink("triage");
   if (!lines.length) return null;
   if (lines.length === 1) {
     const { line } = lines[0]!;
     return (
       <p>
         {lineCode(line)} has no expiring premium. It only affects the weight of the line.{" "}
-        {premiumEntry(triage, line) && <Link className="link" to={`?topic=triage#premium-${line}`}>Enter it</Link>}
+        {premiumEntry(triage, line) && <Link className="link" {...link(`premium-${line}`)}>Enter it</Link>}
       </p>
     );
   }
@@ -1180,7 +1183,7 @@ function MissingPremiums({ triage, lines }: { triage: Triage; lines: TriageLine[
       {entries.map(({ line }, index) => (
         <Fragment key={line}>
           {index > 0 && " · "}
-          <Link className="link" to={`?topic=triage#premium-${line}`} aria-label={`Enter the expiring premium for ${lineCode(line)}`}>
+          <Link className="link" {...link(`premium-${line}`)} aria-label={`Enter the expiring premium for ${lineCode(line)}`}>
             {lineCode(line)}
           </Link>
         </Fragment>
@@ -1191,8 +1194,9 @@ function MissingPremiums({ triage, lines }: { triage: Triage; lines: TriageLine[
 
 function likelihoodHint(likelihood: LikelihoodToBind | null) {
   if (!likelihood) return "not enough history";
+  if (likelihood.model?.evaluated) return `from likelihood model version ${likelihood.model.number}`;
   const { hit_ratio: ratio, min_quotes: needed } = likelihood;
-  const counts = `${ratio.binds} of ${ratio.quotes} quotes bound`;
+  const counts = `${ratio.binds} of ${plural(ratio.quotes, "quote")} bound`;
   if (ratio.enough_history) return counts;
   if (needed == null) return "not enough history";
   return ratio.quotes ? `${counts}, ${needed} quotes needed` : `no quotes yet, ${needed} needed`;
@@ -1205,17 +1209,6 @@ function scoreHint(t: Triage) {
   if (!counted.length) return "from 50, no flag counted";
   if (counted.length === 1) return `1 ${counted[0]!.colour} flag counted`;
   return `${counted.length} flags counted`;
-}
-
-function flagsHint(flags: FlagScore | null) {
-  if (!flags || flags.playbook_version === null) return "no approved playbook yet";
-  if (!flags.read_at) return "documents not checked yet";
-  const spotted = flags.passages.flatMap((passage) => passage.spotted).filter((flag) => flag.counts);
-  if (!spotted.length) return "no flag counted";
-  const waiting = spotted.filter((flag) => flag.status === "recorded").length;
-  if (!waiting) return spotted.length === 1 ? "1 flag, confirmed" : `${spotted.length} flags, all confirmed`;
-  if (spotted.length === 1) return "1 flag, not yet confirmed";
-  return `${spotted.length} flags, ${waiting} not yet confirmed`;
 }
 
 function ByLine({ triage: t }: { triage: Triage }) {
@@ -1236,24 +1229,32 @@ function ByLine({ triage: t }: { triage: Triage }) {
 export function TriagePanel(props: PanelProps) {
   const { submission: s, can } = props;
   const triage = useQuery({ queryKey: ["triage", s.id], queryFn: () => api.triage(s.id) });
-  const location = useLocation();
-  const followed = useRef<string | null>(null);
+  const { hash, state } = useLocation();
+  const from: string | undefined = state?.topicLink;
+  const link = useTopicLink("triage");
+  const followed = useRef<{ hash: string; from?: string } | null>(null);
   useEffect(() => {
-    if (!triage.data || !location.hash || followed.current === location.key) return;
-    const place = document.getElementById(location.hash.slice(1));
+    if (!hash) {
+      followed.current = null;
+      return;
+    }
+    // A fresh click carries the key of the page it came from. Rewriting the open files does not.
+    const last = followed.current;
+    if (!triage.data || (last?.hash === hash && (!from || last.from === from))) return;
+    const place = document.getElementById(hash.slice(1));
     if (!place) return;
-    followed.current = location.key;
+    followed.current = { hash, from };
     openPart(place);
     const source = place.querySelector("details");
-    if (location.hash.startsWith("#rule-") && source) source.open = true;
-    const target = location.hash.startsWith("#premium-") ? place.querySelector("input") : null;
+    if (hash.startsWith("#rule-") && source) source.open = true;
+    const target = hash.startsWith("#premium-") ? place.querySelector("input") : null;
     const focus = target ?? place.querySelector<HTMLElement>(":scope > summary") ?? place;
     if (focus === place) focus.tabIndex = -1;
     focus.focus({ preventScroll: true });
     // The premium cell starts at the top of its row, above the input and its label.
     if (target) place.scrollIntoView({ block: "start", inline: "center" });
     else focus.scrollIntoView({ block: "start" });
-  }, [triage.data, location.hash, location.key]);
+  }, [triage.data, hash, from]);
 
   if (triage.isPending) return <Working>Loading the score…</Working>;
   if (triage.isError) return <Notice kind="failed">{triage.error.message}</Notice>;
@@ -1278,18 +1279,18 @@ export function TriagePanel(props: PanelProps) {
   return (
     <div className="space-y-3">
       <Card>
-        <header className="space-y-3 px-2 py-4 sm:px-4">
+        <header className="@container space-y-3 px-2 py-4 sm:px-4">
           <div className="flex flex-wrap items-center gap-x-6 gap-y-2">
-            <div className="grid min-w-0 grid-cols-[auto_auto_auto] items-center justify-items-start gap-x-1 gap-y-1 sm:gap-x-6">
+            <div className="flex min-w-0 flex-col items-start justify-items-start gap-1 @min-[338px]:grid @min-[338px]:grid-cols-[auto_auto_auto] @min-[400px]:gap-x-6">
               <p className="type-label">Appetite tier</p>
-              <TierWords tier={t.tier?.tier ?? score.tier} className="col-start-1 row-start-2 max-sm:px-1" />
+              <TierWords tier={t.tier?.tier ?? score.tier} className="col-start-1 row-start-2 @max-[400px]:px-1" />
               <p className="type-label">Score</p>
-              <div className="col-start-2 row-start-2 contents items-center gap-2 lg:flex">
+              <div className="col-start-2 row-start-2 flex flex-col items-start gap-1 @min-[338px]:contents @min-[736px]:flex @min-[736px]:flex-row @min-[736px]:items-center @min-[736px]:gap-2">
                 <ScoreWords
                   state={score.state}
                   value={score.value}
                   figure="type-metric"
-                  className={cn("col-start-2 row-start-2", score.state !== "scored" && "max-sm:px-0.5")}
+                  className={cn("col-start-2 row-start-2", score.state !== "scored" && "@max-[400px]:px-0.5")}
                 />
                 {unread(t.flags) && <NotReadYet className="col-span-full row-start-3" />}
               </div>
@@ -1305,13 +1306,13 @@ export function TriagePanel(props: PanelProps) {
           {score.state === "decline_suggested" && (
             <p className="text-muted-foreground">
               The appetite guide suggests declining this submission. The reasons are under{" "}
-              <Link className="link" to="?topic=triage#tier">How the tier was worked out</Link>.
+              <Link className="link" {...link("tier")}>How the tier was worked out</Link>.
             </p>
           )}
           {score.state !== "decline_suggested" && t.lines.filter((line) => line.decline_suggested).map(({ line }) => (
             <p key={line}>
               The guide suggests declining {lineCode(line)}.{" "}
-              <Link className="link" to={`?topic=triage#line-${line}`}>
+              <Link className="link" {...link(`line-${line}`)}>
                 {can("drop_line") ? "See why, or drop the line" : "See why"}
               </Link>
             </p>
@@ -1327,7 +1328,7 @@ export function TriagePanel(props: PanelProps) {
           {t.notes.length > 0 && (
             <p>
               {plural(t.notes.length, "note")} in the appetite guide {t.notes.length === 1 ? "needs" : "need"} a look.{" "}
-              <Link className="link" to="?topic=triage#guide-notes">{t.notes.length === 1 ? "Read it" : "Read them"}</Link>
+              <Link className="link" {...link("guide-notes")}>{t.notes.length === 1 ? "Read it" : "Read them"}</Link>
             </p>
           )}
           <Decisions {...props} explain />
@@ -1391,7 +1392,7 @@ export function TriagePanel(props: PanelProps) {
         hint={likelihoodHint(t.likelihood_to_bind)}>
         <LikelihoodToBindSection likelihood={t.likelihood_to_bind} />
       </Detail>
-      <Detail id="playbook-flags" title="Flags from the playbook" hint={flagsHint(t.flags)}>
+      <Detail id="playbook-flags" title="Flags from the playbook" hint={<FlagsHint id={s.id} />}>
         <SpottedFlags {...props} />
       </Detail>
 

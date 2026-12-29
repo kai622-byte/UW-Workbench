@@ -18,26 +18,6 @@ test("on a phone, by keyboard: Triage opens as a summary, and one click moves th
   const sideways = () => page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth);
   expect(await sideways()).toBeLessThanOrEqual(0);
 
-  const readings = triage.locator("header > div").first();
-  await expect(readings.getByText(/Documents haven’t been checked/)).toBeVisible();
-  await page.evaluate(() => document.fonts.ready);
-  for (const width of [1440, 390]) {
-    await page.setViewportSize({ width, height: 844 });
-    for (const colorScheme of ["light", "dark"] as const) {
-      await page.emulateMedia({ colorScheme });
-      await expect(page.locator("html")).toHaveAttribute("data-theme", colorScheme);
-      for (const row of [".type-label", "[data-tier], .type-metric, .type-value"]) {
-        const centers = await readings.locator(row).evaluateAll((items) => items.map((item) => {
-          const rect = item.getBoundingClientRect();
-          return rect.top + rect.height / 2;
-        }));
-        expect(centers).toHaveLength(3);
-        expect.soft(Math.max(...centers) - Math.min(...centers), `${colorScheme} ${width} ${row}`).toBeLessThanOrEqual(1);
-      }
-      expect(await sideways()).toBeLessThanOrEqual(0);
-    }
-  }
-
   // Every title is reached with Tab, and Enter and Space open and close its part.
   await triage.getByRole("button", { name: "Withdraw…" }).focus();
   for (const part of await parts.all()) {
@@ -80,4 +60,106 @@ test("on a phone, by keyboard: Triage opens as a summary, and one click moves th
   await expect(fileStage(page, "In review")).toBeVisible();
   await expect(triage.getByText(/^In review since /)).toBeVisible();
   await expect(triage.getByText(/^Your decision:/)).toHaveCount(0);
+});
+
+test("closing a second file while typing a reason leaves the tier closed and the page in place", async ({ page }) => {
+  await signIn(page, "Constance Achterberg");
+  const { id } = await fileToWork(page, "Westmere Dining", "excess", "property");
+  const other = await fileToWork(page, "Alder Mill");
+  await page.goto(`/submissions/${id}?topic=triage&files=${id},${other.id}`);
+  const triage = page.getByRole("region", { name: "Triage" });
+  await triage.getByRole("link", { name: "Enter the expiring premium for XS" }).click();
+  const excess = triage.locator("#premium-excess");
+  await excess.getByRole("textbox").fill("40000");
+  await excess.getByRole("button", { name: "Enter", exact: true }).click();
+  const link = triage.getByRole("link", { name: "Enter it" });
+  await link.click();
+  const premium = triage.locator("#premium-property").getByRole("textbox", { includeHidden: true });
+  await expect(premium).toBeFocused();
+  const tier = triage.locator("#tier");
+  await tier.locator("summary").first().click();
+  await triage.getByRole("button", { name: "Decline…" }).click();
+  const reason = triage.getByPlaceholder("Why, for the log");
+  await reason.fill("Outside");
+  const before = await page.evaluate(() => window.scrollY);
+  const close = page.getByRole("button", { name: /^Close Alder Mill/ });
+  await close.click();
+  await expect(close).toHaveCount(0);
+  expect(await tier.evaluate((part: HTMLDetailsElement) => part.open)).toBe(false);
+  expect(await page.evaluate(() => window.scrollY)).toBe(before);
+  await expect(premium).not.toBeFocused();
+  await expect(reason).toHaveValue("Outside");
+  await reason.click();
+  await reason.press("End");
+  await page.keyboard.type(" the guide");
+  await expect(reason).toHaveValue("Outside the guide");
+});
+
+test("the readings fit the box at phone, tablet and desktop widths, including both score chips", async ({ page }) => {
+  await signIn(page, "Constance Achterberg");
+  const { id } = await fileToWork(page, LONG, "excess", "property");
+  // Keep the same file and the widest labels while varying the three screen states.
+  for (const [state, label] of [
+    ["scored", "50"], ["needs_information", "Needs information"], ["decline_suggested", "Decline suggested"],
+  ] as const) {
+    const route = `**/submissions/${id}/triage`;
+    await page.route(route, async (request) => {
+      const response = await request.fetch();
+      const data = await response.json();
+      data.score.state = state;
+      data.score.value = state === "scored" ? "50" : null;
+      data.tier.tier = "undesirable";
+      data.likelihood_to_bind.level_words = "Not enough history";
+      await request.fulfill({ response, json: data });
+    });
+    await page.goto(`/submissions/${id}?topic=triage`);
+    const readings = page.locator("#topic-triage header > div").first();
+    await expect(readings.getByText(label, { exact: true })).toBeVisible();
+    await expect(readings.getByText(/Documents haven’t been checked/)).toBeVisible();
+    await page.evaluate(() => document.fonts.ready);
+    for (const width of [390, 768, 800, 1024, 1210, 1440, 2500]) {
+      await page.setViewportSize({ width, height: 900 });
+      for (const colorScheme of ["light", "dark"] as const) {
+        await page.emulateMedia({ colorScheme });
+        await expect(page.locator("html")).toHaveAttribute("data-theme", colorScheme);
+        const { headings, results, note, overflow, right } = await readings.evaluate((box) => {
+          const rects = (selector: string) => Array.from(box.querySelectorAll(selector), (e) => {
+            const { top, bottom, left, right, height } = e.getBoundingClientRect();
+            return { top, bottom, left, right, height };
+          });
+          return {
+            headings: rects(".type-label"),
+            results: rects("[data-tier], .type-metric, span:has(> svg), .type-value"),
+            note: rects("span.text-xs.text-muted-foreground")[0]!,
+            overflow: document.documentElement.scrollWidth - window.innerWidth,
+            right: box.getBoundingClientRect().right,
+          };
+        });
+        const at = `${state} ${colorScheme} ${width}`;
+        expect.soft(overflow, at).toBeLessThanOrEqual(0);
+        expect(headings).toHaveLength(3);
+        expect(results).toHaveLength(3);
+        for (const [i, heading] of headings.entries()) {
+          expect.soft(heading.height, at).toBeLessThanOrEqual(17);
+          expect.soft(results[i]!.height, at).toBeLessThanOrEqual(28);
+          expect.soft(results[i]!.top, at).toBeGreaterThanOrEqual(heading.bottom);
+          expect.soft(results[i]!.left, at).toBe(heading.left);
+          expect.soft(Math.max(heading.right, results[i]!.right), at).toBeLessThanOrEqual(right + 1);
+        }
+        if (width === 768 || width === 800) {
+          expect.soft(headings[1]!.top, at).toBeGreaterThan(results[0]!.bottom);
+          expect.soft(note.top, at).toBeGreaterThanOrEqual(results[1]!.bottom);
+          expect.soft(headings[2]!.top, at).toBeGreaterThanOrEqual(note.bottom);
+        } else {
+          for (const row of [headings, results]) {
+            const tops = row.map((r) => r.top);
+            expect.soft(Math.max(...tops) - Math.min(...tops), at).toBeLessThanOrEqual(1);
+            expect.soft(row[1]!.left, at).toBeGreaterThan(row[0]!.right);
+            expect.soft(row[2]!.left, at).toBeGreaterThan(row[1]!.right);
+          }
+        }
+      }
+    }
+    await page.unroute(route);
+  }
 });
