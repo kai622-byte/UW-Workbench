@@ -27,6 +27,16 @@ review = runpy.run_path(str(HERE.with_name("apps_review.py")))
 EXAMPLE_JOB = "55555555-5555-4555-8555-555555555555"
 TOKEN = "synthetic-app-only"
 PROFILE = "UW_PROFILE"
+COMPILE = """import py_compile, sys
+sys.path[:0] = sys.argv[1:]
+import httpx, psycopg, uvicorn, maintenance_actions, app.assurance, app.databricks.launch
+import app.databricks.custody, app.databricks.database, app.databricks.job, app.databricks.server
+import app.databricks.serving, app.databricks.volume, app.installation.recovery, app.intake.erasure
+by_content = py_compile.PycInvalidationMode.CHECKED_HASH
+for file in {getattr(module, "__file__", None) or "" for module in list(sys.modules.values())}:
+    if file.endswith(".py"):
+        py_compile.compile(file, doraise=True, invalidation_mode=by_content)
+"""
 
 
 def sample(follow=False):
@@ -51,6 +61,23 @@ def sample(follow=False):
     )
     message.set_boundary("example-boundary")
     return message.as_bytes()
+
+
+def installed(state, measurement, action, raw):
+    """What was installed, measured once: every later start has to find the same files."""
+    import app.assurance as assurance
+
+    saved, inventory = state / "measured.json", assurance.inventory
+    if not saved.exists():
+        saved.write_text(json.dumps(measurement(Path.cwd(), "install", os.environ[PROFILE])))
+    kept = json.loads(saved.read_text())
+    # measurement() takes every other value anew; only the three walks of the files are left out.
+    assurance.inventory = lambda *_, **__: ""
+    try:
+        now = measurement(Path.cwd(), action, os.environ[PROFILE], raw)
+    finally:
+        assurance.inventory = inventory
+    return {**now, **{k: kept[k] for k in ("source", "packages", "platform")}}
 
 
 def child(state, script, args):
@@ -196,7 +223,7 @@ def child(state, script, args):
         "head": witness["head"](state),
         "expires": int(time.time()) + 900,
         "owners": list(keys),
-        "scope": measurement(Path.cwd(), action, os.environ[PROFILE], raw),
+        "scope": installed(state, measurement, action, raw),
     }
     if action in ("serve", "operator-reconcile"):
         proof["snapshot"] = (state / "snapshot").read_text()
@@ -397,6 +424,8 @@ def exercise(state, kit, python):
     admin(f'GRANT CREATE ON SCHEMA public TO "{migrator}"')
     admin(f'GRANT CREATE ON DATABASE workbench TO "{runtime}"')
 
+    compiled = []  # the interpreter's options once the app has been compiled
+
     def command(action, *, refuse="", extra=None, body=None):
         if action in ("install", "preflight", "enrol", "revoke", "inventory", "reconcile", "hold"):
             script = kit / "maintenance.py"
@@ -421,7 +450,7 @@ def exercise(state, kit, python):
             "DATABRICKS_CLIENT_ID": principal,
             **(extra or {}),
         }
-        cmd = [python, "-I", "-B", HERE, "--child", state, script, *args]
+        cmd = [python, "-I", "-B", *compiled, HERE, "--child", state, script, *args]
         if action == "serve" and not refuse:
             return subprocess.Popen(cmd, cwd=app, env=env)
         result = subprocess.run(
@@ -450,6 +479,13 @@ def exercise(state, kit, python):
     command("job", refuse="disabled")
     command("preflight")
     command("install")
+    # Up to here every start is as a customer has it. From here on it reads what was compiled once,
+    # outside the installed files, whose digests every start checks. A compiled copy counts only
+    # while its file has the same content: a changed file never runs from an older one.
+    beside = ["-X", f"pycache_prefix={state}/compiled"]
+    compile_all = [python, "-I", "-B", *beside, "-c", COMPILE, kit, app / "api"]
+    subprocess.run(compile_all, cwd=app, env=env0, check=True)
+    compiled += beside
     command("install")
     command("check", extra={"UW_MODEL": "unapproved"}, refuse="Unexpected")
     command("check", extra={"PGHOST": "wrong"}, refuse="PGHOST")
