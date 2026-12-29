@@ -1,5 +1,5 @@
 import { useQuery } from "@tanstack/react-query";
-import { useState, type ReactNode } from "react";
+import { useLayoutEffect, useRef, useState, type ReactNode } from "react";
 import { Link, useSearchParams } from "react-router";
 
 import { Card } from "@/components/ui/card";
@@ -49,10 +49,22 @@ function Row({ step, claim, first }: { step: Step; claim?: ReactNode; first?: bo
 
 function Reason({ text }: { text: string }) {
   const [open, setOpen] = useState(false);
+  const [clipped, setClipped] = useState(false);
+  const reason = useRef<HTMLParagraphElement>(null);
+  useLayoutEffect(() => {
+    const element = reason.current;
+    if (open || !element) return;
+    const measure = () => setClipped(element.scrollHeight > element.clientHeight);
+    measure();
+    if (typeof ResizeObserver === "undefined") return;
+    const observer = new ResizeObserver(measure);
+    observer.observe(element);
+    return () => observer.disconnect();
+  }, [open, text]);
   return (
     <div>
-      <p className={cn("measure wrap-anywhere", !open && "line-clamp-2")}>Reason: {text}</p>
-      {!open && text.length > 140 && <button className="link" onClick={() => setOpen(true)}>Show all</button>}
+      <p ref={reason} className={cn("measure wrap-anywhere", !open && "line-clamp-2")}>Reason: {text}</p>
+      {!open && clipped && <button className="link" onClick={() => setOpen(true)}>Show all</button>}
     </div>
   );
 }

@@ -1,5 +1,5 @@
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { render, screen, within } from "@testing-library/react";
+import { act, render, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { MemoryRouter, useLocation } from "react-router";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
@@ -113,6 +113,8 @@ describe("Continue review", () => {
   });
 
   it("says who sent a file on without what was missing, and their reason without the server's words", async () => {
+    vi.spyOn(Element.prototype, "clientHeight", "get").mockReturnValue(40);
+    vi.spyOn(Element.prototype, "scrollHeight", "get").mockReturnValue(100);
     const long = "The broker promised the industry type by Friday. ".repeat(5).trim();
     vi.mocked(api.activity).mockResolvedValue([moved("in_review", HALIMA.name, { reason: `sent on without the missing information: ${long}` })]);
     const card = await show(file("in_review"));
@@ -121,6 +123,38 @@ describe("Continue review", () => {
     expect(reason).toHaveClass("line-clamp-2");
     await userEvent.click(within(card).getByRole("button", { name: "Show all" }));
     expect(reason).not.toHaveClass("line-clamp-2");
+  });
+
+  it("offers the whole reason only when it no longer fits, leaving focus where it is", async () => {
+    let resized = () => {};
+    vi.stubGlobal("ResizeObserver", class {
+      constructor(callback: () => void) { resized = callback; }
+      observe() {}
+      disconnect() {}
+    });
+    try {
+      const why = "The broker will send the details by Friday. The full schedule will follow next week.";
+      vi.mocked(api.activity).mockResolvedValue([moved("in_review", HALIMA.name, { reason: `sent on without the missing information: ${why}` })]);
+      const card = await show(file("in_review"));
+      const reason = await within(card).findByText(`Reason: ${why}`);
+      const all = () => within(card).queryByRole("button", { name: "Show all" });
+      const link = within(card).getAllByRole("link")[0]!;
+      link.focus();
+      vi.spyOn(reason, "clientHeight", "get").mockReturnValue(40);
+      const height = vi.spyOn(reason, "scrollHeight", "get").mockReturnValue(40);
+      act(resized);
+      expect(all()).toBeNull();
+      height.mockReturnValue(60);
+      act(resized);
+      expect(all()).toBeVisible();
+      expect(link).toHaveFocus();
+      height.mockReturnValue(40);
+      act(resized);
+      expect(all()).toBeNull();
+      expect(link).toHaveFocus();
+    } finally {
+      vi.unstubAllGlobals();
+    }
   });
 
   it.each([
