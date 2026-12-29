@@ -48,6 +48,7 @@ OTHER, LONG = 2, 50
 ALL = pytest.StashKey[list[str]]()
 KNEW: list[list[str]] = []
 RAN: list[str] = []
+SKIPPED: list[str] = []
 
 
 def deal(names: Iterable[str], parts: int) -> list[set[str]]:
@@ -85,7 +86,10 @@ def pytest_configure(config: pytest.Config) -> None:
 @pytest.hookimpl(trylast=True)
 def pytest_collection_modifyitems(config: pytest.Config, items: list[pytest.Item]) -> None:
     part, parts = which()
-    config.stash[ALL] = names = [item.nodeid for item in items]
+    names = [item.nodeid for item in items]
+    # A file that was skipped as a whole has no test that could be missed: it is named among
+    # the known itself, in every part, and so never ran.
+    config.stash[ALL] = names + SKIPPED
     if parts == 1:
         return
     mine = deal(names, parts)[part - 1]
@@ -105,9 +109,14 @@ def pytest_testnodedown(node: Any) -> None:
         KNEW.append(knew)
 
 
+def pytest_collectreport(report: pytest.CollectReport) -> None:
+    if report.skipped:
+        SKIPPED.append(report.nodeid)
+
+
 def pytest_runtest_logreport(report: pytest.TestReport) -> None:
-    """A skipped test ends too, and has not run."""
-    if report.when == "call" and (not report.skipped or hasattr(report, "wasxfail")):
+    """A skipped test ends too, and has not run; nor has one that failed as expected."""
+    if report.when == "call" and not report.skipped:
         RAN.append(report.nodeid)
 
 

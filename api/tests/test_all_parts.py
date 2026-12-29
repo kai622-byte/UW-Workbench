@@ -78,7 +78,8 @@ def _jobs() -> dict[str, str]:
     """The workflow's jobs by name, each with its lines."""
     listed = WORKFLOW.split("\njobs:\n")[1]
     jobs = dict(re.findall(r"^  ([\w-]+):\n((?:(?:    .*)?\n)+)", listed, re.M))
-    assert set(jobs) == set(re.findall(r"^  ([\w-]+):", listed, re.M))
+    # A line at the depth of the jobs that is no comment begins one, however it is written.
+    assert re.findall(r"^  (?![ #])(.+)$", listed, re.M) == [f"{name}:" for name in jobs]
     return jobs
 
 
@@ -117,27 +118,54 @@ def test_a_part_that_there_is_not_is_refused(part: str, monkeypatch: pytest.Monk
         parts.which()
 
 
+def _part(folder: Path, part: str, workers: str) -> dict[str, Any]:
+    """What a part of the tests in `folder` wrote down."""
+    env = {k: v for k, v in os.environ.items() if not k.startswith("PYTEST")}
+    env |= {"PYTHONPATH": str(Path(__file__).parent), "PART": part, "PART_RECORD": "said.json"}
+    cmd = [sys.executable, "-m", "pytest", "-p", "parts", "-n", workers, "-q"]
+    done = subprocess.run(cmd, cwd=folder, env=env, capture_output=True, text=True)
+    assert done.returncode == 0, done.stdout + done.stderr
+    said: dict[str, Any] = json.loads((folder / "said.json").read_text())
+    return said
+
+
 @pytest.mark.parametrize("workers", ["0", "2"])
 def test_each_part_writes_down_what_it_knew_of_and_what_truly_ran(
     workers: str, tmp_path: Path
 ) -> None:
     small = (
         "import pytest\n\ndef test_runs(): pass\n\n@pytest.mark.skip\ndef test_does_not(): 0/0\n"
+        "\n@pytest.mark.xfail\ndef test_fails_as_expected(): 0/0\n"
     )
     for name in ("test_one.py", "test_two.py"):
         (tmp_path / name).write_text(small)
     ran = []
     for part in ("1/2", "2/2"):
-        env = {k: v for k, v in os.environ.items() if not k.startswith("PYTEST")}
-        env |= {"PYTHONPATH": str(Path(__file__).parent), "PART": part, "PART_RECORD": "said.json"}
-        cmd = [sys.executable, "-m", "pytest", "-p", "parts", "-n", workers, "-q"]
-        done = subprocess.run(cmd, cwd=tmp_path, env=env, capture_output=True, text=True)
-        assert done.returncode == 0, done.stdout + done.stderr
-        said = json.loads((tmp_path / "said.json").read_text())
+        said = _part(tmp_path, part, workers)
         assert said["part"] == [int(n) for n in part.split("/")]
-        assert [len(names) for names in said["knew"]] == [4]
+        assert [len(names) for names in said["knew"]] == [6]
         ran += said["ran"]
     assert sorted(ran) == ["test_one.py::test_runs", "test_two.py::test_runs"]
+
+
+@pytest.mark.parametrize("workers", ["0", "2"])
+def test_a_file_skipped_as_a_whole_is_red(workers: str, tmp_path: Path) -> None:
+    for name in ("test_one.py", "test_two.py"):
+        (tmp_path / name).write_text("def test_runs(): pass\n")
+    skipped = tmp_path / "test_gone.py"
+
+    def last_job() -> list[str]:
+        parts_of = {"tests-0": "1/1", "closer-look-0": "1/2", "closer-look-1": "2/2"}
+        said: list[str] = LAST["tests"](
+            {n: _part(tmp_path, p, workers) for n, p in parts_of.items()}
+        )
+        return said
+
+    # What another part runs was not skipped.
+    assert last_job() == []
+    skipped.write_text("import pytest\npytest.importorskip('no_such_module')\n")
+    said = last_job()
+    assert len(said) == 2 and all(why.endswith("as test_gone.py") for why in said), said
 
 
 def test_only_a_part_may_leave_a_gone_place_unsaid(tmp_path: Path) -> None:
