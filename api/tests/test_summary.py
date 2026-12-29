@@ -192,6 +192,57 @@ def test_nothing_kept_stores_nothing(db: Session) -> None:
 # -- staleness, the listener, no model -------------------------------------------------------
 
 
+def test_reading_a_summary_marks_it_and_leaves_the_version_a_person_works_against(
+    client: TestClient, sign_in: SignIn, db: Session
+) -> None:
+    submission = _in_review(db)
+    sic = next(
+        source
+        for source in summary.gather(db, submission).items.values()
+        if source.kind == "fact" and source.ref.get("field") == "sic_code"
+    )
+    written = summary.write(
+        db,
+        submission,
+        client=Constructed(_answer({"text": "A value is given.", "cites": [sic.id]})),
+    )
+    manager, colleague = sign_in("constance"), sign_in("priya")
+    file = f"/api/submissions/{submission.id}"
+    before = submission.version
+    confirmed = client.post(f"/api/facts/{sic.ref['fact_id']}/confirm", headers=manager)
+    assert confirmed.status_code == 200, confirmed.text
+    drawn = client.get(file, headers=manager).json()["version"]
+    assert drawn > before
+    assert written.stale_since is None
+
+    for reader in (colleague, manager):
+        view = client.get(f"{file}/summary", headers=reader)
+        assert view.json()["summary"]["stale_since"] is not None
+        assert submission.version == drawn
+    events = db.scalars(
+        select(ActivityEvent).where(
+            ActivityEvent.subject_id == written.id, ActivityEvent.action == "summary.stale"
+        )
+    ).all()
+    assert len(events) == 1
+
+    note = client.post(f"{file}/notes", headers=colleague, json={"text": "Please check the file."})
+    assert note.status_code == 201
+    refused = client.post(
+        f"{file}/hand-off", headers={**manager, "X-Submission-Version": str(drawn)}, json={}
+    )
+    assert refused.status_code == 409
+    assert refused.json()["code"] == "file_changed"
+    fresh = client.get(file, headers=manager).json()
+    assert fresh["stage"] == "in_review"
+    accepted = client.post(
+        f"{file}/hand-off",
+        headers={**manager, "X-Submission-Version": str(fresh["version"])},
+        json={},
+    )
+    assert accepted.json()["stage"] == "ready_for_rating"
+
+
 def test_a_changed_cited_value_marks_it_written_before_the_change(db: Session) -> None:
     submission, sources, _ = _with_claim(db)
     fact = next(

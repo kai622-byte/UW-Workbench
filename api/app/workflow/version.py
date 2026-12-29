@@ -25,6 +25,7 @@ from fastapi import Request
 from sqlalchemy import select
 from sqlalchemy.orm import object_session
 
+from app import activity
 from app.models import Submission
 
 VERSION_HEADER = "X-Submission-Version"
@@ -62,7 +63,9 @@ class FileChanged(Exception):
 
 async def read_expected_version(request: Request) -> None:
     """A dependency of every route: remember the version a changing request sent."""
-    if request.method not in _CHANGING:
+    reading = request.method not in _CHANGING
+    activity.reading.set(reading)
+    if reading:
         _expected.set(None)
         return
     raw = request.headers.get(VERSION_HEADER)

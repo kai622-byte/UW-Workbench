@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import uuid
+from contextvars import ContextVar
 from datetime import UTC, datetime
 from typing import Any
 
@@ -12,6 +13,8 @@ from sqlalchemy.orm import Session
 from app import events, listeners
 from app.enums import ActorType
 from app.models import ActivityEvent, Submission, User
+
+reading: ContextVar[bool] = ContextVar("reading", default=False)
 
 
 def record(
@@ -38,7 +41,8 @@ def record(
     (`app.listeners`: clearance after extraction, triage after clearance, the rules and
     endorsements on entering review) does not raise it again: it follows from a change
     the version already counts, and would otherwise refuse the very person whose action
-    started it a moment after their screen was redrawn."""
+    started it a moment after their screen was redrawn. A read may log a consequence
+    too, such as a summary going stale after a cited fact changed."""
     if user is None and (actor_type in (None, ActorType.USER) or not actor_label):
         raise ValueError("an event needs a user, or a non-user actor type with a label")
     event = ActivityEvent(
@@ -59,7 +63,7 @@ def record(
     )
     db.add(event)
     events.write_for(db, event)
-    if submission_id is not None and not db.info.get(listeners.FOLLOW_UP):
+    if submission_id is not None and not reading.get() and not db.info.get(listeners.FOLLOW_UP):
         bump_version(db, submission_id)
     return event
 
