@@ -270,7 +270,10 @@ def _build_seeded_template(config: pytest.Config, dataset: Dataset) -> None:
     command.downgrade(alembic, "base")
     command.upgrade(alembic, "head")
     engine = get_engine()
-    with Session(engine) as session:
+    # Without workers the first test that needs the database builds this. What the seed reaches
+    # is no test's all the same (closer_look/found.py).
+    with Session(engine) as session, pytest.MonkeyPatch.context() as environment:
+        environment.delenv("PYTEST_CURRENT_TEST", raising=False)
         seed(session, dataset)
         session.commit()
     engine.dispose()
