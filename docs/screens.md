@@ -76,7 +76,7 @@ Score                   Tier           Likelihood to bind    Insured            
 
 The current grouping (plan section 14, point 76) takes precedence over the earlier drawings. A triaged file opens with Overview, Findings, Triage, Coverages, Loss runs and Drafts for the broker when available. Surface Clearance after extraction, Endorsements in review and Outcomes when available. Keep every alert and the topic being read in view. Hover briefly over More topics to preview the list. Click, tap or press Enter to keep it open. Escape closes it. Unavailable lists the disabled topics.
 
-The overview starts with the Findings count when there is work to review at clearance, triage or review. “Check in the file” includes unconfirmed values used by rules, guide notes and checks that need information. “Missing information” covers missing values, years and documents. Show the first item in each group and disclose the rest. Link to existing broker requests where allowed. The number of new requests can differ from the number of gaps. The separate document review shows how many values were flagged.
+Below what comes next stands the Findings count when there is work to review at clearance or triage. In review “Still open” lists what remains after the next step. “Check in the file” includes unconfirmed values used by rules, guide notes and checks that need information. “Missing information” covers missing values, years and documents. Show the first item in each group and disclose the rest. Link to existing broker requests where allowed. The number of new requests can differ from the number of gaps. The separate document review shows how many values were flagged.
 
 Keep Score and Key figures together, followed by the remaining cards in balanced columns. Keep the three readings, suggested declines, playbook status, flags, broker counts and losses as reported visible. Open “Why this tier and score?” for the calculation and links to Triage. “Show limits and exposures” reveals the rest of the figures. If a limit or exposure is unknown or out of line, leave those figures open. Keep the rule wording, source passage, cell reference, version and assignment available with their respective details. Never reword a saved decision in place.
 
@@ -114,6 +114,94 @@ Who builds which topic: Overview frame, Insured, Coverages, Vehicles, Liability 
 
 Later: a business description written by a model; text for the broker drafted here, to copy (the workbench sends nothing). Decided on 18 November 2026 for the depth pass (section 12): the file becomes one long page, with the topics on the left leading to their place on it; several files open at once, as tabs; and new topics for exposure and for the named insureds. On 28 November 2026 the owner replaced the long page with one topic at a time, Overview first (section 12).
 
+### What comes next
+
+Square brackets mark what comes from the file. A link is **bold**. The link or button follows its text closely and wraps below when space runs out. When naming what is missing in a sentence, keep an abbreviation in capitals (SIC code, ZIP code) and start an ordinary name in lower case (industry type).
+
+**A. The Overview's first box while the file is triaged.** The first line that fits counts.
+
+| State | Heading | Sentence | Link or button |
+|---|---|---|---|
+| Nobody's, and this person may take it (`claim`) | Start here | "This file is assigned to nobody. Assign it to yourself, then decide in Triage." | Button "Assign to me" |
+| It waits on somebody else, not overdue | Next step | "This file waits on [the broker] until [Jan 6]." Without a date: "This file waits on [the broker]." | **Back to the work queue** |
+| Needs information, may send it on | Start here | "Information is missing: [industry type]. In Triage you can send the file on without it, or decline it." | **Go to Triage** |
+| Needs information, may not | Start here | "Information is missing before this file can be reviewed: [industry type]. Ask the broker for it." Muted: "When you have asked, record the wait under Findings. If you know the answer, enter it in Triage. A person who can send files on can do so without it." | **Review broker requests** |
+| The guide suggests declining the file | Start here | "The appetite guide suggests declining this submission. Decide in Triage." | **Go to Triage** |
+| Nobody's, and this person may decide | Start here | "This file is assigned to nobody. Decide on it in Triage, or assign it to an underwriter at the top of this page." | **Go to Triage** |
+| Everything else, one's own | Start here | "Decide in Triage whether to review this file." Muted: "This only opens a page. The open items can wait." | **Go to Triage** |
+
+| Who, otherwise | Heading | Sentence | Muted |
+|---|---|---|---|
+| Somebody else's file | Next step for [Priya Venkataraman] | The sentence of the state above, without its second half: "This file waits on the broker until Jan 6.", "Information is missing before this file can be reviewed: [industry type].", "The appetite guide suggests declining this submission.", "Decide in Triage whether to review this file." | The API's reason; for a person who may decide: "You can decide too, because you can assign files." |
+| Nobody's, may only assign | Next step | "Assign this file to an underwriter, at the top of this page." | none |
+| Nobody's, may do neither | Next step | "Somebody who can assign files gives this one to an underwriter." | The API's reason, if the role decides |
+| The role checks values and does not decide, and a value is to check | Start here | The finding's own words, for example "SIC code is unconfirmed", with **Check the value and its source** | "[Priya Venkataraman] decides on this file in Triage." |
+
+For a role that does not decide, on an assigned file: nothing muted. [industry type] is the name alone: "Information is missing: industry type." The reason in brackets stands only in Triage, in the part "What is missing". Before triage (received, extracted, cleared) there is no such box.
+
+**B. Triage, above and below the buttons**
+
+| State | Words |
+|---|---|
+| One's own, or nobody's and may decide | "Your decision: review this file, decline it or withdraw it." |
+| It waits on somebody else | Above that: "This file waits on [the broker] until [Jan 6]. You can decide now anyway." |
+| Somebody else's file, may decide | "Next step for [name]: decide on this file. You can decide too, because you can assign files." |
+| Somebody else's file, may not | The API's reason |
+| Nobody's | May take it: "Assign this file to yourself to decide on it." and "Assign to me". May only assign, or neither: the sentences of table A |
+| The role does not decide | "Next step for [name]: decide on this file." |
+| Needs information | "Ranking is on hold: [industry type] is missing." "Your decision: …" does not stand there then. Who may decide but not send on, further: "Ask the broker for it, or enter it below if you know it. A person who can send files on can do so without it." and **Review broker requests** |
+| Below the buttons, small | "Start risk review records your decision to continue. It starts document checks, a summary and endorsement recommendations where available. Open items stay open. Cannot be undone." Then "Decline and Withdraw ask for a reason first."; who may send on: "All three ask for a reason first."; who may only send on, as today: "Send on asks for a reason first." |
+| In the form "Send on to review…" | "Sending on starts document checks, a summary and endorsement recommendations where available. Cannot be undone." |
+| Declined or withdrawn | "Declined by [name] on [date and time]." and "Reason: [reason]", two lines, then "Show all". One's own file: **Back to the work queue** |
+
+The buttons are "Start risk review", "Send on to review…", "Decline…", "Withdraw…", in this order. "Re-score" stands 24 pixels apart from them.
+
+**C. The Overview's first box from the review on**
+
+"Continue review", from top to bottom:
+
+1. "Risk review started by [name] on [date and time]". Sent on: "Sent on to review by [name] on [date and time]" and "Reason: [reason]", without the words the server puts before a reason. No name known, or it cannot be read: "In review since [date and time]". When a colleague had started it before this person's click: "This review had already been started."
+2. The next step:
+
+| State | Heading | Sentence | Link |
+|---|---|---|---|
+| A value is to check | Start here | The finding's own words | **Check the value and its source** |
+| Nobody's file, and the person cannot simply go on | as in table A | "… Assign it to yourself, then go on with the review."; the others as in table A | "Assign to me" or none |
+| It waits on somebody else | Next step | as in table A | **Back to the work queue** |
+| The hand-off is held | On hold | "This file cannot be handed off yet. [The API's reason]." | **Clearance** |
+| Otherwise | Next step | "Look through the [9] recommended endorsements, then hand the file off." One: "Look through the recommended endorsement, then hand the file off." None: "No endorsement is recommended. Look at the list, then hand the file off." Not there yet: without the number | **Endorsements and hand-off** |
+
+   Somebody else's file: "Next step for [name]", the same sentence, no link; muted the API's reason, or "You can do this too, because you can assign files."
+3. "Still open (n)": what the findings list, without the value above; four, then "Show n more"; **Review broker requests** when something is missing. Or "Nothing else is open.", or "No open findings."
+4. "Waiting on [the broker]": "[loss runs] · Since [date] · Due [date] (overdue)" and **Manage wait**.
+5. "Guide suggestion": "The guide suggests declining [XS]." and **Review XS in Triage**.
+6. Muted, not while the hand-off is held: "Open items do not stop the hand-off."
+
+| Stage | First card |
+|---|---|
+| Ready for rating | "Handed off ready for rating by [name] on [date and time]." Who has the file or handed it off, further: "Next step", "This file is done for now. The next one is in your work queue.", **Back to the work queue**. Last line: "When you have the outcome, record it under **Outcomes**."; who may not record one: "The outcome is recorded under Outcomes." |
+| Bound, lost, withdrawn after the hand-off | "Recorded by [name] on [date and time]." and **Outcomes** |
+| Declined, withdrawn before it | "By [name] on [date and time]." and "Reason: [reason]" |
+| Blocked at clearance | "On [date and time]." and **Clearance** |
+
+**The hand-off:** above the note: "4 items are still open. You can hand off anyway.", "1 item is still open. You can hand off anyway.", or nothing. **The values page:** "Confirmed by you." or "Corrected by you.", then **Back to the review**, before the start **Back to the file**.
+
+**D. After a refusal or without an answer**
+
+| The file, read again | What the person sees |
+|---|---|
+| In the stage that was asked for, by this person | The normal result, no message |
+| In that stage, a start by somebody else | The normal result and "This review had already been started." |
+| Beyond that stage | The Overview, no message |
+| Declined or withdrawn meanwhile | "Review was not started. This file was declined meanwhile." (or "withdrawn"), and Triage's words for that stage |
+| Still where it was | "Review was not started. [The API's reason]". No answer: "Review was not started. The workbench did not answer." |
+| Still there, but changed | "Review was not started. This file has changed since you opened it. It has been reloaded: check it and try again." |
+| It cannot be read either | "Could not confirm that the review started. [Reason] You can try again: a review starts only once." |
+
+The others begin "Not sent on.", "Not declined.", "Not withdrawn.", "Not handed off."; when the file cannot be read either, "Could not confirm that the file was sent on.", "… declined.", "… withdrawn.", "… handed off.", then the reason and "You can try again." At the hand-off a changed file reads "Not handed off. This file has changed since you opened it. It has been reloaded: check it and try again." with the link **Activity**. The message stands at the button and nowhere else.
+
+**E. What cannot be read:** "Could not load the score.", "… findings.", "… the endorsements.", "… the values.", "Could not find out who did this.", "Could not check whether this file waits on somebody.", then the reason and the link-like button "Try again". The values page has **Back to the file** below it. The file itself: today's message and "Try again". When the score cannot be read, Triage has no decision buttons. When the endorsements cannot be read, that page has no hand-off button. When only the score or the wait cannot be read, the Overview's row stays.
+
 ## 4. Triage topic (m2c)
 
 ```
@@ -124,9 +212,9 @@ By line    {GL Considered} · {XS Undesirable} · {Prop Preferred}
 The guide suggests declining XS. See why, or drop the line ▸
 Prop has no expiring premium. It only affects the weight of the line. Enter it ▸
 
-Your decision: move this file on to review, decline it or withdraw it.
-[Move on to review]  [Decline…]  [Withdraw…]
-Moving on to review starts document checks, a summary and endorsement recommendations where available.
+Your decision: review this file, decline it or withdraw it.
+[Start risk review]  [Decline…]  [Withdraw…]
+Start risk review records your decision to continue. It starts document checks, a summary and endorsement recommendations where available.
 Open items stay open. Cannot be undone.
 Decline and Withdraw ask for a reason first.
 
@@ -138,9 +226,28 @@ Details    The explanation behind the summary. Open what you want to check.
 ▸ Versions and assignment
 ```
 
-Each result stands once in the box, with its explanation in one part below. When the box has room, the three headings line up, as do the three results. The note about document checks goes beside the score or below the row of results. In a narrower box the readings stack, each under its own heading, with the note under the score.
+Each result stands once in the box, with its explanation in one part below. When the box has room, the three headings line up, as do the three results. The note about document checks goes beside the score or below the row of results. In a box narrower than 400 pixels the readings stack, each under its own heading, with the note under the score.
 
-Someone who may send on a file but cannot decline it sees “Send on asks for a reason first.” When Re-score is the only button, no explanation follows it.
+#### Above and below the buttons
+
+The words asking for a decision apply while the file is triaged. Once the review starts, the box says “In review since [date and time]” and shows any current wait on somebody else. On an unassigned file in review, “Assign to me” appears in the header on Triage and in the first box on Overview when the person may take the file.
+
+| State | Words |
+|---|---|
+| One's own, or nobody's and may decide | "Your decision: review this file, decline it or withdraw it." |
+| It waits on somebody else | Above that: "This file waits on [the broker] until [Jan 6]. You can decide now anyway." |
+| Somebody else's file, may decide | "Next step for [name]: decide on this file. You can decide too, because you can assign files." |
+| Somebody else's file, may not | The API's reason |
+| Nobody's | May take it: "Assign this file to yourself to decide on it." and "Assign to me". May only assign, or neither: the sentences of table A |
+| The role does not decide | "Next step for [name]: decide on this file." |
+| Needs information | "Ranking is on hold: [industry type] is missing." "Your decision: …" does not stand there then. Who may decide but not send on, further: "Ask the broker for it, or enter it below if you know it. A person who can send files on can do so without it." and **Review broker requests** |
+| Below the buttons, small | "Start risk review records your decision to continue. It starts document checks, a summary and endorsement recommendations where available. Open items stay open. Cannot be undone." Then "Decline and Withdraw ask for a reason first."; who may send on: "All three ask for a reason first."; who may only send on, as today: "Send on asks for a reason first." |
+| In the form "Send on to review…" | "Sending on starts document checks, a summary and endorsement recommendations where available. Cannot be undone." |
+| Declined or withdrawn | "Declined by [name] on [date and time]." and "Reason: [reason]", two lines, then "Show all". One's own file: **Back to the work queue** |
+
+The buttons are "Start risk review", "Send on to review…", "Decline…", "Withdraw…", in this order. "Re-score" stands 24 pixels apart from them.
+
+When Re-score is the only button, no explanation follows it.
 
 When several lines lack a premium, the box says “GL, CA and WC have no expiring premium. It only affects the weight of the lines. Enter: GL · CA · WC”. Each line after “Enter:” is a link named for the field, such as “Enter the expiring premium for GL”. A person who cannot enter it sees just the two sentences.
 
