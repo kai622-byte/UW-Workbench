@@ -25,17 +25,30 @@ CONTRACT = "api/tests/test_web_contract.py::test_w"
 NAMES = ["a.py::test_1", "a.py::test_2", "b.py::test_3"]
 
 
+SATURDAY, YEAR_END = LAST["DAYS"]
+
+
 def _whole() -> dict[str, dict[str, Any]]:
-    """The ordinary run in one part, and the closer look in two."""
+    """Each kind of run in two parts."""
+    kinds = {"tests": "tests", "day-0": SATURDAY, "day-1": YEAR_END, "closer-look": "closer-look"}
     return {
-        "tests-0": {"part": [1, 1], "knew": [[*NAMES, CONTRACT]], "ran": [*NAMES, CONTRACT]},
-        "closer-look-0": {"part": [1, 2], "knew": [NAMES], "ran": NAMES[:2]},
-        "closer-look-1": {"part": [2, 2], "knew": [NAMES], "ran": NAMES[2:]},
+        f"{file}-{n}": {"kind": kind, "part": [n + 1, 2], "knew": [names], "ran": names[n::2]}
+        for file, kind in kinds.items()
+        for names in [NAMES if kind == "closer-look" else [*NAMES, CONTRACT]]
+        for n in (0, 1)
     }
 
 
+def _last(found: dict[str, dict[str, Any]], event: str = "pull_request") -> str:
+    return ". ".join(LAST["tests"](list(found.values()), event))
+
+
 def test_parts_of_one_whole_are_green() -> None:
-    assert LAST["tests"](_whole()) == []
+    found = _whole()
+    assert _last(found) == ""
+    after = {name: part for name, part in found.items() if part["kind"] not in LAST["DAYS"]}
+    assert _last(after, "push") == ""
+    assert _last(after) == ". ".join(f"{d}: of its parts only [] left word" for d in LAST["DAYS"])
 
 
 @pytest.mark.parametrize(
@@ -43,13 +56,14 @@ def test_parts_of_one_whole_are_green() -> None:
     [
         *[(p, None, "left word") for p in _whole()],
         ("closer-look-1", {"part": [1, 2]}, "left word"),
+        # The day of one job given to the other, and a closer look that sent nothing again.
+        ("day-1-1", {"kind": SATURDAY}, "2026-12-31T20:30: of its parts only [[1, 2]] left word"),
+        ("closer-look-1", {"kind": "tests"}, "closer-look: of its parts only [[1, 2]] left word"),
         # A file that no part runs, one that two parts run, and a test lost in a part that is green.
-        ("closer-look-1", {"ran": []}, "1 tests ran in no part or twice, as b.py::test_3"),
-        ("closer-look-1", {"ran": NAMES[1:]}, "1 tests ran in no part or twice, as a.py::test_2"),
-        ("closer-look-0", {"ran": NAMES[:1]}, "1 tests ran in no part or twice, as a.py::test_2"),
-        ("closer-look-1", {"knew": [NAMES[:2]]}, "did not know of the same tests"),
-        ("tests-0", {"knew": [[*NAMES, "c.py::t"]], "ran": [*NAMES, "c.py::t"]}, "ordinary run"),
-        ("tests-0", {"knew": [[]], "ran": []}, "ordinary run"),
+        ("closer-look-1", {"ran": []}, "1 tests ran in no part or twice, as a.py::test_2"),
+        ("tests-1", {"ran": NAMES[:2]}, "2 tests ran in no part or twice, as a.py::test_1"),
+        ("day-0-0", {"ran": NAMES[:1]}, "1 tests ran in no part or twice, as b.py::test_3"),
+        ("day-1-1", {"knew": [NAMES[:2]]}, "did not know of the same tests"),
     ],
 )
 def test_a_part_that_is_missing_or_ran_less_is_red(
@@ -60,7 +74,27 @@ def test_a_part_that_is_missing_or_ran_less_is_red(
         del found[part]
     else:
         found[part] |= change
-    assert why in ". ".join(LAST["tests"](found))
+    assert why in _last(found)
+
+
+@pytest.mark.parametrize("names", [[], [*NAMES, "c.py::t"]])
+def test_every_kind_has_the_tests_of_the_ordinary_run(names: list[str]) -> None:
+    found = _whole()
+    for n in (0, 1):
+        found[f"tests-{n}"] |= {"knew": [names], "ran": names[n::2]}
+    assert "it did not have the tests of the ordinary run" in _last(found)
+
+
+@pytest.mark.parametrize("text", ["", '{"kind": "tests", "part": [1, 2], "kn', "{}"])
+def test_a_part_that_wrote_half_is_red(text: str, tmp_path: Path) -> None:
+    (tmp_path / "tests-0.json").write_text(text)
+    done = subprocess.run(
+        [sys.executable, "-I", str(ROOT / "scripts/ci/all_parts.py"), str(tmp_path)],
+        env={"RESULTS": '{"api": {"result": "success"}}', "GITHUB_EVENT_NAME": "push"},
+        capture_output=True,
+        text=True,
+    )
+    assert done.returncode == 1 and "ended well" not in done.stdout, done.stdout
 
 
 @pytest.mark.parametrize("ended", ["failure", "cancelled", "skipped", ""])
@@ -218,17 +252,16 @@ def test_a_file_skipped_as_a_whole_is_red(workers: str, tmp_path: Path) -> None:
     skipped = tmp_path / "test_gone.py"
 
     def last_job() -> list[str]:
-        parts_of = {"tests-0": "1/1", "closer-look-0": "1/2", "closer-look-1": "2/2"}
         said: list[str] = LAST["tests"](
-            {n: _part(tmp_path, p, workers) for n, p in parts_of.items()}
+            [_part(tmp_path, part, workers) for part in ("1/2", "2/2")], "push"
         )
-        return said
+        return [why for why in said if why.startswith("tests:")]
 
     # What another part runs was not skipped.
     assert last_job() == []
     skipped.write_text("import pytest\npytest.importorskip('no_such_module')\n")
     said = last_job()
-    assert len(said) == 2 and all(why.endswith("as test_gone.py") for why in said), said
+    assert len(said) == 1 and said[0].endswith("as test_gone.py"), said
 
 
 PAGE = """from sqlalchemy import Column, Integer, MetaData, Table, create_engine, select

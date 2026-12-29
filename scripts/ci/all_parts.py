@@ -13,8 +13,10 @@ import sys
 from collections import Counter
 from pathlib import Path
 
+# Before a merge alone, as of these moments (api/tests/another_day.py).
+DAYS = ("2026-12-19T20:30", "2026-12-31T20:30")
 # What is divided, and the one file that a kind leaves out (.github/workflows/ci.yml says why).
-KINDS = {"tests": "", "closer-look": "api/tests/test_web_contract.py"}
+KINDS = {"tests": "", "closer-look": "api/tests/test_web_contract.py", **dict.fromkeys(DAYS, "")}
 
 
 def jobs(results: dict, event: str) -> list[str]:
@@ -28,10 +30,12 @@ def jobs(results: dict, event: str) -> list[str]:
     return said
 
 
-def tests(found: dict[str, dict]) -> list[str]:
+def tests(found: list[dict], event: str) -> list[str]:
     said, whole = [], set()
     for kind, without in KINDS.items():
-        parts = [part for name, part in sorted(found.items()) if name.startswith(kind)]
+        if kind in DAYS and event == "push":
+            continue
+        parts = [part for part in found if part["kind"] == kind]
         numbers = sorted(part["part"] for part in parts)
         if not parts or numbers != [[n, len(parts)] for n in range(1, numbers[0][1] + 1)]:
             said.append(f"{kind}: of its parts only {numbers} left word")
@@ -52,9 +56,9 @@ def tests(found: dict[str, dict]) -> list[str]:
 
 
 def main() -> None:
-    found = {f.stem: json.loads(f.read_text()) for f in Path(sys.argv[1]).glob("*.json")}
-    said = jobs(json.loads(os.environ["RESULTS"]), os.environ["GITHUB_EVENT_NAME"])
-    if said := said + tests(found):
+    found = [json.loads(f.read_text()) for f in sorted(Path(sys.argv[1]).glob("*.json"))]
+    event = os.environ["GITHUB_EVENT_NAME"]
+    if said := jobs(json.loads(os.environ["RESULTS"]), event) + tests(found, event):
         sys.exit("Not green: " + ". ".join(said) + ".")
     print("Every job ran and ended well.")
 
