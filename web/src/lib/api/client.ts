@@ -15,9 +15,15 @@ export class ApiError extends Error {
     message: string,
     /** The API's code for a refusal it names, such as `file_changed`. */
     readonly code: string | null = null,
+    readonly hasDetail = true,
   ) {
     super(message);
   }
+}
+
+export function failureWords(error: unknown) {
+  if (!(error instanceof ApiError && error.hasDetail && error.message)) return "The workbench did not answer.";
+  return /[.!?]$/.test(error.message) ? error.message : error.message + ".";
 }
 
 export const installed = import.meta.env.MODE === "databricks"
@@ -103,7 +109,8 @@ interface OpenFileState {
 
 let opened: OpenFileState | null = null;
 let openings = 0;
-const changedListeners = new Set<(submissionId: string) => void>();
+type Refusal = (submissionId: string, decision?: boolean) => void;
+const changedListeners = new Set<Refusal>();
 type RefreshFile = (submissionId: string) => Promise<void> | void;
 const touchedListeners = new Set<RefreshFile>();
 
@@ -130,7 +137,7 @@ export const openFile = {
     return opened ? { id: opened.id, version: opened.version } : null;
   },
   /** Called when the API refused a change because the open file had changed. */
-  onChanged(listener: (submissionId: string) => void): () => void {
+  onChanged(listener: Refusal): () => void {
     changedListeners.add(listener);
     return () => changedListeners.delete(listener);
   },
@@ -159,7 +166,7 @@ function noteVersion(body: unknown): boolean {
   return false;
 }
 
-export async function request<T>(path: string, init: RequestInit = {}): Promise<T> {
+export async function request<T>(path: string, init: RequestInit = {}, decision = false): Promise<T> {
   const headers = new Headers(init.headers);
   if (session.token) headers.set(SESSION_HEADER, session.token);
   if (typeof init.body === "string")
@@ -172,7 +179,7 @@ export async function request<T>(path: string, init: RequestInit = {}): Promise<
     headers.set(VERSION_HEADER, String(file.version));
   }
   const issued = session.token;
-  const response = await send(path, { ...init, headers });
+  const response = await send(path, { ...init, headers }, decision);
   // 204 No Content (a deletion) has no body to read.
   const body = response.status === 204 ? undefined : ((await response.json()) as T);
   checkSession(issued);
@@ -190,7 +197,7 @@ function checkSession(issued: string | null) {
 }
 
 /** Sends a request and returns the response, or throws what the API said went wrong. */
-async function send(path: string, init: RequestInit): Promise<Response> {
+async function send(path: string, init: RequestInit, decision = false): Promise<Response> {
   const issued = session.token;
   checkSession(issued);
   const response = await fetch(`/api${path}`, { ...init, cache: "no-store" });
@@ -201,7 +208,7 @@ async function send(path: string, init: RequestInit): Promise<Response> {
     ) && ["/approvals", "/cuo/skills"].includes(window.location.pathname)) {
       session.leave();
     }
-    let message = response.statusText;
+    let message: string | undefined;
     let code: string | null = null;
     let submissionId: unknown;
     try {
@@ -219,9 +226,12 @@ async function send(path: string, init: RequestInit): Promise<Response> {
       onUnauthorised?.();
     }
     if (response.status === 409 && code === FILE_CHANGED && typeof submissionId === "string") {
-      for (const listener of changedListeners) listener(submissionId);
+      for (const listener of changedListeners) {
+        if (decision) listener(submissionId, true);
+        else listener(submissionId);
+      }
     }
-    throw new ApiError(response.status, message, code);
+    throw new ApiError(response.status, message ?? response.statusText, code, !!message);
   }
   return response;
 }
@@ -256,6 +266,15 @@ export function post<T>(path: string, body?: unknown, version?: number): Promise
     headers: version === undefined ? undefined : { [VERSION_HEADER]: String(version) },
     body: body === undefined ? undefined : JSON.stringify(body),
   });
+}
+
+/** A decision reports its own refusal and uses the version the person saw at the click. */
+export function decide<T>(path: string, body: object, version?: number) {
+  return request<T>(path, {
+    method: "POST",
+    headers: version === undefined ? undefined : { [VERSION_HEADER]: String(version) },
+    body: JSON.stringify(body),
+  }, true);
 }
 
 export function queryString(params: object): string {

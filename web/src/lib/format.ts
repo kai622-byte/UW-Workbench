@@ -212,3 +212,9 @@ export function formatBytes(bytes: number): string {
     ? `${Math.max(1, Math.round(bytes / 1024))} KB`
     : `${(bytes / 1024 / 1024).toFixed(1)} MB`;
 }
+
+export const firstLower = (text: string) => text.charAt(0).toLowerCase() + text.slice(1);
+
+export function formatDay(date: string) {
+  return new Date(date).toLocaleDateString("en-US", { month: "short", day: "numeric", timeZone: "UTC" });
+}

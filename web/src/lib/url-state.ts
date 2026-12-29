@@ -19,10 +19,10 @@ export function topicSearch(topic: string, state: Record<string, string> = {}): 
 /** Keep the open files and each topic's state when linking within a submission. */
 export function useTopicLink(topic: string) {
   const { search, key } = useLocation();
-  return (place: string) => {
+  return (place?: string) => {
     const next = new URLSearchParams(search);
     next.set("topic", topic);
-    return { to: `?${next}#${place}`, state: { topicLink: key } };
+    return { to: `?${next}${place ? "#" + place : ""}`, state: { topicLink: key } };
   };
 }
 

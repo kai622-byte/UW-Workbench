@@ -6,10 +6,19 @@ import { Link } from "react-router";
 
 import type { SubmissionDetail } from "@/lib/api";
 
+export interface Decided {
+  at: number;
+  started: boolean;
+  already: boolean;
+}
+
 /** What each panel on the submission page is given. */
 export interface PanelProps {
   submission: SubmissionDetail;
   openedWithFigures?: boolean;
+  onDecided?: (decision: Omit<Decided, "at">) => void;
+  decided?: Decided | null;
+  claim?: ReactNode;
   /** Whether the API allows the signed-in person this action now. */
   can: (action: string) => boolean;
   /** Call after an action, with the updated submission if it answered with one. */

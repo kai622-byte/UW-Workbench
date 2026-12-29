@@ -1,6 +1,7 @@
 import type { ReactNode } from "react";
 
 import { Notice, Working } from "@/components/ui/marks";
+import { failureWords } from "@/lib/api";
 import { cn } from "@/lib/utils";
 
 /** A value that was not given: "unknown" in the faint shade, never blank and never zero. */
@@ -17,11 +18,15 @@ export function Loading({ what, className }: { what: string; className?: string 
   );
 }
 
-/** "Could not load the findings: …" when a query a panel needs failed. */
-export function Failed({ what, error }: { what: string; error: Error }) {
+export function Failed({ what, error, retry }: { what?: string; error: Error; retry?: () => void }) {
   return (
     <Notice kind="failed" role="alert">
-      Could not load {what}: {error.message}
+      {retry ? (
+        <>
+          {what && `Could not load ${what}. `}{failureWords(error)}{" "}
+          <button type="button" className="link" onClick={retry}>Try again</button>
+        </>
+      ) : `Could not load ${what}: ${error.message}`}
     </Notice>
   );
 }
