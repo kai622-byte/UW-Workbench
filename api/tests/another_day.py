@@ -92,6 +92,14 @@ def pytest_collection_modifyitems(items: list[pytest.Item]) -> None:
             item.add_marker(pytest.mark.xfail(strict=True, raises=NO_BRIEF, reason=WHY))
 
 
+def pytest_sessionstart() -> None:
+    """A test that fails as it is known to may never get to its places. So on its day none is
+    said to be gone, in the parts of the run that do not have the test either."""
+    import closer_look
+
+    closer_look.LEFT_OUT.extend([1] * len(known()))
+
+
 def pytest_deselected(items: list[pytest.Item]) -> None:
     LEFT_OUT.update(item.nodeid for item in items)
 
@@ -119,7 +127,8 @@ def pytest_testnodedown(node: Any) -> None:
 
 def does_not_count(session: pytest.Session) -> Iterable[str]:
     """Why this run says nothing about its day."""
-    import closer_look  # not above: conftest.py registers it, and it is loaded as a plugin first
+    import closer_look  # not above: conftest.py registers them, so they are plugins first
+    import parts
 
     if NAMED not in DAYS:
         yield f"no day is known for '{NAMED}': {', '.join(DAYS)}"
@@ -136,7 +145,8 @@ def does_not_count(session: pytest.Session) -> Iterable[str]:
         yield closer_look.MISSED[0]
     elif len(closer_look.ENDED) < session.testscollected or not session.testscollected:
         yield "it ended early or ran no test"
-    if gone := sorted(known() - FAILED_AS_KNOWN):
+    others = {test for names in parts.KNEW for test in names} - set(closer_look.ENDED)
+    if gone := sorted(known() - FAILED_AS_KNOWN - others):
         yield f"known to fail here, and did not, or not as known: {', '.join(gone)}"
     if LEFT_OUT:
         yield f"{len(LEFT_OUT)} left out, for example {min(LEFT_OUT)}"

@@ -2,8 +2,10 @@
 
 from __future__ import annotations
 
+import json
 import os
 import re
+import runpy
 import shutil
 import subprocess
 import sys
@@ -16,6 +18,7 @@ from sqlalchemy import NullPool, create_engine, make_url, text
 
 SATURDAY, LAST = "2026-12-19T20:30", "2026-12-31T20:30"
 ROOT = Path(__file__).parents[2]
+LAST_JOB = runpy.run_path(str(ROOT / "scripts/ci/all_parts.py"))
 
 
 def _at(moment: str) -> datetime:
@@ -197,22 +200,28 @@ def test_a_process_without_a_database_says_where_it_stood_too(tmp_path: Path) ->
     assert ended == 1 and "when a process ended, the program stood on Wednesday" in said, said
 
 
+PLUGINS = ("-p", "another_day", "-p", "closer_look", "-p", "parts")
+
+
 def _small(
     folder: Path, moment: str, files: dict[str, str], options: list[str], **off: str
 ) -> tuple[int, str]:
     tests = Path(__file__).parent
-    for name in ("closer_look", "another_day.py"):
+    for name in ("closer_look", "another_day.py", "parts.py"):
         (shutil.copytree if (tests / name).is_dir() else shutil.copy)(tests / name, folder / name)
-    (folder / "closer_look" / "old_places.txt").write_text("")
+    # A place that no test here reaches: on the Saturday none is called gone, in no part either.
+    listed = f"look {'0' * 16}\n" if moment == SATURDAY else ""
+    (folder / "closer_look" / "old_places.txt").write_text(listed)
+    (folder / "closer_look" / "in_every_part.txt").write_text("")
     (folder / "pytest.ini").write_text("[pytest]\ntestpaths = api/tests\n")
     (folder / "api" / "tests").mkdir(parents=True)
     files = {"conftest": CONFTEST, "test_known": FAILS, "test_right": RIGHT, **files}
     for name, body in files.items():
         (folder / "api" / "tests" / f"{name}.py").write_text(body)
-    ours = ("PYTEST", "TESTS_", "SEND_AGAIN", "CLOSER_LOOK", "GITHUB_ACTIONS", "OFF_")
+    ours = ("PYTEST", "TESTS_", "PART", "SEND_AGAIN", "CLOSER_LOOK", "GITHUB_ACTIONS", "OFF_")
     clean = {k: v for k, v in os.environ.items() if not k.startswith(ours)}
     done = subprocess.run(
-        [sys.executable, "-m", "pytest", "-p", "another_day", "-p", "closer_look", *options],
+        [sys.executable, "-m", "pytest", *PLUGINS, *options],
         cwd=folder,
         env={**clean, **off, "PYTHONPATH": str(folder), "TESTS_STAND_ON": moment},
         capture_output=True,
@@ -222,10 +231,52 @@ def _small(
     return done.returncode, done.stdout + done.stderr
 
 
+@pytest.mark.parametrize(
+    ("part", "known", "code", "why"),
+    [
+        # One known case in each of two parts, and none in the third.
+        ("1/3", FAILS, 0, "Known to fail, and failed: 1."),
+        ("2/3", FAILS, 0, "Known to fail, and failed: 1."),
+        ("3/3", FAILS, 0, "Known to fail, and failed: 0."),
+        # One that passes is red in its own part, and one that is gone in each.
+        ("2/3", FAILS.replace("in str({})", "in str({}) or copied"), 1, "XPASS(strict)"),
+        ("1/3", FAILS.replace("test_known", "test_new"), 1, "as known: api"),
+        ("3/3", FAILS.replace("test_known", "test_new"), 1, "as known: api"),
+    ],
+)
+def test_a_part_of_a_day_counts_with_the_known_failures_it_has(
+    tmp_path: Path, part: str, known: str, code: int, why: str
+) -> None:
+    record = tmp_path / "said.json"
+    settings = {"PART": part, "PART_RECORD": str(record)}
+    # Each process looks at the clocks once it has a database, and here every test asks for it.
+    files = {"test_known": known.replace("(copied):", "(copied, engine):")}
+    files["test_right"] = RIGHT.replace("()", "(engine)")
+    ended, said = _small(tmp_path, SATURDAY, files, ["-n", "2"], **settings)
+    assert ended == code and why in said, said
+    written = json.loads(record.read_text())
+    assert written["kind"] == SATURDAY and "left out" not in said, said
+    assert "are gone" not in said, said
+    if not code:  # what failed as known counts as run
+        assert sorted(written["ran"]) == written["knew"][0][int(part[0]) - 1 :: 3]
+        # Without workers and without a record the part still knows which tests are another's.
+        (bare := tmp_path / "bare").mkdir()
+        ended, said = _small(bare, SATURDAY, files, [], PART=part)
+        assert ended == 0 and why in said, said
+
+
 def test_the_workflow_runs_every_day_there_is() -> None:
     workflow = (ROOT / ".github/workflows/ci.yml").read_text()
     (job,) = re.findall(r"^  another-day:\n(?:(?:    .*)?\n)+", workflow, re.MULTILINE)
+    days = re.findall(r'^          - day: (.+)\n            moment: "(.+)"$', job, re.MULTILINE)
+    assert [moment for _, moment in days] == list(DAYS) == list(LAST_JOB["DAYS"])
+    # No moment stands anywhere else in the job.
     assert re.findall(r'^ +moment: "(.+)"$', job, re.MULTILINE) == list(DAYS)
+    # Every day in every part: GitHub multiplies the two lines, and adds its moment to each day.
+    assert re.findall(r"^        (\w+): \[(.+)\]$", job, re.MULTILINE) == [
+        ("day", ", ".join(day for day, _ in days)),
+        ("part", "1/3, 2/3, 3/3"),
+    ]
     assert "\n      - run: bash scripts/ci/another-day.sh ${{ matrix.moment }}\n" in job
     # What could leave a day out, or make a red run green.
     loose = re.findall(r"^[ -]+((?:if|exclude|continue-on-error):.*)$", job, re.MULTILINE)

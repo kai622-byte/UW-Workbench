@@ -9,6 +9,7 @@ template when done.
 
 from __future__ import annotations
 
+import gc
 import os
 import shutil
 import sys
@@ -269,7 +270,10 @@ def _build_seeded_template(config: pytest.Config, dataset: Dataset) -> None:
     command.downgrade(alembic, "base")
     command.upgrade(alembic, "head")
     engine = get_engine()
-    with Session(engine) as session:
+    # Without workers the first test that needs the database builds this. What the seed reaches
+    # is no test's all the same (closer_look/found.py).
+    with Session(engine) as session, pytest.MonkeyPatch.context() as environment:
+        environment.delenv("PYTEST_CURRENT_TEST", raising=False)
         seed(session, dataset)
         session.commit()
     engine.dispose()
@@ -291,6 +295,11 @@ def pytest_configure(config: pytest.Config) -> None:
     # stands, the office's day and UTC's differ in a test run as they do there.
     started = float(os.environ.setdefault("TESTS_STARTED", str(time.time())))
     moment = _stands_on(started).astimezone(UTC) + timedelta(seconds=time.time() - started)
+    # What is loaded by now stays, and what the tests make is looked through for cycles less often.
+    # In the processes of the tests alone: the app keeps Python's own setting.
+    gc.collect()
+    gc.freeze()
+    gc.set_threshold(100_000, 50, 1000)
     time_machine.travel(moment, tick=True).start()
     # The closer look (closer_look/__init__.py) watches what every test asks for.
     sys.path.insert(0, str(Path(__file__).parent))

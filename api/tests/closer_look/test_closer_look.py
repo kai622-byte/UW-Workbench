@@ -435,7 +435,7 @@ class Small:
         (self.folder / "tests" / f"{name}.py").write_text("\n".join(tests))
 
     def run(self, *options: str, **settings: str) -> tuple[int, str]:
-        ours = ("PYTEST", "TESTS_", "SEND_AGAIN", "CLOSER_LOOK", "GITHUB_ACTIONS")
+        ours = ("PYTEST", "TESTS_", "PART", "SEND_AGAIN", "CLOSER_LOOK", "GITHUB_ACTIONS")
         clean = {k: v for k, v in os.environ.items() if not k.startswith(ours)}
         done = subprocess.run(
             [sys.executable, "-m", "pytest", "-p", "closer_look", *options],
@@ -584,9 +584,11 @@ class Branch:
         self.git("switch", "-q", "-c", "change")
 
     def git(self, *words: str) -> str:
-        named = ("-c", "user.name=a", "-c", "user.email=a@a.example", "-c", "commit.gpgsign=false")
+        # By itself git packs what a test looks for as a file, for one commit in 256.
+        named = "user.name=a", "user.email=a@a.example", "commit.gpgsign=false"
+        settings = [word for name in (*named, "maintenance.auto=false") for word in ("-c", name)]
         return subprocess.run(
-            ["git", *named, *words], cwd=self.folder, check=True, capture_output=True, text=True
+            ["git", *settings, *words], cwd=self.folder, check=True, capture_output=True, text=True
         ).stdout.strip()
 
     def commit(self) -> None:
