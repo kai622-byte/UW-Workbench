@@ -239,7 +239,7 @@ def _small(
         ("2/3", FAILS, 0, "Known to fail, and failed: 1."),
         ("3/3", FAILS, 0, "Known to fail, and failed: 0."),
         # One that passes is red in its own part, and one that is gone in each.
-        ("2/3", FAILS.replace("{}", "'' if not copied else str(copied)"), 1, "1 failed"),
+        ("2/3", FAILS.replace("in str({})", "in str({}) or copied"), 1, "XPASS(strict)"),
         ("1/3", FAILS.replace("test_known", "test_new"), 1, "as known: api"),
         ("3/3", FAILS.replace("test_known", "test_new"), 1, "as known: api"),
     ],
@@ -250,7 +250,7 @@ def test_a_part_of_a_day_counts_with_the_known_failures_it_has(
     record = tmp_path / "said.json"
     settings = {"PART": part, "PART_RECORD": str(record)}
     # Each process looks at the clocks once it has a database, and here every test asks for it.
-    files = {"test_known": known.replace("(copied)", "(copied, engine)")}
+    files = {"test_known": known.replace("(copied):", "(copied, engine):")}
     files["test_right"] = RIGHT.replace("()", "(engine)")
     ended, said = _small(tmp_path, SATURDAY, files, ["-n", "2"], **settings)
     assert ended == code and why in said, said
@@ -270,6 +270,8 @@ def test_the_workflow_runs_every_day_there_is() -> None:
     (job,) = re.findall(r"^  another-day:\n(?:(?:    .*)?\n)+", workflow, re.MULTILINE)
     days = re.findall(r'^          - day: (.+)\n            moment: "(.+)"$', job, re.MULTILINE)
     assert [moment for _, moment in days] == list(DAYS) == list(LAST_JOB["DAYS"])
+    # No moment stands anywhere else in the job.
+    assert re.findall(r'^ +moment: "(.+)"$', job, re.MULTILINE) == list(DAYS)
     # Every day in every part: GitHub multiplies the two lines, and adds its moment to each day.
     assert re.findall(r"^        (\w+): \[(.+)\]$", job, re.MULTILINE) == [
         ("day", ", ".join(day for day, _ in days)),

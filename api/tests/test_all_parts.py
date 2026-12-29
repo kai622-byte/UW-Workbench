@@ -64,6 +64,13 @@ def test_parts_of_one_whole_are_green() -> None:
         ("tests-1", {"ran": NAMES[:2]}, "2 tests ran in no part or twice, as a.py::test_1"),
         ("day-0-0", {"ran": NAMES[:1]}, "1 tests ran in no part or twice, as b.py::test_3"),
         ("day-1-1", {"knew": [NAMES[:2]]}, "did not know of the same tests"),
+        # One that ran twice while none is missing.
+        (
+            "closer-look-1",
+            {"ran": NAMES[:2]},
+            "closer-look: 1 tests ran in no part or twice, as a.py::test_1",
+        ),
+        ("closer-look-1", {"knew": [NAMES[:2]]}, "closer-look: the parts did not know of the same"),
     ],
 )
 def test_a_part_that_is_missing_or_ran_less_is_red(
@@ -77,23 +84,47 @@ def test_a_part_that_is_missing_or_ran_less_is_red(
     assert why in _last(found)
 
 
-@pytest.mark.parametrize("names", [[], [*NAMES, "c.py::t"]])
-def test_every_kind_has_the_tests_of_the_ordinary_run(names: list[str]) -> None:
-    found = _whole()
-    for n in (0, 1):
-        found[f"tests-{n}"] |= {"knew": [names], "ran": names[n::2]}
-    assert "it did not have the tests of the ordinary run" in _last(found)
+@pytest.mark.parametrize(
+    ("kind", "names", "event", "named"),
+    [
+        # One kind at a time has other tests than it should, and the last job names it.
+        ("closer-look", NAMES[:2], "push", ["closer-look"]),
+        (SATURDAY, [*NAMES[:2], CONTRACT], "pull_request", [SATURDAY]),
+        # Only the closer look may be without the web contract file.
+        (YEAR_END, NAMES, "pull_request", [YEAR_END]),
+        # The ordinary run is what the others are held against.
+        ("tests", [*NAMES, CONTRACT, "c.py::t"], "push", ["closer-look"]),
+        ("tests", [], "push", ["tests"]),
+    ],
+)
+def test_every_kind_has_the_tests_of_the_ordinary_run(
+    kind: str, names: list[str], event: str, named: list[str]
+) -> None:
+    found = [p for p in _whole().values() if event != "push" or p["kind"] not in LAST["DAYS"]]
+    for part in found:
+        if part["kind"] == kind:
+            part |= {"knew": [names], "ran": names[part["part"][0] - 1 :: 2]}
+    said = [f"{k}: it did not have the tests of the ordinary run" for k in named]
+    assert LAST["tests"](found, event) == said
 
 
 @pytest.mark.parametrize("text", ["", '{"kind": "tests", "part": [1, 2], "kn', "{}"])
 def test_a_part_that_wrote_half_is_red(text: str, tmp_path: Path) -> None:
-    (tmp_path / "tests-0.json").write_text(text)
-    done = subprocess.run(
-        [sys.executable, "-I", str(ROOT / "scripts/ci/all_parts.py"), str(tmp_path)],
-        env={"RESULTS": '{"api": {"result": "success"}}', "GITHUB_EVENT_NAME": "push"},
-        capture_output=True,
-        text=True,
-    )
+    def last_job() -> subprocess.CompletedProcess[str]:
+        return subprocess.run(
+            [sys.executable, "-I", str(ROOT / "scripts/ci/all_parts.py"), str(tmp_path)],
+            env={"RESULTS": '{"api": {"result": "success"}}', "GITHUB_EVENT_NAME": "push"},
+            capture_output=True,
+            text=True,
+        )
+
+    for name, part in _whole().items():
+        if part["kind"] not in LAST["DAYS"]:
+            (tmp_path / f"{name}.json").write_text(json.dumps(part))
+    done = last_job()
+    assert done.returncode == 0 and "ended well" in done.stdout, done.stdout + done.stderr
+    (tmp_path / "half.json").write_text(text)
+    done = last_job()
     assert done.returncode == 1 and "ended well" not in done.stdout, done.stdout
 
 
@@ -214,13 +245,16 @@ def test_a_part_that_there_is_not_is_refused(part: str, monkeypatch: pytest.Monk
 OURS = ("PYTEST", "TESTS_", "PART", "SEND_AGAIN", "CLOSER_LOOK", "GITHUB_ACTIONS")
 
 
-def _part(folder: Path, part: str, workers: str) -> dict[str, Any]:
-    """What a part of the tests in `folder` wrote down."""
+def _part(folder: Path, part: str, workers: str, again: bool = False) -> dict[str, Any]:
+    """What a part of the tests in `folder` wrote down; `again`: a part of the closer look."""
     env = {k: v for k, v in os.environ.items() if not k.startswith(OURS)}
     env |= {"PYTHONPATH": str(Path(__file__).parent), "PART": part, "PART_RECORD": "said.json"}
+    env |= {"SEND_AGAIN": "1"} if again else {}
     cmd = [sys.executable, "-m", "pytest", "-p", "closer_look", "-p", "parts", "-n", workers, "-q"]
     done = subprocess.run(cmd, cwd=folder, env=env, capture_output=True, text=True)
-    assert done.returncode == 0, done.stdout + done.stderr
+    # These tests make no request, and a run that sends again is red for that.
+    assert done.returncode == int(again), done.stdout + done.stderr
+    assert not again or "hardly a request was sent again" in done.stdout, done.stdout
     said: dict[str, Any] = json.loads((folder / "said.json").read_text())
     return said
 
@@ -251,17 +285,21 @@ def test_a_file_skipped_as_a_whole_is_red(workers: str, tmp_path: Path) -> None:
         (tmp_path / name).write_text("def test_runs(): pass\n")
     skipped = tmp_path / "test_gone.py"
 
-    def last_job() -> list[str]:
-        said: list[str] = LAST["tests"](
-            [_part(tmp_path, part, workers) for part in ("1/2", "2/2")], "push"
-        )
-        return [why for why in said if why.startswith("tests:")]
+    def last_job() -> list[list[str]]:
+        """What the last job says with the ordinary run undivided, and in two parts."""
+        look = [_part(tmp_path, part, workers, again=True) for part in ("1/2", "2/2")]
+        return [
+            LAST["tests"]([_part(tmp_path, part, workers) for part in ordinary] + look, "push")
+            for ordinary in (["1/1"], ["1/2", "2/2"])
+        ]
 
     # What another part runs was not skipped.
-    assert last_job() == []
+    assert last_job() == [[], []]
     skipped.write_text("import pytest\npytest.importorskip('no_such_module')\n")
     said = last_job()
-    assert len(said) == 1 and said[0].endswith("as test_gone.py"), said
+    for why in said:
+        assert [line.split(":")[0] for line in why] == ["tests", "closer-look"], said
+        assert all(line.endswith("as test_gone.py") for line in why), said
 
 
 def test_each_job_with_a_part_leaves_its_word() -> None:
