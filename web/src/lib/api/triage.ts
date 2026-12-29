@@ -174,6 +174,7 @@ export interface LikelihoodToBind {
   since: string;
   until: string;
   days_to_effective_date: number | null;
+  min_quotes?: number | null;
   hit_ratio: HitRatio;
   records: GroupRecord[];
   /** The likelihood model tried, with each input and its value. */

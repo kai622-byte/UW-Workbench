@@ -549,7 +549,7 @@ describe("Triage in two parts", () => {
     expect(title("tier")).toHaveTextContent("2 lines · 1 expiring premium missing");
     expect(title("score")).toHaveTextContent("1 red flag counted");
     expect(title("likelihood_to_bind")).toHaveTextContent("not enough history");
-    expect(title("playbook-flags")).toHaveTextContent("not checked yet");
+    expect(title("playbook-flags")).toHaveTextContent("documents not checked yet");
     expect(title("versions")).toHaveTextContent("Versions and assignment");
     expect(part("versions")).toHaveTextContent(/Scored Nov 17/);
     expect(part("score")).toHaveTextContent(triage.how_worked_out[0]!);
@@ -560,6 +560,70 @@ describe("Triage in two parts", () => {
     expect(screen.getByRole("link", { name: "See why, or drop the line" })).toHaveAttribute("href", expect.stringMatching(/#line-excess$/));
     expect(screen.getByText("XS has no expiring premium. It only affects the weight of the line.")).toBeInTheDocument();
     expect(screen.getByRole("link", { name: "Enter it" })).toHaveAttribute("href", expect.stringMatching(/#premium-excess$/));
+  });
+
+  it("separates a rule name only from words that precede it", async () => {
+    const gl = triage.lines[0]!;
+    answer = { ...triage, lines: [
+      { ...gl, rules: [rule("general_liability", "Preferred", "prefer", "Preferred")] },
+      triage.lines[1]!,
+    ] };
+    renderPanel([]);
+    await ready();
+    const why = (id: string) => document.querySelector(`#rule-${id} > p`);
+    expect(why("general_liability")).toHaveTextContent(/^Restaurants: general_liability$/);
+    expect(why("excess")).toHaveTextContent(/Suggested: decline this line\s*· Restaurants: excess/);
+    expect(why("commentary")).toHaveTextContent(/”\s*· Restaurants: commentary/);
+  });
+
+  it.each([
+    [2, true, "GL and XS", "Enter: GL · XS"],
+    [3, true, "GL, XS and Prop", "Enter: GL · XS · Prop"],
+    [3, false, "GL, XS and Prop", ""],
+  ] as const)("groups %i missing premiums with entry allowed %s", async (count, allowed, names, links) => {
+    const lines = [
+      { ...triage.lines[0]!, premium: null },
+      triage.lines[1]!,
+      { ...triage.lines[0]!, line: "property" as const, label: "Property", rules: [], premium: null },
+    ].slice(0, count);
+    answer = {
+      ...triage, lines,
+      enterable: allowed ? lines.map(({ line, label }) => ({
+        ...triage.enterable[0]!, path: `coverage.${line}.expiring_premium`, label: `${label}: expiring premium`,
+      })) : [],
+    };
+    renderPanel(allowed ? ["enter_value"] : []);
+    await ready();
+    const text = screen.getByText(/have no expiring premium/);
+    expect(text.textContent?.trim()).toBe(`${names} have no expiring premium. It only affects the weight of the lines. ${links}`.trim());
+    expect(within(text).queryAllByRole("link")).toHaveLength(allowed ? count : 0);
+    if (allowed) {
+      for (const [index, { line }] of lines.entries()) {
+        const code = ["GL", "XS", "Prop"][index];
+        const link = within(text).getByRole("link", { name: `Enter the expiring premium for ${code}` });
+        expect(link).toHaveAttribute("href", expect.stringMatching(new RegExp(`#premium-${line}$`)));
+      }
+    }
+  });
+
+  it.each([
+    [1, 3, "1 of 3 quotes bound, 17 quotes needed"],
+    [0, 0, "no quotes yet, 17 needed"],
+  ] as const)("explains a short history of %i binds from %i quotes using the saved minimum", async (binds, quotes, words) => {
+    const likelihood = triage.likelihood_to_bind!;
+    answer = { ...triage, likelihood_to_bind: {
+      ...likelihood, min_quotes: 17, hit_ratio: { ...likelihood.hit_ratio, binds, quotes },
+    } };
+    renderPanel([]);
+    await ready();
+    expect(title("likelihood_to_bind")).toHaveTextContent(words);
+  });
+
+  it("counts dropped lines separately before missing premiums", async () => {
+    answer = { ...triage, dropped: [{ line: "property", label: "Property", reason: "Not requested", user: null, at: null }] };
+    renderPanel([]);
+    await ready();
+    expect(title("tier")).toHaveTextContent("2 lines · 1 dropped · 1 expiring premium missing");
   });
 
   it("says no more than there is: one line, no approved playbook, a likelihood with its quotes", async () => {
@@ -597,7 +661,8 @@ describe("Triage in two parts", () => {
   it.each([
     [0, 0, "no flag counted"],
     [1, 1, "1 flag, not yet confirmed"],
-    [1, 0, "1 flag"],
+    [1, 0, "1 flag, confirmed"],
+    [3, 0, "3 flags, all confirmed"],
     [3, 2, "3 flags, 2 not yet confirmed"],
   ] as const)("once the documents are read, says how many of the flags (%i) wait for a person (%i)", async (count, waiting, words) => {
     const passage = triage.flags!.passages[0]!;
@@ -630,6 +695,7 @@ describe("Triage in two parts", () => {
     };
     renderPanel(send ? ["send_on_to_review", "decline", "withdraw"] : ["decline", "withdraw"]);
     await ready();
+    expect(document.querySelector("details[data-detail]")).toBe(part("missing"));
     expect(part("missing")).toHaveAttribute("open");
     expect(title("missing")).toHaveTextContent(/What is missing\s*1/);
     expect(title("score")).toHaveTextContent("no score yet");

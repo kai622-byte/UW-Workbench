@@ -9,7 +9,7 @@
 
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { ChevronRight } from "lucide-react";
-import { useEffect, useRef, useState, type FormEvent, type ReactNode } from "react";
+import { Fragment, useEffect, useRef, useState, type FormEvent, type ReactNode } from "react";
 import { Link, useLocation } from "react-router";
 
 import { Button } from "@/components/ui/button";
@@ -668,19 +668,17 @@ function RuleSource({ rule }: { rule: RuleApplied }) {
 }
 
 function RuleLine({ rule, beside }: { rule: RuleApplied; beside?: TriageLine["tier"] }) {
-  const declinesLine = rule.outcome === "decline" && !rule.on_submission;
+  const comment = rule.outcome === "comment";
+  const mark = !comment && rule.tier !== beside;
+  const message = comment ? `“${rule.message}”`
+    : rule.outcome === "decline" && !rule.on_submission ? "Suggested: decline this line"
+    : rule.message !== rule.word ? rule.message : null;
   return (
     <li id={`rule-${rule.rule_id}`} className="scroll-mt-20 space-y-0.5">
       <p className="flex flex-wrap items-baseline gap-x-2">
-        {rule.outcome === "comment" ? (
-          <span>“{rule.message}”</span>
-        ) : (
-          <>
-            {rule.tier !== beside && <RuleMark rule={rule} />}
-            {declinesLine ? <span>Suggested: decline this line</span> : rule.message !== rule.word && <span>{rule.message}</span>}
-          </>
-        )}
-        <span className="text-muted-foreground">· {rule.name}</span>
+        {mark && <RuleMark rule={rule} />}
+        {message && <span>{message}</span>}
+        <span className="text-muted-foreground">{(mark || message) && "· "}{rule.name}</span>
       </p>
       <RuleSource rule={rule} />
     </li>
@@ -1162,6 +1160,44 @@ function missingPremiums(lines: TriageLine[]) {
   return included.length > 1 ? included.filter((line) => !line.premium) : [];
 }
 
+function MissingPremiums({ triage, lines }: { triage: Triage; lines: TriageLine[] }) {
+  if (!lines.length) return null;
+  if (lines.length === 1) {
+    const { line } = lines[0]!;
+    return (
+      <p>
+        {lineCode(line)} has no expiring premium. It only affects the weight of the line.{" "}
+        {premiumEntry(triage, line) && <Link className="link" to={`?topic=triage#premium-${line}`}>Enter it</Link>}
+      </p>
+    );
+  }
+  const names = lines.map(({ line }) => lineCode(line));
+  const entries = lines.filter(({ line }) => premiumEntry(triage, line));
+  return (
+    <p>
+      {names.slice(0, -1).join(", ")} and {names.at(-1)} have no expiring premium. It only affects the weight of the lines.
+      {entries.length > 0 && " Enter: "}
+      {entries.map(({ line }, index) => (
+        <Fragment key={line}>
+          {index > 0 && " · "}
+          <Link className="link" to={`?topic=triage#premium-${line}`} aria-label={`Enter the expiring premium for ${lineCode(line)}`}>
+            {lineCode(line)}
+          </Link>
+        </Fragment>
+      ))}
+    </p>
+  );
+}
+
+function likelihoodHint(likelihood: LikelihoodToBind | null) {
+  if (!likelihood) return "not enough history";
+  const { hit_ratio: ratio, min_quotes: needed } = likelihood;
+  const counts = `${ratio.binds} of ${ratio.quotes} quotes bound`;
+  if (ratio.enough_history) return counts;
+  if (needed == null) return "not enough history";
+  return ratio.quotes ? `${counts}, ${needed} quotes needed` : `no quotes yet, ${needed} needed`;
+}
+
 function scoreHint(t: Triage) {
   if (t.score?.state === "needs_information") return "no score yet";
   if (t.score?.state === "decline_suggested") return "decline suggested";
@@ -1173,11 +1209,11 @@ function scoreHint(t: Triage) {
 
 function flagsHint(flags: FlagScore | null) {
   if (!flags || flags.playbook_version === null) return "no approved playbook yet";
-  if (!flags.read_at) return "not checked yet";
+  if (!flags.read_at) return "documents not checked yet";
   const spotted = flags.passages.flatMap((passage) => passage.spotted).filter((flag) => flag.counts);
   if (!spotted.length) return "no flag counted";
   const waiting = spotted.filter((flag) => flag.status === "recorded").length;
-  if (!waiting) return plural(spotted.length, "flag");
+  if (!waiting) return spotted.length === 1 ? "1 flag, confirmed" : `${spotted.length} flags, all confirmed`;
   if (spotted.length === 1) return "1 flag, not yet confirmed";
   return `${spotted.length} flags, ${waiting} not yet confirmed`;
 }
@@ -1214,7 +1250,9 @@ export function TriagePanel(props: PanelProps) {
     const focus = target ?? place.querySelector<HTMLElement>(":scope > summary") ?? place;
     if (focus === place) focus.tabIndex = -1;
     focus.focus({ preventScroll: true });
-    focus.scrollIntoView({ block: "start", inline: target ? "center" : "nearest" });
+    // The premium cell starts at the top of its row, above the input and its label.
+    if (target) place.scrollIntoView({ block: "start", inline: "center" });
+    else focus.scrollIntoView({ block: "start" });
   }, [triage.data, location.hash, location.key]);
 
   if (triage.isPending) return <Working>Loading the score…</Working>;
@@ -1232,28 +1270,31 @@ export function TriagePanel(props: PanelProps) {
   if (t.structure === 1) return <KeptScore {...props} triage={t} />;
   const score = t.score;
   const premiums = missingPremiums(t.lines);
-  const ratio = t.likelihood_to_bind?.hit_ratio;
+  const lineCounts = [plural(t.lines.length, "line")];
+  if (t.dropped.length) lineCounts.push(`${t.dropped.length} dropped`);
+  if (premiums.length) lineCounts.push(`${plural(premiums.length, "expiring premium")} missing`);
   const missingEntries = t.enterable.filter((e) => !e.may_be_estimated);
 
   return (
     <div className="space-y-3">
       <Card>
-        <header className="space-y-3 p-4">
+        <header className="space-y-3 px-2 py-4 sm:px-4">
           <div className="flex flex-wrap items-center gap-x-6 gap-y-2">
-            <div className="space-y-1">
+            <div className="grid min-w-0 grid-cols-[auto_auto_auto] items-center justify-items-start gap-x-1 gap-y-1 sm:gap-x-6">
               <p className="type-label">Appetite tier</p>
-              <TierWords tier={t.tier?.tier ?? score.tier} />
-            </div>
-            <div className="space-y-1">
+              <TierWords tier={t.tier?.tier ?? score.tier} className="col-start-1 row-start-2 max-sm:px-1" />
               <p className="type-label">Score</p>
-              <p className="flex items-baseline gap-2">
-                <ScoreWords state={score.state} value={score.value} figure="type-metric" />
-                {unread(t.flags) && <NotReadYet />}
-              </p>
-            </div>
-            <div className="space-y-1">
+              <div className="col-start-2 row-start-2 contents items-center gap-2 lg:flex">
+                <ScoreWords
+                  state={score.state}
+                  value={score.value}
+                  figure="type-metric"
+                  className={cn("col-start-2 row-start-2", score.state !== "scored" && "max-sm:px-0.5")}
+                />
+                {unread(t.flags) && <NotReadYet className="col-span-full row-start-3" />}
+              </div>
               <p className="type-label">Likelihood to bind</p>
-              <p className="type-value">{t.likelihood_to_bind?.level_words ?? "unknown"}</p>
+              <p className="col-start-3 row-start-2 type-value">{t.likelihood_to_bind?.level_words ?? "unknown"}</p>
             </div>
             <ScoreFeedback scoreId={score.id} given={t.my_feedback} />
           </div>
@@ -1282,12 +1323,7 @@ export function TriagePanel(props: PanelProps) {
               {" "}The file can still go to review with an authorized override and a recorded reason.
             </p>
           )}
-          {premiums.map(({ line }) => (
-            <p key={line}>
-              {lineCode(line)} has no expiring premium. It only affects the weight of the line.{" "}
-              {premiumEntry(t, line) && <Link className="link" to={`?topic=triage#premium-${line}`}>Enter it</Link>}
-            </p>
-          ))}
+          <MissingPremiums triage={t} lines={premiums} />
           {t.notes.length > 0 && (
             <p>
               {plural(t.notes.length, "note")} in the appetite guide {t.notes.length === 1 ? "needs" : "need"} a look.{" "}
@@ -1302,8 +1338,28 @@ export function TriagePanel(props: PanelProps) {
         <h3 className="type-section-header">Details</h3>
         <p className="type-meta text-muted-foreground">The explanation behind the summary. Open what you want to check.</p>
       </div>
-      <Detail id="tier" title="How the tier was worked out"
-        hint={plural(t.lines.length, "line") + (premiums.length ? ` · ${plural(premiums.length, "expiring premium")} missing` : "")}>
+      {t.missing.length > 0 && (
+        <Detail title="What is missing" id="missing" hint={t.missing.length}>
+          <ul className="space-y-1">
+            {t.missing.map((m) => (
+              <li key={m.field}>
+                <Marked kind="waiting">
+                  {m.label}: {plural(m.rules, "rule")} could not be evaluated
+                  {m.blocks_decline ? ", including one that could suggest a decline" : ""}
+                </Marked>
+              </li>
+            ))}
+          </ul>
+          {missingEntries.length > 0 && (
+            <div className="space-y-2">
+              {missingEntries.map((item) => (
+                <EnterValue key={item.path} submission={s} item={item} can={can} />
+              ))}
+            </div>
+          )}
+        </Detail>
+      )}
+      <Detail id="tier" title="How the tier was worked out" hint={lineCounts.join(" · ")}>
         <TierSection {...props} triage={t} />
       </Detail>
       <Detail id="score" title="How the score was worked out" hint={scoreHint(t)}>
@@ -1332,34 +1388,13 @@ export function TriagePanel(props: PanelProps) {
         )}
       </Detail>
       <Detail id="likelihood_to_bind" title="How the likelihood to bind was worked out"
-        hint={ratio?.enough_history ? `${ratio.binds} of ${ratio.quotes} quotes bound` : "not enough history"}>
+        hint={likelihoodHint(t.likelihood_to_bind)}>
         <LikelihoodToBindSection likelihood={t.likelihood_to_bind} />
       </Detail>
       <Detail id="playbook-flags" title="Flags from the playbook" hint={flagsHint(t.flags)}>
         <SpottedFlags {...props} />
       </Detail>
 
-      {t.missing.length > 0 && (
-        <Detail title="What is missing" id="missing" hint={t.missing.length}>
-          <ul className="space-y-1">
-            {t.missing.map((m) => (
-              <li key={m.field}>
-                <Marked kind="waiting">
-                  {m.label}: {plural(m.rules, "rule")} could not be evaluated
-                  {m.blocks_decline ? ", including one that could suggest a decline" : ""}
-                </Marked>
-              </li>
-            ))}
-          </ul>
-          {missingEntries.length > 0 && (
-            <div className="space-y-2">
-              {missingEntries.map((item) => (
-                <EnterValue key={item.path} submission={s} item={item} can={can} />
-              ))}
-            </div>
-          )}
-        </Detail>
-      )}
       <Detail id="versions" title="Versions and assignment">
         <p>
           {score.state === "scored" ? "scored" : "triaged"} under appetite guide v{t.appetite_version} and score

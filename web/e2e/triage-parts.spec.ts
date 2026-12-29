@@ -18,6 +18,26 @@ test("on a phone, by keyboard: Triage opens as a summary, and one click moves th
   const sideways = () => page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth);
   expect(await sideways()).toBeLessThanOrEqual(0);
 
+  const readings = triage.locator("header > div").first();
+  await expect(readings.getByText(/Documents haven’t been checked/)).toBeVisible();
+  await page.evaluate(() => document.fonts.ready);
+  for (const width of [1440, 390]) {
+    await page.setViewportSize({ width, height: 844 });
+    for (const colorScheme of ["light", "dark"] as const) {
+      await page.emulateMedia({ colorScheme });
+      await expect(page.locator("html")).toHaveAttribute("data-theme", colorScheme);
+      for (const row of [".type-label", "[data-tier], .type-metric, .type-value"]) {
+        const centers = await readings.locator(row).evaluateAll((items) => items.map((item) => {
+          const rect = item.getBoundingClientRect();
+          return rect.top + rect.height / 2;
+        }));
+        expect(centers).toHaveLength(3);
+        expect.soft(Math.max(...centers) - Math.min(...centers), `${colorScheme} ${width} ${row}`).toBeLessThanOrEqual(1);
+      }
+      expect(await sideways()).toBeLessThanOrEqual(0);
+    }
+  }
+
   // Every title is reached with Tab, and Enter and Space open and close its part.
   await triage.getByRole("button", { name: "Withdraw…" }).focus();
   for (const part of await parts.all()) {
@@ -36,12 +56,16 @@ test("on a phone, by keyboard: Triage opens as a summary, and one click moves th
 
   // A link opens its part, and what it names is in view below the header.
   // General liability is N/A here: it weighs nothing, so the first premium asked for is the excess line's.
-  await triage.getByRole("link", { name: "Enter it" }).first().click();
+  await triage.getByRole("link", { name: "Enter the expiring premium for XS" }).click();
   const box = triage.locator("#premium-excess").getByRole("textbox");
   await expect(box).toBeFocused();
   await expect(box).toBeInViewport({ ratio: 1 });
   const header = await page.locator("main header").first().boundingBox();
-  expect((await box.boundingBox())!.y).toBeGreaterThanOrEqual(header!.y + header!.height);
+  const bottom = header!.y + header!.height;
+  expect((await box.boundingBox())!.y).toBeGreaterThanOrEqual(bottom);
+  const row = await triage.locator("#line-excess").boundingBox();
+  expect(row!.y).toBeGreaterThanOrEqual(bottom);
+  expect(row!.y).toBeLessThanOrEqual(bottom + 24);
   expect(await sideways()).toBeLessThanOrEqual(0);
 
   // A form for a reason opens below the buttons and moves none of them.

@@ -243,6 +243,7 @@ class LikelihoodToBindOut(BaseModel):
     since: date
     until: date
     days_to_effective_date: int | None
+    min_quotes: int | None = None
     hit_ratio: HitRatioOut
     # The broker's, the office's and the industry type's records.
     records: list[GroupRecordOut] = []

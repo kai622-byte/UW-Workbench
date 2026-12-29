@@ -420,6 +420,25 @@ def test_the_triage_topic_answers_the_three_readings_apart(
     assert body["facts_read"]
 
 
+@pytest.mark.parametrize("minimum", [17, None])
+def test_triage_shows_the_quote_minimum_kept_with_the_score(
+    client: TestClient, sign_in: SignIn, db: Session, minimum: int | None
+) -> None:
+    submission = _triaged(db, ScoreState.SCORED)
+    score = current_score(db, submission)
+    assert score is not None
+    likelihood = dict(score.factors["likelihood_to_bind"])
+    if minimum is None:
+        del likelihood["min_quotes"]
+    else:
+        likelihood["min_quotes"] = minimum
+    score.factors = {**score.factors, "likelihood_to_bind": likelihood}
+    db.flush()
+
+    body = client.get(f"/api/submissions/{submission.id}/triage", headers=sign_in("priya")).json()
+    assert body["likelihood_to_bind"]["min_quotes"] == minimum
+
+
 def test_needs_information_offers_the_missing_value(
     client: TestClient, sign_in: SignIn, db: Session
 ) -> None:
