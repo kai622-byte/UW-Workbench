@@ -117,20 +117,28 @@ Later: a business description written by a model; text for the broker drafted he
 ## 4. Triage topic (m2c)
 
 ```
-82   Attractive    scored under appetite guide v3 and score settings v2      [Re-score]  [Move on to review]  [Decline]  [Withdraw]
+Appetite tier     Score                                                    Likelihood to bind
+[Considered]      50  Documents haven’t been checked against the playbook.  Not enough history        [up] [down]
 
-Appetite and book fit                                           Likelihood to bind
- Line                 Tier         Why                           Above average
- General liability    Attractive   Hospitality: GL  ▸ passage     + Aldergate bound 7 of 31 quotes in 24 months (23%). Book average 18%.  ▸
- Excess               Note         Considered       ▸             41 days to the effective date
- Commercial auto      (◆ Adverse)  Suggested: decline this line ▸
- Property             Attractive   …
- Class commentary     Note         "Synthetic example: limited scope."
- Profitability        GL tier 2 · Excess tier 1 · Auto no tier · Property tier 3      ▸ table rows
+By line    {GL Considered} · {XS Undesirable} · {Prop Preferred}
+The guide suggests declining XS. See why, or drop the line ▸
+Prop has no expiring premium. It only affects the weight of the line. Enter it ▸
 
-Factors      Appetite fit 70 (weight 50)   Profitability 40 (30)   Hit ratio 60 (20)   →  82        values read: 9 confirmed, 4 proposed ▸
-How the score is worked out ▸
+Your decision: move this file on to review, decline it or withdraw it.
+[Move on to review]  [Decline…]  [Withdraw…]
+Moving on to review starts document checks, a summary and endorsement recommendations where available.
+Open items stay open. Cannot be undone.
+Decline and Withdraw ask for a reason first.
+
+Details    The explanation behind the summary. Open what you want to check.
+▸ How the tier was worked out                  3 lines · 1 expiring premium missing
+▸ How the score was worked out                 from 50, no flag counted
+▸ How the likelihood to bind was worked out    not enough history
+▸ Flags from the playbook                      not checked yet
+▸ Versions and assignment
 ```
+
+Each result stands once in the box, with its explanation in one part below. Only “What is missing” opens from the start, between the flags and the versions, with a count and only when a value is missing. A link to a place opens its part, brings the place into view below the header and moves focus there, into the box for an expiring premium. A fresh answer leaves focus alone. An error opens the part it belongs to. Closing a part preserves what was typed. Entering a premium, dropping a line or restoring one leaves the part open.
 
 ## 5. Loss runs topic (m2d)
 
@@ -501,7 +509,7 @@ Color represents appetite tier
 Plan section 14, points 72 and 73. Where a drawing elsewhere in this file shows the Score card's reasons in words alone, this section governs. A pair of square brackets is the submission's tier, its word on its fill; a pair of braces is a line and its tier, the line's short name and the tier's word in the tier's colour with no fill (point 73, below).
 
 ```
-┌ Score ───────────────────────────────────────────────────────────────── Triage ┐
+┌ Score ─────────────────────────────────────────────────────────────────────────┐
 │ 35   not read yet   [Considered]                                  [up] [down]  │
 │ Likelihood to bind average                                                     │
 │ Appetite tier                                                                  │
@@ -537,8 +545,8 @@ Line                 Tier            Why
 GL                   Preferred       Preferred  Preferred · Restaurants: general liability
 ```
 
-- **The submission's tier keeps its fill**, the tier's word in the first text ink on the tier's colour, as before: the Score card's figure row and the head of the tier's sentence among its reasons, the Triage topic's "Appetite tier" and its score header, the work queue's Tier column and its card on a phone, and the replays of the CUO view.
-- **A line's tier is text in the tier's colour**, with no fill, no edge and no padding: its short name in the queue's Lines column, the file's header, the Line column of the Triage topic's tier table and the heading of a line's table in Loss runs; the tier's word in the Tier column of that table; the short name and the word in the Score card's reasons; and the tier an appetite rule gives wherever rules are listed. The colours are the owner's four, the same values as the fills, in both themes. The word is at 600 and a short name before it at 500, as on the chip; short names in a row stand about 10px apart, and a row of plain tags keeps the tags' 4px.
+- **The submission's tier keeps its fill**, the tier's word in the first text ink on the tier's colour, as before: the Score card's figure row and the head of the tier's sentence among its reasons, the Triage topic's box, the work queue's Tier column and its card on a phone, and the replays of the CUO view.
+- **A line's tier is text in the tier's colour**, with no fill, no edge and no padding: its short name in the queue's Lines column, the file's header, the Line column of the Triage topic's tier table and the heading of a line's table in Loss runs; the tier's word in the Tier column of that table; the short name and the word in the Score card's reasons and, after "By line", the Triage topic's box; and the tier an appetite rule gives wherever rules are listed. The colours are the owner's four, the same values as the fills, in both themes. The word is at 600 and a short name before it at 500, as on the chip; short names in a row stand about 10px apart, and a row of plain tags keeps the tags' 4px.
 - **Below 4.5:1 on the light theme, by the owner's choice.** As text on the panel the four read at 2.83:1 (Preferred), 2.19:1 (Considered), 3.35:1 (Undesirable) and 1.74:1 (N/A) in the light theme, and at 6.05:1, 7.84:1, 5.11:1 and 9.84:1 in the dark. On the ground, where the file's header draws the requested lines, the light theme's figures are lower: 2.62:1, 2.02:1, 3.10:1 and 1.61:1. The owner was shown the panel's figures and darker inks as an alternative, and kept the four colours: an exception for these words alone.
 - **Unchanged:** the word on hover and for a screen reader where it is not written, the key at the foot of the main menu, a tier of the earlier structure (its chip with its word) and an unknown tier (plain grey words).
 
