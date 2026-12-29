@@ -27,6 +27,7 @@ from app.enums import (
 )
 from app.models import (
     BindModel,
+    ConfigMessage,
     ConfigVersion,
     Document,
     GuideNote,
@@ -45,6 +46,7 @@ from app.triage import hit_ratio as hr
 from app.triage import score as scoring
 from app.triage import settings as score_settings
 from app.triage.score import current_score
+from closer_look.sent_again import odd
 from fastapi.testclient import TestClient
 from sqlalchemy import func, select
 from sqlalchemy.orm import Session
@@ -515,6 +517,52 @@ class AssistantStandIn:
         )
 
 
+class Later:
+    """As in the app, the reply comes after the answer to the request: the test asks for it."""
+
+    def __init__(self, db: Session) -> None:
+        self.db = db
+        self.asked: list[tuple[uuid.UUID, uuid.UUID]] = []
+
+    def reply(self, version_id: uuid.UUID, message_id: uuid.UUID) -> None:
+        self.asked.append((version_id, message_id))
+
+    def now(self) -> ConfigMessage | None:
+        from app.triage import assistant
+
+        version_id, message_id = self.asked[-1]
+        return assistant.reply(self.db, self.db.get_one(ConfigVersion, version_id), message_id)
+
+
+TEXTS = dict(odd("What if the broker's record counted?"))
+
+
+@pytest.mark.parametrize("text", TEXTS.values(), ids=TEXTS)
+def test_the_assistant_replies_to_a_text_of_any_shape(
+    text: str, client: TestClient, sign_in: SignIn, db: Session, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    from app import llm
+    from app.main import app
+    from app.triage import assistant
+
+    later = Later(db)
+    monkeypatch.setitem(app.dependency_overrides, assistant.get_scheduler, lambda: later)
+    monkeypatch.setattr(llm, "get_client", AssistantStandIn)
+    # It is given the versions and never the text. The test after this one runs it.
+    monkeypatch.setattr(replay, "execute", lambda *_: None)
+    owner = sign_in("margarethe")
+    assert client.post("/api/triage/assistant", headers=owner).status_code == 201
+    said = client.post("/api/triage/assistant/messages", headers=owner, data={"text": text})
+    if not text.strip() or len(text) > 8000:
+        assert said.status_code == 422 and not later.asked
+        return
+    assert said.status_code == 201, said.text
+    reply = later.now()
+    assert reply is not None and reply.proposed is not None and reply.proposed["replay_id"]
+    kept = db.get_one(ConfigMessage, later.asked[-1][1])
+    assert kept.body == text and reply.author == "model"
+
+
 def test_the_assistants_draft_goes_through_the_usual_decision_and_approval(
     client: TestClient,
     sign_in: SignIn,
@@ -529,13 +577,8 @@ def test_the_assistants_draft_goes_through_the_usual_decision_and_approval(
     stand_in = AssistantStandIn()
     monkeypatch.setattr(llm, "get_client", lambda: stand_in)
 
-    class Inline:
-        def reply(self, version_id: uuid.UUID, message_id: uuid.UUID) -> None:
-            found = db.get(ConfigVersion, version_id)
-            assert found is not None
-            assistant.reply(db, found, message_id)
-
-    app.dependency_overrides[assistant.get_scheduler] = lambda: Inline()
+    later = Later(db)
+    app.dependency_overrides[assistant.get_scheduler] = lambda: later
     try:
         owner = sign_in("margarethe")
         assert client.get("/api/triage/assistant", headers=owner).json()["can_start"]
@@ -550,6 +593,7 @@ def test_the_assistants_draft_goes_through_the_usual_decision_and_approval(
             files=[("files", ("notes.txt", b"Short notice business binds less.", "text/plain"))],
         )
         assert said.status_code == 201, said.text
+        later.now()
         thread = client.get("/api/triage/assistant", headers=owner).json()
         reply = thread["messages"][-1]
         assert reply["author"] == "model"
