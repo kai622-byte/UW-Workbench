@@ -217,6 +217,7 @@ test("a rule on a premises' grade fires on the premises with that grade", async 
   // Re-scored against the approved version, the rule fires on the premises and names it.
   await signIn(page, "Constance Achterberg", { signOutFirst: true });
   await page.goto(`/submissions/${id}?topic=triage`);
+  await page.getByRole("heading", { name: "How the tier was worked out" }).click();
   await page.getByRole("button", { name: /^Re-score/ }).first().click();
   // The message is this run's own, so it shows only once the re-score has finished.
   await expect(page.getByText(`A premises graded for ${subject}, ${name}`).first()).toBeVisible();

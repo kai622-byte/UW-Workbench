@@ -948,9 +948,11 @@ def test_reading_the_topic_fails_a_run_left_working(
     )
     db.add(left)
     db.flush()
+    before = submission.version
     view = client.get(f"/api/submissions/{submission.id}/agent", headers=sign_in("priya"))
     assert view.status_code == 200
     assert view.json()["agents"][0]["runs"][0]["status"] == "failed"
+    assert submission.version == before
 
 
 def test_a_record_storage_cannot_keep_is_said_on_the_run(

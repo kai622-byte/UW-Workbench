@@ -135,6 +135,7 @@ def _likelihood_to_bind(found: dict[str, Any] | None) -> LikelihoodToBindOut | N
         records=found.get("records", []),
         model=found.get("model"),
         in_score=bool(found.get("in_score")),
+        min_quotes=found.get("min_quotes"),
         hit_ratio=HitRatioOut(
             broker_id=uuid.UUID(record["broker_id"]),
             binds=record["binds"],

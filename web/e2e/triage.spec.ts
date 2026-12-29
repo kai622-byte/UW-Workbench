@@ -51,11 +51,11 @@ test("a submission's Triage topic shows the three readings apart", async ({ page
   const topic = page.getByRole("region", { name: "Triage" });
   await topic.getByText("Versions and assignment").click();
   await expect(topic.getByText(/scored under appetite guide v\d+ and score settings v\d+/)).toBeVisible();
-  await expect(topic.getByRole("heading", { name: "Appetite tier" })).toBeVisible();
-  await expect(topic.getByRole("heading", { name: "Score", exact: true })).toBeVisible();
-  await expect(topic.getByRole("heading", { name: "Likelihood to bind" })).toBeVisible();
+  await topic.getByRole("heading", { name: "How the tier was worked out" }).click();
+  await expect(topic.getByRole("table", { name: "Each line's tier" })).toBeVisible();
+  await topic.getByRole("heading", { name: "How the score was worked out" }).click();
+  await topic.getByRole("heading", { name: "How the likelihood to bind was worked out" }).click();
   await expect(topic.getByRole("table", { name: "The score's components" })).toContainText("Flag score");
-  await topic.getByText(/How the score is worked out/).click();
   await expect(topic.getByText(/Three readings are worked out apart/)).toBeVisible();
 });
 

@@ -153,7 +153,7 @@ test("the Triage topic's tier table shows each line as its mark, its governing s
   await expect(headerLines).toBeVisible();
   await topic(page, "Triage").click();
   const tierCard = page.getByRole("region", { name: "Triage" }).locator("#tier");
-  await expect(tierCard.getByRole("heading", { name: "Appetite tier" })).toBeVisible();
+  await tierCard.getByRole("heading", { name: "How the tier was worked out" }).click();
 
   for (const line of file.line_tiers ?? []) {
     const row = tierCard.locator(`#line-${line.line}`);
@@ -279,7 +279,8 @@ test("the key to a line's colour stands at the foot of the main menu, the same i
   const file = await twoLineFile(page);
   await page.goto(`/submissions/${file.id}`);
   await topic(page, "Triage").click();
-  await expect(page.getByRole("region", { name: "Triage" }).getByRole("heading", { name: "Appetite tier" })).toBeVisible();
+  await page.getByRole("heading", { name: "How the tier was worked out" }).click();
+  await page.getByRole("heading", { name: "How the score was worked out" }).click();
   await page.evaluate(() => window.scrollTo(0, document.documentElement.scrollHeight));
   await expect.poll(() => page.evaluate(() => window.scrollY)).toBeGreaterThan(0);
   await expect(legend).toBeInViewport({ ratio: 1 });
@@ -323,7 +324,7 @@ test("a file with two lines shows the three readings apart, and takes an estimat
 
   // The tier as an average, each line with its tier.
   const tierCard = triage.locator("#tier");
-  await expect(tierCard.getByRole("heading", { name: "Appetite tier" })).toBeVisible();
+  await tierCard.getByRole("heading", { name: "How the tier was worked out" }).click();
   await expect(tierCard.getByText(/the average of|the tier of|Unknown:|N\/A:/).first()).toBeVisible();
   for (const line of file.line_tiers ?? []) {
     const row = tierCard.locator(`#line-${line.line}`);
@@ -332,11 +333,12 @@ test("a file with two lines shows the three readings apart, and takes an estimat
   }
   // The score from 50: its components and the flag score.
   const score = triage.locator("#score");
+  await score.getByRole("heading", { name: "How the score was worked out" }).click();
   await expect(score.getByRole("table", { name: "The score's components" })).toContainText("Flag score");
   await expect(score.getByRole("heading", { name: /Flag score \d+, from 50/ })).toBeVisible();
   // The likelihood to bind with the broker's record.
   const likelihood = triage.locator("#likelihood_to_bind");
-  await expect(likelihood.getByRole("heading", { name: "Likelihood to bind" })).toBeVisible();
+  await likelihood.getByRole("heading", { name: "How the likelihood to bind was worked out" }).click();
   await expect(likelihood.getByText(/The broker’s hit ratio does not affect this score|The score includes a hit ratio component/)).toBeVisible();
   // No profitability tier on a submission.
   await expect(triage.getByText(/Profitability tier|synthetic table/)).toHaveCount(0);

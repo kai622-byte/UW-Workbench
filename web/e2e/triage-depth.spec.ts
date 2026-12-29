@@ -67,6 +67,7 @@ test("a line is dropped with a reason, leaves the score, and is restored", async
   await assignTo(page, fileId(page), "Priya Venkataraman");
   await topic(page, "Triage").click();
   const triage = page.getByRole("region", { name: "Triage" });
+  await triage.getByRole("heading", { name: "How the tier was worked out" }).click();
   await triage.getByRole("button", { name: "Drop a line…" }).click();
   const choose = triage.getByRole("combobox", { name: "Line to drop" });
   const first = (await choose.locator("option").nth(1).textContent()) ?? "";

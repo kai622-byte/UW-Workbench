@@ -24,6 +24,8 @@ The folders are named by the role's key (`app/enums.py`, `RoleKey`), since a rol
 
 ## How it was made
 
+The four pictures of the Triage topic were taken again on 29 December 2026, after it was folded into two parts.
+
 Every step on a role's own slides was performed in the running app on 30 November 2026, signed in as that role's seeded person, against `main` at `819ae9e`. A step that could not be performed was left out of the slide. Nothing was taken from the code, the tests or `docs/screens.md`. A few lines name a button that was seen offered but not pressed; they say "offers", not "press".
 
 The click-through ran on four freshly seeded copies of the stack, each with its own database and document folder, so every screenshot shows synthetic data only. `reports/` holds the record: one report per role, and two for the second pass that closed gaps, each listing what was done slide by slide, what could not be clicked through and why, the model calls made, and what looked wrong in the app.
