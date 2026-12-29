@@ -10,11 +10,13 @@
  */
 
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { Link } from "react-router";
 import { useState, type FormEvent, type ReactNode } from "react";
 
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Marked, Notice, NoticeList, Tag, Working } from "@/components/ui/marks";
+import { Failed } from "@/components/ui/states";
 import { NativeSelect } from "@/components/ui/native-select";
 import {
   api,
@@ -30,6 +32,11 @@ import {
 } from "@/lib/api";
 import { formatAsReported, formatDate, formatDateTime, label, plural } from "@/lib/format";
 
+import { stillOpen } from "@/lib/next-step";
+import { useTopicLink } from "@/lib/url-state";
+
+import { useDecision } from "./decide";
+import { loadFindings } from "./risk/pieces";
 import { refusedHere, type PanelProps, type Topic } from "./shared";
 
 const handoffKey = (id: string) => ["handoff", id] as const;
@@ -119,10 +126,10 @@ function SelectionRow({
     <li className="space-y-1 border-t py-2 first:border-t-0" data-testid={`endorsement-${s.line}-${s.endorsement.code}`}>
       <div className="flex flex-wrap items-baseline gap-x-3 gap-y-1">
         <span className={s.selected ? "" : "text-muted-foreground line-through"}>{view.name}</span>
-        {s.recommended ? <Tag>Recommended</Tag> : <Tag>Added by a person</Tag>}
+        {s.recommended ? <span className="type-meta">Recommended</span> : <Tag>Added by a person</Tag>}
         {!s.selected && <span className="text-xs text-muted-foreground">removed</span>}
         {canAdjust && !open && (
-          <Button variant="ghost" size="sm" className="ml-auto" onClick={() => setOpen(true)}>
+          <Button variant="outline" size="sm" className="ml-auto" onClick={() => setOpen(true)}>
             {s.selected ? "Remove…" : "Add back…"}
           </Button>
         )}
@@ -184,7 +191,7 @@ function LineCard({
   });
   const selected = line.selections.filter((v) => v.selection.selected).length;
   return (
-    <div className="rounded-lg border p-4" aria-label={line.label} role="group">
+    <div className="rounded-lg border bg-card p-4" aria-label={line.label} role="group">
       <div className="flex flex-wrap items-baseline gap-x-3">
         <h4 className="type-section-header">{line.label}</h4>
         <span className="text-muted-foreground">
@@ -216,7 +223,7 @@ function LineCard({
         </ul>
       )}
       {canAdjust && !adding && addable.length > 0 && (
-        <Button variant="ghost" size="sm" className="mt-2" onClick={() => setAdding(true)}>
+        <Button variant="outline" size="sm" className="mt-2" onClick={() => setAdding(true)}>
           Add an endorsement…
         </Button>
       )}
@@ -279,30 +286,38 @@ function RerunWords({ rerun }: { rerun: Rerun }) {
   );
 }
 
-function HandOff({ submission: s, onChanged }: Pick<PanelProps, "submission" | "onChanged">) {
-  const queryClient = useQueryClient();
+function HandOff(props: PanelProps & { unavailable: boolean }) {
+  const { submission: s, onChanged } = props;
+  const client = useQueryClient();
   const [note, setNote] = useState("");
-  const handOff = useMutation({
-    mutationFn: () => api.handOff(s.id, note.trim()),
-    onSuccess: (updated: SubmissionDetail) => {
-      setNote("");
-      void queryClient.invalidateQueries({ queryKey: handoffKey(s.id) });
+  const activity = useTopicLink("activity");
+  const findings = useQuery({ queryKey: ["findings", s.id], queryFn: () => loadFindings(s.id) });
+  const open = stillOpen(findings.data?.needs_attention);
+  const handOff = useDecision({
+    ...props,
+    onChanged: (updated) => {
+      void client.invalidateQueries({ queryKey: handoffKey(s.id) });
       onChanged(updated);
     },
   });
   return (
     <div className="flex flex-wrap items-end gap-2">
-      <label className="block min-w-64 flex-1 text-xs">
+      {findings.isError ? <Failed what="findings" error={findings.error} retry={findings.refetch} />
+        : open && <p className="w-full">{open}</p>}
+      <label className="block min-w-0 max-w-[560px] flex-1 basis-64 text-xs">
         <span className="mb-1 block text-muted-foreground">Note for the log (optional)</span>
         <Input value={note} onChange={(event) => setNote(event.target.value)} maxLength={4000} />
       </label>
-      <Button variant="outline" disabled={handOff.isPending} onClick={() => handOff.mutate()}>
-        Hand off ready for rating
-      </Button>
+      {!props.unavailable && (
+        <Button variant="outline" disabled={handOff.isPending} onClick={() => handOff.mutate({ what: "hand_off", words: note.trim() })}>
+          Hand off ready for rating
+        </Button>
+      )}
       {handOff.isPending && <Working>Handing off</Working>}
       {handOff.error && (
         <Notice kind="failed" role="alert" className="w-full">
           {handOff.error.message}
+          {handOff.error.changed && <>{" "}<Link className="link" {...activity()}>Activity</Link></>}
         </Notice>
       )}
     </div>
@@ -312,7 +327,8 @@ function HandOff({ submission: s, onChanged }: Pick<PanelProps, "submission" | "
 // How long to keep asking for recommendations that should follow the move to review.
 const EXPECT_FOR_MS = 20_000;
 
-function EndorsementsPanel({ submission: s, can, onChanged }: PanelProps) {
+function EndorsementsPanel(props: PanelProps) {
+  const { submission: s, can } = props;
   const queryClient = useQueryClient();
   const [openedAt] = useState(() => Date.now());
   const handoff = useQuery({
@@ -337,12 +353,8 @@ function EndorsementsPanel({ submission: s, can, onChanged }: PanelProps) {
     },
   });
   if (handoff.isPending) return <Working>Loading…</Working>;
-  if (handoff.isError)
-    return (
-      <Notice kind="failed" role="alert">
-        {handoff.error.message}
-      </Notice>
-    );
+  const failure = handoff.isError && <Failed what="the endorsements" error={handoff.error} retry={handoff.refetch} />;
+  if (!handoff.data) return failure;
   const h = handoff.data;
   const canAdjust = can("adjust_endorsements");
   return (
@@ -367,6 +379,7 @@ function EndorsementsPanel({ submission: s, can, onChanged }: PanelProps) {
           </Button>
         )}
       </div>
+      {failure}
       {h.waiting && <Notice kind="waiting">{h.waiting}.</Notice>}
       {h.version_number !== null && !h.version_is_current && h.current_version_number !== null && (
         <Notice kind="waiting">
@@ -411,7 +424,7 @@ function EndorsementsPanel({ submission: s, can, onChanged }: PanelProps) {
             {h.handed_off.note && <span className="text-muted-foreground">: {h.handed_off.note}</span>}
           </p>
         ) : can("hand_off") ? (
-          <HandOff submission={s} onChanged={onChanged} />
+          <HandOff {...props} unavailable={handoff.isError} />
         ) : (
           <p className="text-muted-foreground">
             {refusedHere(s, ["hand_off"]) ??

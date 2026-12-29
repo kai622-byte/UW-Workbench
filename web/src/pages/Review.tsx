@@ -1,6 +1,6 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { ArrowLeft, Check, Pencil, RefreshCw } from "lucide-react";
-import { useEffect, useMemo, useRef, useState, type FormEvent } from "react";
+import { useEffect, useMemo, useRef, useState, type FormEvent, type ReactNode } from "react";
 import { Link, useParams, useSearchParams } from "react-router";
 
 import { DocumentView } from "@/components/DocumentView";
@@ -8,9 +8,11 @@ import { StageBadge } from "@/components/StageBadge";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { AiMark, Marked, MarkIcon, Notice, NoticeList, rowTint, Tag, Working } from "@/components/ui/marks";
+import { Failed } from "@/components/ui/states";
 import { NativeSelect } from "@/components/ui/native-select";
 import {
   api,
+  ApiError,
   type DocumentInfo,
   type DocumentType,
   type Fact,
@@ -20,6 +22,8 @@ import {
 } from "@/lib/api";
 import { CONFIDENCE_HELP, lowNote, percent, SLOT_NAMES } from "@/lib/confidence";
 import { formatDateTime, formatValue, label, plural, readingIssueWords } from "@/lib/format";
+import { useAuth } from "@/lib/auth";
+import { whose } from "@/lib/next-step";
 import { useOpenFile } from "@/lib/open-file";
 import { attentionMark, findingMark, runMark } from "@/lib/status";
 import { cn } from "@/lib/utils";
@@ -50,13 +54,18 @@ export function ReviewPage() {
   // `?subjects=<id>,<id>`: the records a link came for (a premises and its buildings). Their
   // values are marked, and the list opens at the first of them.
   const [params] = useSearchParams();
+  const { user } = useAuth();
+  const field = params.get("field");
+  const files = params.get("files");
+  const back = `/submissions/${id}${files ? "?files=" + encodeURIComponent(files) : ""}`;
   const focus = useMemo(
     () => new Set((params.get("subjects") ?? "").split(",").filter(Boolean)),
     [params],
   );
   const listRef = useRef<HTMLDivElement>(null);
   const scrolledTo = useRef<string | null>(null);
-  const [selectedId, setSelectedId] = useState<string | null>(null);
+  const [choice, setChoice] = useState<{ field: string | null; id: string | null }>();
+  const [done, setDone] = useState<{ id: string; words: string }>();
   const [documentId, setDocumentId] = useState<string | null>(null);
   const [filter, setFilter] = useState<Filter>("all");
   // While a document is being read again, keep asking until its run changes.
@@ -103,6 +112,8 @@ export function ReviewPage() {
   });
 
   const all = useMemo(() => facts.data?.facts ?? [], [facts.data]);
+  const linked = field ? all.find((f) => f.field === field && f.status === "proposed") : null;
+  const selectedId = choice?.field === field ? choice.id : linked?.id;
   const selected = all.find((fact) => fact.id === selectedId) ?? null;
   const active =
     documents.data?.find((d) => d.id === documentId) ??
@@ -134,6 +145,14 @@ export function ReviewPage() {
   const firstFocused = groups.findIndex(focused);
   useEffect(() => {
     // Once per address: a person who then scrolls is not pulled back.
+    if (field && linked && !choice && scrolledTo.current !== field) {
+      const row = listRef.current?.querySelector<HTMLElement>("button[aria-expanded=true]");
+      if (!row) return;
+      scrolledTo.current = field;
+      row.focus({ preventScroll: true });
+      row.scrollIntoView({ block: "center" });
+      return;
+    }
     const key = params.get("subjects");
     if (!key || firstFocused < 0 || scrolledTo.current === key) return;
     // The list is not drawn until the submission, documents and values have all loaded.
@@ -171,31 +190,39 @@ export function ReviewPage() {
     );
   }
   const failed = submission.error ?? documents.error ?? facts.error;
-  if (failed || !submission.data || !documents.data || !facts.data) {
-    return (
-      <Notice kind="failed" role="alert">
-        {failed?.message ?? "Could not load the submission"}
-      </Notice>
-    );
+  const retry = () => {
+    for (const read of [submission, documents, facts]) if (read.error) void read.refetch();
+  };
+  const problem = failed && <Failed what="the values" error={failed} retry={retry} />;
+  if (!submission.data || !documents.data || !facts.data ||
+      (failed instanceof ApiError && [403, 404].includes(failed.status))) {
+    return <div className="space-y-3">{problem}<Link className="link" to={back}>Back to the file</Link></div>;
   }
 
   const s = submission.data;
   // The API says what this user may do; the screen only reflects it.
   const can = (name: string) => s.allowed_actions.some((a) => a.name === name && a.allowed);
+  const who = whose(s, user?.id);
+  const leadBack = ["triaged", "in_review"].includes(s.stage) && (
+    ["yours", "open", "take", "role"].includes(who) ||
+    !s.allowed_actions.some((a) => ["decline", "adjust_endorsements"].includes(a.name) && a.role_allows)
+  );
   const clean = all.filter(isClean);
   const pointsAtActive = selected && selected.document_id === active?.id ? selected : null;
 
   function select(fact: Fact) {
-    setSelectedId(fact.id === selectedId ? null : fact.id);
+    setChoice({ field, id: fact.id === selectedId ? null : fact.id });
+    setDone(undefined);
     if (fact.document_id) setDocumentId(fact.document_id);
   }
 
   return (
     <div className="flex flex-col gap-3 lg:h-[calc(100vh-2.5rem)]">
+      {problem}
       <header className="flex flex-wrap items-center justify-between gap-3">
         <div>
           <Link
-            to={`/submissions/${id}`}
+            to={back}
             className="inline-flex items-center gap-1 text-xs text-muted-foreground hover:text-foreground"
           >
             <ArrowLeft className="size-3.5" aria-hidden />
@@ -245,7 +272,7 @@ export function ReviewPage() {
         {documents.data.length > 0 && (
           <section
             aria-label="Document"
-            className="flex h-[75vh] min-h-0 flex-col rounded-lg border bg-muted lg:h-auto"
+            className="flex h-[75vh] min-h-0 min-w-0 flex-col rounded-lg border bg-muted lg:h-auto"
           >
             <div role="tablist" aria-label="Documents" className="flex flex-wrap gap-1 p-2">
               {documents.data.map((document) => (
@@ -294,10 +321,10 @@ export function ReviewPage() {
 
         <section
           aria-label="Extracted values"
-          className="flex h-[75vh] min-h-0 flex-col rounded-lg border bg-card lg:h-auto"
+          className="flex h-[75vh] min-h-0 min-w-0 flex-col rounded-lg border bg-card lg:h-auto"
         >
           <div className="flex flex-wrap items-center justify-between gap-2 border-b px-3 py-2">
-            <div role="group" aria-label="Show" className="flex gap-1">
+            <div role="group" aria-label="Show" className="flex flex-wrap gap-1">
               {(
                 [
                   ["all", `All (${all.length})`],
@@ -370,7 +397,19 @@ export function ReviewPage() {
                       canReview={can("review_facts")}
                       document={documents.data.find((d) => d.id === fact.document_id) ?? null}
                       onSelect={() => select(fact)}
-                      onReviewed={reviewed}
+                      onReviewed={(updated, words) => {
+                        setChoice({ field, id: fact.id });
+                        setDone({ id: fact.id, words });
+                        reviewed(updated);
+                      }}
+                      next={leadBack && done?.id === fact.id ? (
+                        <div className="flex flex-wrap gap-2">
+                          <span role="status">{done.words}</span>
+                          <Link to={back} className="link" ref={focusLink}>
+                            {s.stage === "in_review" ? "Back to the review" : "Back to the file"}
+                          </Link>
+                        </div>
+                      ) : null}
                     />
                   ))}
                 </ul>
@@ -448,7 +487,7 @@ function DocumentBar(props: {
           )}
         </p>
         {canManage && (
-          <div className="flex items-center gap-2">
+          <div className="flex flex-wrap items-center gap-2">
             <label htmlFor={`type-${document.id}`} className="text-muted-foreground">
               Read this document as
             </label>
@@ -544,19 +583,24 @@ function StatusBadge({ fact }: { fact: Fact }) {
   return <AiMark />;
 }
 
+function focusLink(link: HTMLAnchorElement | null) {
+  link?.focus();
+}
+
 function FactRow(props: {
   fact: Fact;
   open: boolean;
   canReview: boolean;
   document: DocumentInfo | null;
   onSelect: () => void;
-  onReviewed: (facts: FactList) => void;
+  next: ReactNode;
+  onReviewed: (facts: FactList, words: string) => void;
 }) {
   const { fact, open, canReview, document } = props;
   const [editing, setEditing] = useState(false);
   const confirm = useMutation({
     mutationFn: () => api.confirmFact(fact.id),
-    onSuccess: props.onReviewed,
+    onSuccess: (updated) => props.onReviewed(updated, "Confirmed by you."),
   });
   const where = fact.cell
     ? `cell ${fact.cell}`
@@ -644,7 +688,7 @@ function FactRow(props: {
           {canReview && !editing && (
             <div className="flex gap-2">
               {fact.status === "proposed" && (
-                <Button size="sm" disabled={confirm.isPending} onClick={() => confirm.mutate()}>
+                <Button size="sm" variant="outline" disabled={confirm.isPending} onClick={() => confirm.mutate()}>
                   <Check aria-hidden />
                   Confirm
                 </Button>
@@ -655,6 +699,7 @@ function FactRow(props: {
               </Button>
             </div>
           )}
+          {props.next}
           {confirm.error && (
             <Notice kind="failed" role="alert">
               {confirm.error.message}
@@ -666,7 +711,7 @@ function FactRow(props: {
               onCancel={() => setEditing(false)}
               onDone={(facts) => {
                 setEditing(false);
-                props.onReviewed(facts);
+                props.onReviewed(facts, "Corrected by you.");
               }}
             />
           )}
@@ -765,7 +810,7 @@ function OverrideForm(props: {
         onChange={(event) => setReason(event.target.value)}
       />
       <div className="flex gap-2">
-        <Button type="submit" size="sm" disabled={reason.trim().length < 3 || override.isPending}>
+        <Button type="submit" variant="outline" size="sm" disabled={reason.trim().length < 3 || override.isPending}>
           Save correction
         </Button>
         <Button type="button" size="sm" variant="ghost" onClick={props.onCancel}>

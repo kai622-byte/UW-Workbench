@@ -47,7 +47,7 @@ describe("Review items on the overview", () => {
     expect(screen.getByText("7 items to review")).toBeVisible();
     expect(screen.getByText("Check in the file (1)")).toBeVisible();
     expect(screen.getByText("SIC code is unconfirmed")).toBeVisible();
-    expect(screen.queryByText("View values and sources")).toBeNull();
+    expect(screen.getAllByRole("link").map((link) => link.textContent)).toEqual(["Review broker requests"]);
     expect(screen.getByText("Missing information (2)")).toBeVisible();
     expect(screen.getByText("List of named insureds")).not.toBeVisible();
     await userEvent.click(screen.getByText("Show 1 more"));

@@ -1,0 +1,142 @@
+import { expect, test, type Locator, type Page } from "@playwright/test";
+
+import { assignTo, fileStage, fileToWork, sessionOf, signIn } from "./helpers";
+
+/** The first card of the Overview, which says what comes next: the innermost box with that heading. */
+const card = (page: Page, heading: string) => page.locator("section").filter({ has: page.getByRole("heading", { name: heading, exact: true }) }).last();
+/** Every decision sent about a file. */
+function decisions(page: Page) {
+  const sent: string[] = [];
+  page.on("request", (request) => {
+    const what = /\/(move-to-review|hand-off)$/.exec(request.url())?.[1];
+    if (request.method() === "POST" && what) sent.push(what);
+  });
+  return sent;
+}
+/** On half a small laptop's screen, then on a phone. */
+async function noSidewaysScroll(page: Page) {
+  for (const size of [{ width: 768, height: 900 }, { width: 390, height: 844 }]) {
+    await page.setViewportSize(size);
+    expect(await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth), `at ${size.width}`).toBeLessThanOrEqual(0);
+  }
+}
+
+/** A real click on a scrolled page, so the locator cannot move the page for us. */
+async function clickScrolled(page: Page, element: Locator, twice = false) {
+  await expect(page.locator("[data-settling]")).toHaveCount(0);
+  await expect(element).toBeVisible();
+  await element.evaluate((node) => {
+    const top = node.getBoundingClientRect().top + window.scrollY;
+    window.scrollTo(0, Math.max(12, top - window.innerHeight / 2));
+  });
+  await expect(element).toBeInViewport({ ratio: 1 });
+  expect(await page.evaluate(() => window.scrollY)).toBeGreaterThan(0);
+  const { x, y, width, height } = (await element.boundingBox())!;
+  if (twice) await page.mouse.dblclick(x + width / 2, y + height / 2);
+  else await page.mouse.click(x + width / 2, y + height / 2);
+}
+
+test("from the queue to the hand-off by doing what each page says", async ({ page }) => {
+  await page.setViewportSize({ width: 1200, height: 620 });
+  await signIn(page, "Priya Venkataraman");
+  const { id } = await fileToWork(page, "Larkmoor Bakery", "property");
+  await assignTo(page, id, "Priya Venkataraman");
+  const { insured } = (await (await page.request.get(`/api/submissions/${id}`, { headers: await sessionOf(page, "Priya Venkataraman") })).json()) as { insured: { legal_name: string } };
+  const sent = decisions(page);
+  await page.goto(`/queue?q=${encodeURIComponent(insured.legal_name)}`);
+  await page.getByRole("link", { name: insured.legal_name }).click();
+
+  // The second click of a double click starts nothing and opens nothing.
+  await card(page, "Start here").getByRole("link", { name: "Go to Triage" }).click();
+  await clickScrolled(page, page.getByRole("button", { name: "Start risk review" }), true);
+  const review = page.getByRole("heading", { name: "Continue review" });
+  await expect(review).toBeFocused();
+  await expect(review).toBeInViewport({ ratio: 1 });
+  expect(await page.evaluate(() => window.scrollY)).toBe(0);
+  expect(new URL(page.url()).searchParams.has("topic")).toBe(false);
+  await expect(card(page, "Continue review")).toContainText(/Risk review started by Priya Venkataraman on /);
+  expect(sent).toEqual(["move-to-review"]);
+  // For a moment after a decision a click does nothing; the page shows when that has passed.
+  await expect(page.locator("[data-settling]")).toHaveCount(0);
+
+  // A value to check comes first, and its row stands open with its source.
+  await clickScrolled(page, card(page, "Continue review").getByRole("link", { name: "Check the value and its source" }));
+  await expect(page.getByRole("button", { name: "Confirm", exact: true })).toBeInViewport({ ratio: 1 });
+  await page.getByRole("button", { name: "Confirm", exact: true }).click();
+  await expect(page.getByText("Confirmed by you.")).toBeVisible();
+  await page.getByRole("link", { name: "Back to the review" }).click();
+
+  // The recommendations come by themselves, and the row leads to them.
+  await expect(card(page, "Continue review")).toContainText(/Look through the \d+ recommended endorsements?, then hand the file off\./);
+  await clickScrolled(page, card(page, "Continue review").getByRole("link", { name: "Endorsements and hand-off" }));
+  await expect(page.getByRole("heading", { name: "Endorsements and hand-off" })).toBeVisible();
+  expect(await page.evaluate(() => window.scrollY)).toBe(0);
+  await clickScrolled(page, page.getByRole("button", { name: "Hand off ready for rating" }), true);
+  const done = page.getByRole("heading", { name: "Ready for rating" });
+  await expect(done).toBeFocused();
+  expect(await page.evaluate(() => window.scrollY)).toBe(0);
+  await expect(page.locator("[data-settling]")).toHaveCount(0);
+  await expect(fileStage(page, "Ready for rating")).toBeVisible();
+  await expect(card(page, "Ready for rating")).toContainText("This file is done for now. The next one is in your work queue.");
+  expect(sent).toEqual(["move-to-review", "hand-off"]);
+  await page.getByRole("link", { name: "Back to the work queue" }).click();
+  await expect(page).toHaveURL(/\/queue$/);
+});
+
+test("on a phone: a decision refused, already made or without an answer is said once, where the file stands", async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  // A person who can assign may decide on a file that is nobody's, so no follow-up comes of it.
+  await signIn(page, "Constance Achterberg");
+  const { id, version } = await fileToWork(page, "Larkmoor Creamery", "property");
+  const sent = decisions(page);
+  await page.goto(`/submissions/${id}?topic=triage`);
+  const start = page.getByRole("button", { name: "Start risk review" });
+  await expect(start).toBeVisible();
+  await noSidewaysScroll(page);
+
+  // The request never arrives.
+  await page.route("**/move-to-review", (route) => route.abort());
+  await start.click();
+  await expect(page.getByText("Review was not started. The workbench did not answer.", { exact: true })).toBeVisible();
+  await expect(start).toBeEnabled();
+  expect(sent).toHaveLength(1);
+  await page.unroute("**/move-to-review");
+
+  // Somebody else starts it: this person's click finds it started, and the page goes on.
+  const other = { ...(await sessionOf(page, "Margarethe Oyelaran")) };
+  const mine = await page.request.post(`/api/submissions/${id}/assign`, {
+    headers: { ...other, "X-Submission-Version": String(version) }, data: { underwriter_id: await idOf(page, "Priya Venkataraman") },
+  });
+  expect(mine.ok(), await mine.text()).toBeTruthy();
+  const { version: now } = await mine.json();
+  const started = await page.request.post(`/api/submissions/${id}/triage/move-to-review`, {
+    headers: { ...(await sessionOf(page, "Priya Venkataraman")), "X-Submission-Version": String(now) }, data: {},
+  });
+  expect(started.ok(), await started.text()).toBeTruthy();
+  await start.click();
+  await expect(card(page, "Continue review")).toContainText("This review had already been started.");
+  await noSidewaysScroll(page);
+
+  // The value to check, with its source beside it on a wide window and below it here.
+  await page.goto(`/submissions/${id}/review?field=sic_code`);
+  await expect(page.getByRole("button", { name: "Confirm", exact: true })).toBeVisible();
+  await noSidewaysScroll(page);
+
+  // The hand-off arrives, its answer does not: the file is read again, and the page goes on.
+  await page.goto(`/submissions/${id}?topic=endorsements`);
+  await expect(page.getByText(/^Recommended under endorsement rules v\d+/)).toBeVisible();
+  await noSidewaysScroll(page);
+  await page.route("**/hand-off", async (route) => {
+    await route.fetch();
+    await route.abort();
+  });
+  await page.getByRole("button", { name: "Hand off ready for rating" }).click();
+  await expect(card(page, "Ready for rating")).toContainText(/Handed off ready for rating by Constance Achterberg on /);
+  expect(sent.filter((what) => what === "hand-off")).toHaveLength(1);
+  await noSidewaysScroll(page);
+});
+
+async function idOf(page: Page, name: string) {
+  const me = await page.request.get("/api/me", { headers: await sessionOf(page, name) });
+  return ((await me.json()) as { id: string }).id;
+}

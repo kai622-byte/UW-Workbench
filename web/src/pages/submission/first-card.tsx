@@ -1,6 +1,6 @@
 import { useQuery } from "@tanstack/react-query";
 import { useState, type ReactNode } from "react";
-import { Link } from "react-router";
+import { Link, useSearchParams } from "react-router";
 
 import { Card } from "@/components/ui/card";
 import { Working } from "@/components/ui/marks";
@@ -24,7 +24,11 @@ import { activityQuery } from "./submission";
 
 function Way({ link }: { link: StepLink }) {
   const topic = useTopicLink("topic" in link ? link.topic : "");
-  return <Link className="link" {...("path" in link ? { to: link.path } : topic())}>{link.words}</Link>;
+  const [params] = useSearchParams();
+  if ("topic" in link) return <Link className="link" {...topic()}>{link.words}</Link>;
+  const files = params.get("files");
+  const keep = files && link.path.includes("/review?") ? "&files=" + encodeURIComponent(files) : "";
+  return <Link className="link" to={link.path + keep}>{link.words}</Link>;
 }
 
 function Row({ step, claim, first }: { step: Step; claim?: ReactNode; first?: boolean }) {

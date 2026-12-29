@@ -1098,6 +1098,10 @@ describe("what comes next, on the page", () => {
     vi.mocked(fetch).mockImplementation(async (input, init) =>
       String(input).endsWith("/s2") ? Response.json({ insured: { legal_name: "Westmere" } }) : usual(input, init));
     renderFile("/submissions/s1?files=s1,s2&loss_runs.page=2");
+    const value = await screen.findByRole("link", { name: "Check the value and its source" });
+    const params = new URL(value.getAttribute("href")!, "http://localhost").searchParams;
+    expect(params.get("files")).toBe("s1,s2");
+    expect(params.get("field")).toBe("insured.sic_code");
     await userEvent.click(await screen.findByRole("link", { name: "Manage wait" }));
     const spot = await screen.findByRole("region", { name: "Findings" });
     await waitFor(() => expect(spot.querySelector("#waiting")).toHaveFocus());
@@ -1126,6 +1130,46 @@ describe("what comes next, on the page", () => {
     await userEvent.click(screen.getByRole("button", { name: "Try again" }));
     expect(await screen.findByRole("button", { name: "Decline" })).toBeEnabled();
     expect(screen.getByDisplayValue("Outside")).toBeVisible();
+  });
+
+  it("keeps the way to the conflicts only while there is a conflict", async () => {
+    shown = mine;
+    const client = renderFile();
+    expect(await screen.findByRole("link", { name: "Review conflicts" })).toBeVisible();
+    shown = { ...mine, conflict_count: 0 };
+    await client.invalidateQueries({ queryKey: ["submission", "s1"] });
+    await screen.findByText("No conflicting values found.");
+    expect(screen.queryByRole("link", { name: /Review conflicts|View sources/ })).toBeNull();
+  });
+
+  it("keeps the note and leads to Activity once from a refused hand-off on an installed workbench", async () => {
+    installed = true;
+    shown = started;
+    const usual = vi.mocked(fetch).getMockImplementation()!;
+    vi.mocked(fetch).mockImplementation(async (input, init) => {
+      if (String(input).endsWith("/s2")) return Response.json({ insured: { legal_name: "Westmere" } });
+      if (String(input).endsWith("/hand-off")) {
+        shown = { ...started, version: 3 };
+        return Response.json({ code: "file_changed", detail: "Changed", submission_id: "s1" }, { status: 409 });
+      }
+      return usual(input, init);
+    });
+    renderFile("/submissions/s1?topic=endorsements&files=s1,s2&loss_runs.page=2");
+    await userEvent.type(await screen.findByLabelText("Note for the log (optional)"), "Review complete");
+    await userEvent.click(screen.getByRole("button", { name: "Hand off ready for rating" }));
+    await userEvent.click(await screen.findByRole("link", { name: "Activity" }));
+    const scroll = vi.spyOn(window, "scrollTo");
+    try {
+      scroll.mockClear();
+      await userEvent.click(screen.getByRole("button", { name: "Close Westmere" }));
+      expect(scroll).not.toHaveBeenCalled();
+      expect(topicInAddress()).toBe("activity");
+      expect(screen.getByTestId("address")).toHaveTextContent("loss_runs.page=2");
+      await userEvent.click(screen.getByRole("button", { name: /^Endorsements, hand-off/ }));
+      expect(screen.getByDisplayValue("Review complete")).toBeVisible();
+    } finally {
+      scroll.mockRestore();
+    }
   });
 
   it("leads to the overview after the start: its first card has the focus, is said once, and takes no second click", async () => {
