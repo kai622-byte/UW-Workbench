@@ -584,9 +584,11 @@ class Branch:
         self.git("switch", "-q", "-c", "change")
 
     def git(self, *words: str) -> str:
-        named = ("-c", "user.name=a", "-c", "user.email=a@a.example", "-c", "commit.gpgsign=false")
+        # By itself git packs what a test looks for as a file, for one commit in 256.
+        named = "user.name=a", "user.email=a@a.example", "commit.gpgsign=false"
+        settings = [word for name in (*named, "maintenance.auto=false") for word in ("-c", name)]
         return subprocess.run(
-            ["git", *named, *words], cwd=self.folder, check=True, capture_output=True, text=True
+            ["git", *settings, *words], cwd=self.folder, check=True, capture_output=True, text=True
         ).stdout.strip()
 
     def commit(self) -> None:
