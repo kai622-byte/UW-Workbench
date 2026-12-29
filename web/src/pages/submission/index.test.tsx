@@ -1231,6 +1231,9 @@ describe("what comes next, on the page", () => {
     expect(await screen.findByText("Reason: Outside the appetite")).toBeVisible();
     expect(screen.getByRole("link", { name: "Back to the work queue" })).toBeVisible();
     expect(screen.queryByText("Risk review started.")).toBeNull();
+    expect(screen.getByText(/Declined by Priya/)).toBeVisible();
+    expect(topicInAddress()).toBe("triage");
+    expect(document.querySelector("[data-settling]")).toBeNull();
   });
 
   it("offers “Assign to me” once: on the card, or in the header where the page does not", async () => {

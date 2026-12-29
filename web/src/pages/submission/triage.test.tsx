@@ -562,6 +562,7 @@ describe("the Triage topic", () => {
       const allowed = allowed_actions.filter((a) => a.allowed).map((a) => a.name);
       renderPanel(allowed, vi.fn(), { ...submission, assigned_underwriter, allowed_actions } as unknown as SubmissionDetail);
       expect(await screen.findByText(words)).toBeInTheDocument();
+      expect(screen.queryByText(/Your decision/)).toBeNull();
       const box = screen.getByText(words).closest("section, div")!.parentElement!;
       const shown = within(box).queryAllByRole("button").map((b) => b.textContent);
       expect(shown.filter((name) => /^(Start|Decline|Withdraw|Re-score|Assign)/.test(name ?? ""))).toEqual(names);
