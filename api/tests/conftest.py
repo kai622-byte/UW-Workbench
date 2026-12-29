@@ -295,6 +295,8 @@ def pytest_configure(config: pytest.Config) -> None:
     # The closer look (closer_look/__init__.py) watches what every test asks for.
     sys.path.insert(0, str(Path(__file__).parent))
     config.pluginmanager.import_plugin("closer_look")
+    # And each part of a divided run takes its own tests (parts.py).
+    config.pluginmanager.import_plugin("parts")
 
 
 @pytest.fixture

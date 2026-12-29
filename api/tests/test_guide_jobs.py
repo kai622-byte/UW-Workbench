@@ -121,6 +121,13 @@ class Draft:
     def post(self, action: str, **body: Any) -> None:
         self._send("POST", f"/api/guide/versions/{self.id}/{action}", json=body)
 
+    def again(self, action: str) -> int:
+        """The same request once more, as a second press sends it: the answer's status."""
+        url = f"/api/guide/versions/{self.id}/{action}"
+        answer = self._client.post(url, headers=self._headers, json={})
+        self._db.expire_all()
+        return answer.status_code
+
     def discard(self) -> None:
         self._send("POST", f"/api/config/versions/{self.id}/discard")
 
@@ -181,6 +188,8 @@ def test_drafting_that_breaks_leaves_a_note_and_no_rule(
     assert draft.chat() == ("idle", None, None, QUESTIONS)
     assert model.calls == ["guide.draft", "guide.draft", "guide.ask"]
     assert (jobs.most, jobs.open) == (1, 0)
+    # Pressed once more after the second try: the rules are there, and nothing is drafted again.
+    assert draft.again("draft") == 409
 
 
 def test_asking_that_breaks_leaves_a_note_and_the_drafted_rules(
