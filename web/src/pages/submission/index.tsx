@@ -211,7 +211,8 @@ export function SubmissionPage() {
   // Only the initial combined read replaces the card's on-mount refresh. A link to
   // another topic may already have older figures in the cache when Overview is chosen.
   const claim = can("claim") && assignment.claim;
-  const inTopic = (page.shown === "overview" || page.shown === "triage") && ["triaged", "in_review"].includes(s.stage);
+  const inTopic = (page.shown === "overview" && ["triaged", "in_review"].includes(s.stage))
+    || (page.shown === "triage" && s.stage === "triaged");
   const panel: PanelProps = {
     claim: inTopic && claim,
     decided,

@@ -357,20 +357,31 @@ function DecisionWords(props: PanelProps) {
   const wait = waitsOnOthers(waiting.data);
   const drafts = useTopicLink("drafts");
   if (s.stage === "declined" || s.stage === "withdrawn") return <Ended {...props} triage />;
-  if (s.stage !== "triaged" && s.stage !== "in_review") return null;
+  const problem = waiting.isError && (
+    <Failed verb="check" what="whether this file waits on somebody" error={waiting.error} retry={waiting.refetch} />
+  );
+  if (s.stage === "in_review") {
+    return (
+      <>
+        <p className="type-value">In review since {formatDateTime(s.stage_entered_at)}</p>
+        {problem}
+        {wait && <p>{wait}</p>}
+      </>
+    );
+  }
+  if (s.stage !== "triaged") return null;
   const words = triageWords(s, user?.id);
   const who = whose(s, user?.id);
   const right = can("move_to_review") || can("decline") || can("send_on_to_review");
   return (
     <>
-      {s.stage === "in_review" && <p className="type-value">In review since {formatDateTime(s.stage_entered_at)}</p>}
-      {waiting.isError && <Failed verb="check" what="whether this file waits on somebody" error={waiting.error} retry={waiting.refetch} />}
+      {problem}
       {wait && right && <p>{wait} You can decide now anyway.</p>}
       {words && <p>{words}</p>}
       {who === "nobody" && <p className="type-meta">{refusedHere(s, ["decline"])}</p>}
       {who === "take" && claim}
       {!words && can("move_to_review") && <p className="type-value">Your decision: review this file, decline it or withdraw it.</p>}
-      {s.stage === "triaged" && can("decline") && !can("move_to_review") && !can("send_on_to_review") && (
+      {can("decline") && !can("move_to_review") && !can("send_on_to_review") && (
         <p>
           Ask the broker for it, or enter it below if you know it. A person who can send files on can do so without it.{" "}
           <Link className="link" {...drafts()}>Review broker requests</Link>

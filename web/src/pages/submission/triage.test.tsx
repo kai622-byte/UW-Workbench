@@ -548,6 +548,25 @@ describe("the Triage topic", () => {
     const decides = [action("move_to_review"), action("decline"), action("withdraw")];
     const other = "Assigned to someone else: only they, or a manager, may do this";
     it.each([
+      ["its underwriter", me, [action("adjust_endorsements")]],
+      ["a second underwriter", halima, [action("adjust_endorsements", false, true, other)]],
+      ["a person who can assign", halima, [action("adjust_endorsements"), action("assign")]],
+      ["a role that does not decide", halima, [action("adjust_endorsements", false, false)]],
+    ] as const)("in review, for %s: the start and the wait take the place of the decision", async (_who, owner, actions) => {
+      const usual = vi.mocked(fetch).getMockImplementation()!;
+      vi.mocked(fetch).mockImplementation((input, init) => String(input).endsWith("/waiting-on")
+        ? Promise.resolve(Response.json({ current: { party: "broker", party_words: "the broker", overdue: false } }))
+        : usual(input, init));
+      renderPanel(actions.filter((a) => a.allowed).map((a) => a.name), vi.fn(), {
+        ...submission, stage: "in_review", stage_entered_at: "2026-11-17T09:00:00Z",
+        assigned_underwriter: owner, allowed_actions: actions,
+      } as unknown as SubmissionDetail);
+      expect(await screen.findByText(/^In review since Nov 17, 9:00 AM/)).toBeVisible();
+      expect(screen.queryByText(/decide on this file|Your decision|Assigned to someone else|You can decide/)).toBeNull();
+      expect(await screen.findByText("This file waits on the broker.")).toBeVisible();
+    });
+
+    it.each([
       ["a manager, on somebody else's file", halima, decides,
         "Next step for Halima Osei: decide on this file. You can decide too, because you can assign files.", ["Start risk review", "Decline…", "Withdraw…"]],
       ["somebody else, who may only look", halima, [action("decline", false, true, other), action("rescore")], other, ["Re-score"]],

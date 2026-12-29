@@ -1247,6 +1247,17 @@ describe("what comes next, on the page", () => {
     expect(inHeader.closest("section")).toBeNull();
   });
 
+  it("in review, nobody’s file offers Assign to me once, in the header on Triage and in the row on Overview", async () => {
+    shown = { ...started, assigned_underwriter: null, allowed_actions: [action("claim")] } as unknown as SubmissionDetail;
+    renderFile("/submissions/s1?topic=triage");
+    expect(await screen.findByText(/^In review since/)).toBeVisible();
+    expect(screen.getByRole("button", { name: "Assign to me" }).closest("section")).toBeNull();
+    expect(screen.queryByText(/to decide on it/)).toBeNull();
+    await userEvent.click(screen.getByRole("button", { name: /^Overview/ }));
+    const claim = await screen.findByRole("button", { name: "Assign to me" });
+    expect(claim.closest("section")).toHaveTextContent("Assign it to yourself, then go on with the review.");
+  });
+
   it("keeps the page when a later read fails, and offers another try when the first one does", async () => {
     let fail = true;
     const usual = vi.mocked(fetch).getMockImplementation()!;
