@@ -187,3 +187,91 @@ async function idOf(page: Page, name: string) {
   const me = await page.request.get("/api/me", { headers: await sessionOf(page, name) });
   return ((await me.json()) as { id: string }).id;
 }
+
+// Put the quoted value on the second page, out of sight in the document until it scrolls.
+async function deliverWithSource(page: Page) {
+  const stamp = String(Date.now());
+  const name = `Larkmoor Tools ${stamp} LLC`;
+  await page.setContent(`<p style="break-after:page">${name}</p><p style="padding-top:300px">SIC code: 7642</p>`);
+  const pdf = await page.pdf();
+  const admin = await sessionOf(page, "Rowan Castellane");
+  const product = "Browser test ingestor";
+  const sender = await page.request.post("/api/ingestion/senders", { headers: admin, data: { name, product } });
+  expect(sender.ok(), await sender.text()).toBeTruthy();
+  const brokers = await page.request.get("/api/ingestion/brokers", { headers: admin });
+  const { email_domain } = (await brokers.json()).find((b: { email_domain: string | null }) => b.email_domain);
+  const document = "application.pdf";
+  const delivery = await page.request.post("/api/ingestion/deliveries", {
+    headers: { "X-Workbench-Sender-Key": (await sender.json()).key },
+    data: {
+      product, external_id: `application-${stamp}`, broker: { name: "New Producer", email: `new.producer@${email_domain}` },
+      documents: [{ name: document, content_type: "application/pdf", content_base64: pdf.toString("base64") }],
+      values: [
+        { path: "insured.legal_name", value: name },
+        { path: "insured.tax_id", value: `00-${stamp.slice(-7)}` },
+        { path: "insured.street", value: `${stamp} Larkmoor Way` },
+        { path: "insured.city", value: "Columbus" },
+        { path: "insured.state", value: "OH" },
+        { path: "insured.postal_code", value: "43215" },
+        { path: "insured.sic_code", value: "7642", evidence: { document, page: 2, quote: "7642" } },
+        { path: "submission.lines", value: ["general_liability"] },
+        { path: "submission.effective_date", value: new Date(Date.now() + 40 * 86_400_000).toISOString().slice(0, 10) },
+        { path: "coverage.general_liability.governing_state", value: "OH" },
+      ],
+    },
+  });
+  expect(delivery.ok(), await delivery.text()).toBeTruthy();
+  const { submission_id } = await delivery.json();
+  const path = `/submissions/${submission_id}`;
+  await expect.poll(async () => (await (await page.request.get("/api" + path, { headers: admin })).json()).stage).toBe("triaged");
+  return path;
+}
+
+for (const size of [{ width: 768, height: 900 }, { width: 390, height: 844 }]) {
+  test(`at ${size.width} a linked value stays in view when its PDF arrives`, async ({ page }) => {
+    const path = await deliverWithSource(page);
+    await page.setViewportSize(size);
+    await signIn(page, "Dexter Lindgren");
+    await page.goto(path);
+    let release!: () => void;
+    const pending = new Promise<void>((resolve) => { release = resolve; });
+    await page.route("**/documents/*/content", async (route) => {
+      await pending;
+      await route.continue();
+    });
+    const row = page.getByRole("button", { name: /^SIC code .*7642/ });
+    const confirm = page.getByRole("button", { name: "Confirm", exact: true });
+    let position: number;
+    try {
+      await clickScrolled(page, page.getByRole("link", { name: "Check the value and its source" }));
+      await expect(row).toBeFocused();
+      await expect(confirm).toBeInViewport({ ratio: 1 });
+      position = await page.evaluate(() => window.scrollY);
+      if (size.width === 390) {
+        await page.mouse.move(4, 4);
+        await page.mouse.wheel(0, -32);
+        await expect.poll(() => page.evaluate(() => window.scrollY)).toBeLessThan(position);
+        position = await page.evaluate(() => window.scrollY);
+      }
+    } finally {
+      release();
+    }
+
+    const mark = page.getByTestId("source-highlight").first();
+    await expect(mark).toBeVisible();
+    await expect.poll(() => mark.evaluate((element) => {
+      const box = element.getBoundingClientRect();
+      const pane = element.closest("section")!.lastElementChild!.getBoundingClientRect();
+      return box.top >= pane.top && box.bottom <= pane.bottom;
+    })).toBe(true);
+    expect(await page.evaluate(() => window.scrollY)).toBe(position);
+    await expect(row).toBeInViewport({ ratio: 1 });
+    await expect(confirm).toBeInViewport({ ratio: 1 });
+
+    // Selecting the same row by hand still brings the passage into view.
+    await clickScrolled(page, row);
+    await expect(mark).toHaveCount(0);
+    await clickScrolled(page, row);
+    await expect(mark).toBeInViewport({ ratio: 1 });
+  });
+}

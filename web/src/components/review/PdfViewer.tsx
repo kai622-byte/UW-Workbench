@@ -134,11 +134,18 @@ function PdfPage(props: { pdf: PDFDocumentProxy; number: number; highlight: PdfH
 
   useEffect(() => {
     if (!highlight) return;
-    // Bring the evidence into view: the marked text, or the page if it was not found.
-    (boxes.length > 0 ? mark.current : frame.current)?.scrollIntoView?.({
-      block: "center",
-      behavior: "smooth",
-    });
+    const target = boxes.length > 0 ? mark.current : frame.current;
+    if (!target) return;
+    // When a link opened the row, a late PDF must scroll only its own pane.
+    const pane = target.closest<HTMLElement>("[data-linked-source]");
+    if (pane) {
+      const box = target.getBoundingClientRect();
+      const view = pane.getBoundingClientRect();
+      pane.scrollBy({
+        top: box.top - view.top + (box.height - view.height) / 2,
+        left: box.left - view.left + (box.width - view.width) / 2,
+      });
+    } else target.scrollIntoView({ block: "center", behavior: "smooth" });
   }, [boxes, highlight]);
 
   return (

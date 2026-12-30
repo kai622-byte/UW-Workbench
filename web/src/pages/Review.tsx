@@ -307,7 +307,10 @@ export function ReviewPage() {
                 }}
               />
             )}
-            <div className="min-h-0 flex-1 overflow-auto border-t">
+            <div
+              className="min-h-0 flex-1 overflow-auto border-t"
+              data-linked-source={linked && choice?.field !== field ? "" : undefined}
+            >
               {active && (
                 <DocumentView
                   key={active.id}
