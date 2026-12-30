@@ -40,7 +40,7 @@ addEventListener("DOMContentLoaded", function fit() {
 <li>Upload a broker’s email, say what it is, add a broker, and Assign to me the submission it starts</li>
 <li>Confirm, correct or enter values, and resolve clearance flags</li>
 <li>Move a file on to review, decline it or withdraw it</li>
-<li>Run the casualty agent, have the summary written and draft a note for the broker</li>
+<li>Run the AI check and draft a note for the broker</li>
 <li>Adjust endorsements, hand off ready for rating and record outcomes</li>
 </ul></div>
 <div class="card"><h3>Left to others</h3>
@@ -90,7 +90,7 @@ addEventListener("DOMContentLoaded", function fit() {
 <div class="steps">
 <ol class="list">
 <li>The queue opens on To work, filtered to Assigned to me and sorted by Score.</li>
-<li>Each row shows Score, Tier, Likelihood to bind and Lines. Hover a score to see its reasons.</li>
+<li>Each row shows Score, Tier, Likelihood to bind and Lines. “Preliminary” beside a score: the AI check has not run, or no longer covers the file. Hover a score to see its reasons.</li>
 <li>Change stage with the tabs. Narrow with Search and the filters, and keep a set with Save this view.</li>
 <li>“Next” stands behind the first file that is yours. Click the insured’s name to open the submission file.</li>
 </ol>
@@ -159,9 +159,9 @@ addEventListener("DOMContentLoaded", function fit() {
 <li>The header gives the reference, who it is assigned to, the stage, lines, effective date, address and broker.</li>
 <li>Topics run down the left, one at a time. A greyed topic has nothing in it; a triangle means it needs attention.</li>
 <li>The first box on Overview says what comes next and leads there. Below it: Score, Key figures, Summary, Insured and Conflicts. In review it ends with the results so far and what has been done on the file.</li>
-<li>Each summary sentence ends with a count of its sources; Write it again rewrites it. Open files stay as tabs above the header.</li>
+<li>Each summary sentence ends with a count of its sources. Open files stay as tabs above the header.</li>
 </ol>
-<p class="note">The summary is written by itself when the risk review starts.</p>
+<p class="note">The summary is written by the AI check.</p>
 </div>
 <img class="screen" src="underwriter/screens/file.png" alt="The Overview of a file in review, with the unconfirmed SIC code, a link to check its source and one other open item.">
 </div>
@@ -172,7 +172,7 @@ addEventListener("DOMContentLoaded", function fit() {
 <h2>Three readings, worked out apart</h2>
 <div class="cards">
 <div class="card"><h3>Appetite tier</h3><p class="txt">Preferred, Considered, Undesirable or N/A. A line takes the worst of the appetite rules that fired on it; the submission takes the average of its lines. Undesirable suggests declining that line.</p></div>
-<div class="card"><h3>Score</h3><p class="txt">Starts at 50 for every submission. Under the seeded settings each playbook passage with a green flag adds 10 points and each with a red flag takes 15 off.</p></div>
+<div class="card"><h3>Score</h3><p class="txt">Starts at 50 for every submission. Under the seeded settings each playbook passage with a green flag adds 10 points and each with a red flag takes 15 off. “Preliminary” until the AI check has looked through the documents.</p></div>
 <div class="card"><h3>Likelihood to bind</h3><p class="txt">The broker’s quotes bound over quotes issued in the last 24 months, against the book average. It reads Average or Below average, for example, or “Not enough history” below 10 quotes.</p></div>
 </div>
 <p class="note after">In the queue “Decline?” and “Needs info” stand in place of a score. The file’s own words: “Nothing is declined except by a person.”</p>
@@ -186,7 +186,7 @@ addEventListener("DOMContentLoaded", function fit() {
 <ol class="list">
 <li>The top of the Triage topic gives the tier, score and likelihood to bind. Under Details, “How the tier was worked out” opens each line’s tier with its rule and passage.</li>
 <li>For one missing expiring premium, choose “Enter it”. For several, choose a line after “Enter:”. Type the amount and press Enter. It only weighs the lines in the average.</li>
-<li>Choose Start risk review, Decline… or Withdraw…. Decline and Withdraw ask for a reason first. After the start, Overview says what changed and what to do next.</li>
+<li>Choose Start risk review, Decline… or Withdraw…. Decline and Withdraw ask for a reason first. Starting the review runs no AI and costs nothing. After the start, Overview says what changed and what to do next.</li>
 <li>These decisions appear on files assigned to you. If you can take the file, press Assign to me in the decision box or the file header first.</li>
 </ol>
 <p class="note">The file also says which assignment rule gave it to you.</p>
@@ -231,18 +231,19 @@ addEventListener("DOMContentLoaded", function fit() {
 </section>
 <section id="agent">
 <p class="eyebrow">Step 9</p>
-<h2>Run an underwriter agent</h2>
+<h2>Run the AI check</h2>
 <div class="row">
 <div class="steps">
 <ol class="list">
-<li>Open Underwriter agent and press Run the casualty agent.</li>
-<li>It works through Where the submission stands, Investigate and reconcile, and Flags against the playbook.</li>
-<li>Each finding lists the values behind it and text written by AI. Findings move nothing in the tier or the score.</li>
+<li>Open AI check. It is optional: you can review and hand off without it.</li>
+<li>Read what one click starts and what it costs. Then press <strong>Run the AI check (paid)</strong>.</li>
+<li>Go on working. The agents look through the file, then the documents are checked against the playbook, then the summary is written.</li>
+<li>The score then reads “Recalculated”, with the old one crossed out beside it. Overview says which flags changed it.</li>
 <li>Press Hide on a finding and give a reason. It stays listed as Hidden, with Show again.</li>
 </ol>
-<p class="note">Three later steps say “Not available yet”. This run took 151 seconds.</p>
+<p class="note">A document that comes later makes the score preliminary. Nothing runs until you press the button.</p>
 </div>
-<img class="screen" src="underwriter/screens/agent.png" alt="The Underwriter agent topic after a finished run of the casualty agent, with its steps and findings">
+<img class="screen" src="underwriter/screens/agent.png" alt="The AI check before a click, with the parts it will run and what they cost">
 </div>
 <div class="foot"><p class="mark">Underwriting workbench · User manual</p><div class="pg"></div></div>
 </section>
