@@ -101,7 +101,7 @@ describe("ResolveForm", () => {
     detail = { ...base, reading: reading("Alder Fabrication LLC", "Birch Haulage Inc", "") };
     const { form } = renderForm();
     const says = await screen.findByText(
-      "This opens 3 submissions, one for each insured the email names: Alder Fabrication LLC; Birch Haulage Inc; Unknown insured. A name you type replaces the first.",
+      "This opens 3 submissions, one for each insured the email names: Alder Fabrication LLC; Birch Haulage Inc; Unknown insured. A name you type replaces the first, unless an application gives another.",
     );
     // What a click does is read before the click: above the fields and the button.
     expect(says.compareDocumentPosition(form.getByRole("combobox", { name: "This email is" }))).toBe(

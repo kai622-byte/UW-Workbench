@@ -60,7 +60,7 @@ export function ResolveForm({ emailId, onDone }: { emailId: string; onDone: () =
         {kind === "new_submission" && entries.length > 1 && (
           <p className="text-xs text-muted-foreground">
             This opens {entries.length} submissions, one for each insured the email names:{" "}
-            {entries.map((entry) => entry.insured_name?.trim() || "Unknown insured").join("; ")}. A name you type replaces the first.
+            {entries.map((entry) => entry.insured_name?.trim() || "Unknown insured").join("; ")}. A name you type replaces the first, unless an application gives another.
           </p>
         )}
         <div className="flex flex-wrap items-end gap-2">
