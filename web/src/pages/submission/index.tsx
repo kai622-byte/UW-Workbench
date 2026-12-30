@@ -1,6 +1,6 @@
 import { useQueries, useQuery, useQueryClient } from "@tanstack/react-query";
 import { FileText } from "lucide-react";
-import { useEffect, useLayoutEffect, useRef, useState } from "react";
+import { useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore } from "react";
 import { Link, useParams } from "react-router";
 
 import { Failed } from "@/components/ui/states";
@@ -135,6 +135,11 @@ export function SubmissionPage() {
   const available = (topic: TopicPart) => !!s && hasDataFor(topic, s);
   const topics = TOPICS.filter(available);
   const page = useShownTopic(id, topics, available);
+  // Observe the read that can replace the assignment row with an error, without starting it here.
+  const claimReadFailed = useSyncExternalStore(
+    queryClient.getQueryCache().subscribe,
+    () => queryClient.getQueryState([page.shown === "triage" ? "triage" : "findings", id])?.status === "error",
+  );
   const { ref: boxesRef, padding: boxesPadding } = useBoxesBesideName(id, page.shown, page.part);
   // A topic is fetched when it is first chosen, but the list says now whether it needs a
   // person, and a name that gains a line later would move the names under it.
@@ -211,8 +216,10 @@ export function SubmissionPage() {
   // Only the initial combined read replaces the card's on-mount refresh. A link to
   // another topic may already have older figures in the cache when Overview is chosen.
   const claim = can("claim") && assignment.claim;
-  const inTopic = (page.shown === "overview" && ["triaged", "in_review"].includes(s.stage))
-    || (page.shown === "triage" && s.stage === "triaged");
+  const inTopic = !s.assigned_underwriter && (
+    (page.shown === "overview" && (s.stage === "triaged" || (s.stage === "in_review" && !claimReadFailed)))
+    || (page.shown === "triage" && s.stage === "triaged" && !claimReadFailed)
+  );
   const panel: PanelProps = {
     claim: inTopic && claim,
     decided,

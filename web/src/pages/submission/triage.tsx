@@ -372,13 +372,14 @@ function DecisionWords(props: PanelProps) {
   if (s.stage !== "triaged") return null;
   const words = triageWords(s, user?.id);
   const who = whose(s, user?.id);
+  const refusal = who === "nobody" && refusedHere(s, ["decline"]);
   const right = can("move_to_review") || can("decline") || can("send_on_to_review");
   return (
     <>
       {problem}
       {wait && right && <p>{wait} You can decide now anyway.</p>}
       {words && <p>{words}</p>}
-      {who === "nobody" && <p className="type-meta">{refusedHere(s, ["decline"])}</p>}
+      {refusal && <p className="type-meta">{refusal}</p>}
       {who === "take" && claim}
       {!words && can("move_to_review") && <p className="type-value">Your decision: review this file, decline it or withdraw it.</p>}
       {can("decline") && !can("move_to_review") && !can("send_on_to_review") && (

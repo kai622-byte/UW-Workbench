@@ -1262,6 +1262,55 @@ describe("what comes next, on the page", () => {
     expect(document.querySelector("[data-settling]")).toBeNull();
   });
 
+  const take = { name: "Assign to me" };
+  for (const stage of [mine, started]) {
+    it.each(["overview", "triage", "coverages"])("keeps a colleague’s claimable " + stage.stage + " file in the header on %s", async (topic) => {
+      const refused = { allowed: false, reason: "Assigned to someone else" };
+      shown = { ...stage, assigned_underwriter: { id: "u2", name: "Halima Osei" },
+        allowed_actions: [action("claim"), { ...action("decline"), ...refused }, { ...action("adjust_endorsements"), ...refused }] } as SubmissionDetail;
+      renderFile("/submissions/s1?topic=" + topic);
+      await screen.findByText(/Assigned to Halima Osei/);
+      expect(screen.getByRole("button", take).closest("header")).toContainElement(screen.getByRole("heading", { level: 1 }));
+    });
+  }
+
+  it.each([
+    ["overview", "findings", started, "Could not load findings."],
+    ["triage", "triage", mine, "Could not load the score."],
+  ] as const)("moves the only claim to the header on %s if the row fails to load", async (topic, read, file, message) => {
+    shown = { ...file, assigned_underwriter: null, allowed_actions: [action("claim")] } as SubmissionDetail;
+    const usual = vi.mocked(fetch).getMockImplementation()!;
+    let release!: () => void;
+    const pending = new Promise<void>((resolve) => { release = resolve; });
+    let fail = true;
+    vi.mocked(fetch).mockImplementation(async (input, init) => {
+      if (String(input).endsWith("/overview")) return new Response("", { status: 503 });
+      if (fail && String(input).endsWith("/" + read)) {
+        await pending;
+        return new Response("", { status: 503 });
+      }
+      return usual(input, init);
+    });
+    renderFile("/submissions/s1?topic=" + topic);
+    const title = await screen.findByRole("heading", { level: 1 });
+    expect(screen.queryByRole("button", take)).toBeNull();
+    release();
+    const alert = (await screen.findAllByRole("alert")).find((node) => node.textContent?.includes(message));
+    expect(alert).toBeVisible();
+    expect(screen.getByRole("button", take).closest("header")).toContainElement(title);
+    fail = false;
+    await userEvent.click(within(alert!).getByRole("button", { name: "Try again" }));
+    await screen.findByText(/Assign (this file|it) to yourself/);
+    expect(screen.getByRole("button", take).closest("header")).not.toBe(title.closest("header"));
+  });
+
+  it("leaves no empty refusal paragraph in Triage when nobody has the file", async () => {
+    shown = { ...mine, assigned_underwriter: null, allowed_actions: [] };
+    renderFile("/submissions/s1?topic=triage");
+    const words = await screen.findByText("Somebody who can assign files gives this one to an underwriter.");
+    expect(words.parentElement!.querySelector("p:empty")).toBeNull();
+  });
+
   it("offers “Assign to me” once: on the card, or in the header where the page does not", async () => {
     shown = { ...submission, allowed_actions: [action("claim")] } as unknown as SubmissionDetail;
     answering(answer(started));
