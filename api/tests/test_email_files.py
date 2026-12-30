@@ -6,12 +6,19 @@ from __future__ import annotations
 import base64
 import hashlib
 from collections.abc import Callable
+from pathlib import Path
 from typing import Any
 
 import pytest
-from app.intake import coverage
+from app import storage
+from app.intake import coverage, poll
 from app.intake.emails import parse_eml
+from app.intake.mailbox import DirectoryMailbox
 from app.intake.text import extract_pages
+from app.models import InboundEmail, Organisation
+from sqlalchemy import select
+from sqlalchemy.orm import Session
+from test_attached_email import _too_nested
 from uw_evals.dataset import SampleInbox as Inbox
 
 HEAD = (
@@ -67,6 +74,27 @@ FORWARDED = (
 BOTH_TEXTS = f"{WORDS}\n\nCAUTION: external email."
 
 SHAPES: dict[str, tuple[bytes, str, list[str]]] = {
+    "empty plain text": (_multi("alternative", _part("text/plain", b""), HTML), WORDS, []),
+    "blank plain text": (
+        _multi("alternative", _part("text/plain", b" \r\n\t"), _multi("related", HTML, LOGO)),
+        WORDS,
+        [],
+    ),
+    "only formatted text": (_multi("alternative", HTML, INVITATION), WORDS, ["invite.ics"]),
+    "plain text takes precedence": (_multi("alternative", PLAIN, REGARDS), WORDS, []),
+    **{
+        kind: (
+            _multi("report", PLAIN, f"Content-Type: {kind}\r\n\r\nSubject: Loss runs\r\n".encode()),
+            WORDS,
+            [],
+        )
+        for kind in (
+            "text/rfc822-headers",
+            "message/global-delivery-status",
+            "message/global-disposition-notification",
+            "message/global-headers",
+        )
+    },
     "delivery report": (
         _multi("report", PLAIN, b"Content-Type: message/delivery-status\r\n\r\nAction: failed\r\n"),
         WORDS,
@@ -285,6 +313,64 @@ def test_excessive_nesting_is_said_once() -> None:
     shown = parse_eml(HEAD + _multi("mixed", PLAIN, part, part))
     assert shown.notes == [CANNOT_READ]
     assert shown.subject == "Loss runs"
+
+
+def test_upload_explains_when_the_reader_cannot_unfold_an_email(
+    inbox: Inbox, upload: Callable[..., Any]
+) -> None:
+    answer = upload(inbox.standard.model_copy(update={"data": _too_nested(300)}), expect=422)
+    assert answer["detail"] == (
+        "This email cannot be read here: it holds too many emails or parts inside one another"
+    )
+
+
+def test_the_mailbox_sets_aside_an_email_it_cannot_unfold_and_takes_the_next(
+    tmp_path: Path, inbox: Inbox, db: Session
+) -> None:
+    nested_email = _too_nested(300)
+    (tmp_path / "first.eml").write_bytes(nested_email)
+    (tmp_path / "second.eml").write_bytes(inbox.standard.data)
+    mailbox = DirectoryMailbox(tmp_path)
+    organisation = db.scalars(select(Organisation)).one()
+    (received,) = poll.poll_once(db, mailbox, organisation)
+    assert (
+        db.get_one(InboundEmail, received).sha256 == hashlib.sha256(inbox.standard.data).hexdigest()
+    )
+    assert not list(mailbox.fetch())
+    assert (tmp_path / "processed/first.eml").read_bytes() == nested_email
+
+
+def test_a_forward_keeps_its_headers_and_original_file_when_a_header_has_a_zero_character(
+    inbox: Inbox, upload: Callable[..., Any], model: Any, db: Session
+) -> None:
+    original = parse_eml(inbox.standard.data)
+    inner = (
+        HEAD.replace(b"Tamsin Ure", b"=?utf-8?Q?Tamsin=00_Ure?=")
+        .replace(
+            b"tamsin.ure@hollowell-brokers.example",
+            original.sender.encode().replace(b"@", b"\x00@"),
+        )
+        .replace(b"Loss runs", b"\x00" + original.subject.encode())
+    )
+    raw = (
+        b"From: priya.\x00venkataraman@quillfeather.example\r\n"
+        b"To: sub\x00missions@quillfeather.example\r\nSubject: FW: Loss runs\r\n"
+        b"Message-ID: <for\x00ward@quillfeather.example>\r\n"
+        b"Content-Type: message/rfc822\r\n\r\n"
+        + inner
+        + b"In-Reply-To: <pre\x00vious@broker.example>\r\n"
+        b"References: <fir\x00st@broker.example> <previous@broker.example>\r\n" + PLAIN
+    )
+    shown = upload(inbox.standard.model_copy(update={"data": raw}))
+    assert shown["subject"] == original.subject and shown["sender_name"] == "Tamsin Ure"
+    assert shown["sender"] == original.sender and len(shown["submissions"]) == 1
+    assert shown["forwarded_by"] == "priya.venkataraman@quillfeather.example"
+    saved = db.get_one(InboundEmail, shown["id"])
+    assert saved.recipient == "submissions@quillfeather.example"
+    assert saved.message_id == "<forward@quillfeather.example>"
+    assert saved.in_reply_to == "<previous@broker.example>"
+    assert saved.references == ["<first@broker.example>", "<previous@broker.example>"]
+    assert storage.get_store().get(saved.storage_key) == raw
 
 
 def test_an_attached_message_keeps_its_bytes() -> None:

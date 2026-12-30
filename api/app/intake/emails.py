@@ -62,7 +62,7 @@ ATTACHED_EMAIL_DEPTH = 3
 
 
 class NotAnEmail(ValueError):
-    """The file has none of the headers an email must have."""
+    """The file cannot be read as an email."""
 
 
 def message_ids(header: str | None) -> list[str]:
@@ -83,6 +83,10 @@ _ADDED_BY_THE_PROGRAM = {
     "application/pgp-signature",
     "message/delivery-status",
     "message/disposition-notification",
+    "message/global-delivery-status",
+    "message/global-disposition-notification",
+    "message/global-headers",
+    "text/rfc822-headers",
 }
 
 
@@ -129,7 +133,9 @@ def _beside_the_body(
         return
     if part.get_content_maintype() == "multipart" and part.is_multipart():
         if kind == "multipart/alternative" and alternative is None:
-            alternative = part.get_body(("plain", "html"))
+            alternative = part.get_body(("plain",))
+            if alternative is None or not _text(alternative).strip():
+                alternative = part.get_body(("html",))
         for child in part.iter_parts():
             yield from _beside_the_body(
                 child, notes, related or kind == "multipart/related", depth + 1, alternative
@@ -242,6 +248,15 @@ def apply_forward(parsed: ParsedEmail) -> ParsedEmail:
 
 
 def parse_eml(raw: bytes) -> ParsedEmail:
+    try:
+        return _parse_eml(raw)
+    except RecursionError:
+        raise NotAnEmail(
+            "This email cannot be read here: it holds too many emails or parts inside one another"
+        ) from None
+
+
+def _parse_eml(raw: bytes) -> ParsedEmail:
     style = policy.default.clone(linesep="\r\n" if b"\r\n" in raw else "\n", refold_source="none")
     message = email.message_from_bytes(raw, policy=style)
     assert isinstance(message, EmailMessage)
