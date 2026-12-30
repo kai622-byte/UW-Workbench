@@ -32,6 +32,7 @@ def upgrade() -> None:
         sa.Column("gap", sa.String(length=40), nullable=True),
         sa.Column("seen_version", sa.Integer(), nullable=True),
         sa.Column("seen_playbook_id", sa.UUID(), nullable=True),
+        sa.Column("seen_appetite_id", sa.UUID(), nullable=True),
         sa.Column("id", sa.UUID(), nullable=False),
         sa.Column("organisation_id", sa.UUID(), nullable=False),
         sa.Column(
@@ -51,6 +52,11 @@ def upgrade() -> None:
             ["organisation.id"],
             name=op.f("fk_ai_check_organisation_id_organisation"),
             ondelete="RESTRICT",
+        ),
+        sa.ForeignKeyConstraint(
+            ["seen_appetite_id"],
+            ["config_version.id"],
+            name=op.f("fk_ai_check_seen_appetite_id_config_version"),
         ),
         sa.ForeignKeyConstraint(
             ["seen_playbook_id"],

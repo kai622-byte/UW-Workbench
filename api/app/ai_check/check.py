@@ -17,7 +17,7 @@ from app.agent import kinds, settings, work
 from app.ai_check import coverage
 from app.background import after_response, after_response_each
 from app.enums import ActorType, AgentKind, AgentRunStatus, AiCheckPart, Stage
-from app.guide import playbook, spotting
+from app.guide import spotting
 from app.models import AgentFinding, AgentRun, AiCheck, Submission, User
 from app.people import user_summary
 from app.risk import summary
@@ -152,7 +152,7 @@ def _part(
 def view(db: Session, file: Submission) -> AiCheckOut:
     checks = reap(db, file)
     last = checks[0] if checks else None
-    if last and coverage.stale(last, file, playbook.current(db, file.organisation_id)):
+    if last and coverage.stale(last, file, coverage.guides(db, file.organisation_id)):
         coverage.settle(db, file, checks)
     now = coverage.inputs(db, file)
     runs = coverage.runs_of(db, checks)
@@ -426,7 +426,8 @@ def finish(check_id: uuid.UUID, sessions: work.Sessions = work.new_session) -> N
             db.commit()
             if not db.get(AiCheck, check_id, populate_existing=True) or row.finished_at:
                 return
-            db.refresh(file, ["stage"])
+            if not db.get(Submission, row.submission_id, populate_existing=True):
+                return
             if file.stage != Stage.IN_REVIEW:
                 break
             try:

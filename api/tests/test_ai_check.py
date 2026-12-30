@@ -587,7 +587,7 @@ def _new_finding(db: Session, file: Submission, person: Any, said: str = "An ins
     [
         (_new_insured, "insured", {"agents"}),
         (_new_document, "documents", {"agents", "playbook"}),
-        (_new_line, "lines", {"agents", "playbook"}),
+        (_new_line, "lines", {"agents", "playbook", "summary"}),
         (_new_playbook, "playbook", {"playbook"}),
         (_new_finding, "findings", {"playbook"}),
     ],
@@ -609,8 +609,7 @@ def test_what_changes_after_the_check_makes_the_score_preliminary_again(
     if change is not _new_playbook:
         file.version += 1  # every change a person or a source makes to the file raises it
     db.flush()
-    # The queue and the file's header first: they work it out without the page being opened.
-    assert page.label() == "preliminary"
+    _labels(page, gap)
     shown = page.view()
     assert (shown["gap"], shown["gap_words"]) == (gap, coverage.GAPS[gap])
     found = {"agents" if p in ("casualty", "property") else p for p in page.missing()}
@@ -639,7 +638,7 @@ def test_what_is_taken_away_leaves_the_score_recalculated(
         db.delete(finding)
     file.version += 1
     db.flush()
-    assert page.label() == "recalculated" and page.view()["gap"] is None
+    _labels(page, None)
 
 
 def test_a_review_that_ends_unread_since_a_change_ends_preliminary(
@@ -1267,7 +1266,7 @@ def test_a_large_reading_remains_active_between_answers(
     db.flush()
     db.expire(document, ["pages"])
     original = ai.structured
-    times = []
+    times: list[datetime] = []
 
     def observe(*, task: str, **request: Any) -> llm.Reply:
         if task == PLAYBOOK_TASK:
@@ -1365,7 +1364,7 @@ def test_the_read_that_gives_an_agent_up_closes_its_check(
     assert page.press().status_code == 202
     (run,) = _runs(db, file)
     row = db.get_one(AiCheck, later.check_id)
-    assert run.status == AgentRunStatus.WORKING
+    assert str(run.status) == "working"
     run.requested_at = row.updated_at = datetime.now(UTC) - work.REAP_AFTER + timedelta(seconds=30)
     db.flush()
     assert page.view()["running"] and page.states()["casualty"] == "working"
@@ -1402,7 +1401,7 @@ def test_the_first_read_after_upgrade_ends_a_run_left_working(
     row.flags_before = None
     row.finished_at = datetime.now(UTC)
     db.flush()
-    assert run.status == AgentRunStatus.WORKING
+    assert str(run.status) == "working"
     response = page.client.get(f"/api/submissions/{file.id}/{topic}", headers=page.headers)
     assert response.status_code == 200
     assert run.status == AgentRunStatus.FAILED and run.failure == work.LEFT_WORKING
@@ -1524,3 +1523,163 @@ def test_a_run_stays_readable_without_an_agent_to_run_it_again(
     why = check.HERE if skills else work.NO_SKILLS_WORDS
     assert why in refused.json()["detail"] and agent["unavailable"] == why
     assert _runs(db, file) == [run]
+
+
+def _labels(page: Page, gap: str | None) -> None:
+    """Queue and export first. Triage takes the file label and the same check as its topic."""
+    label = "preliminary" if gap else "recalculated"
+
+    def read(path: str) -> Any:
+        response = page.client.get("/api/submissions" + path, headers=page.headers)
+        assert response.status_code == 200, response.text
+        return response.json()
+
+    q = f"?q={page.file.reference}"
+    (queue,) = read("/queue" + q + "&tab=all&anyone=true")["results"]["items"]
+    assert queue["score_label"] == label
+    (export,) = read(q)["items"]
+    assert export["score_label"] == label
+    overview = read(f"/{page.file.id}/overview")
+    assert overview["submission"]["score_label"] == page.label() == label
+    assert overview["ai_check"]["gap"] == page.view()["gap"] == gap
+
+
+@pytest.mark.parametrize("mapping", ["removed", "moved", "same"])
+def test_an_approved_guide_changes_which_passages_need_reading(
+    db: Session, file: Submission, page: Page, ai: Model, person: Person, mapping: str
+) -> None:
+    from app.models import SicMapping
+    from app.rules.loader import load_rules_file
+    from uw_synth.inputs import APPETITE_RULES
+
+    file.insured.sic_code = "3976"
+    db.flush()
+    assert page.press().status_code == 202
+    _labels(page, None)
+    before = file.version
+    owner = person(RoleKey.CONFIGURATION_OWNER)
+    version = load_rules_file(
+        db, owner, ConfigKind.APPETITE_RULES, APPETITE_RULES.read_bytes(), APPETITE_RULES.name
+    )
+    code = db.scalars(
+        select(SicMapping).where(SicMapping.version_id == version.id, SicMapping.sic_code == "3976")
+    ).one()
+    if mapping == "removed":
+        db.delete(code)
+    elif mapping == "moved":
+        book = playbook.current(db, file.organisation_id)
+        assert book
+        code.industry_type_key = next(
+            x.scope.industry_key
+            for x in playbook.look_fors(db, book)
+            if x.scope.industry_key
+            and x.scope.industry_key != code.industry_type_key
+            and (not x.scope.line or x.scope.line in file.lines)
+        )
+    db.flush()
+    versions.decide_all(db, owner, version, Decision.CONFIRMED)
+    submitted = approval.submit(db, owner, version)
+    approval.approve(
+        db, person(RoleKey.CONFIGURATION_APPROVER), version, expected_round=submitted.round
+    )
+    db.flush()
+    assert file.version == before
+    gap = None if mapping == "same" else "passages"
+    assert spotting.gap(db, file) == gap
+    _labels(page, gap)
+    assert page.view()["gap_words"] == coverage.GAPS.get(gap or "")
+
+
+def test_the_same_evidence_has_one_label_everywhere(
+    db: Session, file: Submission, ai: Model, page: Page, person: Person
+) -> None:
+    from app.models import Location
+
+    assert page.press().status_code == 202
+    _labels(page, None)
+
+    def changed(gap: str | None) -> None:
+        file.version += 1
+        db.flush()
+        _labels(page, gap)
+
+    (run,) = _runs(db, file)
+    run.input_digest = "1" * 64
+    changed("incomplete")
+    run.accepted_at, run.accepted_by = datetime.now(UTC), person(RoleKey.UNDERWRITER).id
+    changed(None)
+    _new_finding(db, file, person, "On the premises")
+    changed("findings")
+    found = next(x for x in spotting.findings(db, file) if x.summary == "On the premises")
+    found.hidden, found.hidden_reason = True, "Another address"
+    changed(None)
+    db.add(
+        Location(
+            organisation_id=file.organisation_id,
+            submission_id=file.id,
+            number=999,
+            street="1 Test Row",
+            postal_code="78701",
+            city="Austin",
+            state="TX",
+        )
+    )
+    changed(None)
+    found.hidden, found.hidden_reason = False, None
+    changed("findings")
+
+
+def test_the_second_queue_reader_does_not_wait_for_the_first_after_approval(
+    engine: Any, restore_seeded_book: Callable[[], None], ai: Model
+) -> None:
+    from app.rules.loader import load_rules_file
+    from sqlalchemy import text
+    from uw_synth.inputs import APPETITE_RULES
+
+    try:
+        with Session(engine) as db:
+            file = db.scalars(
+                select(Submission)
+                .join(Loss, Loss.submission_id == Submission.id)
+                .where(Loss.description.ilike("%assault%"))
+            ).first()
+            assert file
+            case, org = file.id, file.organisation_id
+            file.stage = Stage.IN_REVIEW
+            users = list(db.scalars(select(User).where(User.organisation_id == org)))
+            owner = next(u for u in users if RoleKey.CONFIGURATION_OWNER in u.role_keys)
+            approver = next(u for u in users if RoleKey.CONFIGURATION_APPROVER in u.role_keys)
+            db.flush()
+            row, _ = check.start(
+                db,
+                file,
+                owner,
+                check.Start.model_validate({"parts": ["playbook"], "again": True, "seen": None}),
+            )
+            check._end(db, row, file, check.LEFT)
+            db.commit()
+            version = load_rules_file(
+                db,
+                owner,
+                ConfigKind.APPETITE_RULES,
+                APPETITE_RULES.read_bytes(),
+                APPETITE_RULES.name,
+            )
+            versions.decide_all(db, owner, version, Decision.CONFIRMED)
+            submitted = approval.submit(db, owner, version)
+            approval.approve(db, approver, version, expected_round=submitted.round)
+            db.commit()
+        with Session(engine) as first, Session(engine) as second:
+            for reader in (first, second):
+                reader.execute(text("SET LOCAL lock_timeout = '500ms'"))
+                file = reader.get_one(Submission, case)
+                result = coverage.labels(reader, org, [(file, scoring.current_score(reader, file))])
+                assert result[case] == "preliminary"
+                reader.flush()
+            second.commit()
+            first.commit()
+        with Session(engine) as db:
+            latest = coverage.checks_of(db, db.get_one(Submission, case))[0]
+            assert latest.seen_appetite_id == coverage.guides(db, org)[1]
+    finally:
+        restore_seeded_book()

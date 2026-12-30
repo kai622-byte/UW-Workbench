@@ -256,3 +256,4 @@ class AiCheck(Base, IdMixin, TenantMixin, TimestampMixin):
     gap: Mapped[str | None] = mapped_column(String(40))
     seen_version: Mapped[int | None] = mapped_column(Integer)
     seen_playbook_id: Mapped[uuid.UUID | None] = mapped_column(ForeignKey("config_version.id"))
+    seen_appetite_id: Mapped[uuid.UUID | None] = mapped_column(ForeignKey("config_version.id"))

@@ -12,7 +12,8 @@ from sqlalchemy.orm import Session
 from app.agent import kinds
 from app.enums import AgentKind, AgentRunStatus, Stage
 from app.guide import playbook, spotting
-from app.models import AgentRun, AiCheck, ConfigVersion, Score, Submission
+from app.models import AgentRun, AiCheck, Score, Submission
+from app.rules.industry import current_appetite_version
 
 if TYPE_CHECKING:
     from app.workflow.moves import Move
@@ -88,8 +89,13 @@ def covered(
 
 
 def settle(
-    db: Session, submission: Submission, checks: list[AiCheck], *, leaving: bool = False
-) -> None:
+    db: Session,
+    submission: Submission,
+    checks: list[AiCheck],
+    *,
+    leaving: bool = False,
+    cache: bool = True,
+) -> str | None:
     row = checks[0]
     if not leaving and (
         row.finished_at is None
@@ -98,7 +104,8 @@ def settle(
             and row.seen_version is not None
         )
     ):
-        return
+        return row.gap
+    current = guides(db, submission.organisation_id)
     now = inputs(db, submission)
     runs = runs_of(db, checks)
     reason = changed(now, row.inputs) or spotting.gap(db, submission)
@@ -107,15 +114,23 @@ def settle(
         or any(not covered(agent, now, checks, runs) for agent in kinds.agents_for(now["lines"]))
     ):
         reason = "incomplete"
-    version = playbook.current(db, submission.organisation_id)
-    row.gap = reason
-    row.seen_version = submission.version
-    row.seen_playbook_id = version.id if version else None
+    if cache:
+        row.gap = reason
+        row.seen_version = submission.version
+        row.seen_playbook_id, row.seen_appetite_id = current
+    return reason
 
 
-def stale(row: AiCheck, file: Submission, current: ConfigVersion | None) -> bool:
-    return row.seen_version != file.version or row.seen_playbook_id != (
-        current.id if current else None
+def guides(db: Session, org: uuid.UUID) -> tuple[uuid.UUID | None, uuid.UUID | None]:
+    book, appetite = playbook.current(db, org), current_appetite_version(db, org)
+    return (book.id if book else None, appetite.id if appetite else None)
+
+
+def stale(
+    row: AiCheck, file: Submission, current: tuple[uuid.UUID | None, uuid.UUID | None]
+) -> bool:
+    return (
+        row.seen_version != file.version or (row.seen_playbook_id, row.seen_appetite_id) != current
     )
 
 
@@ -133,12 +148,19 @@ def labels(
         .order_by(AiCheck.submission_id, AiCheck.started_at.desc())
     ).all()
     if latest:
-        current = playbook.current(db, org)
+        current = guides(db, org)
         for row in latest:
             file = files[row.submission_id]
+            gap = row.gap
             if stale(row, file, current):
-                settle(db, file, checks_of(db, file))
-            if not row.gap:
+                # A second queue can compute its answer without waiting to cache it.
+                locked = db.scalar(
+                    select(AiCheck.id)
+                    .where(AiCheck.organisation_id == org, AiCheck.id == row.id)
+                    .with_for_update(skip_locked=True)
+                )
+                gap = settle(db, file, checks_of(db, file), cache=locked is not None)
+            if not gap:
                 result[file.id] = "recalculated"
     return result
 
