@@ -307,7 +307,7 @@ Amendments (sections 16 to 18): hazard grades from public sources, the underwrit
 | H14 | Only `app/outside/` calls a service | 22 and 23 November 2026 | decided (not built; lane m5k-hazards) | `docs/contracts/depth.md` |
 | H15 | Completed decisions | 22 and 23 November 2026 | decided (not built; lane m5k-hazards) | `docs/contracts/depth.md` |
 | A1 | Two agents, chosen by code | 23 November 2026 | decided (not built; waits for its contract step) | `docs/contracts/depth.md` |
-| A2 | A person starts a run | 23 November 2026 | decided (not built; waits for its contract step) | `docs/contracts/depth.md` |
+| A2 | A person starts the AI check (section 24), which starts a run of each agent the lines call for | 23 November 2026 | decided (not built; waits for its contract step) | `docs/contracts/depth.md` |
 | A3 | Six steps, three of them working | 23 November 2026 | decided (not built; waits for its contract step) | `docs/contracts/depth.md` |
 | A4 | The tools are the reach | 23 November 2026 | decided (not built; waits for its contract step) | `docs/contracts/depth.md` |
 | A5 | Premiums | 23 November 2026 | decided (not built; waits for its contract step) | `docs/contracts/depth.md` |
