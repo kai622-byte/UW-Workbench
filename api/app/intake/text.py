@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import codecs
 import io
 import logging
 
@@ -10,6 +11,20 @@ from pypdf import PdfReader
 from app.extraction import sheets
 
 log = logging.getLogger(__name__)
+
+
+def decoded(data: bytes, charset: str | None = None) -> str:
+    """Mail programs often supply ASCII or Latin-1 as a default even for UTF-8."""
+    if charset:
+        try:
+            if codecs.lookup(charset).name not in {"ascii", "iso8859-1"}:
+                return data.decode(charset)
+        except (LookupError, ValueError):
+            pass
+    try:
+        return data.decode("utf-8")
+    except UnicodeDecodeError:
+        return data.decode("cp1252", errors="replace")
 
 
 def is_pdf(filename: str, content_type: str, data: bytes) -> bool:
@@ -54,9 +69,6 @@ def _extract(filename: str, content_type: str, data: bytes) -> list[str]:
     except Exception:  # pypdf and openpyxl raise many kinds for a damaged file
         log.warning("A document could not be read")
         return []
-    if content_type.startswith("text/"):
-        try:
-            return [data.decode("utf-8")]
-        except UnicodeDecodeError:
-            return []
+    if content_type.startswith("text/") and b"\x00" not in data:
+        return [decoded(data)]
     return []

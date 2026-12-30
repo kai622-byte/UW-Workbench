@@ -13,6 +13,8 @@ from email.message import EmailMessage, MIMEPart
 from email.utils import getaddresses, parseaddr, parsedate_to_datetime
 from html import unescape
 
+from app.intake.text import decoded
+
 
 @dataclass
 class Attachment:
@@ -93,10 +95,7 @@ def _data(part: MIMEPart) -> bytes:
 
 
 def _text(part: MIMEPart) -> str:
-    try:
-        return _data(part).decode(part.get_content_charset() or "utf-8")
-    except (LookupError, ValueError):
-        return _data(part).decode("utf-8", errors="replace")
+    return decoded(_data(part), part.get_content_charset())
 
 
 def _beside_the_body(

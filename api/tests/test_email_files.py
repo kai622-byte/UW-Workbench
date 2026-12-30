@@ -4,11 +4,14 @@ nested it and whatever character set it declares."""
 from __future__ import annotations
 
 import base64
+import hashlib
 from collections.abc import Callable
 from typing import Any
 
 import pytest
+from app.intake import coverage
 from app.intake.emails import parse_eml
+from app.intake.text import extract_pages
 from uw_evals.dataset import SampleInbox as Inbox
 
 HEAD = (
@@ -288,3 +291,62 @@ def test_an_attached_message_keeps_its_bytes() -> None:
     original = HEAD + _multi("mixed", PLAIN, PDF)
     (file,) = parse_eml(HEAD + _multi("mixed", PLAIN, FORWARDED)).attachments
     assert file.data == original
+
+
+TOWNS = "Café Montréal, Zoë\u2019s Tile"
+
+
+@pytest.mark.parametrize(
+    ("declared", "data"),
+    [
+        ("text/plain; charset=utf-8", TOWNS.encode()),
+        ("text/plain", TOWNS.encode()),
+        ("text/plain", TOWNS.encode("cp1252")),
+        ("text/plain; charset=us-ascii", TOWNS.encode()),
+        ("text/plain; charset=iso-8859-1", TOWNS.encode("cp1252")),
+        ("text/plain; charset=utf-8", TOWNS.encode("cp1252")),
+        ("text/plain; charset=x-unknown", TOWNS.encode()),
+        ("text/plain; charset=utf-16", TOWNS.encode("utf-16")),
+    ],
+)
+def test_the_text_is_read_whatever_it_says_it_is_written_in(declared: str, data: bytes) -> None:
+    assert parse_eml(HEAD + _part(declared, data)).body == TOWNS
+
+
+@pytest.mark.parametrize("written", ["utf-8", "cp1252"])
+@pytest.mark.parametrize("declares", ["", "; charset=us-ascii", "; charset=utf-8"])
+def test_a_text_file_is_stored_as_it_was_sent_and_shown_with_its_letters(
+    written: str, declares: str
+) -> None:
+    data = f"Location,TIV\r\n{TOWNS},100000\r\n".encode(written)
+    part = _part(f"text/csv{declares}", data, 'Content-Disposition: attachment; filename="sov.csv"')
+    (file,) = parse_eml(HEAD + _multi("mixed", PLAIN, part)).attachments
+    assert file.data == data
+    (page,) = extract_pages(file.filename, file.content_type, file.data)
+    assert TOWNS in page
+
+
+def test_a_picture_that_calls_itself_text_shows_no_page() -> None:
+    assert extract_pages("scan.txt", "text/plain", b"\xff\xd8\xff\xe0\x00\x10JFIF") == []
+
+
+def test_a_windows_file_and_its_page_agree() -> None:
+    (portion,) = coverage.inspect_source("sov.csv", "text/csv", TOWNS.encode("cp1252"))
+    assert portion["status"] == "read"
+    assert portion["digest"] == hashlib.sha256(TOWNS.encode()).hexdigest()
+
+
+def test_the_email_and_stored_schedule_keep_the_brokers_letters(
+    receive: Callable[..., Any], client: Any, sign_in: Callable[..., Any]
+) -> None:
+    data = TOWNS.encode("cp1252")
+    shown = receive(
+        _multi(
+            "mixed",
+            _part("text/plain; charset=x-unknown", data),
+            _file("sov.csv", "text/csv", data),
+        )
+    )
+    (file,) = shown["documents"]
+    content = client.get(f"/api/documents/{file['id']}/content", headers=sign_in("dexter"))
+    assert (shown["body"], content.content, file["page_count"]) == (TOWNS, data, 1)
