@@ -1442,3 +1442,35 @@ def test_a_flag_still_supported_on_a_decided_file_keeps_its_words(
     assert held["statement"] == expected
     assert "deleted" not in held["colour_words"]
     assert reason.replace("Old wiring", expected) in str(triaged["score"])
+
+
+def test_a_reply_without_papers_leaves_agent_work_intact(
+    office: Office, sign_in: SignIn, agent_replay: Callable[..., Any]
+) -> None:
+    from app.intake.erasure import drain
+    from app.models import AgentFinding, OutsideDataResult
+    from app.storage import get_store
+    from test_agent_run import runs, start
+    from uw_evals.agent_replay import replay_submission, skill_files
+
+    db = office.db
+    skill_files(db)
+    runner = agent_replay("main.json")
+    submission = replay_submission(db, lines=("commercial_auto",))
+    reply = office.adds(submission)
+    assert start(office.client, sign_in, submission).status_code == 202
+    (run,) = runs(db, submission)
+    key, session, web = run.record_key, run.remote_session_id, run.web_result_id
+    assert key and session and web
+    record = get_store().get(key)
+    findings = select(AgentFinding.id).where(AgentFinding.run_id == run.id)
+    before = set(db.scalars(findings))
+    assert before
+    office.deletes(reply)
+    drain(db, submission.organisation_id)
+    assert runner.forgotten == []
+    assert runs(db, submission) == [run]
+    assert (run.record_key, run.remote_session_id) == (key, session)
+    assert get_store().get(key) == record
+    assert db.get(OutsideDataResult, web) is not None
+    assert set(db.scalars(findings)) == before
