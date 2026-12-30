@@ -177,6 +177,8 @@ export function AiCheckCard({ submission: s, can }: PanelProps) {
     setBusy(true);
     setError(null);
     const queryKey = ["ai-check", s.id];
+    const previous = lastChange.get();
+    let refused = false;
     let message = "";
     let result: AiCheck | undefined;
     try {
@@ -184,7 +186,7 @@ export function AiCheckCard({ submission: s, can }: PanelProps) {
       await client.cancelQueries({ queryKey });
       client.setQueryData(queryKey, result);
     } catch (e) {
-      const refused = e instanceof ApiError && e.status < 500 && e.hasDetail;
+      refused = e instanceof ApiError && e.status < 500 && e.hasDetail;
       const look = async () => {
         await client.cancelQueries({ queryKey });
         const fresh = await query.refetch();
@@ -198,7 +200,10 @@ export function AiCheckCard({ submission: s, can }: PanelProps) {
       if (refused && !result?.running) message = "Nothing was started. " + failureWords(e);
       else if (result && result.id === c.id) message = "Nothing was started so far. The workbench did not answer. You can try again: it starts only once.";
     }
-    if (result && result.id !== c.id) {
+    if (result?.id && result.id !== c.id) {
+      if (!refused && previous?.file === s.id && previous.check && lastChange.get() === previous) {
+        lastChange.set(null);
+      }
       await refresh(client, s.id);
       if (!result.running && heading.current) announce(client, s.id, s.stage, c, result);
     }

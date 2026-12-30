@@ -401,6 +401,90 @@ describe("a check that ends while the file is open", () => {
     return again;
   }
 
+  const previous = { file: "s1", at: "agent/check", check: "c1", time: 5, did: ["The earlier check ended."], followed: [], seen: {}, marks: {}, version: 2 };
+  const first = doneCheck({ gap: "incomplete", parts: [part("casualty", "failed"), part("playbook", "done"), part("summary", "done")] });
+  const second = { ...RUNNING, id: "c2", version: 3 };
+  it.each([
+    ["only what failed", first, "Run the AI check again (paid)"],
+    ["one part again", doneCheck(), "Run the casualty agent again (paid)"],
+  ] as const)("clears the previous check on both pages once the click starts %s", async (_what, before, name) => {
+    lastChange.set(previous);
+    vi.mocked(api.aiCheck).mockResolvedValue(before);
+    const s = file("in_review", 2);
+    const view = (topic: string) => <>
+      <AiCheckWatch submission={s} shown={topic} />
+      {topic === "agent" ? page(s) : <WhatChanged file="s1" page={topic} />}
+    </>;
+    const again = show(view("agent"));
+    const button = await screen.findByRole("button", { name, hidden: true });
+    if (!before.gap) fireEvent.click(screen.getByText("Run a part again"));
+    let answer!: (c: AiCheck) => void;
+    vi.mocked(api.startAiCheck).mockReturnValue(new Promise(resolve => { answer = resolve; }));
+    await settled();
+    button.focus();
+    click(button);
+    expect(changes()).toEqual(previous.did);
+    await act(async () => answer(second));
+    await screen.findByText("Running. You can go on working.");
+    expect(screen.getByRole("heading", { name: "AI check" })).toHaveFocus();
+    expect(changes()).toEqual([]);
+    again(view("overview"));
+    expect(changes()).toEqual([]);
+    vi.mocked(api.aiCheck).mockResolvedValue(doneCheck({ id: "c2", version: 4 }));
+    await act(() => vi.advanceTimersByTimeAsync(3_100));
+    expect(changes()).toEqual([expect.stringContaining("The AI check is done.")]);
+  });
+
+  it.each([
+    ["a refusal", new ApiError(409, "The review ended")],
+    ["a lost answer with no new check", new TypeError("Failed to fetch")],
+  ] as const)("keeps the previous check after %s", async (_what, failure) => {
+    lastChange.set(previous);
+    vi.mocked(api.aiCheck).mockResolvedValue(first);
+    vi.mocked(api.startAiCheck).mockRejectedValue(failure);
+    show(page(file("in_review", 2)));
+    click(await screen.findByRole("button", { name: "Run the AI check again (paid)" }), 0);
+    await act(() => vi.advanceTimersByTimeAsync(3_100));
+    await screen.findByRole("alert");
+    expect(changes()).toEqual(previous.did);
+  });
+
+  it("leaves a row in place when another window starts the next check", async () => {
+    lastChange.set(previous);
+    vi.mocked(api.aiCheck).mockResolvedValue(first);
+    show(watched("overview", 2));
+    await screen.findByText("Preliminary");
+    act(() => client.setQueryData(["ai-check", "s1"], second));
+    await waitFor(() => expect(screen.getByRole("status")).toHaveTextContent("The AI check is running."));
+    expect(changes()).toEqual(previous.did);
+  });
+
+  it.each([
+    ["the refusal names a colleague’s start", new ApiError(409, "The check is running"), true],
+    ["the answer was lost but the new check is running", new TypeError("Failed to fetch"), false],
+  ] as const)("when %s", async (_what, answer, keep) => {
+    lastChange.set(previous);
+    vi.mocked(api.aiCheck).mockResolvedValueOnce(first).mockResolvedValue(second);
+    vi.mocked(api.startAiCheck).mockRejectedValue(answer);
+    show(page(file("in_review", 2)));
+    click(await screen.findByRole("button", { name: "Run the AI check again (paid)" }), 0);
+    await screen.findByText("Running. You can go on working.");
+    await waitFor(() => expect(screen.queryByText("Starting")).toBeNull());
+    expect(changes()).toEqual(keep ? previous.did : []);
+  });
+
+  it("leaves the result of an unrelated click in place while a new check runs", async () => {
+    const other = { ...previous, at: "findings/wait", check: undefined, did: ["The wait has ended."] };
+    lastChange.set(other);
+    vi.mocked(api.aiCheck).mockResolvedValue(first);
+    vi.mocked(api.startAiCheck).mockResolvedValue(second);
+    show(page(file("in_review", 2)));
+    click(await screen.findByRole("button", { name: "Run the AI check again (paid)" }), 0);
+    await screen.findByText("Running. You can go on working.");
+    expect(lastChange.get()).toBe(other);
+  });
+
+
   it.each(["ready_for_rating", "declined", "withdrawn"])("leaves the decision in place when the check ends after the file was %s", async stage => {
     vi.mocked(api.aiCheck).mockResolvedValueOnce(RUNNING).mockResolvedValue(doneCheck({ gap: "incomplete", parts: [part("casualty", "failed")] }));
     show(watched("triage"));
