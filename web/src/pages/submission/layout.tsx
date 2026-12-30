@@ -20,6 +20,7 @@ import {
 } from "react";
 import { Link, useLocation, useNavigate, useSearchParams } from "react-router";
 
+import { NextTag } from "@/components/next";
 import { Marked, Notice } from "@/components/ui/marks";
 import { api, ApiError, installed, type Stage } from "@/lib/api";
 import { UrlScope } from "@/lib/url-state";
@@ -460,6 +461,7 @@ function TopicGroup({
 }
 
 export function TopicList(props: {
+  next: string | null;
   stage: Stage;
   topics: Topic[];
   available: (topic: Topic) => boolean;
@@ -488,12 +490,14 @@ export function TopicList(props: {
     const why = enabled ? props.attention(topic) : null;
     const current = enabled && topic.key === props.reading;
     const joined = current && beside;
+    const next = enabled && topic.key === props.next;
     return (
       <li key={topic.key} className="flex flex-col">
         <button
           type="button"
           disabled={!enabled}
           aria-current={current ? "location" : undefined}
+          aria-describedby={next ? "next-step" : undefined}
           data-topic={topic.key}
           data-joined={joined || undefined}
           title={enabled ? (why ?? undefined) : "Nothing here for this submission"}
@@ -509,8 +513,9 @@ export function TopicList(props: {
         >
           {/* A name that can be chosen takes the room of its chosen, heavier form, so
               choosing it re-wraps no name and moves none below it. */}
-          <span className="grid">
-            <span className="col-start-1 row-start-1">{topic.label}</span>
+          <span className={cn("grid items-center", next && "grid-cols-[1fr_auto] gap-x-2")}>
+            <span className="col-start-1 row-start-1">{next ? <span className="link">{topic.label}</span> : topic.label}</span>
+            {next && <NextTag points="left" />}
             {enabled && (
               <span aria-hidden data-room className="invisible col-start-1 row-start-1 font-semibold">
                 {topic.label}

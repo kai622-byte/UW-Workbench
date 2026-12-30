@@ -12,6 +12,7 @@ import { ChevronRight } from "lucide-react";
 import { Fragment, useEffect, useRef, useState, type FormEvent, type ReactNode } from "react";
 import { Link, useLocation } from "react-router";
 
+import { Next } from "@/components/next";
 import { Button } from "@/components/ui/button";
 import { Card, CardBleed, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { FeedbackControl } from "@/components/ui/feedback";
@@ -55,10 +56,10 @@ import { useTopicLink } from "@/lib/url-state";
 import { cn } from "@/lib/utils";
 
 import { Failed } from "@/components/ui/states";
-import { missingNames, triageWords, waitsOnOthers, whose } from "@/lib/next-step";
+import { BROKER_REQUESTS, goesOn, missingNames, triageWords, waitsOnOthers, whose } from "@/lib/next-step";
 
 import { useDecision } from "./decide";
-import { Ended } from "./first-card";
+import { Ended, Way } from "./first-card";
 import { waitingQuery } from "./risk/waiting";
 import { FlagsHint, openPart, SpottedFlags } from "./flags";
 import { refusedHere, type OverviewCard, type PanelProps, type Topic } from "./shared";
@@ -299,6 +300,7 @@ export function ReasonLists({
 
 /** A decision that needs a reason: a field and a button, opened from the action. */
 function ReasonForm({
+  guide = false,
   label,
   confirm,
   pending,
@@ -306,6 +308,7 @@ function ReasonForm({
   onCancel,
   children,
 }: {
+  guide?: boolean;
   children?: ReactNode;
   label: string;
   confirm: string;
@@ -314,6 +317,7 @@ function ReasonForm({
   onCancel: () => void;
 }) {
   const [reason, setReason] = useState("");
+  const ready = !!reason.trim();
   function submit(event: FormEvent) {
     event.preventDefault();
     if (reason.trim() && !pending) onSubmit?.(reason.trim());
@@ -323,17 +327,26 @@ function ReasonForm({
       {children}
       <label className="block min-w-0 basis-56 flex-1 text-xs">
         <span className="mb-1 block text-muted-foreground">{label} (required)</span>
-        <Input
-          autoFocus
-          value={reason}
-          onChange={(event) => setReason(event.target.value)}
-          placeholder="Why, for the log"
-          maxLength={4000}
-        />
+        <Next on={guide && !pending && !ready} still reserve={guide}>
+          {({ tag, thing }) => (
+            <span className="flex items-center gap-2">
+              {tag}
+              <Input {...thing} autoFocus value={reason} onChange={(event) => setReason(event.target.value)}
+                placeholder="Why, for the log" maxLength={4000} />
+            </span>
+          )}
+        </Next>
       </label>
-      {onSubmit && <Button type="submit" variant="outline" disabled={!reason.trim() || pending}>
-        {confirm}
-      </Button>}
+      {onSubmit && (
+        <Next on={guide && !pending && ready} still reserve={guide}>
+          {({ tag, thing }) => (
+            <span className="inline-flex items-center gap-2">
+              {tag}
+              <Button {...thing} type="submit" variant="outline" disabled={!ready || pending}>{confirm}</Button>
+            </span>
+          )}
+        </Next>
+      )}
       <Button type="button" variant="ghost" onClick={onCancel}>
         Cancel
       </Button>
@@ -350,12 +363,11 @@ const FORMS = {
 type Form = keyof typeof FORMS;
 const STARTS = "starts document checks, a summary and endorsement recommendations where available.";
 
-function DecisionWords(props: PanelProps) {
+function DecisionWords(props: PanelProps & { ask: boolean; still: boolean }) {
   const { submission: s, can, claim } = props;
   const { user } = useAuth();
   const waiting = useQuery(waitingQuery(s.id));
   const wait = waitsOnOthers(waiting.data);
-  const drafts = useTopicLink("drafts");
   if (s.stage === "declined" || s.stage === "withdrawn") return <Ended {...props} triage />;
   const problem = waiting.isError && (
     <Failed verb="check" what="whether this file waits on somebody" error={waiting.error} retry={waiting.refetch} />
@@ -380,12 +392,12 @@ function DecisionWords(props: PanelProps) {
       {wait && right && <p>{wait} You can decide now anyway.</p>}
       {words && <p>{words}</p>}
       {refusal && <p className="type-meta">{refusal}</p>}
-      {who === "take" && claim}
+      {who === "take" && claim?.(words!)}
       {!words && can("move_to_review") && <p className="type-value">Your decision: review this file, decline it or withdraw it.</p>}
       {can("decline") && !can("move_to_review") && !can("send_on_to_review") && (
         <p>
           Ask the broker for it, or enter it below if you know it. A person who can send files on can do so without it.{" "}
-          <Link className="link" {...drafts()}>Review broker requests</Link>
+          <Way link={BROKER_REQUESTS} sentence={props.ask ? "Ask the broker for it." : undefined} still={props.still} />
         </p>
       )}
     </>
@@ -408,23 +420,39 @@ function Decisions(props: PanelProps & { failure?: ReactNode }) {
   const start = can("move_to_review");
   const send = can("send_on_to_review");
   const error = act.error ?? rescore.error;
+  const { user } = useAuth();
+  const mine = s.stage === "triaged" && goesOn(whose(s, user?.id));
+  const frame = mine && (start || send);
+  const inForm = !!open && forms.includes(open);
+  const point = !pending && !inForm;
   return (
     <div className="space-y-2">
-      {props.failure ?? <DecisionWords {...props} />}
+      {props.failure ?? <DecisionWords {...props} ask={mine && point} still={!!error} />}
       {!props.failure && (start || forms.length > 0 || can("rescore")) && (
-        <div className="flex flex-wrap items-center gap-x-6 gap-y-2" role="group" aria-label="Triage decisions">
-          <div className="flex flex-wrap items-center gap-2">
-            {start && (
-              <Button variant="outline" size="sm" disabled={pending} onClick={() => act.mutate({ what: "start" })}>
-                Start risk review
-              </Button>
-            )}
-            {forms.map((name) => (
-              <Button key={name} variant="outline" size="sm" disabled={pending} onClick={() => setOpen(name)}>
-                {FORMS[name].confirm}…
-              </Button>
-            ))}
-          </div>
+        <div className="flex flex-wrap items-center gap-x-6 gap-y-2">
+          {(start || forms.length > 0) && (
+            <Next on={frame && point} reserve={frame} still={!!error}
+              bar={{ sentence: "Review this file, decline it or withdraw it.", go: "Go to your decision" }}>
+              {({ tag, thing }) => (
+                <div className="flex min-w-0 items-center gap-2">
+                  {tag}
+                  <div {...thing} role="group" aria-label="Triage decisions"
+                    className={cn("flex min-w-0 flex-wrap items-center gap-2", frame && "rounded-lg border border-input p-2")}>
+                    {start && (
+                      <Button variant="outline" size="sm" disabled={pending} onClick={() => act.mutate({ what: "start" })}>
+                        Start risk review
+                      </Button>
+                    )}
+                    {forms.map((name) => (
+                      <Button key={name} variant="outline" size="sm" disabled={pending} onClick={() => setOpen(name)}>
+                        {FORMS[name].confirm}…
+                      </Button>
+                    ))}
+                  </div>
+                </div>
+              )}
+            </Next>
+          )}
           {can("rescore") && (
             <Button variant="outline" size="sm" disabled={pending} onClick={() => rescore.mutate()}>Re-score</Button>
           )}
@@ -441,6 +469,7 @@ function Decisions(props: PanelProps & { failure?: ReactNode }) {
       {open && (forms.includes(open) || act.isPending || act.isError) && (
         <ReasonForm
           key={open}
+          guide={mine && inForm}
           label={FORMS[open].label}
           confirm={FORMS[open].confirm}
           pending={pending || !!props.failure}

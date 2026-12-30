@@ -6,6 +6,7 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 
 import { session, type SpottedFlag, type SpottedFlags, type Me, type Reason, type ReasonMark, type RuleApplied, type SubmissionDetail, type Triage } from "@/lib/api";
 import { AuthProvider } from "@/lib/auth";
+import { nexts } from "@/test/next";
 
 import { SubmissionPage } from "./index";
 import { ReasonLists, reasonAnchor, SCORE_CARD, TRIAGE_TOPIC, TriagePanel } from "./triage";
@@ -585,6 +586,8 @@ describe("the Triage topic", () => {
       const box = screen.getByText(words).closest("section, div")!.parentElement!;
       const shown = within(box).queryAllByRole("button").map((b) => b.textContent);
       expect(shown.filter((name) => /^(Start|Decline|Withdraw|Re-score|Assign)/.test(name ?? ""))).toEqual(names);
+      // The file waits for somebody else: a manager's buttons work, and nothing points at them.
+      expect(nexts()).toEqual([]);
     });
   });
 
@@ -810,7 +813,8 @@ describe("Triage in two parts", () => {
   it("leaves no empty explanation after Re-score alone", async () => {
     renderPanel(["rescore"]);
     await ready();
-    expect(screen.getByRole("group", { name: "Triage decisions" }).nextElementSibling).toBeNull();
+    expect(screen.queryByRole("group", { name: "Triage decisions" })).toBeNull();
+    expect(screen.getByRole("button", { name: "Re-score" }).parentElement!.nextElementSibling).toBeNull();
   });
 
   it("says above and below the buttons what they do, and only to who has them", async () => {
@@ -820,6 +824,51 @@ describe("Triage in two parts", () => {
     expect(screen.getByText("Start risk review records your decision to continue. It starts document checks, a summary and endorsement recommendations where available. Open items stay open. Cannot be undone.")).toBeInTheDocument();
     expect(screen.getByText("Decline and Withdraw ask for a reason first.")).toBeInTheDocument();
     expect(screen.queryByText(/Sending on starts/)).not.toBeInTheDocument();
+  });
+
+  it("points at the three decisions together, then in the form at the box and at its button", async () => {
+    renderPanel(["move_to_review", "decline", "withdraw", "rescore"]);
+    await ready();
+    const frame = screen.getByRole("group", { name: "Triage decisions" });
+    expect(nexts()).toEqual(["Start risk review, Decline…, Withdraw…"]);
+    expect(frame).not.toHaveTextContent("Re-score");
+    expect(screen.getByRole("button", { name: "Re-score" })).toBeInTheDocument();
+    const room = document.querySelectorAll("[data-next-tag]").length;
+    await userEvent.click(within(frame).getByRole("button", { name: "Decline…" }));
+    expect(nexts()).toEqual(["(box)"]);
+    // Nothing moves in an open form, and the room beside the three stays theirs.
+    expect(document.querySelectorAll("[data-moving]")).toHaveLength(0);
+    expect(document.querySelectorAll("[data-next-tag]")).toHaveLength(room + 2);
+    await userEvent.type(screen.getByPlaceholderText("Why, for the log"), "Outside our appetite");
+    expect(nexts()).toEqual(["Decline"]);
+    await userEvent.click(screen.getByRole("button", { name: "Cancel" }));
+    expect(nexts()).toEqual(["Start risk review, Decline…, Withdraw…"]);
+  });
+
+  it("never points into the form for dropping a line", async () => {
+    renderPanel(["move_to_review", "decline", "withdraw", "drop_line"]);
+    await ready();
+    const frame = ["Start risk review, Decline…, Withdraw…"];
+    await userEvent.click(title("tier"));
+    await userEvent.click(screen.getByRole("button", { name: "Drop a line…" }));
+    await userEvent.selectOptions(screen.getByLabelText("Line to drop"), triage.lines[0]!.line);
+    expect(nexts()).toEqual(frame);
+    await userEvent.type(screen.getByPlaceholderText("Why, for the log"), "Placed elsewhere");
+    expect(nexts()).toEqual(frame);
+  });
+
+  it.each(["Start risk review", "Re-score", "Decline"])("points at nothing while it is on its way: %s", async (name) => {
+    renderPanel(["move_to_review", "decline", "withdraw", "rescore"]);
+    await ready();
+    expect(screen.getByRole("group", { name: "Triage decisions" })).toHaveClass("border");
+    if (name === "Decline") {
+      await userEvent.click(screen.getByRole("button", { name: "Decline…" }));
+      await userEvent.type(screen.getByPlaceholderText("Why, for the log"), "Outside our appetite");
+    }
+    vi.mocked(fetch).mockReturnValue(new Promise(() => {}));
+    await userEvent.click(screen.getByRole("button", { name }));
+    expect(screen.getByRole("button", { name })).toBeDisabled();
+    expect(nexts()).toEqual([]);
   });
 
   it.each([true, false])("with information missing, explains sending on only when allowed (%s)", async (send) => {
@@ -838,6 +887,8 @@ describe("Triage in two parts", () => {
     expect(screen.getByText(send ? "All three ask for a reason first." : "Decline and Withdraw ask for a reason first.")).toBeInTheDocument();
     const starts = "Sending on starts document checks, a summary and endorsement recommendations where available. Cannot be undone.";
     expect(screen.queryByText(starts)).not.toBeInTheDocument();
+    // Who may not send it on asks the broker; the two buttons that are left are not the way.
+    expect(nexts()).toEqual([send ? "Send on to review…, Decline…, Withdraw…" : "Review broker requests"]);
     if (!send) {
       expect(screen.getByRole("link", { name: "Review broker requests" })).toBeVisible();
       expect(screen.queryByRole("button", { name: "Send on to review…" })).not.toBeInTheDocument();
@@ -856,6 +907,18 @@ describe("Triage in two parts", () => {
     expect(link).toHaveAttribute("href", expect.stringMatching(/#tier$/));
     expect(link.parentElement).toHaveTextContent("The appetite guide suggests declining this submission. The reasons are under How the tier was worked out.");
     expect(screen.queryByText(/The guide suggests declining XS/)).not.toBeInTheDocument();
+  });
+
+  it("tells a manager to ask the broker for somebody else's file, and points at nothing", async () => {
+    answer = { ...triage, missing: [{ field: "years_in_business", label: "Years in business", rules: 1, blocks_decline: true }] };
+    renderPanel(["decline", "withdraw"], vi.fn(), { ...submission, assigned_underwriter: { id: "u2", name: "Halima Osei" } } as SubmissionDetail);
+    await ready();
+    expect(screen.getByRole("link", { name: "Review broker requests" })).toBeVisible();
+    expect(nexts()).toEqual([]);
+    expect(screen.getByRole("group", { name: "Triage decisions" })).not.toHaveClass("border");
+    await userEvent.click(screen.getByRole("button", { name: "Decline…" }));
+    await userEvent.type(screen.getByPlaceholderText("Why, for the log"), "Outside our appetite");
+    expect(nexts()).toEqual([]);
   });
 
   it("says in review since when, to everybody, once the file is in review", async () => {
@@ -1131,4 +1194,11 @@ describe("the Score card's reasons (plan section 14, point 72)", () => {
     expect(screen.getByText(TIER)).toBeInTheDocument();
     expect(container.querySelector("[data-tier]")).toBeNull();
   });
+});
+
+it("frames a start even when the only decision shown is the start", async () => {
+  const file = { ...submission, allowed_actions: [{ name: "decline", allowed: true, role_allows: true, label: "Decline", needs_person: true, reason: null }] } as unknown as SubmissionDetail;
+  renderPanel(["move_to_review"], vi.fn(), file);
+  expect(await screen.findByRole("group", { name: "Triage decisions" })).toHaveClass("border");
+  expect(nexts()).toEqual(["Start risk review"]);
 });

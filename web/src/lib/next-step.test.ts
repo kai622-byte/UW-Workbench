@@ -1,8 +1,8 @@
 import { describe, expect, it } from "vitest";
 
-import type { SubmissionDetail, Triage, WaitingView } from "@/lib/api";
+import type { Handoff, SubmissionDetail, Triage, WaitingView } from "@/lib/api";
 
-import { beforeReview, inReview, missingNames, stillOpen, valueToCheck, waitsOnOthers, whose } from "./next-step";
+import { beforeReview, inReview, lookThrough, menuLabel, missingNames, recommendedCount, stillOpen, valueToCheck, waitsOnOthers, whose } from "./next-step";
 
 const REASONS = {
   theirs: "Assigned to someone else: only they, or a person who can assign it, may do this",
@@ -175,6 +175,39 @@ it("finds the value to check only for who may check it", () => {
   expect(valueToCheck(file("yours", "in_review"), findings)).toMatchObject(VALUE);
   expect(valueToCheck(file("role", "in_review"), findings)).toBeNull();
   expect(valueToCheck(file("yours", "in_review"), undefined)).toBeNull();
+});
+
+it("leads back to the path from every other topic, for whom the path leads on", () => {
+  for (const [stage, to, own] of [["triaged", "triage", "triage"], ["in_review", "overview", "endorsements"]] as const) {
+    for (const who of ["yours", "take", "open"] as const) {
+      expect(menuLabel(file(who, stage), me(who), "coverages"), `${who}, ${stage}`).toBe(to);
+      // The pages of the path carry the label themselves.
+      expect(menuLabel(file(who, stage), me(who), "overview")).toBeNull();
+      expect(menuLabel(file(who, stage), me(who), own)).toBeNull();
+    }
+    for (const who of ["manage", "theirs", "role", "assign", "nobody"] as const)
+      expect(menuLabel(file(who, stage), me(who), "coverages"), `${who}, ${stage}`).toBeNull();
+  }
+  expect(menuLabel(file("yours", "in_review"), "priya", "triage")).toBe("overview");
+  // Nobody's file can be taken at every stage.
+  for (const stage of ["cleared", "blocked", "ready_for_rating"] as const)
+    for (const who of ["yours", "take"] as const) expect(menuLabel({ ...file(who, "in_review"), stage }, me(who), "coverages")).toBeNull();
+});
+
+it("says in the bar what to look through before the hand-off", () => {
+  expect([9, 1, 0, null].map((n) => lookThrough(n, true, true))).toEqual([
+    "Look through the 9 endorsements, then hand off.",
+    "Look through the endorsement, then hand off.",
+    "No endorsement is recommended. Look at the list, then hand off.",
+    "Look through the endorsements, then hand off.",
+  ]);
+});
+
+it("counts what the rules recommended, not what a person added, and nothing before they have run", () => {
+  const lines = [[true, false], [true]].map((line) => ({ selections: line.map((recommended) => ({ selection: { recommended } })) }));
+  expect(recommendedCount({ version_number: 3, lines } as Handoff)).toBe(2);
+  expect(recommendedCount({ version_number: null, lines } as Handoff)).toBeNull();
+  expect(recommendedCount(undefined)).toBeNull();
 });
 
 it("says beside the hand-off how much is still open, and nothing when nothing is", () => {

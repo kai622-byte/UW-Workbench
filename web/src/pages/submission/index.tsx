@@ -8,6 +8,9 @@ import { StageBadge } from "@/components/StageBadge";
 import { Notice, Tag, Working } from "@/components/ui/marks";
 import { api, ApiError, type SubmissionDetail } from "@/lib/api";
 import { formatDate, formatDuration, label, plural } from "@/lib/format";
+import { useAuth } from "@/lib/auth";
+import { useKnowsWay } from "@/lib/knows-way";
+import { menuLabel } from "@/lib/next-step";
 import { useOpenFile } from "@/lib/open-file";
 import { useUrlState } from "@/lib/url-state";
 
@@ -102,6 +105,8 @@ const TOPICS: Topic[] = byKey([
 ]);
 
 export function SubmissionPage() {
+  const { user } = useAuth();
+  const { labels } = useKnowsWay(user);
   const { id = "" } = useParams();
   const url = useUrlState();
   const queryClient = useQueryClient();
@@ -220,13 +225,13 @@ export function SubmissionPage() {
   const where = address(s);
   // Only the initial combined read replaces the card's on-mount refresh. A link to
   // another topic may already have older figures in the cache when Overview is chosen.
-  const claim = can("claim") && assignment.claim;
+  const claim = can("claim") ? assignment.claim : undefined;
   const inTopic = !s.assigned_underwriter && (
     (page.shown === "overview" && (s.stage === "triaged" || (s.stage === "in_review" && !claimReadFailed)))
     || (page.shown === "triage" && s.stage === "triaged" && !claimReadFailed)
   );
   const panel: PanelProps = {
-    claim: inTopic && claim,
+    claim: inTopic ? claim : undefined,
     decided,
     onDecided: (result) => {
       setLanding({ ...result, id, at: Date.now() });
@@ -290,7 +295,7 @@ export function SubmissionPage() {
               <FileText className="size-4" aria-hidden />
               Review values against their source
             </Link>
-            {!inTopic && claim}
+            {!inTopic && claim?.()}
             {assignment.controls(s, can)}
           </div>
         </div>
@@ -307,6 +312,7 @@ export function SubmissionPage() {
         <TopicList
           key={id}
           stage={s.stage}
+          next={labels && !error ? menuLabel(s, user?.id, page.shown) : null}
           topics={TOPICS}
           available={available}
           attention={attention}

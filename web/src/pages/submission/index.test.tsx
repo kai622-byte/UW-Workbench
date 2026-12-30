@@ -5,7 +5,9 @@ import { StrictMode } from "react";
 import { MemoryRouter, Route, Routes, useLocation } from "react-router";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
-import { openFile, session, type Findings, type SubmissionDetail } from "@/lib/api";
+import { openFile, session, type Findings, type Me, type SubmissionDetail } from "@/lib/api";
+import { showNextStep } from "@/lib/knows-way";
+import { nexts } from "@/test/next";
 import { SubmissionPage } from "@/pages/submission";
 
 import { byKey } from "./shared";
@@ -16,7 +18,7 @@ vi.mock("@/lib/api", async (load) => ({
   get installed() { return installed ? "rehearsal" : undefined; },
 }));
 
-const me = { id: "u1", name: "Priya Venkataraman", permissions: [] };
+const me = { id: "u1", name: "Priya Venkataraman", organisation: { id: "o1" }, permissions: [] };
 vi.mock("@/lib/auth", () => ({ useAuth: () => ({ user: me }) }));
 
 const submission: SubmissionDetail = {
@@ -1153,8 +1155,13 @@ describe("what comes next, on the page", () => {
     expect(await screen.findByRole("alert")).toHaveTextContent("Could not load the score.");
     expect(screen.getByDisplayValue("Outside")).toBeVisible();
     expect(screen.queryByRole("button", { name: "Start risk review" })).toBeNull();
+    expect(nexts()).toEqual([]);
+    await userEvent.clear(screen.getByPlaceholderText("Why, for the log"));
+    expect(nexts()).toEqual([]);
+    await userEvent.type(screen.getByPlaceholderText("Why, for the log"), "Outside");
     await userEvent.click(screen.getByRole("button", { name: "Try again" }));
     expect(await screen.findByRole("button", { name: "Decline" })).toBeEnabled();
+    expect(nexts()).toEqual(["Decline"]);
     expect(screen.getByDisplayValue("Outside")).toBeVisible();
   });
 
@@ -1309,6 +1316,14 @@ describe("what comes next, on the page", () => {
     expect(document.querySelector("[data-settling]")).toBeNull();
   });
 
+  it("leads nobody from a colleague's declined file", async () => {
+    shown = { ...mine, stage: "declined", stage_label: "Declined", assigned_underwriter: { id: "u2", name: "Halima Osei" }, allowed_actions: [] } as unknown as SubmissionDetail;
+    renderFile("/submissions/s1?topic=triage");
+    expect(await screen.findByText("Reason: Outside the appetite")).toBeVisible();
+    expect(nexts()).toEqual([]);
+    expect(screen.queryByRole("link", { name: "Back to the work queue" })).toBeNull();
+  });
+
   const take = { name: "Assign to me" };
   for (const stage of [mine, started]) {
     it.each(["overview", "triage", "coverages"])("keeps a colleague’s claimable " + stage.stage + " file in the header on %s", async (topic) => {
@@ -1423,5 +1438,100 @@ describe("what comes next, on the page", () => {
     });
     expect(client.getQueryState(["submission", "s1"])!.status).toBe("error");
     expect(screen.getByRole("heading", { level: 1 })).toHaveTextContent("Larchmere Kitchen LLC");
+  });
+});
+
+describe("the way through the file", () => {
+  const action = (name: string, allowed = true) => ({ name, label: name, needs_person: true, allowed, reason: null, role_allows: true });
+  const mine = { ...submission, stage: "in_review", assigned_underwriter: { id: "u1", name: "Priya Venkataraman" }, allowed_actions: [action("adjust_endorsements"), action("hand_off"), action("review_facts")] } as unknown as SubmissionDetail;
+
+  it("carries one label on the page: on the overview, and on another topic at the way back to it", async () => {
+    shown = mine;
+    renderFile();
+    expect(await screen.findByRole("link", { name: "Check the value and its source" })).toBeVisible();
+    expect(nexts()).toEqual(["Check the value and its source"]);
+    const list = screen.getByRole("navigation", { name: "Topics" });
+    await userEvent.click(within(list).getByRole("button", { name: /^Coverages/ }));
+    expect(nexts()).toEqual(["Overview"]);
+    expect(within(list).getByText("Overview", { selector: ".link" })).toBeVisible();
+    expect(document.querySelectorAll("[data-moving]")).toHaveLength(0);
+    await userEvent.click(within(list).getByRole("button", { name: "Overview" }));
+    expect(nexts()).toEqual(["Check the value and its source"]);
+    expect(within(list).queryByText("Overview", { selector: ".link" })).toBeNull();
+    // Switched off, it is gone from the list too.
+    act(() => showNextStep(me as unknown as Me, false));
+    await userEvent.click(within(list).getByRole("button", { name: /^Coverages/ }));
+    expect(nexts()).toEqual([]);
+    act(() => showNextStep(me as unknown as Me, true));
+  });
+
+  it("points nowhere on somebody else's file", async () => {
+    shown = { ...mine, assigned_underwriter: { id: "u2", name: "Halima Osei" } } as SubmissionDetail;
+    renderFile();
+    expect(await screen.findByText("Next step for Halima Osei")).toBeVisible();
+    await userEvent.click(within(screen.getByRole("navigation", { name: "Topics" })).getByRole("button", { name: /^Coverages/ }));
+    expect(nexts()).toEqual([]);
+  });
+
+  it("points at nothing when “Assign to me” stands in the header: a colleague has the file, or the row could not be read", async () => {
+    const refused = { ...action("adjust_endorsements", false), reason: "Assigned to someone else" };
+    shown = { ...mine, assigned_underwriter: { id: "u2", name: "Halima Osei" }, allowed_actions: [action("claim"), refused] } as unknown as SubmissionDetail;
+    const file = renderFile();
+    expect((await screen.findByRole("button", { name: "Assign to me" })).closest("header")).not.toBeNull();
+    expect(await screen.findByText("Next step for Halima Osei")).toBeVisible();
+    expect(nexts()).toEqual([]);
+    file.clear();
+    cleanup();
+    shown = { ...shown, assigned_underwriter: null } as SubmissionDetail;
+    const usual = vi.mocked(fetch).getMockImplementation()!;
+    let fail = true;
+    vi.mocked(fetch).mockImplementation(async (input, init) =>
+      String(input).endsWith("/overview") || (fail && String(input).endsWith("/findings")) ? new Response("", { status: 503 }) : usual(input, init));
+    renderFile();
+    const alert = (await screen.findAllByRole("alert")).find((node) => node.textContent?.includes("Could not load findings."))!;
+    expect(screen.getByRole("button", { name: "Assign to me" }).closest("header")).not.toBeNull();
+    expect(nexts()).toEqual([]);
+    fail = false;
+    await userEvent.click(within(alert).getByRole("button", { name: "Try again" }));
+    await waitFor(() => expect(nexts()).toEqual(["Assign to me"]));
+  });
+
+  it("goes back to what can still be done when a refusal leaves only the typed words of a form", async () => {
+    const triaged = { ...mine, stage: "triaged", score_state: "needs_information", allowed_actions: [action("send_on_to_review"), action("decline"), action("withdraw")] } as unknown as SubmissionDetail;
+    shown = triaged;
+    const usual = vi.mocked(fetch).getMockImplementation()!;
+    vi.mocked(fetch).mockImplementation((input, init) => {
+      if (!String(input).endsWith("/triage/send-on")) return usual(input, init);
+      // Somebody entered the missing value meanwhile: the file can be started now.
+      shown = { ...triaged, version: 2, score_state: "scored", allowed_actions: [action("move_to_review"), action("decline"), action("withdraw")] } as unknown as SubmissionDetail;
+      return Promise.resolve(Response.json({ code: "file_changed", submission_id: "s1" }, { status: 409 }));
+    });
+    renderFile("/submissions/s1?topic=triage");
+    await userEvent.click(await screen.findByRole("button", { name: "Send on to review…" }));
+    await userEvent.type(screen.getByPlaceholderText("Why, for the log"), "The broker is slow");
+    expect(nexts()).toEqual(["Send on to review"]);
+    await userEvent.click(screen.getByRole("button", { name: "Send on to review" }));
+    expect(await screen.findByRole("alert")).toHaveTextContent("It has been reloaded");
+    expect(screen.getByDisplayValue("The broker is slow")).toBeVisible();
+    await waitFor(() => expect(nexts()).toEqual(["Start risk review, Decline…, Withdraw…"]));
+    await userEvent.clear(screen.getByPlaceholderText("Why, for the log"));
+    expect(nexts()).toEqual(["Start risk review, Decline…, Withdraw…"]);
+  });
+
+  it("points at taking a file that nobody has, where the page says so and not in the header", async () => {
+    shown = { ...mine, stage: "triaged", score_state: "scored", assigned_underwriter: null, allowed_actions: [action("claim"), action("decline", false)] } as unknown as SubmissionDetail;
+    renderFile();
+    expect(await screen.findByRole("button", { name: "Assign to me" })).toBeVisible();
+    expect(nexts()).toEqual(["Assign to me"]);
+    const list = screen.getByRole("navigation", { name: "Topics" });
+    // On another topic the button is in the header, and the label at the way back.
+    await userEvent.click(within(list).getByRole("button", { name: /^Coverages/ }));
+    expect(screen.getByRole("button", { name: "Assign to me" })).toBeVisible();
+    expect(nexts()).toEqual(["Triage"]);
+    // Nowhere while it is on its way.
+    await userEvent.click(within(list).getByRole("button", { name: /^Overview/ }));
+    vi.mocked(fetch).mockReturnValue(new Promise(() => {}));
+    await userEvent.click(screen.getByRole("button", { name: "Assign to me" }));
+    expect(nexts()).toEqual([]);
   });
 });
