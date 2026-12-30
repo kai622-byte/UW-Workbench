@@ -167,6 +167,7 @@ function renderEmail() {
       </MemoryRouter>
     </QueryClientProvider>,
   );
+  return client;
 }
 
 describe("EmailPage", () => {
@@ -367,7 +368,7 @@ describe("EmailPage", () => {
       "that submission's summary, all drafts, AI check and agent findings, because they may quote the documents. A new AI check costs money;",
     ]);
     expect(after).toBe(
-      "SUB-2026-00051 is then called Brackenridge Lamp Works, Inc. What a person typed for the insured or the submission stays. The other documents and emails fill in the rest; what none of them says is unknown. The score is worked out again.",
+      "SUB-2026-00051 is then called Brackenridge Lamp Works, Inc. What a person typed stays, except on a building, a vehicle or another entry that only this email listed. The other documents and emails fill in the rest; what none of them says is unknown. The score is worked out again.",
     );
   });
 
@@ -384,7 +385,7 @@ describe("EmailPage", () => {
       "from submission SUB-2026-00051 (Acme Print LLC): the documents this email added and every value read from them;",
     ]);
     expect(after).toBe(
-      "What a person typed for the insured or the submission stays. The other documents and emails fill in the rest; what none of them says is unknown.",
+      "What a person typed stays, except on a building, a vehicle or another entry that only this email listed. The other documents and emails fill in the rest; what none of them says is unknown.",
     );
   });
 
@@ -408,6 +409,48 @@ describe("EmailPage", () => {
   ] as const)("says what happens to the score: %j", async (scores, last) => {
     const { after } = await card(scores.map((score, i) => stays({ id: `s${i}`, score })));
     expect(after!.endsWith(`is unknown. ${last}`)).toBe(true);
+  });
+
+  it.each(["follow_up", "origin", "unlinked"])("names only the email when there are no documents (%s)", async kind => {
+    detail = { ...base, documents: [],
+      submissions: kind === "unlinked" ? [] : [{ ...base.submissions[0]!, role: kind === "origin" ? "origin" : "follow_up" }],
+      deletion: { ...base.deletion, documents: 0, submissions_deleted: kind === "origin" ? base.deletion.submissions_deleted : [] } };
+    renderEmail();
+    await userEvent.click(await screen.findByRole("button", { name: "Delete this email" }));
+    const form = within(screen.getByRole("form", { name: "Delete email" }));
+    const items = form.getAllByRole("listitem");
+    expect(items[0]?.textContent).toBe("the email;");
+    expect(items).toHaveLength(kind === "origin" ? 3 : 2);
+    if (kind !== "origin") expect(items.at(-1)?.textContent).toBe(
+      "what the activity history says about it. The history keeps who did what and when, and records this deletion with your reason.",
+    );
+    expect(!!form.queryByText("SUB-2026-00051 (Acme Print LLC) stays as it is.")).toBe(kind === "follow_up");
+    expect(form.queryByText(/may quote|worked out again/)).toBeNull();
+  });
+
+  it("refreshes a recently opened file as soon as the person returns from Intake", async () => {
+    detail = { ...base, deletion: { ...base.deletion, submissions_deleted: [stays({ id: "gone", reference: "SUB-2026-00054" })], submissions_changed: [stays()] } };
+    const client = renderEmail();
+    const topics = ["triage", "flags", "summary", "key-figures", "documents", "activity", "ai-check"];
+    const lists = ["emails", "submissions", "clearance", "brief", "follow-ups"];
+    for (const id of ["s1", "gone", "other"]) {
+      for (const key of [...topics, "submission"]) client.setQueryData([key, id], "old");
+    }
+    for (const key of lists) client.setQueryData([key, "list"], "old");
+    const user = userEvent.setup();
+    await user.click(await screen.findByRole("button", { name: "Delete this email" }));
+    await user.type(screen.getByLabelText("Reason for deleting"), "Another file");
+    await user.click(screen.getByRole("button", { name: "Delete for good" }));
+    await screen.findByText("Intake list");
+    expect(client.getQueryData(["submission", "s1"])).toBeUndefined();
+    for (const key of [...topics, "submission"]) {
+      expect(client.getQueryData([key, "gone"])).toBeUndefined();
+      expect(client.getQueryState([key, "other"])?.isInvalidated).toBe(false);
+    }
+    for (const key of [...topics, ...lists]) {
+      const queryKey = [key, lists.includes(key) ? "list" : "s1"];
+      expect(await client.fetchQuery({ queryKey, staleTime: 15_000, queryFn: () => "new" }), key).toBe("new");
+    }
   });
 
   it("takes the submissions that stay along to Intake, by number alone", async () => {

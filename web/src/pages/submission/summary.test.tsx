@@ -183,6 +183,14 @@ describe("the summary as a part of the AI check", () => {
     expect(screen.getByText(/^Written by the AI check that Halima Osei started\./)).toBeVisible();
   });
 
+  it("says when a finished summary went with an email", async () => {
+    answer = nothing;
+    check = aiCheck({ id: "c1", parts: [part("summary", "deleted")] });
+    renderCard([], "ready_for_rating");
+    expect(await screen.findByText("The summary was removed when an email was deleted.")).toBeVisible();
+    expect(screen.queryByText("No summary was written.")).toBeNull();
+  });
+
   it("says after the review that none was written", async () => {
     answer = nothing;
     renderCard([], "ready_for_rating");
