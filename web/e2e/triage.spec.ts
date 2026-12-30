@@ -1,6 +1,6 @@
 import { expect, test } from "@playwright/test";
 
-import { assignTo, everyonesQueue, fileId, openTopic, signIn } from "./helpers";
+import { assignTo, everyonesQueue, fileId, fileStage, openTopic, signIn } from "./helpers";
 
 /*
  * Triage on the seeded book: the seed's triage step scored every
@@ -76,7 +76,7 @@ test("a person declines a submission whose decline is suggested, with a reason",
   await expect(confirm).toBeDisabled();
   await topic.getByPlaceholder("Why, for the log").fill("Every requested line is outside our appetite");
   await confirm.click();
-  await expect(page.locator("header").getByText("Declined", { exact: true })).toBeVisible();
+  await expect(fileStage(page, "Declined")).toBeVisible();
 
   await openTopic(page, "Activity");
   await expect(page.getByRole("region", { name: "Activity" }).getByText(/Every requested line is outside our appetite/)).toBeVisible();

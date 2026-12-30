@@ -72,7 +72,7 @@ export async function openPart(page: Page, name: string, of = "Property exposure
  * the page (a topic, the activity) is not the stage.
  */
 export function fileStage(page: Page, name: string) {
-  return page.locator("main header").getByText(name, { exact: true });
+  return page.locator("header").filter({ has: page.getByRole("heading", { level: 1 }) }).getByText(name, { exact: true });
 }
 
 /** The open file's id, from its address. */

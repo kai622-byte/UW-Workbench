@@ -2,7 +2,7 @@ import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { act, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { MemoryRouter, Route, Routes } from "react-router";
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import type {
   AllowedAction,
@@ -15,6 +15,8 @@ import type {
 } from "@/lib/api";
 import { session } from "@/lib/api";
 import { ReviewPage } from "@/pages/Review";
+import { lastChange } from "@/lib/what-changed";
+import { changes, marked } from "@/test/changed";
 import { nexts } from "@/test/next";
 
 const me = { id: "u1", name: "Priya Venkataraman", permissions: [], organisation: { id: "o1" } };
@@ -197,6 +199,7 @@ let on: Partial<SubmissionDetail>;
 let posts: { path: string; body: unknown }[];
 // The Triage answer the review screen reads for a line's expiring premium to give; none by default.
 let triageAnswer: Partial<Triage> | null;
+let scoreFails: boolean;
 // The review page records the file opening (the operations record), apart from actions.
 let opened: string[];
 
@@ -217,6 +220,8 @@ function factList(): FactList {
   };
 }
 
+// The shell forgets it when the person leaves the file; these tests have none.
+afterEach(() => act(() => lastChange.set(null)));
 beforeEach(() => {
   facts = initialFacts.map((f) => ({ ...f }));
   listed = documents;
@@ -225,6 +230,7 @@ beforeEach(() => {
   posts = [];
   opened = [];
   triageAnswer = null;
+  scoreFails = false;
   session.set("test-token");
   vi.stubGlobal(
     "fetch",
@@ -259,14 +265,14 @@ beforeEach(() => {
           const sent = body as { value: string; reason: string; estimated?: boolean };
           facts = facts.map((f) =>
             f.id === override[1]
-              ? { ...f, status: "overridden", original_value: f.value, value: sent.value, override_reason: sent.reason, estimated: sent.estimated ?? false }
+              ? { ...f, status: "overridden", original_value: f.value, value: sent.value, override_reason: sent.reason, estimated: sent.estimated ?? false, reviewed_by: "Priya V", reviewed_at: "2026-11-14T11:00:00Z" }
               : f,
           ); // prettier-ignore
         } else if (path === "/submissions/s1/facts/confirm") {
           const ids = (body as { fact_ids: string[] }).fact_ids;
-          facts = facts.map((f) => (ids.includes(f.id) ? { ...f, status: "confirmed" } : f));
+          facts = facts.map((f) => (ids.includes(f.id) ? { ...f, status: "confirmed", reviewed_at: "2026-11-14T11:00:00Z" } : f));
         }
-        return json(factList());
+        return json({ ...factList(), score_failed: scoreFails });
       }
       if (path === "/submissions/s1") {
         return json({
@@ -291,6 +297,7 @@ beforeEach(() => {
       if (path === "/submissions/s1/documents") return json(listed);
       if (path === "/submissions/s1/facts") return json(factList());
       if (path === "/submissions/s1/triage" && triageAnswer) return json(triageAnswer);
+      if (path === "/submissions/s1/findings" && triageAnswer) return json({ needs_attention: 1 });
       if (path === "/documents/d-loss/sheets") return json(sheets);
       if (path === "/documents/d-app/content") return new Response(new ArrayBuffer(8));
       return new Response("{}", { status: 404 });
@@ -299,7 +306,7 @@ beforeEach(() => {
 });
 
 function renderReview(address = "/submissions/s1/review") {
-  const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+  const client = new QueryClient({ defaultOptions: { queries: { retry: false, staleTime: 15_000 } } });
   render(
     <QueryClientProvider client={client}>
       <MemoryRouter initialEntries={[address]}>
@@ -459,6 +466,7 @@ describe("ReviewPage", () => {
   it("gives a line's expiring premium not yet held, where the Triage answer offers it", async () => {
     triageAnswer = {
       score: null,
+      missing: [],
       enterable: [
         { path: "coverage.excess.expiring_premium", label: "Excess: expiring premium", kind: "money", hint: null, choices: [], has_value: false, value: null, may_be_estimated: true },
       ],
@@ -497,6 +505,50 @@ describe("ReviewPage", () => {
       body: { fact_ids: ["f-name", "f-revenue", "f-paid", "f-status"] },
     });
     expect(row(/Federal tax ID/)).toHaveTextContent("Source not found");
+  });
+
+  it("says how many it confirmed and what is still the same, at the top of the list, and marks the count", async () => {
+    triageAnswer = { score: { id: "sc", value: "50", tier: "considered", state: "scored" }, earlier: [], lines: [], missing: [], enterable: [] } as unknown as Partial<Triage>;
+    const client = renderReview();
+    await screen.findByText("Federal tax ID");
+    client.setQueryData(["findings", "s1"], { needs_attention: 5 });
+    await userEvent.click(await screen.findByRole("button", { name: "Confirm 4 verified, unflagged" }));
+    await waitFor(() => expect(changes()).toEqual([expect.stringMatching(/^You confirmed 4 values\. Confirmed by a person: ~~0~~ \*\*4\*\*\. Open items: ~~5~~ \*\*1\*\*\. The tier is still Considered and the score is still 50\.$/)]));
+    expect(marked(screen.getByLabelText("Review progress"))).toMatch(/~~0~~ \*\*4\*\* confirmed by a person$/);
+    // An open value has a row of its own: this one is about all of them and stays at the top, once.
+    await userEvent.click(row(/Legal name/));
+    expect(changes()).toHaveLength(1);
+  });
+
+  it("says that the value is saved when only the score could not be worked out", async () => {
+    scoreFails = true;
+    renderReview();
+    await userEvent.click(await screen.findByRole("button", { name: /Annual revenue/ }));
+    await userEvent.click(await screen.findByRole("button", { name: "Confirm" }));
+    await waitFor(() => expect(changes()).toEqual([
+      "~~Unconfirmed~~ **Confirmed by you**. Annual revenue is still $1,250,000. The value is saved, but the score could not be worked out. Refresh",
+    ]));
+    expect(row(/Annual revenue/)).toHaveTextContent("Confirmed by a person");
+  });
+
+  it("says the same after all values were confirmed, and names an estimate as one", async () => {
+    scoreFails = true;
+    facts = facts.map((f) => (f.label === "Federal tax ID" ? { ...f, estimated: true } : f));
+    renderReview();
+    await userEvent.click(await screen.findByRole("button", { name: "Confirm 4 verified, unflagged" }));
+    await waitFor(() => expect(changes()).toEqual([expect.stringMatching(/^You confirmed 4 values\..* The value is saved, but the score could not be worked out\. Refresh$/)]));
+    await userEvent.click(row(/Federal tax ID/));
+    await userEvent.click(await screen.findByRole("button", { name: "Confirm" }));
+    await waitFor(() => expect(changes()).toEqual([expect.stringMatching(/^~~Unconfirmed~~ .*Federal tax ID is still 00-0000001, estimated\./)]));
+  });
+
+  it("keeps the row in sight when the value leaves the list that is shown", async () => {
+    renderReview();
+    await userEvent.click(await screen.findByRole("button", { name: "Needs attention (1)" }));
+    await userEvent.click(row(/Federal tax ID/));
+    await userEvent.click(await screen.findByRole("button", { name: "Confirm" }));
+    await waitFor(() => expect(within(values()).queryByRole("button", { name: /Federal tax ID/ })).toBeNull());
+    expect(changes()).toEqual([expect.stringMatching(/^~~Unconfirmed~~ \*\*Confirmed by you\*\*\. Federal tax ID is still 00-0000001\./)]);
   });
 
   it("filters to the values that need attention", async () => {
@@ -622,8 +674,11 @@ describe("ReviewPage", () => {
       await userEvent.click(screen.getByRole("button", { name: "Confirm" }));
       await waitFor(() => expect(screen.queryByRole("button", { name: "Confirm" })).toBeNull());
       expect(nexts()).toEqual(back ? [back] : []);
-      if (!back) return expect(screen.queryByText("Confirmed by you.")).toBeNull();
-      expect(screen.getByRole("status")).toHaveTextContent("Confirmed by you.");
+      expect(changes()).toEqual([expect.stringMatching(/^~~Unconfirmed~~ \*\*Confirmed by you\*\*\. Annual revenue is still \$/)]);
+      expect(changes()[0]).not.toContain("could not be worked out");
+      // Said once: no longer beside the way back as well.
+      expect(screen.queryByText("Confirmed by you.")).toBeNull();
+      if (!back) return;
       const way = screen.getByRole("link", { name: back });
       expect(way).toHaveFocus();
       expect(way).toHaveAttribute("href", "/submissions/s1?files=s1%2Cs2");
@@ -649,6 +704,36 @@ describe("ReviewPage", () => {
       expect(client.getQueryData(["findings", "s2"])).toEqual({ needs_attention: 8 });
     });
 
+    it.each([["Confirm", "fact.confirmed"], ["Correct", "fact.overridden"], ["Confirm 4 verified, unflagged", "fact.confirmed"]])("%s without an answer is saved only if the value shows it, not another one done before", async (name, action) => {
+      renderReview(link);
+      if (name === "Correct") await userEvent.click(await screen.findByRole("button", { name }));
+      else await screen.findByRole("button", { name });
+      const usual = vi.mocked(fetch).getMockImplementation()!;
+      let version = 2;
+      let saved = false;
+      vi.mocked(fetch).mockImplementation(async (input, init) => {
+        const path = String(input);
+        if (init?.method === "POST" && path.includes("/facts/")) {
+          if (saved) await usual(input, init);
+          throw new TypeError("Failed to fetch");
+        }
+        if (path.endsWith("/s1/activity")) return Response.json([{ action, actor_type: "user", actor_name: me.name }]);
+        if (path.endsWith("/submissions/s1")) return Response.json({ ...(await (await usual(input, init)).json()), version });
+        return usual(input, init);
+      });
+      const send = async () => {
+        if (name === "Correct" && !saved) await userEvent.type(screen.getByLabelText("Reason for the correction"), "Typing error");
+        await userEvent.click(screen.getByRole("button", { name: name === "Correct" ? "Save correction" : name }));
+      };
+      await send();
+      await waitFor(() => expect(screen.getAllByRole("alert").at(-1)).toHaveTextContent(/^Nothing changed\. This file has changed since you opened it/));
+      expect(changes()).toEqual([]);
+      saved = true;
+      version = 3;
+      await send();
+      await waitFor(() => expect(changes()).toHaveLength(1));
+    });
+
     it("keeps the linked source in its pane while editing and after a refused correction", async () => {
       on = { stage: "in_review", assigned_underwriter: priya };
       renderReview(link);
@@ -667,7 +752,7 @@ describe("ReviewPage", () => {
       };
       await edit();
       await userEvent.click(screen.getByRole("button", { name: "Confirm" }));
-      await screen.findByText("Confirmed by you.");
+      await screen.findByText("Confirmed by you");
       await edit();
     });
 
@@ -723,7 +808,7 @@ describe("ReviewPage", () => {
       const confirm = await screen.findByRole("button", { name: "Confirm" });
       expect(nexts()).toEqual([]);
       await userEvent.click(confirm);
-      expect(await screen.findByText("Confirmed by you.")).toBeVisible();
+      expect(await screen.findByText("Confirmed by you")).toBeVisible();
       expect(screen.getByRole("link", { name: "Back to the review" })).toHaveFocus();
       expect(nexts()).toEqual([]);
     });
@@ -738,10 +823,12 @@ describe("ReviewPage", () => {
       await userEvent.type(field, "1400000");
       await userEvent.type(screen.getByLabelText("Reason for the correction"), "Typing error");
       await userEvent.click(screen.getByRole("button", { name: "Save correction" }));
-      expect(await screen.findByText("Corrected by you.")).toBeVisible();
+      await waitFor(() => expect(changes()).toEqual([expect.stringMatching(/^Annual revenue: ~~\$.*~~ \*\*\$1,400,000\*\*\./)]));
       expect(client.getQueryData(["findings", "s1"])).toBeUndefined();
       await userEvent.click(row(/Paid/));
-      expect(screen.queryByText("Corrected by you.")).toBeNull();
+      // The value is closed: the row stays, at the top of the list.
+      expect(changes()).toHaveLength(1);
+      expect(screen.queryByRole("link", { name: "Back to the review" })).toBeNull();
     });
   });
 

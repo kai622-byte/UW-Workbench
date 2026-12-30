@@ -1,0 +1,173 @@
+/** What a click changed: the old value crossed out, the new one beside it, said once (docs/screens.md, "What a click changed"). */
+import { expect, test, type Page } from "@playwright/test";
+
+import { asPerson, assignTo, fileToWork, openTopic, signIn, topic } from "./helpers";
+
+const row = (page: Page) => page.locator("[data-changed]").filter({ visible: true });
+/** The row as a person reads it: ~~old~~ **new**, without the words only a screen reader hears. */
+const read = (page: Page) => row(page).evaluateAll((rows) => rows.map((element) => {
+  const copy = element.cloneNode(true) as Element;
+  copy.querySelectorAll(".sr-only").forEach((hidden) => hidden.remove());
+  copy.querySelectorAll("del").forEach((old) => old.replaceWith(`~~${old.textContent}~~`));
+  copy.querySelectorAll("ins").forEach((now) => now.replaceWith(`**${now.textContent}**`));
+  return copy.textContent!.replace(/\s+/g, " ").trim();
+}));
+const said = (page: Page) => page.locator("main > [role=status]");
+const header = (page: Page) => page.locator("header").filter({ has: page.getByRole("heading", { level: 1 }) });
+
+/** The topics in the list, each with its size: a mark at one of them moves none. */
+const topics = (page: Page) => page.getByRole("navigation", { name: "Topics" }).locator("[data-topic]:visible").evaluateAll((all) =>
+  all.map((one) => `${one.getAttribute("data-topic")} ${(one as HTMLElement).offsetWidth} × ${(one as HTMLElement).offsetHeight}`));
+
+/** Every movement that starts from now on, by its name: heard, not waited for. */
+async function movements(page: Page) {
+  await page.evaluate(() => {
+    const started: string[] = ((window as unknown as { started: string[] }).started = []);
+    document.addEventListener("animationstart", (event) => started.push(event.animationName), true);
+  });
+  return () => page.evaluate(() => [...new Set((window as unknown as { started: string[] }).started)].filter((name) => /cross-out|appear/.test(name)).sort());
+}
+
+test("each click of a review says what it changed, to this person in this window alone", async ({ page, browser }) => {
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await signIn(page, "Priya Venkataraman");
+  const { id } = await fileToWork(page, "Larkmoor Pottery", "property");
+  await assignTo(page, id, "Priya Venkataraman");
+  await page.goto(`/submissions/${id}?topic=triage`);
+  const moved = await movements(page);
+  await page.getByRole("button", { name: "Start risk review" }).click();
+
+  // The start: the stage, and the results as they come.
+  await expect.poll(() => read(page)).toEqual([expect.stringMatching(
+    /^What changed ?You started the review\. Stage: ~~Triaged~~ \*\*In review\*\*\. In the work queue it is now under In review\.$/)]);
+  await expect(page.getByRole("heading", { name: "Continue review" })).toBeFocused();
+  await expect(header(page).locator("del")).toHaveText("Triaged");
+  await expect(topic(page, "Endorsements")).toContainText("New");
+  await expect(said(page)).toHaveText(/^You started the review\. Stage: before Triaged, now In review\./);
+  expect(await moved()).toEqual(["appear", "cross-out"]);
+  // One second later than on a page where nothing has changed: a delay for each of its two movements.
+  await expect(page.locator("[data-moving]").first()).toHaveCSS("animation-delay", "1.5s, 9s");
+  await expect(page.locator("[data-settling]")).toHaveCount(0);
+  const withNew = await topics(page);
+  expect(withNew.find((one) => one.startsWith("endorsements"))).toMatch(/ 36$/);
+
+  // A value: below its buttons, and again on the page the person goes back to.
+  await page.getByRole("link", { name: "Check the value and its source" }).click();
+  const confirm = page.getByRole("button", { name: "Confirm", exact: true });
+  await expect(confirm).toBeVisible();
+  await expect(row(page)).toHaveCount(0);
+  await confirm.click();
+  await expect.poll(() => read(page)).toEqual([expect.stringMatching(
+    /^What changed ?~~Unconfirmed~~ \*\*Confirmed by you\*\*\. SIC code is still 7642\..*(the score is still|Score: )/)]);
+  await page.getByRole("link", { name: "Back to the review" }).click();
+  await expect(row(page)).toContainText("Confirmed by you");
+  await expect(header(page).locator("del")).toHaveCount(0);
+  await expect(topic(page, "Findings").locator("del")).toBeVisible();
+  const withNumber = await topics(page);
+
+  // Somebody else sees the new state and who did it, and no mark; nor does this window after a reload.
+  const other = await asPerson(browser, "Constance Achterberg");
+  await other.goto(`/submissions/${id}`);
+  await openTopic(other, "Activity");
+  await expect(other.getByText("Confirmed insured sic code")).toBeVisible();
+  await expect(other.locator("[data-changed], main del")).toHaveCount(0);
+  await other.context().close();
+  await page.reload();
+  await expect(page.getByRole("heading", { name: "Continue review" })).toBeVisible();
+  await expect(page.locator("[data-changed], main del")).toHaveCount(0);
+  const plain = await topics(page);
+  expect([withNew, withNumber]).toEqual([plain, plain]);
+
+  // An endorsement taken out: the row and the number on its line; then the hand-off.
+  await openTopic(page, "Endorsements");
+  await page.getByRole("button", { name: "Remove…" }).first().click();
+  await page.getByPlaceholder("Why, for the log").fill("Not needed here");
+  await page.getByRole("button", { name: "Remove", exact: true }).click();
+  await expect(row(page)).toContainText(/You removed “.+”\. .+: before \d+, now \d+ endorsements?\./);
+  await page.getByRole("button", { name: "Hand off ready for rating" }).click();
+  await expect(row(page)).toContainText("You handed the file off. Stage: before In review, now Ready for rating");
+  await expect(topic(page, "Outcomes")).toContainText("New");
+  await expect(page.getByRole("navigation", { name: "Topics" }).getByText("New", { exact: true })).toHaveCount(1);
+
+  // Away from the file and back: the change is no longer the last thing this person did here.
+  await page.getByRole("link", { name: "Back to the work queue" }).click();
+  await expect(page.getByRole("heading", { level: 1, name: "Work queue" })).toBeVisible();
+  await page.goBack();
+  await expect(page.getByRole("heading", { name: "Ready for rating" })).toBeVisible();
+  await expect(page.locator("[data-changed], main del")).toHaveCount(0);
+});
+
+test("on a phone: a change is claimed only when it was saved, and the keyboard keeps a place", async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.emulateMedia({ reducedMotion: "reduce" });
+  await signIn(page, "Constance Achterberg");
+  const { id } = await fileToWork(page, "Larkmoor Weavers", "property", "excess");
+  const file = `/submissions/${id}`;
+  await page.goto(`${file}?topic=triage`);
+  const again = page.getByRole("button", { name: "Re-score" });
+  await expect(again).toBeVisible();
+  const moved = await movements(page);
+  const sent: string[] = [];
+  page.on("request", (request) => { if (request.method() === "POST") sent.push(request.url()); });
+  const scored = () => sent.filter((url) => url.endsWith("/triage/rescore")).length;
+
+  // It never arrives.
+  await page.route("**/triage/rescore", (route) => route.abort());
+  await again.click();
+  await expect(page.getByRole("alert")).toHaveText("Nothing changed. The workbench did not answer.");
+  await expect(row(page)).toHaveCount(0);
+  const place = (await again.boundingBox())!;
+  await page.unroute("**/triage/rescore");
+
+  // It arrives, neither its answer nor the file can be read; trying again only reads.
+  await page.route("**/triage/rescore", async (route) => { await route.fetch(); await route.abort(); });
+  await page.route(`**/api${file}`, (route) => route.abort());
+  await again.click();
+  await expect(page.getByRole("alert")).toHaveText("Could not confirm whether this was saved. The workbench did not answer. Try again");
+  await expect(row(page)).toHaveCount(0);
+  await page.unroute(`**/api${file}`);
+  await page.getByRole("alert").getByRole("button", { name: "Try again" }).click();
+  await expect.poll(() => read(page)).toEqual([expect.stringMatching(/^What changed ?The file was scored again\..*Tier, score and open items are unchanged\.$/)]);
+  expect(scored()).toBe(2);
+  // The row stands below the buttons: no other button comes under the finger.
+  expect(await again.boundingBox()).toEqual(place);
+  await page.unroute("**/triage/rescore");
+
+  // The bar brings the decision up and lets no second tap through. What followed from the click
+  // before arrives meanwhile, and moves nothing under the finger.
+  let answer!: () => void;
+  const late = new Promise<void>((resolve) => { answer = resolve; });
+  await page.route(/\/(triage|findings)$/, async (route) => { await late; await route.continue(); });
+  await again.click();
+  await expect(row(page)).toContainText("The score is being worked out again.");
+  await page.keyboard.press("End");
+  const bar = (await page.getByRole("button", { name: "Go to your decision" }).boundingBox())!;
+  // "End" glides. A tap before the page stands would be carried on by that movement.
+  await expect.poll(() => page.evaluate(async () => {
+    const at = window.scrollY;
+    await new Promise((done) => setTimeout(done, 150));
+    return window.scrollY - at;
+  })).toBe(0);
+  const tap = () => page.mouse.click(bar.x + bar.width / 2, bar.y + bar.height / 2);
+  const decision = page.getByRole("group", { name: "Triage decisions" });
+  await tap();
+  const there = await decision.boundingBox();
+  await tap();
+  answer();
+  await expect(row(page)).toContainText("Tier, score and open items are unchanged.");
+  await expect(page.locator("[data-settling]")).toHaveCount(0);
+  expect(await decision.boundingBox()).toEqual(there);
+  expect(sent.filter((url) => /move-to-review|decline|withdraw/.test(url))).toEqual([]);
+  await expect(page.getByRole("alert")).toHaveCount(0);
+
+  // The form is gone after a decline: the keyboard goes on from the row, which is said once.
+  await page.getByRole("button", { name: "Decline…" }).click();
+  await page.getByPlaceholder("Why, for the log").fill("Outside the appetite");
+  await page.getByRole("button", { name: "Decline", exact: true }).click();
+  await expect(row(page)).toContainText("You declined this file.");
+  await expect(row(page).getByText("What changed", { exact: true })).toBeFocused();
+  await expect(row(page)).toBeInViewport();
+  await expect(said(page)).toHaveText("You declined this file. Stage: before Triaged, now Declined. In the work queue it is now under Closed, in “History and all files”.");
+  expect(await moved()).toEqual([]);
+  expect(await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth)).toBeLessThanOrEqual(0);
+});
