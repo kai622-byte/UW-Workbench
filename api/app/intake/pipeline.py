@@ -17,7 +17,7 @@ from email.utils import format_datetime
 from typing import Any
 
 from sqlalchemy import func, select
-from sqlalchemy.orm import Session, object_session
+from sqlalchemy.orm import InstrumentedAttribute, Session, object_session
 
 from app import activity, clock, llm, storage, waiting, workflow
 from app.clearance import window as clearance_window
@@ -65,8 +65,14 @@ ACTOR = "intake"
 EMAIL_READING_PROVIDER = "email-reading"
 
 
+def _held_text(value: str, column: InstrumentedAttribute[Any] | None = None) -> str:
+    """Keep the original bytes apart. Only the readable copy needs to fit PostgreSQL."""
+    clean = fields.UNHOLDABLE.sub("", value)
+    return clean if column is None else clean[: column.type.length]
+
+
 def _note(code: str, message: str) -> dict[str, str]:
-    return {"code": code, "message": message}
+    return {"code": code, "message": _held_text(message)}
 
 
 # -- 1. capture ------------------------------------------------------------------
@@ -97,15 +103,15 @@ def receive_email(
         id=uuid.uuid4(),
         organisation_id=organisation_id,
         source=source,
-        message_id=_no_nul(parsed.message_id or "") or None,
-        in_reply_to=_no_nul(parsed.in_reply_to or "") or None,
-        references=[_no_nul(ref) for ref in parsed.references],
-        sender=_no_nul(parsed.sender),
-        sender_name=_no_nul(parsed.sender_name or "") or None,
-        forwarded_by=_no_nul(parsed.forwarded_by or "") or None,
-        recipient=_no_nul(parsed.recipient or "") or None,
-        subject=_no_nul(parsed.subject),
-        body=_no_nul(parsed.body),
+        message_id=_held_text(parsed.message_id or "", InboundEmail.message_id) or None,
+        in_reply_to=_held_text(parsed.in_reply_to or "", InboundEmail.in_reply_to) or None,
+        references=[_held_text(ref, InboundEmail.message_id) for ref in parsed.references],
+        sender=_held_text(parsed.sender, InboundEmail.sender),
+        sender_name=_held_text(parsed.sender_name or "", InboundEmail.sender_name) or None,
+        forwarded_by=_held_text(parsed.forwarded_by or "", InboundEmail.forwarded_by) or None,
+        recipient=_held_text(parsed.recipient or "", InboundEmail.recipient) or None,
+        subject=_held_text(parsed.subject),
+        body=_held_text(parsed.body),
         received_at=parsed.received_at,
         size_bytes=len(raw),
         sha256=sha256,
@@ -142,17 +148,13 @@ def receive_email(
 
 # RFC 2045 section 5.1: a content type is a type and a subtype, each a token.
 _CONTENT_TYPE = re.compile(r"[!#$%&'*+\-.^_`|~0-9a-z]+/[!#$%&'*+\-.^_`|~0-9a-z]+")
-_CONTENT_TYPE_MAX = 100
-_FILENAME_MAX = 300
 UNKNOWN_CONTENT_TYPE = "application/octet-stream"
 
 
 def _held_content_type(content_type: str) -> str:
-    """A sender writes the content type, and an Outlook message file's own, with a NUL
-    inside or anything else around it; what is held is a plain `type/subtype`, or
-    `UNKNOWN_CONTENT_TYPE` when it is not one. PostgreSQL holds no NUL in text."""
-    plain = content_type.replace("\x00", "").strip().lower()
-    if len(plain) <= _CONTENT_TYPE_MAX and _CONTENT_TYPE.fullmatch(plain):
+    """A content type is useful only if the whole type and subtype fit."""
+    plain = _held_text(content_type).strip().lower()
+    if len(plain) <= Document.content_type.type.length and _CONTENT_TYPE.fullmatch(plain):
         return plain
     return UNKNOWN_CONTENT_TYPE
 
@@ -161,9 +163,11 @@ def _store_attachment(
     db: Session, store: storage.Store, email: InboundEmail, attachment: Attachment, number: int
 ) -> Document:
     """Store one attachment unchanged as a document of `email`, with its page text.
-    `number` orders the stored files of the email. Its name and content type are held
-    without a NUL, which a sender can write into either and PostgreSQL refuses."""
-    filename = _no_nul(attachment.filename).strip()[:_FILENAME_MAX] or f"attachment-{number}"
+    `number` orders the stored files of the email."""
+    filename = (
+        _held_text(attachment.filename).strip()[: Document.filename.type.length]
+        or f"attachment-{number}"
+    )
     content_type = _held_content_type(attachment.content_type)
     document = Document(
         id=uuid.uuid4(),
@@ -186,7 +190,7 @@ def _store_attachment(
         DocumentPage(
             organisation_id=email.organisation_id,
             page_number=page_number,
-            text=page_text.replace("\x00", ""),
+            text=_held_text(page_text),
         )
         for page_number, page_text in enumerate(pages, start=1)
     ]
@@ -325,20 +329,15 @@ def was_opened(document: Document) -> bool:
     return opened_record(document) is not None
 
 
-def _no_nul(value: str) -> str:
-    """PostgreSQL holds no NUL in text, and an encoded header can carry one."""
-    return value.replace("\x00", "")
-
-
 def _attached_email_record(parsed: ParsedEmail) -> dict[str, str | None]:
     """Who wrote an attached email, kept with the record of opening it so the email's
     detail can say whose it is without reading the stored file again. An Outlook file
     may hold no internet address: the sender is then None, never made up."""
-    sender = _no_nul(parsed.sender).strip().lower()
+    sender = _held_text(parsed.sender).strip().lower()
     return {
         "sender": sender or None,
-        "sender_name": _no_nul(parsed.sender_name or "").strip() or None,
-        "subject": _no_nul(parsed.subject),
+        "sender_name": _held_text(parsed.sender_name or "").strip() or None,
+        "subject": _held_text(parsed.subject),
     }
 
 
@@ -377,7 +376,7 @@ def _attached_email_page(parsed: ParsedEmail) -> str:
         "",
         parsed.body,
     ]
-    return _no_nul("\n".join(lines))
+    return _held_text("\n".join(lines))
 
 
 def _unreadable(document: Document) -> dict[str, str]:
@@ -439,7 +438,7 @@ def _open_attached_emails(
     while queue:
         document, depth = queue.pop(0)
         inner = parsed[document.id]
-        attention.extend(_note(PARTLY_READ, _no_nul(note)) for note in inner.notes)
+        attention.extend(_note(PARTLY_READ, note) for note in inner.notes)
         added: list[Document] = []
         omitted = 0
         for attachment in inner.attachments:
@@ -508,7 +507,7 @@ def _open_attached_emails(
                     document.classification, _attached_email_record(inner)
                 )
         if added or opened_now:
-            sender = _no_nul(inner.sender)
+            sender = _held_text(inner.sender)
             if added:
                 taken = f"{len(added)} document(s) taken from it"
             elif omitted:
@@ -530,14 +529,14 @@ def _open_attached_emails(
                 subject_id=email.id,
                 summary=(
                     f"Opened {document.filename}, an email from"
-                    f" {_no_nul(_sender_words(inner))}: {taken}"
+                    f" {_held_text(_sender_words(inner))}: {taken}"
                 ),
                 actor_type=ActorType.SYSTEM,
                 actor_label=ACTOR,
                 details={
                     "document_id": str(document.id),
                     "sender": sender,
-                    "subject": _no_nul(inner.subject),
+                    "subject": _held_text(inner.subject),
                     "document_ids": [str(d.id) for d in added],
                     **({"omitted": omitted} if omitted else {}),
                 },

@@ -209,7 +209,10 @@ def apply_forward(parsed: ParsedEmail) -> ParsedEmail:
     # Forwarded as an attachment: the original travels whole, with its own headers.
     inner = [a for a in parsed.attachments if a.content_type == "message/rfc822"]
     if looks_forwarded and len(inner) == 1:
-        original = parse_eml(inner[0].data)
+        try:
+            original = parse_eml(inner[0].data)
+        except NotAnEmail:
+            return parsed
         original.forwarded_by = parsed.sender
         original.received_at = parsed.received_at
         original.dated = parsed.dated
@@ -256,20 +259,43 @@ def parse_eml(raw: bytes) -> ParsedEmail:
         ) from None
 
 
+class _PlainHeader(str):
+    # EmailMessage.is_attachment reads this attribute even on an unreadable header.
+    @property
+    def content_disposition(self) -> str:
+        return self.partition(";")[0].strip().lower()
+
+
+def _header(name: str, value: str) -> str:
+    """Use the older reader for just the header the structured reader could not read."""
+    try:
+        header: str = policy.default.header_factory(name, value)
+        return header
+    except (LookupError, UnicodeError):
+        return _PlainHeader(policy.compat32.header_fetch_parse(name, value))
+
+
 def _parse_eml(raw: bytes) -> ParsedEmail:
-    style = policy.default.clone(linesep="\r\n" if b"\r\n" in raw else "\n", refold_source="none")
+    style = policy.default.clone(
+        linesep="\r\n" if b"\r\n" in raw else "\n", refold_source="none", header_factory=_header
+    )
     message = email.message_from_bytes(raw, policy=style)
     assert isinstance(message, EmailMessage)
-    sender_name, sender = parseaddr(str(message.get("From", "")))
+    written = message.get("From", "")
+    sender_name, sender = parseaddr(str(written), strict=not isinstance(written, _PlainHeader))
     if not sender or not (message.get("Subject") or message.get("Date") or message.get("To")):
         raise NotAnEmail("This file is not an email: it has no sender")
-    recipients = getaddresses([str(message.get("To", ""))])
+    to = message.get("To", "")
+    recipients = getaddresses([str(to)], strict=not isinstance(to, _PlainHeader))
     dated = True
     try:
         received_at = parsedate_to_datetime(str(message["Date"]))
         if received_at.tzinfo is None:
             received_at = received_at.replace(tzinfo=UTC)
-    except (TypeError, ValueError):
+        received_at = received_at.astimezone(UTC)
+        if not 1970 <= received_at.year <= 9998:
+            raise ValueError
+    except (TypeError, ValueError, OverflowError):
         received_at = datetime.now(UTC)
         dated = False
 

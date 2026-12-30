@@ -5,20 +5,27 @@ from __future__ import annotations
 
 import base64
 import hashlib
-from collections.abc import Callable
+from collections.abc import Callable, Iterator
+from datetime import UTC, datetime
+from email.headerregistry import HeaderRegistry
+from itertools import islice
 from pathlib import Path
 from typing import Any
 
 import pytest
 from app import storage
-from app.intake import coverage, poll
-from app.intake.emails import parse_eml
-from app.intake.mailbox import DirectoryMailbox
+from app.intake import coverage, pipeline, poll, text
+from app.intake.emails import ParsedEmail, parse_eml
+from app.intake.mailbox import DirectoryMailbox, MailboxMessage
 from app.intake.text import extract_pages
 from app.models import InboundEmail, Organisation
+from fastapi.testclient import TestClient
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 from test_attached_email import _too_nested
+from test_deletion import _delete
+from test_deletion import unrelated as unrelated
+from test_llm_and_mailbox import _check
 from uw_evals.dataset import SampleInbox as Inbox
 
 HEAD = (
@@ -371,6 +378,232 @@ def test_a_forward_keeps_its_headers_and_original_file_when_a_header_has_a_zero_
     assert saved.in_reply_to == "<previous@broker.example>"
     assert saved.references == ["<first@broker.example>", "<previous@broker.example>"]
     assert storage.get_store().get(saved.storage_key) == raw
+
+
+SENDER = "tamsin.ure@hollowell-brokers.example"
+TO = "submissions@quillfeather.example"
+LONG_ADDRESS = "agency." * 47 + "office@broker.example"
+LONG_ID = "<" + "thread." * 75 + "first@broker.example>"
+TEAM = "Tamsin Ure and " + "the Commercial Accounts Team, " * 8 + "East"
+THREAD = [f"<message-{i}@broker.example>" for i in range(50)]
+DATE = b"Mon, 16 Nov 2026 10:00:00 +0000"
+FORWARD = HEAD.replace(b"Loss runs", b"FW: Loss runs")
+ENCODED = HEAD.replace(b"Loss runs", b"=?utf-8?Q?Loss_runs?=")
+CLEAN = b"X-Copy: 3\r\n" + HEAD + PLAIN
+
+
+class _TwoAtATime(DirectoryMailbox):
+    def fetch(self) -> Iterator[MailboxMessage]:
+        return islice(super().fetch(), 2)
+
+
+MAIL: dict[str, tuple[bytes, dict[str, Any]]] = {
+    "agency": (
+        HEAD.replace(b"Tamsin Ure", f'"{TEAM}"'.encode()).replace(
+            TO.encode(), ", ".join([TO, *(f"team{i}@broker.example" for i in range(40))]).encode()
+        )
+        + f"References: {' '.join(THREAD)}\r\n".encode()
+        + PLAIN,
+        {"sender_name": TEAM[:200], "recipient": TO, "references": THREAD},
+    ),
+    "sender": (
+        HEAD.replace(SENDER.encode(), LONG_ADDRESS.encode()) + PLAIN,
+        {"sender": LONG_ADDRESS[:320]},
+    ),
+    "to": (
+        HEAD.replace(TO.encode(), LONG_ADDRESS.encode()) + PLAIN,
+        {"recipient": LONG_ADDRESS[:320]},
+    ),
+    "forwarded": (
+        FORWARD.replace(SENDER.encode(), LONG_ADDRESS.encode()) + FORWARDED,
+        {"forwarded_by": LONG_ADDRESS[:320], "sender": SENDER},
+    ),
+    "id": (HEAD + f"Message-ID: {LONG_ID}\r\n".encode() + PLAIN, {"message_id": LONG_ID[:500]}),
+    "reply": (
+        HEAD + f"In-Reply-To: {LONG_ID}\r\n".encode() + PLAIN,
+        {"in_reply_to": LONG_ID[:500]},
+    ),
+    "thread": (
+        HEAD + f"References: {LONG_ID}\r\n".encode() + PLAIN,
+        {"references": [LONG_ID[:500]]},
+    ),
+    "early": (HEAD.replace(DATE, b"1 Jan 1970 00:00:00 +0100") + PLAIN, {"received_at": None}),
+    "undated": (HEAD.replace(DATE, b"31 Dec 9999 00:00:00 +0000") + PLAIN, {"received_at": None}),
+    "out of range": (
+        HEAD.replace(DATE, b"31 Dec 9999 23:59:00 -0100") + PLAIN,
+        {"received_at": None},
+    ),
+    "clock ahead": (
+        HEAD.replace(DATE, b"1 Jan 9999 00:30:00 +0100") + PLAIN,
+        {"received_at": datetime(9998, 12, 31, 23, 30, tzinfo=UTC)},
+    ),
+    "clock behind": (
+        HEAD.replace(DATE, b"1 Jan 1970 01:00:00 +0100") + PLAIN,
+        {"received_at": datetime(1970, 1, 1, tzinfo=UTC)},
+    ),
+    **{
+        codec: (HEAD + _part(f"text/plain; charset={codec}", words.encode()), {"body": words})
+        for codec, words in (
+            ("unicode_escape", r"office\team"),
+            ("raw_unicode_escape", r"office\u0041"),
+            ("punycode", "office-"),
+            ("idna", "xn--caf-dma"),
+            ("charmap", "Café"),
+        )
+    },
+    "attachment": (
+        FORWARD + _multi("mixed", PLAIN, PDF, FORWARDED.split(b"\r\n\r\n")[0] + b"\r\n\r\nNotes"),
+        {"sender": SENDER, "subject": "FW: Loss runs", "body": WORDS, "forwarded_by": None},
+    ),
+    "From": (
+        ENCODED.replace(b">", b">, Team <team@broker.example>") + PLAIN,
+        {"sender": SENDER, "sender_name": "Tamsin Ure", "subject": "Loss runs"},
+    ),
+    "To": (ENCODED + PLAIN, {"recipient": TO, "subject": "Loss runs"}),
+    "Content-Disposition": (
+        HEAD
+        + _multi(
+            "mixed", PLAIN, _part("text/plain", b"Payroll", "Content-Disposition: attachment")
+        ),
+        {"body": WORDS},
+    ),
+    "Subject": (HEAD + PLAIN, {"subject": "Loss runs"}),
+    "text": (
+        HEAD + _multi("mixed", PLAIN, PDF),
+        {
+            "subject": "Loss runs",
+            "body": WORDS,
+            "sender": SENDER,
+            "sender_name": "Tamsin Ure",
+            "forwarded_by": "office@broker.example",
+            "recipient": TO,
+            "message_id": "<this>",
+            "in_reply_to": "<last>",
+            "references": ["<last>"],
+        },
+    ),
+}
+
+
+def _reader(case: str, monkeypatch: pytest.MonkeyPatch) -> None:
+    # Exercise the two readers' failure modes independently of the Python and PDF versions.
+    errors = {
+        "From": IndexError(),
+        "To": UnicodeEncodeError("ascii", "é", 0, 1, "To"),
+        "Subject": LookupError(),
+        "Content-Disposition": LookupError(),
+    }
+    if case in errors:
+        read = HeaderRegistry.__call__
+
+        def header(self: HeaderRegistry, name: str, value: str) -> Any:
+            if name == case:
+                raise errors[case]
+            return read(self, name, value)
+
+        monkeypatch.setattr(HeaderRegistry, "__call__", header)
+    if case == "text":
+        extra = "\udfff\x00\ud800"
+
+        def parsed(data: bytes) -> ParsedEmail:
+            email = parse_eml(data)
+            if email.attachments:
+                for key, value in MAIL[case][1].items():
+                    setattr(
+                        email, key, [extra + value[0]] if key == "references" else extra + value
+                    )
+                email.notes = ["Part" + extra + " unread"]
+                email.attachments[0].filename = extra + "loss run.pdf"
+                email.attachments[0].content_type = "application/" + extra + "pdf"
+            return email
+
+        monkeypatch.setattr(pipeline, "parse_eml", parsed)
+        monkeypatch.setattr(text, "extract_pages", lambda *args: ["Loss" + extra + "es"])
+
+
+@pytest.mark.parametrize("route", ["upload", "mailbox"])
+@pytest.mark.parametrize("case", MAIL)
+@pytest.mark.usefixtures("unrelated")
+def test_intake_keeps_what_can_be_read(
+    case: str,
+    route: str,
+    db: Session,
+    client: TestClient,
+    sign_in: Callable[[str], dict[str, str]],
+    tmp_path: Path,
+    inbox: Inbox,
+    upload: Callable[..., Any],
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    raw, expected = MAIL[case]
+    before = datetime.now(UTC)
+    originals = [raw]
+    with monkeypatch.context() as reader:
+        _reader(case, reader)
+        if route == "upload":
+            upload(inbox.standard.model_copy(update={"data": raw}))
+        else:
+            originals.extend([b"X-Copy: 2\r\n" + raw, CLEAN])
+            for i, data in enumerate(originals):
+                (tmp_path / f"{i}.eml").write_bytes(data)
+            mailbox = _TwoAtATime(tmp_path)
+            assert _check(db, mailbox) == 2
+    if route == "mailbox":
+        assert _check(db, mailbox) == 1
+        assert not list(mailbox.fetch())
+    headers = sign_in("constance")
+    url = "/api/intake/emails"
+    assert client.get(url, headers=headers).json()["total"] == len(originals)
+    held = {storage.get_store().get(e.storage_key): e for e in db.scalars(select(InboundEmail))}
+    assert set(held) == set(originals)
+    for data, email in held.items():
+        path = f"{url}/{email.id}"
+        page = client.get(path, headers=headers)
+        assert page.status_code == 200
+        if data == CLEAN:
+            assert email.body == WORDS and email.sender == SENDER
+        else:
+            for key, value in expected.items():
+                if key == "received_at" and value is None:
+                    assert before <= email.received_at <= datetime.now(UTC)
+                else:
+                    assert getattr(email, key) == value
+            notes = [n["message"] for n in page.json()["attention"]]
+            if case == "Content-Disposition":
+                assert [d.filename for d in email.documents] == ["attachment-1"]
+            if case == "attachment":
+                assert sorted(d.filename for d in email.documents) == ["broker.eml", "loss run.pdf"]
+                assert (
+                    "broker.eml could not be opened as an email; it is kept as a document" in notes
+                )
+            if case == "text":
+                assert "Part unread" in notes
+                (doc,) = email.documents
+                assert (doc.filename, doc.content_type) == ("loss run.pdf", "application/pdf")
+                assert [p.text for p in doc.pages] == ["Losses"]
+        assert _delete(client, headers, str(email.id), "Sample").status_code == 200
+        assert client.get(path, headers=headers).status_code == 404
+
+
+@pytest.mark.parametrize("header", ["In-Reply-To", "References"])
+def test_a_reply_still_finds_an_email_with_a_long_id(
+    header: str,
+    inbox: Inbox,
+    upload: Callable[..., Any],
+    model: Any,
+) -> None:
+    first, _ = inbox.late_pair
+    original = parse_eml(first.data).message_id
+    assert original
+    opened = upload(
+        first.model_copy(update={"data": first.data.replace(original.encode(), LONG_ID.encode())})
+    )
+    before = len(model.calls)
+    reply = HEAD + f"{header}: {LONG_ID}\r\n".encode() + PLAIN
+    late = upload(first.model_copy(update={"data": reply}))
+    assert late["kind"] == "follow_up"
+    assert late["submissions"][0]["id"] == opened["submissions"][0]["id"]
+    assert "email.read" not in model.calls[before:]
 
 
 def test_an_attached_message_keeps_its_bytes() -> None:

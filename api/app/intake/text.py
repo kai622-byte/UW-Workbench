@@ -17,7 +17,16 @@ def decoded(data: bytes, charset: str | None = None) -> str:
     """Mail programs often supply ASCII or Latin-1 as a default even for UTF-8."""
     if charset:
         try:
-            if codecs.lookup(charset).name not in {"ascii", "iso8859-1"}:
+            # Python also registers escapes and domain name conversions as text codecs.
+            if codecs.lookup(charset).name not in {
+                "ascii",
+                "iso8859-1",
+                "charmap",
+                "unicode-escape",
+                "raw-unicode-escape",
+                "idna",
+                "punycode",
+            }:
                 return data.decode(charset)
         except (LookupError, ValueError):
             pass

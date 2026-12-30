@@ -852,14 +852,14 @@ def entered(spec: FieldSpec, value: Any) -> Any:
     return typed
 
 
-_UNHOLDABLE = re.compile("[\x00\ud800-\udfff]")
+UNHOLDABLE = re.compile("[\x00\ud800-\udfff]")
 
 
 def json_safe(value: Any) -> Any:
     """`value` with every character PostgreSQL cannot hold in text or JSONB (NUL, a lone
     surrogate) replaced by U+FFFD, so a model's raw reply is kept, not a failed run."""
     if isinstance(value, str):
-        return _UNHOLDABLE.sub("\ufffd", value)
+        return UNHOLDABLE.sub("\ufffd", value)
     if isinstance(value, dict):
         return {json_safe(k): json_safe(v) for k, v in value.items()}
     if isinstance(value, list):
