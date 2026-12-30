@@ -1063,7 +1063,7 @@ describe("what comes next, on the page", () => {
     const usual = vi.mocked(fetch).getMockImplementation()!;
     vi.mocked(fetch).mockImplementation((input, init) => {
       const path = new URL(String(input), "http://localhost").pathname;
-      if (init?.method === "POST" && /(move-to-review|decline|claim|assign)$/.test(path)) return decision();
+      if (init?.method === "POST" && /(move-to-review|send-on|decline|claim|assign)$/.test(path)) return decision();
       return usual(input, init);
     });
   }
@@ -1163,6 +1163,22 @@ describe("what comes next, on the page", () => {
       expect(fireEvent.keyDown(input, { key, repeat: true })).toBe(true);
     }
     expect(fireEvent.keyDown(button, { key: "Tab", repeat: true })).toBe(true);
+  });
+
+  it("points only to available decisions when a refused form stays open", async () => {
+    shown = { ...mine, allowed_actions: [action("send_on_to_review"), action("decline")] } as SubmissionDetail;
+    answering(async () => {
+      shown = { ...mine, version: 2 };
+      return Response.json({ code: "file_changed", submission_id: "s1" }, { status: 409 });
+    });
+    renderFile("/submissions/s1?topic=triage");
+    await userEvent.click(await screen.findByRole("button", { name: "Send on to review…" }));
+    await userEvent.type(screen.getByPlaceholderText("Why, for the log"), "Outside");
+    await userEvent.click(screen.getByRole("button", { name: "Send on to review" }));
+    await screen.findByRole("alert");
+    await userEvent.clear(screen.getByDisplayValue("Outside"));
+    expect(nexts()).toEqual(["Start risk review, Decline…, Withdraw…"]);
+    expect(screen.getByRole("button", { name: "Cancel" })).toBeEnabled();
   });
 
   it("keeps the reason and offers another try after a later failure to read the score", async () => {
