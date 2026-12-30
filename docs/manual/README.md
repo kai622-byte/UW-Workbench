@@ -24,6 +24,8 @@ The folders are named by the role's key (`app/enums.py`, `RoleKey`), since a rol
 
 ## How it was made
 
+On 29 December 2026 the underwriter’s queue, file, Triage, values, hand-off, drafts, findings and loss runs, the assistant’s queue, file and values, the manager’s queue and Triage and the pricing actuary’s queue were photographed again for “Next”.
+
 On 29 December 2026 the five file overviews, four Triage views, three values pages, two hand-offs and the underwriter’s Outcomes page were photographed again.
 
 The four pictures of the Triage topic were taken again on 29 December 2026, after it was folded into two parts.

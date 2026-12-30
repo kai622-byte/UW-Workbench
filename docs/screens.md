@@ -48,7 +48,15 @@ Choosing a role signs in immediately as its demo account. The top bar shows the 
 
 The configuration owner's entry is named from that role's title. "Approvals" shows a count when something waits. Since 7 December 2026, for whoever reads submissions, the foot of the menu holds the key to a line's colour (section 12, "The owner's changes of 7 December 2026").
 
-Select your name in the top bar for Theme, Start page on this browser and Sign out (plan section 14, point 76). The start page defaults to Work queue for readers of submissions and Brief for everyone else. Offer only permitted pages, including Portfolio for those who can read it. Remember the choice separately for each person and organisation in the browser. Theme stays on the account. The top bar keeps Suggest where permitted and shows “File status and follow-ups” (depth contract 18). People who can change it see the organisation-wide switch. Everyone else sees “on” or “off”. Switching off asks once, in place: "Switch off for everyone at (the organisation)? Follow-ups prepared and not yet copied are withdrawn, and the brief stops saying where files stand." No signal colour: on and off are routine states.
+Select your name in the top bar for Theme, Start page on this browser, Show the next step on this browser and Sign out (plan section 14, points 76 and 81). The start page defaults to Work queue for readers of submissions and Brief for everyone else. Offer only permitted pages, including Portfolio for those who can read it. Remember the choice separately for each person and organisation in the browser. Theme stays on the account. The top bar keeps Suggest where permitted and shows “File status and follow-ups” (depth contract 18). People who can change it see the organisation-wide switch. Everyone else sees “on” or “off”. Switching off asks once, in place: "Switch off for everyone at (the organisation)? Follow-ups prepared and not yet copied are withdrawn, and the brief stops saying where files stand." No signal colour: on and off are routine states.
+
+Count each file once when the person starts a review, sends the file on, declines, withdraws or hands off. A ring and a small step play twice after half a second and once after eight seconds. A click, key or scroll stops them. A control coming into view from the bar may move once more. There is no movement after refusal, in an open form, in the topic list or under reduced motion. After three files movement stops. The tenth switches the labels off. Switching them on starts the count again. The browser keeps the choice and the count for this person and organisation, across windows and sign-ins. If storage is unavailable the choice lasts until reload.
+
+| Where | Words |
+|---|---|
+| Switch, below "Start page on this browser", for everybody who may read submissions | "Show the next step on this browser" |
+| At the top of the page, once, until the next click | "You know the way now, so the “Next” labels are off. You can switch them on again in your menu." |
+| For a screen reader, with the thing that carries the label | "Next step"; the frame of the values page is named "Confirm or correct" |
 
 ## 2. Work queue
 
@@ -71,6 +79,16 @@ Score                   Tier           Likelihood to bind    Insured            
 - A renewal carries the word "Renewal" after the insured's name. m2a
 - Bulk assigning is built for roles with `submission:assign`. The board layout was retired on 10 December 2026 (plan section 14, point 75): the queue shows only the table, and legacy `layout=board` links and saved views open as the table. Across every table toolbar, filters sit on the left and view controls (`Saved views`, `Columns`, `Export`) sit on the right when both fit on one row; when the window narrows enough to wrap, the view controls drop cleanly to a left-aligned row below the filters, and `Columns` opens inside the viewport without overlapping the side navigation. Later: a menu on each row.
 - Industry type and SIC code remain available in Columns and More filters.
+
+On To work and In review, “Next” points to the first file on this page assigned to the reader. If there is none, a person who can assign and decide gets the first unassigned file. After 150 milliseconds over another eligible row or with keyboard focus on its name, the label moves there with one ring. Leaving the table brings it back without movement. A touch leaves it in place.
+
+| State | Words | "Next" |
+|---|---|---|
+| "To work" or "In review" with rows | Above the table: "Choose a file: click the insured’s name." The bar, if the row is out of the window: the same sentence and the name | in the first own row, or nowhere |
+| "To work" is empty, "In review" is not | Above the table: "No files to decide right now. [3] files are in review." ("1 file is in review.") **Open In review** | at the link, if the queue shows "Assigned to me" |
+| Both are empty, whatever tab is open | Above the table: "Nothing waits for your decision right now." | nowhere |
+| "Assigned to me", and every tab is empty | In the table: "No files are assigned to you yet. A file comes to you when somebody assigns it to you, or when you upload its email under Intake and choose “Assign to me”." **Show everyone’s files** | nowhere |
+| Filters without a match; other tabs; the queue cannot be read | Today's words | nowhere |
 
 ## 3. Submission file
 
@@ -114,9 +132,41 @@ Who builds which topic: Overview frame, Insured, Coverages, Vehicles, Liability 
 
 Later: a business description written by a model; text for the broker drafted here, to copy (the workbench sends nothing). Decided on 18 November 2026 for the depth pass (section 12): the file becomes one long page, with the topics on the left leading to their place on it; several files open at once, as tabs; and new topics for exposure and for the named insureds. On 28 November 2026 the owner replaced the long page with one topic at a time, Overview first (section 12).
 
+On another topic “Next” stands behind the topic that leads back, without movement. Only then is its name in the link colour and underlined.
+
 ### What comes next
 
 Square brackets mark what comes from the file. A link is **bold**. The link or button follows its text closely and wraps below when space runs out. When naming what is missing in a sentence, keep an abbreviation in capitals (SIC code, ZIP code) and start an ordinary name in lower case (industry type).
+
+One “Next” points to the reader’s own step on a file assigned to them or one they may take or decide on. Somebody who only checks values sees it for the linked value on any file. It points at no unavailable or paid action and waits for the page to load. An unreadable score, wait or record of who acted still leaves the Overview row in place.
+
+Reserve space for the 24-pixel arrow in the link colour inside a link at least 36 pixels high or beside a thin frame in which the buttons wrap, with Re-score outside. While the control is out of view a bar at the lower edge carries the arrow and link or brings the decision into view and focuses it without deciding.
+
+| Page and state | At | In the bar |
+|---|---|---|
+| Overview, to work or in review | the row's link, or "Assign to me" | the row's sentence and its link; for the button **Go to “Assign to me”** |
+| Overview, in review and on hold | nowhere | |
+| Overview, ready for rating, also for who handed it off | **Back to the work queue** | the same sentence and link |
+| Triage, to work, with "Start risk review" or "Send on to review…" | the frame around the decisions | "Review this file, decline it or withdraw it." **Go to your decision** |
+| Triage, nobody's and theirs to take | "Assign to me" | "Assign this file to yourself to decide on it." **Go to “Assign to me”** |
+| Triage, information missing, not allowed to send on | **Review broker requests** | "Ask the broker for it." and the link |
+| Triage, a form for a reason is open | the box until something is written, then the form's button | none |
+| Triage, after a refusal that leaves only the typed words and "Cancel" | the frame again, if there is still something to decide; else nowhere | as above |
+| Triage, declined or withdrawn | **Back to the work queue** | "[Declined]." and the link |
+| Values, opened by "Check the value and its source" | the frame around "Confirm" and "Correct"; afterwards **Back to the review** or **Back to the file**. For any other value nowhere, before and after the click | "Confirm the value or correct it." **Go to [SIC code]**; afterwards "Confirmed by you." and the link |
+| Endorsements, in review | "Hand off ready for rating" | "Look through the [9] endorsements, then hand off." **Go to the hand-off** |
+| Endorsements, the rules never ran | "Run the recommendations" | "No recommendations have run on this submission yet." **Go to “Run the recommendations”** |
+| Endorsements, while they are being worked out, or on hold | nowhere | |
+| Overview, declined, withdrawn, bound, lost or blocked | nowhere | |
+| Any other topic, to work and waiting on somebody else, before the wait is overdue | "Overview" in the topic list | none |
+| Drafts for the broker, information missing, cannot send on, no wait | nowhere | |
+| Any other topic, to work | "Triage" in the topic list | none |
+| Any other topic, Triage included, in review | "Overview" in the topic list | none |
+| Any other topic, at any other stage | nowhere | |
+
+With one endorsement the bar says "Look through the endorsement, then hand off."; with none "No endorsement is recommended. Look at the list, then hand off."; with a number not known "Look through the endorsements, then hand off."
+
+Triage keeps its decisions while the file waits. On other topics, wait for the header’s answer before pointing back, except when the reader can take the file. A failed read, an overdue wait or a wait on the underwriter leads back to Triage. An active wait on somebody else leads to Overview even from Drafts for the broker.
 
 When the server allows "Assign to me", it appears once on the page. On an unassigned file it follows the assignment instruction in Overview or Triage. Otherwise it stands in the file header, including on a colleague's file and when a failed read replaces that instruction. While the row loads, the button waits with it.
 
