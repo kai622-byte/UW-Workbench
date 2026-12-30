@@ -199,6 +199,7 @@ export function SubmissionPage() {
     if (!heading) return;
     focused.current = decided;
     heading.focus({ preventScroll: true });
+    heading.scrollIntoView({ block: "nearest" });
   }, [decided, page.shown, s, boxesRef]);
   const inTopic = s && !s.assigned_underwriter && (
     (page.shown === "overview" && (s.stage === "triaged" || (s.stage === "in_review" && !claimReadFailed)))

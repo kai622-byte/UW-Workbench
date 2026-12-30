@@ -549,7 +549,9 @@
 main:has([data-changed]) [data-moving] { animation-delay: 1.5s, 9s; }
 
 /* Leave room for the bar and a wrapping line as the saved list arrives.
-   Without the bar, extra scroll would move the controls above the answer. */
+   The overview takes focus before the bar appears. At a control like Re-score,
+   reserving that space without a bar would move the control under the finger. */
+#topic-overview:has([data-changed]) h2[tabindex],
 main:has(#next-bar:not(:empty)) [data-changed] { scroll-margin-bottom: 10rem; }
 
 body[data-settling],
