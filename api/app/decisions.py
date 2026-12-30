@@ -63,7 +63,12 @@ KEPT_ATTENTION = {
     "retailer_not_matched",
     # an expiring premium the opening email left unclear, until its line has a figure
     "premium_unclear",
+    "lines_assumed",
 }
+
+
+def settle_assumed_lines(submission: Submission) -> None:
+    submission.attention = [a for a in submission.attention if a.get("code") != "lines_assumed"]
 
 
 def settle_premium_attention(submission: Submission) -> None:

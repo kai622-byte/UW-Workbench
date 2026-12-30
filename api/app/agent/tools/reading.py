@@ -481,7 +481,7 @@ def get_conflicts(ctx: ToolContext, args: dict[str, Any]) -> str:
     items = [
         {"code": a.code, "message": a.message, "fields": a.fields}
         for a in detail.attention
-        if a.code not in decisions.KEPT_ATTENTION | {"lines_assumed"}
+        if a.code not in decisions.KEPT_ATTENTION
     ]
     return paged({"conflicts": detail.conflict_count}, items, args.get("page"))
 

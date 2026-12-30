@@ -507,9 +507,7 @@ def submission_detail(db: Session, user: User, submission: Submission) -> Submis
         # The checks across documents: values that disagree. Other attention items
         # (a decision that may no longer hold, intake's own notes) are not conflicts.
         conflict_count=sum(
-            1
-            for a in submission.attention
-            if a.get("code") not in decisions.KEPT_ATTENTION | {"lines_assumed"}
+            1 for a in submission.attention if a.get("code") not in decisions.KEPT_ATTENTION
         ),
         custom_values=submission.custom_values or {},
         renewal_of_submission_id=renewed.id if renewed else None,

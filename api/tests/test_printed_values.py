@@ -260,3 +260,84 @@ def test_an_empty_cell_is_passed_over(monkeypatch: pytest.MonkeyPatch) -> None:
         merged=False,
     )
     assert set(values) == {"insured.legal_name"} and findings == []
+
+
+# -- the lines asked for -----------------------------------------------------------
+
+GL, AUTO, WC, XS, PROPERTY = (
+    "general_liability",
+    "commercial_auto",
+    "workers_compensation",
+    "excess",
+    "property",
+)
+
+
+@pytest.mark.parametrize(
+    ("printed", "lines"),
+    [
+        ("GL & WC", {GL, WC}),
+        ("GL / Auto / WC", {GL, AUTO, WC}),
+        ("GL + Umbrella", {GL, XS}),
+        ("General Liability\nWorkers' Compensation", {GL, WC}),
+        ("Workers\u2019 Compensation & Employers\u2019 Liability, GL", {GL, WC}),
+        ("Worker's Comp / EL", {WC}),
+        ("Property And Business Auto", {PROPERTY, AUTO}),
+        ("Umbrella/Excess", {XS}),
+        ("Workers Comp (EL), Excess (Umbrella)", {WC, XS}),
+        ("General Liability, Commercial Auto and Property", {GL, AUTO, PROPERTY}),
+        ([GL, "Workers Comp & Auto"], {GL, WC, AUTO}),
+        (["workers_compensation_and_employers_liability"], {WC}),
+    ],
+)
+def test_lines_are_read_however_they_are_joined(printed: Any, lines: set[str]) -> None:
+    assert set(fields.coerce(_spec("lines"), printed)) == lines
+    values, findings = _checked(
+        DocumentType.APPLICATION,
+        ExtractedValue(field="submission.lines", value=printed, quote=str(printed), page=1),
+    )
+    assert set(values["submission.lines"].value) == lines and findings == []
+
+
+def test_a_line_we_do_not_take_leaves_the_others_and_is_named() -> None:
+    values, findings = _checked(
+        DocumentType.APPLICATION,
+        ExtractedValue(field="submission.lines", value="GL, Inland Marine, WC", quote="GL", page=1),
+    )
+    assert values["submission.lines"].value == [GL, WC]
+    said = next(f for f in findings if f.code == "line_not_written")
+    assert said.message == (
+        "submission.lines: the workbench has no line for 'Inland Marine'; the other lines were read"
+    )
+    assert said.message in values["submission.lines"].flags
+    # A person who types it is told, and nothing is stored in part.
+    with pytest.raises(ValueError, match="Inland Marine"):
+        fields.entered(_spec("lines"), "GL, Inland Marine")
+
+
+def test_lines_in_brackets_are_read() -> None:
+    values, findings = _checked(
+        DocumentType.APPLICATION,
+        ExtractedValue(
+            field="submission.lines", value="Package (GL/Prop), WC", quote="GL/Prop", page=1
+        ),
+    )
+    assert set(values["submission.lines"].value) == {GL, PROPERTY, WC}
+    assert any(f.code == "line_not_written" and "'Package'" in f.message for f in findings)
+
+
+def test_an_answer_that_names_no_line_we_take_is_refused() -> None:
+    values, findings = _checked(
+        DocumentType.APPLICATION,
+        ExtractedValue(
+            field="submission.lines", value="Inland Marine", quote="Inland Marine", page=1
+        ),
+    )
+    assert not values and "invalid_value" in {f.code for f in findings}
+
+
+@pytest.mark.parametrize("printed", ["Worker's Comp", "Workers Compensation & Employers Liability"])
+def test_a_loss_run_s_line_is_read_with_an_apostrophe(printed: str) -> None:
+    spec = fields.CLAIMS.field("line") or fields.LOSS_PERIODS.field("line")
+    assert spec is not None
+    assert fields.coerce(spec, printed) == WC

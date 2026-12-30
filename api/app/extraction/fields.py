@@ -689,6 +689,39 @@ def _held(number: Decimal, value: Any) -> Decimal:
     return cents if cents else abs(cents)  # "(0)" is 0, not -0
 
 
+def _line_key(text: str) -> str:
+    key = match_key(text.replace("\u2019", "").replace("'", ""))
+    if re.fullmatch(r"(wc|workers_comp(?:ensation)?)_(?:and_)?(?:employers_liability|el)", key):
+        return "workers_compensation"
+    return _SYNONYMS["line"].get(key, key)
+
+
+def read(spec: FieldSpec, value: Any) -> tuple[Any, list[str]]:
+    """Only a reader may give a partial list. Return every omitted line for the finding."""
+    if spec.type != "lines":
+        return coerce(spec, value), []
+    lines: set[str] = set()
+    unknown: list[str] = []
+    for item in value if isinstance(value, list) else [value]:
+        text = str(item)
+        if (whole := _line_key(text)) in spec.choices:
+            lines.add(whole)
+            continue
+        previous = ""
+        for part in re.split(r"[,;&/+\n\r()\[\]]|\band\b", text, flags=re.IGNORECASE):
+            key = _line_key(part)
+            if not key:
+                continue
+            if key in spec.choices:
+                lines.add(key)
+            elif not (previous == "workers_compensation" and key in ("el", "employers_liability")):
+                unknown.append(part.strip())
+            previous = key
+    if not lines:
+        raise ValueError(f"not a line of business: {shown(unknown[0])}" if unknown else "no lines")
+    return sorted(lines, key=spec.choices.index), unknown
+
+
 def coerce(spec: FieldSpec, value: Any) -> Any:
     """`value` as the type `spec` asks for. Raises ValueError if it cannot be read."""
     if value is None or (isinstance(value, str) and not value.strip()):
@@ -743,25 +776,19 @@ def coerce(spec: FieldSpec, value: Any) -> Any:
         raise ValueError(f"not yes or no: {shown(value)}")
     if spec.type == "choice":
         key = match_key(str(value))
-        key = _SYNONYMS.get(spec.name, {}).get(key, key)
+        key = (
+            _line_key(str(value))
+            if spec.name == "line"
+            else _SYNONYMS.get(spec.name, {}).get(key, key)
+        )
         if key not in spec.choices:
             raise ValueError(f"not one of {', '.join(spec.choices)}: {shown(value)}")
         return key
     if spec.type == "lines":
-        items = value if isinstance(value, list) else re.split(r"[,;]| and ", str(value))
-        lines = []
-        for item in items:
-            key = match_key(str(item))
-            if not key:
-                continue
-            key = _SYNONYMS["line"].get(key, key)
-            if key not in spec.choices:
-                raise ValueError(f"not a line of business: {shown(item)}")
-            if key not in lines:
-                lines.append(key)
-        if not lines:
-            raise ValueError("no lines")
-        return sorted(lines, key=spec.choices.index)
+        lines, unknown = read(spec, value)
+        if unknown:
+            raise ValueError(f"not a line of business: {shown(unknown[0])}")
+        return lines
     raise AssertionError(spec.type)
 
 

@@ -12,6 +12,7 @@ from email.message import EmailMessage
 from typing import Any
 
 import pytest
+from app import facts
 from app.enums import EmailKind, EmailSource, EmailStatus, FactSource, Line
 from app.intake import jobs, pipeline
 from app.models import Broker, Fact, InboundEmail, Submission, User
@@ -20,6 +21,7 @@ from sqlalchemy import select
 from sqlalchemy.orm import Session
 from test_attached_msg import OUTLOOK, PARTLY_READ, _partly_readable
 from uw_evals.answer_key_model import AnswerKeyModel
+from uw_evals.dataset import SampleInbox as Inbox
 
 SignIn = Callable[[str], dict[str, str]]
 Send = Callable[..., dict[str, Any]]
@@ -346,3 +348,42 @@ def test_notes_when_the_earlier_email_is_placed_last(
     assert [n["code"] for n in shown["attention"]] == (
         [] if elapsed < 0 else ["attached_email_partly_read"] * 3
     )
+
+
+def test_the_note_on_an_assumed_line_stays_until_a_person_says_the_lines(
+    use_model: UseModel, send: Send, db: Session, client: TestClient, sign_in: SignIn
+) -> None:
+    use_model(_reads(_entry("Alder Fabrication LLC", lines=[])))
+    (submission,) = _opened(db, _sort(client, sign_in, db, send()))
+    assert submission.lines == [Line.GENERAL_LIABILITY.value]
+    assert [a["message"] for a in submission.attention if a["code"] == "lines_assumed"] == [
+        "The email does not say which lines are wanted: general liability is assumed until a "
+        "document says which"
+    ]
+
+    dexter = db.scalars(select(User).where(User.name == "Dexter Lindgren")).one()
+    facts.enter_value(db, submission, "submission.lines", "GL & WC", dexter)
+    assert submission.lines == [Line.GENERAL_LIABILITY.value, Line.WORKERS_COMPENSATION.value]
+    assert "lines_assumed" not in {a["code"] for a in submission.attention}
+
+
+@pytest.mark.parametrize("extra", ["", ", Inland Marine"])
+def test_the_note_on_an_assumed_line_goes_when_the_application_names_the_lines(
+    use_model: UseModel, upload: Send, inbox: Inbox, db: Session, extra: str
+) -> None:
+    def silent(task: str, data: dict[str, Any]) -> dict[str, Any]:
+        if task == "email.read":
+            for entry in data["submissions"]:
+                entry["lines"] = []
+        for item in data.get("values", []):
+            if item["field"] == "submission.lines":
+                item["value"] += extra
+        return data
+
+    use_model(silent)
+    (submission,) = _opened(db, upload(inbox.standard))
+    truth, _ = inbox.truth(inbox.standard.submission_references[0])
+    assert set(submission.lines) == set(truth.lines)
+    assert "lines_assumed" not in {a["code"] for a in submission.attention}
+    lines = _facts(db, submission)["lines"]
+    assert any("Inland Marine" in flag for flag in lines.flags) == bool(extra)

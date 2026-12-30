@@ -218,7 +218,7 @@ def check_result(
             )
             continue
         try:
-            value = fields.coerce(path.spec, raw.value)
+            value, unknown = fields.read(path.spec, raw.value)
         except ValueError as exc:
             label = path.spec.label.lower()
             shown = fields.shown(raw.value)
@@ -249,6 +249,16 @@ def check_result(
                     continue
             findings.append(invalid)
             continue
+        for line in unknown:
+            findings.append(
+                Finding(
+                    "line_not_written",
+                    "warning",
+                    f"{path.text}: the workbench has no line for {fields.shown(line)}; "
+                    "the other lines were read",
+                    [path.text],
+                )
+            )
         # Readable, but outside the field's range or worth a look: kept, and flagged
         # (depth contract 13). A person may still confirm it.
         reason = fields.out_of_range(path.spec, value)

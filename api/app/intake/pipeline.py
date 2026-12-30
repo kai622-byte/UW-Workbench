@@ -885,8 +885,8 @@ def _create_submission(
         producer_id=producer.id if producer else None,
         # The office is read from the producer's (depth contract 4.1).
         office_id=producer.office_id if producer else None,
-        # Until the application is read, general liability is assumed if the email names
-        # no line; the submission says so, and the application's reading replaces it.
+        # General liability is assumed if the email names
+        # no line, until a document names the requested lines.
         lines=lines or [Line.GENERAL_LIABILITY.value],
         effective_date=effective,
         stage=Stage.RECEIVED,
@@ -912,7 +912,7 @@ def _create_submission(
                 _note(
                     "lines_assumed",
                     "The email does not say which lines are wanted: general liability is assumed"
-                    " until the application is read",
+                    " until a document says which",
                 )
             ]
         )
