@@ -79,5 +79,5 @@ test("a person declines a submission whose decline is suggested, with a reason",
   await expect(page.locator("header").getByText("Declined", { exact: true })).toBeVisible();
 
   await openTopic(page, "Activity");
-  await expect(page.getByText(/Every requested line is outside our appetite/)).toBeVisible();
+  await expect(page.getByRole("region", { name: "Activity" }).getByText(/Every requested line is outside our appetite/)).toBeVisible();
 });

@@ -5,6 +5,8 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { Marked, Notice, Working } from "@/components/ui/marks";
 import { locate, type Box, type TextRun } from "@/lib/locate";
 
+import { scrollToSource } from "./scrollToSource";
+
 GlobalWorkerOptions.workerSrc = workerUrl;
 
 /** What to point at in a document: a page and quote, with the record's other quotes. */
@@ -134,11 +136,8 @@ function PdfPage(props: { pdf: PDFDocumentProxy; number: number; highlight: PdfH
 
   useEffect(() => {
     if (!highlight) return;
-    // Bring the evidence into view: the marked text, or the page if it was not found.
-    (boxes.length > 0 ? mark.current : frame.current)?.scrollIntoView?.({
-      block: "center",
-      behavior: "smooth",
-    });
+    const target = boxes.length > 0 ? mark.current : frame.current;
+    if (target) scrollToSource(target);
   }, [boxes, highlight]);
 
   return (

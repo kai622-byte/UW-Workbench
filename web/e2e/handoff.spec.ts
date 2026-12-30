@@ -43,8 +43,10 @@ test("adjust the endorsements, hand off, record quoted then bound", async ({ pag
 
   // Hand off: ready for rating, and the topic says who and when.
   await panel.getByRole("button", { name: "Hand off ready for rating" }).click();
-  await expect(panel.getByText(/Handed off ready for rating by Priya/)).toBeVisible();
   await expect(fileStage(page, "Ready for rating")).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Ready for rating" })).toBeVisible();
+  await page.goto(`/submissions/${id}?topic=endorsements`);
+  await expect(panel.getByText(/Handed off ready for rating by Priya/)).toBeVisible();
 
   // Quoted, with the premium as reported; then bound.
   await topic(page, "Outcomes").click();

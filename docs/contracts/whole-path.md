@@ -96,7 +96,7 @@ Permissions, declared in `app/auth/permissions.py` by the contract's code. A lan
 | `intake:delete_any` | Delete any received email | | | yes | | | | |
 | `broker:remove` (added 27 November 2026 on the owner's ruling; plan section 14, point 61) | Remove a broker that nothing refers to (no submission, open or closed, broker of record letter, follow-up or assignment rule names it, its offices or its contacts) from the list of brokers, with its offices and contacts; logged with a reason | | | | | | yes | yes |
 | `clearance:resolve` (new) | Resolve a clearance flag; set or clear the renewal mark | yes | yes | yes | | | | |
-| `triage:decide` (new) | Move on to review, decline, withdraw | yes | | yes | | | | |
+| `triage:decide` (new) | Start risk review (move on to review), decline, withdraw | yes | | yes | | | | |
 | `triage:rescore` (new) | Re-score one submission or all open ones | | | yes | | | yes | |
 | `triage:send_on` (new) | Send a "needs information" submission on, with a reason | | | yes | | | yes | |
 | `outside_data:request` (new) | Ask an outside data source; refresh; hide or show a finding | yes | yes | yes | | | | |
@@ -126,7 +126,7 @@ Each row is one action or move, who may do it and the lane that builds it. Actio
 | `resolve_clearance` | Resolve clearance flag | extracted to in review, with an open flag (amendment 1, A-C6: a flag found after clearance is resolved where the submission stands) | from extracted, cleared when the last flag is resolved "carry on" or "this one proceeds"; from any of these stages, blocked for "duplicate" or "the other proceeds" | `clearance:resolve` | yes | `m2a-clearance` |
 | `set_renewal` | Mark or unmark as a renewal | extracted to in review | | `clearance:resolve` | yes | `m2a-clearance` |
 | (system) | Triage: rules, tier, hit ratio, score | entering cleared | triaged | | no | `m2c-triage` |
-| `move_to_review` | Move on to review | triaged, scored or decline suggested | in review | `triage:decide` | yes | `m2c-triage` |
+| `move_to_review` | Start risk review (move on to review) | triaged, scored or decline suggested | in review | `triage:decide` | yes | `m2c-triage` |
 | `send_on_to_review` | Send on to review without the missing information | triaged, needs information | in review | `triage:send_on` | yes | `m2c-triage` |
 | `enter_value` | Enter a missing value | triaged, in review | | `fact:review` | yes | `m2c-triage` |
 | `decline` | Decline | triaged, in review | declined | `triage:decide` | yes | `m2c-triage` |

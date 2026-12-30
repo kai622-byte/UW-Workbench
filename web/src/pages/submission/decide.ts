@@ -1,0 +1,105 @@
+import { useMutation, useQueryClient } from "@tanstack/react-query";
+import { useRef } from "react";
+
+import { api, ApiError, failureWords, FILE_CHANGED, FILE_CHANGED_MESSAGE, type ActivityEvent, type SubmissionDetail } from "@/lib/api";
+import { useAuth } from "@/lib/auth";
+
+import type { PanelProps } from "./shared";
+
+const decisions = {
+  start: ["in_review", "Review was not started.", "the review started"],
+  send_on: ["in_review", "Not sent on.", "the file was sent on"],
+  decline: ["declined", "Not declined.", "the file was declined"],
+  withdraw: ["withdrawn", "Not withdrawn.", "the file was withdrawn"],
+  hand_off: ["ready_for_rating", "Not handed off.", "the file was handed off"],
+} as const;
+type Decision = { what: keyof typeof decisions; words?: string };
+
+function send({ id, version }: SubmissionDetail, { what, words = "" }: Decision) {
+  switch (what) {
+    case "start": return api.moveToReview(id, undefined, version);
+    case "send_on": return api.sendOnToReview(id, words, version);
+    case "decline": return api.decline(id, words, version);
+    case "withdraw": return api.withdraw(id, words, version);
+    case "hand_off": return api.handOff(id, words, version);
+  }
+}
+
+export function stageChange(events: ActivityEvent[] | undefined, stage: string) {
+  return events?.find((e) => e.action === "submission.stage_changed" && e.details.to_stage === stage);
+}
+
+class Refused extends Error {
+  constructor(message: string, readonly changed = false) {
+    super(message);
+  }
+}
+
+const here = () => location.pathname + "?" + new URLSearchParams(location.search).get("topic");
+
+export function useDecision({ submission: s, onChanged, onDecided }: PanelProps) {
+  const { user } = useAuth();
+  const client = useQueryClient();
+  const locked = useRef(false);
+  const uncertain = useRef<number | null>(null);
+
+  async function decide(input: Decision, from: string) {
+    const [target, refused, result] = decisions[input.what];
+    const changed = () => new Refused(`${refused} ${FILE_CHANGED_MESSAGE}`, true);
+    const version = uncertain.current;
+    uncertain.current = null;
+    if (version !== null && version !== s.version) {
+      onChanged(s);
+      throw changed();
+    }
+
+    let file: SubmissionDetail;
+    let already = false;
+    try {
+      file = await send(s, input);
+    } catch (error) {
+      try {
+        file = await api.submission(s.id);
+      } catch (readError) {
+        uncertain.current = s.version;
+        if (readError instanceof ApiError && [403, 404].includes(readError.status))
+          void client.invalidateQueries({ queryKey: ["submission", s.id] });
+        const retry = input.what === "start" ? "You can try again: a review starts only once." : "You can try again.";
+        throw new Refused(`Could not confirm that ${result}. ${failureWords(readError)} ${retry}`);
+      }
+      const handedOff = ["ready_for_rating", "bound", "lost"].includes(file.stage);
+      if (handedOff && (input.what === "decline" || input.what === "withdraw")) {
+        onChanged(file);
+        throw new Refused(`${refused} This file was handed off meanwhile.`);
+      }
+      if (file.stage !== target && !handedOff) {
+        onChanged(file);
+        if (file.stage === "declined" || file.stage === "withdrawn")
+          throw new Refused(`${refused} This file was ${file.stage} meanwhile.`);
+        if (file.version !== s.version || (error instanceof ApiError && error.code === FILE_CHANGED)) throw changed();
+        throw new Refused(`${refused} ${failureWords(error)}`);
+      }
+      if (target === "in_review" && file.stage === target) {
+        const event = stageChange(await api.activity(s.id).catch(() => undefined), target);
+        already = event?.actor_type === "user" && event.actor_name !== user?.name;
+      }
+    }
+    onChanged(file);
+    if (here() === from && file.stage !== "declined" && file.stage !== "withdrawn")
+      onDecided?.({ started: target === "in_review", already });
+  }
+
+  const mutation = useMutation<void, Refused, { input: Decision; from: string }>({
+    networkMode: "always",
+    retry: false,
+    mutationFn: ({ input, from }) => decide(input, from),
+    onSettled: () => { locked.current = false; },
+  });
+  function mutate(input: Decision) {
+    // Two clicks can arrive before React draws the disabled button.
+    if (locked.current) return;
+    locked.current = true;
+    mutation.mutate({ input, from: here() });
+  }
+  return { ...mutation, mutate };
+}

@@ -5,6 +5,8 @@ import type { Sheet } from "@/lib/api";
 import { columnLetter, parseCell } from "@/lib/locate";
 import { cn } from "@/lib/utils";
 
+import { scrollToSource } from "./scrollToSource";
+
 /** A workbook as a grid, with the cell a value was read from marked. */
 export function SheetViewer({ sheets, cell }: { sheets: Sheet[]; cell: string | null }) {
   const target = cell ? parseCell(cell) : null;
@@ -16,10 +18,11 @@ export function SheetViewer({ sheets, cell }: { sheets: Sheet[]; cell: string | 
     if (target) setChosen(target.sheet);
   }
   const active = sheets.find((sheet) => sheet.name === chosen) ?? sheets[0];
+  const grid = useRef<HTMLDivElement>(null);
   const mark = useRef<HTMLTableCellElement>(null);
 
   useEffect(() => {
-    mark.current?.scrollIntoView?.({ block: "center", inline: "center", behavior: "smooth" });
+    if (mark.current) scrollToSource(mark.current, grid.current);
   }, [cell, active?.name]);
 
   if (!active) return <p className="p-4 text-muted-foreground">This workbook has no sheets.</p>;
@@ -47,7 +50,7 @@ export function SheetViewer({ sheets, cell }: { sheets: Sheet[]; cell: string | 
           </button>
         ))}
       </div>
-      <div className="overflow-auto rounded-md bg-card ring-1 ring-border">
+      <div ref={grid} className="overflow-auto rounded-md bg-card ring-1 ring-border">
         <table className="border-collapse text-xs tabular-nums">
           <thead>
             <tr>

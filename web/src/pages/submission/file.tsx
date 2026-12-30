@@ -209,10 +209,12 @@ function ConflictsCard({ submission: s }: PanelProps) {
     <Card>
       <CardHeader>
         <CardTitle>Conflicts</CardTitle>
-        <Link to={`/submissions/${s.id}/review`} className="link inline-flex items-center gap-1.5">
-          <FileText className="size-4" aria-hidden />
-          {count ? "Review conflicts" : "View sources"}
-        </Link>
+        {count > 0 && (
+          <Link to={`/submissions/${s.id}/review`} className="link inline-flex items-center gap-1.5">
+            <FileText className="size-4" aria-hidden />
+            Review conflicts
+          </Link>
+        )}
       </CardHeader>
       <CardContent className="space-y-2">
         {count === 0 ? (

@@ -24,6 +24,8 @@ The folders are named by the role's key (`app/enums.py`, `RoleKey`), since a rol
 
 ## How it was made
 
+On 29 December 2026 the five file overviews, four Triage views, three values pages, two hand-offs and the underwriter’s Outcomes page were photographed again.
+
 The four pictures of the Triage topic were taken again on 29 December 2026, after it was folded into two parts.
 
 Every step on a role's own slides was performed in the running app on 30 November 2026, signed in as that role's seeded person, against `main` at `819ae9e`. A step that could not be performed was left out of the slide. Nothing was taken from the code, the tests or `docs/screens.md`. A few lines name a button that was seen offered but not pressed; they say "offers", not "press".

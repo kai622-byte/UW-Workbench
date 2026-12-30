@@ -175,8 +175,8 @@ for (const line of LINES) {
     await assignTo(page, landed.submission_id, "Priya Venkataraman");
     await topic(page, "Triage").click();
     const decisions = page.getByRole("group", { name: "Triage decisions" });
-    const move = decisions.getByRole("button", { name: "Move on to review" });
-    await expect(decisions.getByRole("button", { name: /^(Move on to review|Send on to review…)$/ })).toBeVisible();
+    const move = decisions.getByRole("button", { name: "Start risk review" });
+    await expect(decisions.getByRole("button", { name: /^(Start risk review|Send on to review…)$/ })).toBeVisible();
     if (await move.isVisible()) {
       await move.click();
     } else {
@@ -199,12 +199,13 @@ for (const line of LINES) {
     // The recommendations follow the move to review in the background, and the hand-off
     // is refused until they have run: try again, as a person would.
     await expect(async () => {
-      const done = panel.getByText(/Handed off ready for rating by Priya/);
+      const done = fileStage(page, "Ready for rating");
       if (!(await done.isVisible())) {
         await panel.getByRole("button", { name: "Hand off ready for rating" }).click({ timeout: 5_000 });
       }
       await expect(done).toBeVisible({ timeout: 10_000 });
     }).toPass({ timeout: 60_000 });
-    await expect(fileStage(page, "Ready for rating")).toBeVisible();
+    await page.goto(`${url}?topic=endorsements`);
+    await expect(panel.getByText(/Handed off ready for rating by Priya/)).toBeVisible();
   });
 }

@@ -1,0 +1,159 @@
+import type { Findings, SubmissionDetail, Triage, WaitingView } from "./api";
+import { firstLower, formatDay } from "./format";
+
+export type StepLink = { words: string } & ({ path: string } | { topic: string });
+export interface Step {
+  heading: string;
+  sentence: string;
+  note?: string | null;
+  link?: StepLink;
+  claim?: boolean;
+  held?: boolean;
+}
+
+type Value = { field: string; label: string };
+type Known = { wait: string | null; value: Value | null };
+
+const action = (s: SubmissionDetail, name: string) => s.allowed_actions.find((a) => a.name === name);
+// Clearance can hold the hand-off even for the underwriter doing the review.
+const decision = (s: SubmissionDetail) => action(s, s.stage === "in_review" ? "adjust_endorsements" : "decline");
+
+export function whose(s: SubmissionDetail, me?: string) {
+  const owner = s.assigned_underwriter;
+  const right = decision(s);
+  if (!owner) {
+    if (action(s, "claim")?.allowed) return "take";
+    if (right?.allowed) return "open";
+    return action(s, "assign")?.allowed ? "assign" : "nobody";
+  }
+  if (right?.allowed) return owner.id === me ? "yours" : "manage";
+  return right?.role_allows ? "theirs" : "role";
+}
+
+export function waitsOnOthers(view?: WaitingView) {
+  const w = view?.current;
+  if (!w || w.overdue || w.party === "underwriter") return null;
+  return `This file waits on ${w.party_words}${w.due_on ? " until " + formatDay(w.due_on) : ""}.`;
+}
+
+export function missingNames(t?: Triage) {
+  return t?.missing.filter((m) => m.blocks_decline)
+    .map((m) => firstLower(m.label.split(" (")[0]!)).join(", ") ?? "";
+}
+
+export function proposedValue(findings?: Findings) {
+  return findings?.missing.find((m): m is typeof m & Value => m.kind === "proposed_value" && !!m.field) ?? null;
+}
+
+export function valueToCheck(s: SubmissionDetail, findings?: Findings) {
+  return action(s, "review_facts")?.allowed ? proposedValue(findings) : null;
+}
+
+export const QUEUE = { words: "Back to the work queue", path: "/queue" };
+export const BROKER_REQUESTS = { words: "Review broker requests", topic: "drafts" };
+const TRIAGE = { words: "Go to Triage", topic: "triage" };
+const DECIDE_TOO = "You can decide too, because you can assign files.";
+const start = (sentence: string, link: StepLink): Step => ({ heading: "Start here", sentence, link });
+
+function check(s: SubmissionDetail, value: Value) {
+  return start(value.label, {
+    words: "Check the value and its source",
+    path: `/submissions/${s.id}/review?field=${encodeURIComponent(value.field)}`,
+  });
+}
+
+function unassigned(s: SubmissionDetail, who: ReturnType<typeof whose>): Step | null {
+  if (who === "take") {
+    const then = s.stage === "triaged" ? "decide in Triage." : "go on with the review.";
+    return { heading: "Start here", sentence: `This file is assigned to nobody. Assign it to yourself, then ${then}`, claim: true };
+  }
+  if (who === "assign") return { heading: "Next step", sentence: "Assign this file to an underwriter, at the top of this page." };
+  if (who === "nobody") {
+    const right = decision(s);
+    return { heading: "Next step", sentence: "Somebody who can assign files gives this one to an underwriter.",
+      note: right?.role_allows ? right.reason : null };
+  }
+  return null;
+}
+
+export function beforeReview(s: SubmissionDetail, me: string | undefined, { value, wait, missing }: Known & { missing: string }): Step {
+  const who = whose(s, me);
+  const owner = s.assigned_underwriter;
+  if (value && !decision(s)?.role_allows && !decision(s)?.allowed) {
+    return { ...check(s, value), note: owner ? `${owner.name} decides on this file in Triage.` : null };
+  }
+  const assign = unassigned(s, who);
+  if (assign) return assign;
+  const needs = s.score_state === "needs_information";
+  const decline = s.score_state === "decline_suggested";
+  const detail = missing ? ": " + missing : "";
+  const incomplete = `Information is missing before this file can be reviewed${detail}.`;
+  const suggestion = "The appetite guide suggests declining this submission.";
+  const decide = "Decide in Triage whether to review this file.";
+  if (owner && who !== "yours") {
+    return {
+      heading: `Next step for ${owner.name}`,
+      sentence: wait ?? (needs ? incomplete : decline ? suggestion : decide),
+      note: who === "manage" ? DECIDE_TOO : who === "theirs" ? decision(s)?.reason : null,
+    };
+  }
+  if (wait) return { heading: "Next step", sentence: wait, link: QUEUE };
+  if (needs) {
+    if (action(s, "send_on_to_review")?.allowed)
+      return start(`Information is missing${detail}. In Triage you can send the file on without it, or decline it.`, TRIAGE);
+    return { ...start(`${incomplete} Ask the broker for it.`, BROKER_REQUESTS),
+      note: "When you have asked, record the wait under Findings. If you know the answer, enter it in Triage. A person who can send files on can do so without it." };
+  }
+  if (decline) return start(`${suggestion} Decide in Triage.`, TRIAGE);
+  if (!owner) return start("This file is assigned to nobody. Decide on it in Triage, or assign it to an underwriter at the top of this page.", TRIAGE);
+  return { ...start(decide, TRIAGE), note: "This only opens a page. The open items can wait." };
+}
+
+export function triageWords(s: SubmissionDetail, me?: string) {
+  const who = whose(s, me);
+  if (who === "take") return "Assign this file to yourself to decide on it.";
+  if (who === "theirs") return decision(s)?.reason;
+  if (who === "role" || who === "manage")
+    return `Next step for ${s.assigned_underwriter!.name}: decide on this file.${who === "manage" ? " " + DECIDE_TOO : ""}`;
+  return unassigned(s, who)?.sentence;
+}
+
+function lookThrough(count: number | null, clear: boolean) {
+  const then = clear ? ", then hand the file off." : ".";
+  if (count === 0) return "No endorsement is recommended. Look at the list" + then;
+  const words = count === 1 ? "recommended endorsement" : `${count ? count + " " : ""}recommended endorsements`;
+  return `Look through the ${words}${then}`;
+}
+
+export function handoffStatus(s: SubmissionDetail) {
+  const handoff = action(s, "hand_off");
+  if (!handoff?.role_allows) return { clear: false };
+  // Both actions check assignment. Hand-off alone checks clearance first, without a separate code.
+  if (handoff.allowed || (handoff.reason && handoff.reason === decision(s)?.reason)) return { clear: true };
+  return { clear: false, reason: handoff.reason };
+}
+
+export function inReview(s: SubmissionDetail, me: string | undefined, { value, wait, recommended }: Known & { recommended: number | null }): Step {
+  const who = whose(s, me);
+  const other = s.assigned_underwriter && who !== "yours";
+  if (value && action(s, "review_facts")?.allowed && (!decision(s)?.role_allows || who === "yours" || who === "open"))
+    return check(s, value);
+  const assign = unassigned(s, who);
+  if (assign) return assign;
+  const { clear, reason: why } = handoffStatus(s);
+  const sentence = value?.label ?? wait ?? (why
+    ? `This file cannot be handed off yet. ${why.replace(/\.$/, "")}.`
+    : lookThrough(recommended, clear));
+  if (other) return {
+    heading: `Next step for ${s.assigned_underwriter!.name}`, sentence,
+    note: who === "manage" ? "You can do this too, because you can assign files."
+      : value && who === "role" ? null : decision(s)?.reason,
+  };
+  if (wait) return { heading: "Next step", sentence, link: QUEUE };
+  if (why) return { heading: "On hold", sentence, link: { words: "Clearance", topic: "clearance" }, held: true };
+  return { heading: "Next step", sentence, link: { words: "Endorsements and hand-off", topic: "endorsements" } };
+}
+
+export function stillOpen(n?: number) {
+  return n ? `${n} ${n === 1 ? "item is" : "items are"} still open. You can hand off anyway.` : null;
+}

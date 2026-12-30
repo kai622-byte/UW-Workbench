@@ -248,11 +248,13 @@ beforeEach(() => {
 });
 
 function renderPanel(allowed: string[], onChanged = vi.fn(), on: SubmissionDetail = submission) {
+  const action = (name: string) => ({ name, label: name, needs_person: true, allowed: true, reason: null, role_allows: true });
+  const file = { ...on, allowed_actions: on.allowed_actions.length ? on.allowed_actions : allowed.map(action) } as SubmissionDetail;
   render(
     <QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}>
       <MemoryRouter>
         <AuthProvider>
-          <TriagePanel submission={on} can={(name) => allowed.includes(name)} onChanged={onChanged} />
+          <TriagePanel submission={file} can={(name) => allowed.includes(name)} onChanged={onChanged} />
         </AuthProvider>
       </MemoryRouter>
     </QueryClientProvider>,
@@ -467,8 +469,19 @@ describe("the Triage topic", () => {
     };
     renderPanel([]);
     const message = await screen.findByText(/Ranking is on hold/);
-    expect(message).toHaveTextContent("we need years in business.");
+    expect(message).toHaveTextContent("Ranking is on hold: years in business is missing.");
     expect(message).not.toHaveTextContent("annual revenue");
+  });
+
+  it("names what is missing in the message, and why it is missing only with the list", async () => {
+    answer = {
+      ...triage,
+      score: { ...triage.score!, state: "needs_information" },
+      missing: [{ field: "industry_type", label: "Industry type (sIC code not in the appetite guide's mapping)", rules: 1, blocks_decline: true }],
+    };
+    renderPanel([]);
+    expect(await screen.findByText(/Ranking is on hold/)).toHaveTextContent("Ranking is on hold: industry type is missing.");
+    expect(screen.getByText(/^Industry type \(sIC code not in the appetite guide's mapping\): 1 rule/)).toBeInTheDocument();
   });
 
   it("offers no estimated tick on a value that may not be an estimate", async () => {
@@ -526,6 +539,53 @@ describe("the Triage topic", () => {
     } as SubmissionDetail);
     expect(await screen.findByText(why)).toBeInTheDocument();
     expect(screen.queryByRole("button", { name: "Decline…" })).not.toBeInTheDocument();
+  });
+
+  describe("above the buttons, for the person looking", () => {
+    const action = (name: string, allowed = true, role_allows = true, reason: string | null = null) =>
+      ({ name, label: name, needs_person: true, allowed, reason, role_allows });
+    const halima = { id: "halima", name: "Halima Osei" };
+    const decides = [action("move_to_review"), action("decline"), action("withdraw")];
+    const other = "Assigned to someone else: only they, or a manager, may do this";
+    it.each([
+      ["its underwriter", me, [action("adjust_endorsements")]],
+      ["a second underwriter", halima, [action("adjust_endorsements", false, true, other)]],
+      ["a person who can assign", halima, [action("adjust_endorsements"), action("assign")]],
+      ["a role that does not decide", halima, [action("adjust_endorsements", false, false)]],
+    ] as const)("in review, for %s: the start and the wait take the place of the decision", async (_who, owner, actions) => {
+      const usual = vi.mocked(fetch).getMockImplementation()!;
+      vi.mocked(fetch).mockImplementation((input, init) => String(input).endsWith("/waiting-on")
+        ? Promise.resolve(Response.json({ current: { party: "broker", party_words: "the broker", overdue: false } }))
+        : usual(input, init));
+      renderPanel(actions.filter((a) => a.allowed).map((a) => a.name), vi.fn(), {
+        ...submission, stage: "in_review", stage_entered_at: "2026-11-17T09:00:00Z",
+        assigned_underwriter: owner, allowed_actions: actions,
+      } as unknown as SubmissionDetail);
+      expect(await screen.findByText(/^In review since Nov 17, 9:00 AM/)).toBeVisible();
+      expect(screen.queryByText(/decide on this file|Your decision|Assigned to someone else|You can decide/)).toBeNull();
+      expect(await screen.findByText("This file waits on the broker.")).toBeVisible();
+    });
+
+    it.each([
+      ["a manager, on somebody else's file", halima, decides,
+        "Next step for Halima Osei: decide on this file. You can decide too, because you can assign files.", ["Start risk review", "Decline…", "Withdraw…"]],
+      ["somebody else, who may only look", halima, [action("decline", false, true, other), action("rescore")], other, ["Re-score"]],
+      ["a role that does not decide", halima, [action("decline", false, false)], "Next step for Halima Osei: decide on this file.", []],
+      ["the person who may take it", null, [action("claim"), action("decline", false, true, "Not assigned yet")],
+        "Assign this file to yourself to decide on it.", []],
+      ["a person who only assigns", null, [action("assign"), action("decline", false, false)],
+        "Assign this file to an underwriter, at the top of this page.", []],
+      ["anybody else, while nobody has it", null, [action("decline", false, false)],
+        "Somebody who can assign files gives this one to an underwriter.", []],
+    ])("%s", async (_who, assigned_underwriter, allowed_actions, words, names) => {
+      const allowed = allowed_actions.filter((a) => a.allowed).map((a) => a.name);
+      renderPanel(allowed, vi.fn(), { ...submission, assigned_underwriter, allowed_actions } as unknown as SubmissionDetail);
+      expect(await screen.findByText(words)).toBeInTheDocument();
+      expect(screen.queryByText(/Your decision/)).toBeNull();
+      const box = screen.getByText(words).closest("section, div")!.parentElement!;
+      const shown = within(box).queryAllByRole("button").map((b) => b.textContent);
+      expect(shown.filter((name) => /^(Start|Decline|Withdraw|Re-score|Assign)/.test(name ?? ""))).toEqual(names);
+    });
   });
 
   it("says nothing about decisions the role does not take", async () => {
@@ -756,8 +816,8 @@ describe("Triage in two parts", () => {
   it("says above and below the buttons what they do, and only to who has them", async () => {
     renderPanel(["move_to_review", "decline", "withdraw"]);
     await ready();
-    expect(screen.getByText("Your decision: move this file on to review, decline it or withdraw it.")).toBeInTheDocument();
-    expect(screen.getByText("Moving on to review starts document checks, a summary and endorsement recommendations where available. Open items stay open. Cannot be undone.")).toBeInTheDocument();
+    expect(screen.getByText("Your decision: review this file, decline it or withdraw it.")).toBeInTheDocument();
+    expect(screen.getByText("Start risk review records your decision to continue. It starts document checks, a summary and endorsement recommendations where available. Open items stay open. Cannot be undone.")).toBeInTheDocument();
     expect(screen.getByText("Decline and Withdraw ask for a reason first.")).toBeInTheDocument();
     expect(screen.queryByText(/Sending on starts/)).not.toBeInTheDocument();
   });
@@ -774,9 +834,17 @@ describe("Triage in two parts", () => {
     expect(part("missing")).toHaveAttribute("open");
     expect(title("missing")).toHaveTextContent(/What is missing\s*1/);
     expect(title("score")).toHaveTextContent("no score yet");
-    expect(screen.queryByText(/Your decision|Moving on to review starts/)).not.toBeInTheDocument();
-    expect(Boolean(screen.queryByText("Sending on starts document checks, a summary and endorsement recommendations where available. Cannot be undone."))).toBe(send);
-    expect(screen.getByText(`${send ? "Send on, " : ""}Decline and Withdraw ask for a reason first.`)).toBeInTheDocument();
+    expect(screen.queryByText(/Your decision|Start risk review/)).not.toBeInTheDocument();
+    expect(screen.getByText(send ? "All three ask for a reason first." : "Decline and Withdraw ask for a reason first.")).toBeInTheDocument();
+    const starts = "Sending on starts document checks, a summary and endorsement recommendations where available. Cannot be undone.";
+    expect(screen.queryByText(starts)).not.toBeInTheDocument();
+    if (!send) {
+      expect(screen.getByRole("link", { name: "Review broker requests" })).toBeVisible();
+      expect(screen.queryByRole("button", { name: "Send on to review…" })).not.toBeInTheDocument();
+      return;
+    }
+    await userEvent.click(screen.getByRole("button", { name: "Send on to review…" }));
+    expect(screen.getByText(starts)).toBeInTheDocument();
   });
 
   it("leads from a suggested decline of the whole file to its reasons", async () => {

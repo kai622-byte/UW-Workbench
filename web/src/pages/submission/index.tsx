@@ -1,8 +1,9 @@
 import { useQueries, useQuery, useQueryClient } from "@tanstack/react-query";
 import { FileText } from "lucide-react";
-import { useEffect, useState } from "react";
+import { useCallback, useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore } from "react";
 import { Link, useParams } from "react-router";
 
+import { Failed } from "@/components/ui/states";
 import { StageBadge } from "@/components/StageBadge";
 import { Notice, Tag, Working } from "@/components/ui/marks";
 import { api, ApiError, type SubmissionDetail } from "@/lib/api";
@@ -10,6 +11,7 @@ import { formatDate, formatDuration, label, plural } from "@/lib/format";
 import { useOpenFile } from "@/lib/open-file";
 import { useUrlState } from "@/lib/url-state";
 
+import { FirstCard } from "./first-card";
 import { useAssignment } from "./assignment";
 import { CLEARANCE_TOPICS, RENEWAL_CARD } from "./clearance";
 import { address, CoveragesTopic, FILE_CARDS } from "./file";
@@ -18,7 +20,7 @@ import { DocumentsPanel } from "./intake";
 import { FileTabs, TopicList, TopicSection, useBoxesBesideName, useFileTabs, useHeight, useShownTopic } from "./layout";
 import { OverviewAttention } from "./overview-attention";
 import { RequestedLines } from "./lines";
-import { BackLink, byKey, hasDataFor, type OverviewCard, type PanelProps, type Topic, type TopicPart } from "./shared";
+import { BackLink, byKey, hasDataFor, type Decided, type OverviewCard, type PanelProps, type Topic, type TopicPart } from "./shared";
 import { PROPERTY_CARD, PROPERTY_EXPOSURES_TOPIC } from "./property";
 import { RISK_TOPICS, WAITING_CARD } from "./risk";
 import { known } from "./risk/pieces";
@@ -48,7 +50,7 @@ function Overview(props: PanelProps) {
   const cards = OVERVIEW_CARDS.filter((c) => !c.shows || c.shows(props.submission));
   const leading = (c: OverviewCard) => c.key === SCORE_CARD.key || c.key === KEY_FIGURES_CARD.key;
   const firstCards = cards.filter(leading);
-  const rest = cards.filter((c) => !leading(c));
+  const rest = cards.filter((c) => !leading(c) && !(props.submission.stage === "in_review" && c === WAITING_CARD));
   const card = ({ key, card: CardView }: OverviewCard) => (
     <div key={key} className="mb-4 min-w-0 break-inside-avoid">
       <CardView {...props} />
@@ -56,7 +58,8 @@ function Overview(props: PanelProps) {
   );
   return (
     <div className="space-y-4">
-      <OverviewAttention {...props} />
+      <FirstCard {...props} />
+      {props.submission.stage !== "in_review" && <OverviewAttention {...props} />}
       {/* Keep the two readings side by side when they fit. Expanding a summary
           below them must not shift the figures into a different column. */}
       <div className={firstCards.length > 1 ? "columns-[340px_2] gap-4" : undefined}>
@@ -132,6 +135,16 @@ export function SubmissionPage() {
   const available = (topic: TopicPart) => !!s && hasDataFor(topic, s);
   const topics = TOPICS.filter(available);
   const page = useShownTopic(id, topics, available);
+  // Observe the read that can replace the assignment row with an error, without starting it here.
+  const claimRead = page.shown === "triage" ? "triage" : "findings";
+  const claimReadFailed = useSyncExternalStore(
+    useCallback((notify: () => void) => queryClient.getQueryCache().subscribe(({ type, query }) => {
+      if (type !== "updated" && type !== "removed") return;
+      const [read, file] = query.queryKey;
+      if (read === claimRead && file === id) notify();
+    }), [claimRead, id, queryClient]),
+    () => queryClient.getQueryState([claimRead, id])?.status === "error",
+  );
   const { ref: boxesRef, padding: boxesPadding } = useBoxesBesideName(id, page.shown, page.part);
   // A topic is fetched when it is first chosen, but the list says now whether it needs a
   // person, and a name that gains a line later would move the names under it.
@@ -158,7 +171,24 @@ export function SubmissionPage() {
     void queryClient.invalidateQueries({ queryKey: ["activity", id] });
     void queryClient.invalidateQueries({ queryKey: ["submissions"] });
   }
-  const assignment = useAssignment(id, changed);
+  const [landing, setLanding] = useState<Decided & { id: string }>();
+  const decided = landing?.id === id ? landing : null;
+  const focused = useRef<Decided | null>(null);
+  const [pause, setPause] = useState<{ id: string }>();
+  const settle = () => setPause({ id });
+  useEffect(() => {
+    if (!pause) return;
+    const timer = window.setTimeout(() => setPause(undefined), 600);
+    return () => window.clearTimeout(timer);
+  }, [pause]);
+  useLayoutEffect(() => {
+    if (!decided || focused.current === decided || page.shown !== "overview") return;
+    const heading = boxesRef.current?.querySelector<HTMLElement>("#topic-overview h2[tabindex]");
+    if (!heading) return;
+    focused.current = decided;
+    heading.focus({ preventScroll: true });
+  }, [decided, page.shown, s, boxesRef]);
+  const assignment = useAssignment(id, changed, settle);
 
   const top = (
     <div className="flex flex-wrap items-center gap-x-4 gap-y-2">
@@ -177,15 +207,10 @@ export function SubmissionPage() {
       </div>
     );
   }
-  if (submission.isError || !s) {
-    return (
-      <div className="space-y-4">
-        {top}
-        <Notice kind="failed" role="alert">
-          {submission.error?.message ?? "This file could not be opened."}
-        </Notice>
-      </div>
-    );
+  const error = submission.error;
+  const failed = error && <Failed error={error} retry={submission.refetch} />;
+  if (!s || (error instanceof ApiError && [403, 404].includes(error.status))) {
+    return <div className="space-y-4">{top}{failed}</div>;
   }
 
   // The API says what may be done next; the page never works it out from the stage.
@@ -195,7 +220,19 @@ export function SubmissionPage() {
   const where = address(s);
   // Only the initial combined read replaces the card's on-mount refresh. A link to
   // another topic may already have older figures in the cache when Overview is chosen.
-  const panel = {
+  const claim = can("claim") && assignment.claim;
+  const inTopic = !s.assigned_underwriter && (
+    (page.shown === "overview" && (s.stage === "triaged" || (s.stage === "in_review" && !claimReadFailed)))
+    || (page.shown === "triage" && s.stage === "triaged" && !claimReadFailed)
+  );
+  const panel: PanelProps = {
+    claim: inTopic && claim,
+    decided,
+    onDecided: (result) => {
+      setLanding({ ...result, id, at: Date.now() });
+      settle();
+      choose("overview");
+    },
     submission: s, can, onChanged: changed,
     openedWithFigures: submission.isFetchedAfterMount && openedWithFigures === s,
   };
@@ -208,7 +245,10 @@ export function SubmissionPage() {
   const parts = { part: page.part, drawn: page.drawn, available, onChoose: choose };
 
   return (
-    <div>
+    <div data-settling={pause?.id === id || undefined} style={pause?.id === id ? { pointerEvents: "none" } : undefined}>
+      <span role="status" className="sr-only">
+        {decided?.started && !decided.already && s.stage === "in_review" && "Risk review started."}
+      </span>
       <header
         ref={headerRef}
         className="sticky top-0 z-10 -mx-3 -mt-4 space-y-2 border-b bg-background px-3 pt-4 pb-3 md:-mt-6 md:ml-0 md:pt-6 md:pl-0"
@@ -250,6 +290,7 @@ export function SubmissionPage() {
               <FileText className="size-4" aria-hidden />
               Review values against their source
             </Link>
+            {!inTopic && claim}
             {assignment.controls(s, can)}
           </div>
         </div>
@@ -260,6 +301,7 @@ export function SubmissionPage() {
           </Notice>
         )}
       </header>
+      {failed}
 
       <div className="mt-4 flex flex-col gap-6 md:flex-row md:items-start md:gap-3">
         <TopicList

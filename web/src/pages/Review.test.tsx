@@ -16,6 +16,9 @@ import type {
 import { session } from "@/lib/api";
 import { ReviewPage } from "@/pages/Review";
 
+const me = { id: "u1", name: "Priya Venkataraman", permissions: [] };
+vi.mock("@/lib/auth", () => ({ useAuth: () => ({ user: me }) }));
+
 // The PDF renderer needs a real canvas. The test replaces it with a stand-in that says
 // what it was asked to show; highlighting itself is tested in lib/locate.test.ts.
 vi.mock("@/components/review/PdfViewer", () => ({
@@ -188,6 +191,8 @@ const ACTIONS: AllowedAction[] = [
 let facts: Fact[];
 let listed: DocumentInfo[];
 let actions: AllowedAction[];
+/** What a test changes on the submission. */
+let on: Partial<SubmissionDetail>;
 let posts: { path: string; body: unknown }[];
 // The Triage answer the review screen reads for a line's expiring premium to give; none by default.
 let triageAnswer: Partial<Triage> | null;
@@ -215,6 +220,7 @@ beforeEach(() => {
   facts = initialFacts.map((f) => ({ ...f }));
   listed = documents;
   actions = ACTIONS;
+  on = {};
   posts = [];
   opened = [];
   triageAnswer = null;
@@ -278,6 +284,7 @@ beforeEach(() => {
             },
           ],
           allowed_actions: actions,
+          ...on,
         } as Partial<SubmissionDetail>);
       }
       if (path === "/submissions/s1/documents") return json(listed);
@@ -297,10 +304,12 @@ function renderReview(address = "/submissions/s1/review") {
       <MemoryRouter initialEntries={[address]}>
         <Routes>
           <Route path="/submissions/:id/review" element={<ReviewPage />} />
+          <Route path="/submissions/:id" element={<p>The file's overview</p>} />
         </Routes>
       </MemoryRouter>
     </QueryClientProvider>,
   );
+  return client;
 }
 
 const values = () => screen.getByRole("region", { name: "Extracted values" });
@@ -533,5 +542,145 @@ describe("ReviewPage", () => {
     expect(screen.queryByRole("button", { name: /verified, unflagged/ })).not.toBeInTheDocument();
     expect(screen.queryByLabelText("Read this document as")).not.toBeInTheDocument();
     expect(screen.queryByRole("button", { name: "Read again" })).not.toBeInTheDocument();
+  });
+
+  describe("a value a link came for", () => {
+    const allowed = (name: string, ok = true) => ({ name, label: name, needs_person: true, allowed: ok, reason: null, role_allows: true }) as unknown as AllowedAction;
+    const priya = { id: "u1", name: "Priya Venkataraman", title: "" };
+    const halima = { ...priya, id: "u2", name: "Halima Osei" };
+    const link = "/submissions/s1/review?field=annual_revenue";
+
+    it("scrolls only the workbook and its pane for a linked cell, then follows a manual selection", async () => {
+      const intoView = vi.spyOn(Element.prototype, "scrollIntoView");
+      const rect = vi.spyOn(Element.prototype, "getBoundingClientRect").mockImplementation(function (this: Element) {
+        return this.tagName === "TD" ? new DOMRect(200, 800, 20, 20) : new DOMRect(0, 0, 100, 100);
+      });
+      const scrollBy = vi.fn();
+      const original = Element.prototype.scrollBy;
+      Element.prototype.scrollBy = scrollBy;
+      try {
+        renderReview("/submissions/s1/review?field=paid");
+        const cell = await screen.findByTestId("source-highlight");
+        expect(cell).toHaveTextContent("4600");
+        expect(intoView.mock.contexts).not.toContain(cell);
+        const pane = cell.closest("[data-linked-source]");
+        const grid = cell.closest("table")!.parentElement;
+        expect(scrollBy.mock.calls[scrollBy.mock.contexts.indexOf(pane)]?.[0]).toMatchObject({ top: 760 });
+        expect(scrollBy.mock.calls[scrollBy.mock.contexts.indexOf(grid)]?.[0]).toMatchObject({ left: 160 });
+        await userEvent.click(screen.getByRole("button", { name: /^Status/ }));
+        const next = await screen.findByTestId("source-highlight");
+        expect(next).toHaveTextContent("Closed");
+        expect(intoView.mock.contexts).toContain(next);
+        expect(intoView).toHaveBeenLastCalledWith({ block: "center", inline: "center", behavior: "smooth" });
+      } finally {
+        intoView.mockRestore();
+        rect.mockRestore();
+        Element.prototype.scrollBy = original;
+      }
+    });
+
+    it("stands open with its source, and can be closed", async () => {
+      renderReview(link);
+      const revenue = await screen.findByRole("button", { name: /Annual revenue/, expanded: true });
+      expect(await screen.findByTestId("pdf")).toHaveTextContent("$1,250,000");
+      expect(within(values()).getAllByRole("button", { expanded: true })).toHaveLength(1);
+      await userEvent.click(revenue);
+      expect(within(values()).queryAllByRole("button", { expanded: true })).toHaveLength(0);
+    });
+
+    it("that the file no longer holds opens nothing", async () => {
+      renderReview("/submissions/s1/review?field=dba");
+      await screen.findByRole("region", { name: "Extracted values" });
+      expect(within(values()).queryAllByRole("button", { expanded: true })).toHaveLength(0);
+    });
+
+    it.each([
+      ["on one's own file in review", { stage: "in_review", assigned_underwriter: priya }, [allowed("adjust_endorsements")], "Back to the review"],
+      ["on one's own file before it", { stage: "triaged", assigned_underwriter: priya }, [allowed("decline")], "Back to the file"],
+      ["on a file still to take", { stage: "triaged", assigned_underwriter: null }, [allowed("claim"), allowed("decline", false)], "Back to the file"],
+      ["for a role that only checks", { stage: "triaged", assigned_underwriter: halima }, [], "Back to the file"],
+      ["not on somebody else's file", { stage: "triaged", assigned_underwriter: halima }, [allowed("decline")], null],
+    ])("once confirmed says so and leads back, %s", async (_who, file, more, back) => {
+      on = file as Partial<SubmissionDetail>;
+      actions = [...ACTIONS, ...more];
+      renderReview(link + "&files=s1,s2");
+      await userEvent.click(await screen.findByRole("button", { name: "Confirm" }));
+      await waitFor(() => expect(screen.queryByRole("button", { name: "Confirm" })).toBeNull());
+      if (!back) return expect(screen.queryByText("Confirmed by you.")).toBeNull();
+      expect(screen.getByRole("status")).toHaveTextContent("Confirmed by you.");
+      const way = screen.getByRole("link", { name: back });
+      expect(way).toHaveFocus();
+      expect(way).toHaveAttribute("href", "/submissions/s1?files=s1%2Cs2");
+      await userEvent.click(way);
+      expect(screen.getByText("The file's overview")).toBeVisible();
+    });
+
+    it.each(["refused", "lost", "accepted"])("keeps findings until this file’s confirmation succeeds (%s)", async (result) => {
+      const client = renderReview(link);
+      const confirm = await screen.findByRole("button", { name: "Confirm" });
+      client.setQueryData(["findings", "s1"], { needs_attention: 4 });
+      client.setQueryData(["findings", "s2"], { needs_attention: 8 });
+      if (result === "refused") vi.mocked(fetch).mockResolvedValueOnce(Response.json({ detail: "Not confirmed" }, { status: 409 }));
+      if (result === "lost") vi.mocked(fetch).mockRejectedValueOnce(new TypeError("Failed to fetch"));
+      await userEvent.click(confirm);
+      if (result === "accepted") {
+        await waitFor(() => expect(screen.queryByRole("button", { name: "Confirm" })).toBeNull());
+        expect(client.getQueryData(["findings", "s1"])).toBeUndefined();
+      } else {
+        expect(await screen.findByRole("alert")).toBeVisible();
+        expect(client.getQueryData(["findings", "s1"])).toEqual({ needs_attention: 4 });
+      }
+      expect(client.getQueryData(["findings", "s2"])).toEqual({ needs_attention: 8 });
+    });
+
+    it("keeps the linked source in its pane while editing and after a refused correction", async () => {
+      on = { stage: "in_review", assigned_underwriter: priya };
+      renderReview(link);
+      const source = await screen.findByTestId("pdf");
+      const edit = async () => {
+        await userEvent.click(screen.getByRole("button", { name: "Correct" }));
+        const value = screen.getByLabelText("Correct value");
+        await userEvent.clear(value);
+        await userEvent.type(value, "1400000");
+        await userEvent.type(screen.getByLabelText("Reason for the correction"), "Typing error");
+        vi.mocked(fetch).mockResolvedValueOnce(Response.json({ detail: "Not saved" }, { status: 409 }));
+        await userEvent.click(screen.getByRole("button", { name: "Save correction" }));
+        expect(await screen.findByRole("alert")).toHaveTextContent("Not saved");
+        expect(source.closest("[data-linked-source]")).not.toBeNull();
+        await userEvent.click(screen.getByRole("button", { name: "Cancel" }));
+      };
+      await edit();
+      await userEvent.click(screen.getByRole("button", { name: "Confirm" }));
+      await screen.findByText("Confirmed by you.");
+      await edit();
+    });
+
+    it("once corrected says so too, and only there", async () => {
+      on = { stage: "in_review", assigned_underwriter: priya };
+      const client = renderReview(link);
+      client.setQueryData(["findings", "s1"], { needs_attention: 2 });
+      await userEvent.click(await screen.findByRole("button", { name: "Correct" }));
+      const field = screen.getByLabelText("Correct value");
+      await userEvent.clear(field);
+      await userEvent.type(field, "1400000");
+      await userEvent.type(screen.getByLabelText("Reason for the correction"), "Typing error");
+      await userEvent.click(screen.getByRole("button", { name: "Save correction" }));
+      expect(await screen.findByText("Corrected by you.")).toBeVisible();
+      expect(client.getQueryData(["findings", "s1"])).toBeUndefined();
+      await userEvent.click(row(/Paid/));
+      expect(screen.queryByText("Corrected by you.")).toBeNull();
+    });
+  });
+
+  it("offers another try and the way back when the values cannot be loaded", async () => {
+    const usual = vi.mocked(fetch).getMockImplementation()!;
+    vi.mocked(fetch).mockImplementationOnce(() => Promise.reject(new TypeError("Failed to fetch"))).mockImplementationOnce(() => Promise.reject(new TypeError("Failed to fetch")))
+      .mockImplementationOnce(() => Promise.reject(new TypeError("Failed to fetch"))).mockImplementationOnce(() => Promise.reject(new TypeError("Failed to fetch")));
+    renderReview();
+    expect(await screen.findByRole("alert")).toHaveTextContent("Could not load the values. The workbench did not answer. Try again");
+    expect(screen.getByRole("link", { name: "Back to the file" })).toBeVisible();
+    vi.mocked(fetch).mockReset().mockImplementation(usual);
+    await userEvent.click(screen.getByRole("button", { name: "Try again" }));
+    expect(await screen.findByRole("region", { name: "Extracted values" })).toBeVisible();
   });
 });

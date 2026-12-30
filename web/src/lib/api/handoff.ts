@@ -162,8 +162,8 @@ export const handoffApi = {
   adjustEndorsement: (id: string, change: EndorsementChange) =>
     post<Handoff>(`${base(id)}/endorsements`, change),
   runEndorsementsAgain: (id: string) => post<Rerun>(`${base(id)}/endorsements/run-again`, {}),
-  handOff: (id: string, note: string) =>
-    post<SubmissionDetail>(`${base(id)}/hand-off`, { note: note || null }),
+  handOff: (id: string, note: string, version?: number) =>
+    post<SubmissionDetail>(`${base(id)}/hand-off`, { note: note || null }, version, "decision"),
   recordOutcome: (id: string, outcome: OutcomeInput) =>
     post<SubmissionDetail>(`${base(id)}/outcomes`, outcome),
   endorsementCatalogue: () => request<Endorsement[]>("/handoff/endorsements"),

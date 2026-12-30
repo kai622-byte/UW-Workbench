@@ -525,14 +525,14 @@ export interface ProfitabilityQuery {
 
 export const triageApi = {
   triage: (id: string) => request<Triage>(`/submissions/${id}/triage`),
-  moveToReview: (id: string, note?: string) =>
-    post<SubmissionDetail>(`/submissions/${id}/triage/move-to-review`, { note: note || null }),
-  sendOnToReview: (id: string, reason: string) =>
-    post<SubmissionDetail>(`/submissions/${id}/triage/send-on`, { reason }),
-  decline: (id: string, reason: string) =>
-    post<SubmissionDetail>(`/submissions/${id}/triage/decline`, { reason }),
-  withdraw: (id: string, reason: string) =>
-    post<SubmissionDetail>(`/submissions/${id}/withdraw`, { reason }),
+  moveToReview: (id: string, note?: string, version?: number) =>
+    post<SubmissionDetail>(`/submissions/${id}/triage/move-to-review`, { note: note || null }, version, "decision"),
+  sendOnToReview: (id: string, reason: string, version?: number) =>
+    post<SubmissionDetail>(`/submissions/${id}/triage/send-on`, { reason }, version, "decision"),
+  decline: (id: string, reason: string, version?: number) =>
+    post<SubmissionDetail>(`/submissions/${id}/triage/decline`, { reason }, version, "decision"),
+  withdraw: (id: string, reason: string, version?: number) =>
+    post<SubmissionDetail>(`/submissions/${id}/withdraw`, { reason }, version, "decision"),
   rescore: (id: string) => post<Triage>(`/submissions/${id}/triage/rescore`),
   enterValue: (id: string, path: string, value: string, estimated?: boolean) =>
     post<Triage>(`/submissions/${id}/values`, estimated === undefined ? { path, value } : { path, value, estimated }),
