@@ -5,13 +5,13 @@ from __future__ import annotations
 import email
 import hashlib
 import re
+from collections.abc import Iterator
 from dataclasses import dataclass, field
 from datetime import UTC, datetime
 from email import policy
 from email.message import EmailMessage, MIMEPart
 from email.utils import getaddresses, parseaddr, parsedate_to_datetime
 from html import unescape
-from typing import Any
 
 
 @dataclass
@@ -67,29 +67,74 @@ def message_ids(header: str | None) -> list[str]:
     return re.findall(r"<[^<>\s]+>", header or "")
 
 
-def _content(part: MIMEPart) -> Any:
-    """The part's content, or its raw bytes when the charset or encoding it declares
-    cannot be read (an unknown charset raises LookupError). A sender can write anything
-    there, and one bad part must not stop the whole email being taken in."""
+# An estimate: keep screenshots and photographs, leave small signature images out.
+PICTURE_BYTES = 20_000
+# MIME containers are independent of the limit on opening attached emails.
+MIME_DEPTH = 64
+PART_UNREAD = (
+    "Part of this email could not be read here: open it in your mail program, and if a file "
+    "is missing, attach it to a new email and upload that email in Intake"
+)
+_ADDED_BY_THE_PROGRAM = {
+    "application/pkcs7-signature",
+    "application/x-pkcs7-signature",
+    "application/pgp-signature",
+    "message/delivery-status",
+    "message/disposition-notification",
+}
+
+
+def _data(part: MIMEPart) -> bytes:
+    payload = part.get_payload(decode=True)
+    if isinstance(payload, bytes):
+        return payload
+    inner = part.get_payload(0)
+    return inner.as_bytes() if isinstance(inner, EmailMessage) else b""
+
+
+def _text(part: MIMEPart) -> str:
     try:
-        return part.get_content()
+        return _data(part).decode(part.get_content_charset() or "utf-8")
     except (LookupError, ValueError):
-        payload = part.get_payload(decode=True)
-        return payload if isinstance(payload, bytes) else b""
+        return _data(part).decode("utf-8", errors="replace")
 
 
-def _body(message: EmailMessage) -> str:
-    part = message.get_body(preferencelist=("plain", "html"))
-    if part is None:
-        return ""
-    text = _content(part)
-    if isinstance(text, bytes):
-        text = text.decode("utf-8", errors="replace")
-    if not isinstance(text, str):
-        return ""
-    if part.get_content_subtype() == "html":
-        return html_to_text(text)
-    return text.strip()
+def _beside_the_body(
+    part: MIMEPart,
+    notes: list[str],
+    related: bool = False,
+    depth: int = 0,
+    alternative: MIMEPart | None = None,
+) -> Iterator[tuple[MIMEPart, bool, bool]]:
+    """Yield each leaf, whether it is a related part, and whether it contributes text.
+    Even a version of the text we pass over can carry files of its own."""
+    if depth > MIME_DEPTH:
+        if PART_UNREAD not in notes:
+            notes.append(PART_UNREAD)
+        return
+    kind = part.get_content_type()
+    if kind in _ADDED_BY_THE_PROGRAM:
+        return
+    if part.get_content_maintype() == "multipart" and part.is_multipart():
+        if kind == "multipart/alternative" and alternative is None:
+            alternative = part.get_body(("plain", "html"))
+        for child in part.iter_parts():
+            yield from _beside_the_body(
+                child, notes, related or kind == "multipart/related", depth + 1, alternative
+            )
+    elif kind in ("text/plain", "text/html") and not (part.is_attachment() or part.get_filename()):
+        yield part, related, alternative is None or part is alternative
+    else:
+        yield part, related, False
+
+
+def _shown_in_the_text(part: MIMEPart, related: bool, cids: set[str]) -> bool:
+    cid = str(part.get("Content-ID", "")).strip("<>").lower()
+    return (
+        part.get_content_maintype() == "image"
+        and not part.is_attachment()
+        and (related or cid in cids)
+    )
 
 
 def html_to_text(html: str) -> str:
@@ -185,7 +230,8 @@ def apply_forward(parsed: ParsedEmail) -> ParsedEmail:
 
 
 def parse_eml(raw: bytes) -> ParsedEmail:
-    message = email.message_from_bytes(raw, policy=policy.default)
+    style = policy.default.clone(linesep="\r\n" if b"\r\n" in raw else "\n", refold_source="none")
+    message = email.message_from_bytes(raw, policy=style)
     assert isinstance(message, EmailMessage)
     sender_name, sender = parseaddr(str(message.get("From", "")))
     if not sender or not (message.get("Subject") or message.get("Date") or message.get("To")):
@@ -200,22 +246,35 @@ def parse_eml(raw: bytes) -> ParsedEmail:
         received_at = datetime.now(UTC)
         dated = False
 
-    attachments = []
-    for index, part in enumerate(message.iter_attachments(), start=1):
-        content = _content(part)
-        if isinstance(content, EmailMessage):
-            data = content.as_bytes()
-        elif isinstance(content, str):
-            data = content.encode(part.get_content_charset() or "utf-8", errors="replace")
-        else:
-            data = bytes(content)
-        attachments.append(
-            Attachment(
-                filename=part.get_filename() or f"attachment-{index}",
-                content_type=part.get_content_type(),
-                data=data,
-            )
-        )
+    notes: list[str] = []
+    parts = list(_beside_the_body(message, notes))
+    cids = {
+        cid.lower()
+        for p, _, _ in parts
+        if p.get_content_type() == "text/html"
+        for cid in re.findall(r"""(?i)cid:([^"'<>\s]+)""", _text(p))
+    }
+    invitation = any((p.get_filename() or "").lower().endswith(".ics") for p, _, _ in parts)
+    words: list[str] = []
+    attachments: list[Attachment] = []
+    for part, related, body in parts:
+        kind, name = part.get_content_type(), part.get_filename()
+        if body:
+            content = _text(part)
+            words.append(html_to_text(content) if kind == "text/html" else content.strip())
+            continue
+        if kind in ("text/plain", "text/html") and not (name or part.is_attachment()):
+            continue
+        if kind == "text/calendar" and not name:
+            if invitation:
+                continue
+            name = "invite.ics"
+        data = _data(part)
+        if (not data and not name) or (
+            len(data) < PICTURE_BYTES and _shown_in_the_text(part, related, cids)
+        ):
+            continue
+        attachments.append(Attachment(name or f"attachment-{len(attachments) + 1}", kind, data))
     own_ids = message_ids(str(message.get("Message-ID", "")))
     reply_ids = message_ids(str(message.get("In-Reply-To", "")))
     parsed = ParsedEmail(
@@ -226,7 +285,8 @@ def parse_eml(raw: bytes) -> ParsedEmail:
         sender_name=sender_name or None,
         recipient=recipients[0][1].lower() if recipients and recipients[0][1] else None,
         subject=str(message.get("Subject", "")).strip(),
-        body=_body(message),
+        body="\n\n".join(dict.fromkeys(filter(None, words))),
+        notes=notes,
         received_at=received_at,
         attachments=attachments,
         simulated=str(message.get(SIMULATED_HEADER, "")).strip().lower() == "yes",

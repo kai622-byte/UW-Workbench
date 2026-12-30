@@ -1,0 +1,290 @@
+"""What an email carries is taken in as it was sent, however the sender's mail program
+nested it and whatever character set it declares."""
+
+from __future__ import annotations
+
+import base64
+from collections.abc import Callable
+from typing import Any
+
+import pytest
+from app.intake.emails import parse_eml
+from uw_evals.dataset import SampleInbox as Inbox
+
+HEAD = (
+    b"From: Tamsin Ure <tamsin.ure@hollowell-brokers.example>\r\n"
+    b"To: submissions@quillfeather.example\r\nSubject: Loss runs\r\n"
+    b"Date: Mon, 16 Nov 2026 10:00:00 +0000\r\nMIME-Version: 1.0\r\n"
+)
+WORDS = "Please see attached."
+
+
+def _part(kind: str, data: bytes, *headers: str) -> bytes:
+    lines = [f"Content-Type: {kind}", "Content-Transfer-Encoding: base64", *headers]
+    return (
+        "\r\n".join(lines).encode() + b"\r\n\r\n" + base64.encodebytes(data).replace(b"\n", b"\r\n")
+    )
+
+
+def _file(name: str, kind: str, data: bytes, disposition: str = "attachment") -> bytes:
+    return _part(
+        f'{kind}; name="{name}"', data, f'Content-Disposition: {disposition}; filename="{name}"'
+    )
+
+
+def _multi(kind: str, *parts: bytes) -> bytes:
+    edge = f"edge-{kind}-{sum(map(len, parts))}".encode()
+    inner = b"".join(b"--" + edge + b"\r\n" + part + b"\r\n" for part in parts)
+    head = b"Content-Type: multipart/" + kind.encode() + b'; boundary="' + edge + b'"\r\n\r\n'
+    return head + inner + b"--" + edge + b"--\r\n"
+
+
+PLAIN = _part("text/plain; charset=utf-8", WORDS.encode())
+HTML = _part("text/html; charset=utf-8", f"<p>{WORDS}</p>".encode())
+REGARDS = _part("text/html; charset=utf-8", b"<p>Regards, Tamsin</p>")
+BOTH = _multi("alternative", PLAIN, HTML)
+BANNER = _part("text/plain; charset=utf-8", b"CAUTION: external email.")
+PDF = _file("loss run.pdf", "application/pdf", b"%PDF-1.4 x")
+PDF_INLINE = _file("loss run.pdf", "application/pdf", b"%PDF-1.4 x", "inline")
+LOGO = _part(
+    'image/png; name="logo.png"',
+    b"\x89PNG",
+    "Content-ID: <logo>",
+    'Content-Disposition: inline; filename="logo.png"',
+)
+PHOTO = _file("roof.jpg", "image/jpeg", b"\xff\xd8", "inline")
+SIGNATURE = _file("smime.p7s", "application/pkcs7-signature", b"\x30\x80")
+INVITATION = _part("text/calendar; charset=utf-8; method=REQUEST", b"BEGIN:VCALENDAR")
+INVITE_FILE = _file("invite.ics", "application/ics", b"BEGIN:VCALENDAR")
+NOTES = _file("notes.txt", "text/plain", b"Payroll by class", "inline")
+FORWARDED = (
+    b'Content-Type: message/rfc822\r\nContent-Disposition: attachment; filename="broker.eml"'
+    b"\r\n\r\n" + HEAD + _multi("mixed", PLAIN, PDF)
+)
+BOTH_TEXTS = f"{WORDS}\n\nCAUTION: external email."
+
+SHAPES: dict[str, tuple[bytes, str, list[str]]] = {
+    "delivery report": (
+        _multi("report", PLAIN, b"Content-Type: message/delivery-status\r\n\r\nAction: failed\r\n"),
+        WORDS,
+        [],
+    ),
+    "empty body and an empty file": (
+        _multi("mixed", _part("text/plain", b""), _file("empty.txt", "text/plain", b"")),
+        "",
+        ["empty.txt"],
+    ),
+    "broken base64 beside a file": (
+        _multi("mixed", PLAIN, PDF, _file("notes.txt", "text/plain", b"Notes").rstrip(b"=\n")),
+        WORDS,
+        ["loss run.pdf", "notes.txt"],
+    ),
+    # As every mail program writes it: nothing changes here.
+    "text and a file": (_multi("mixed", PLAIN, PDF), WORDS, ["loss run.pdf"]),
+    "Outlook and Gmail": (_multi("mixed", BOTH, PDF), WORDS, ["loss run.pdf"]),
+    "Outlook with a logo in the signature": (
+        _multi("mixed", _multi("related", BOTH, LOGO), PDF),
+        WORDS,
+        ["loss run.pdf"],
+    ),
+    "a photo beside the text": (_multi("mixed", PLAIN, PHOTO), WORDS, ["roof.jpg"]),
+    # Nested deeper.
+    "Apple Mail, formatted": (
+        _multi("alternative", PLAIN, _multi("mixed", HTML, PDF_INLINE, REGARDS)),
+        WORDS,
+        ["loss run.pdf"],
+    ),
+    "Apple Mail, formatted, as an attachment": (
+        _multi("alternative", PLAIN, _multi("mixed", HTML, PDF, REGARDS)),
+        WORDS,
+        ["loss run.pdf"],
+    ),
+    "Apple Mail, text after the file": (
+        _multi("mixed", PLAIN, PDF_INLINE, BANNER),
+        BOTH_TEXTS,
+        ["loss run.pdf"],
+    ),
+    "Exchange, the file among the pictures": (
+        _multi("related", BOTH, LOGO, PDF),
+        WORDS,
+        ["loss run.pdf"],
+    ),
+    "Exchange, the same inside another part": (
+        _multi("mixed", _multi("related", BOTH, LOGO, PDF)),
+        WORDS,
+        ["loss run.pdf"],
+    ),
+    "a footer added on the way": (
+        _multi("mixed", _multi("mixed", PLAIN, PDF), BANNER),
+        BOTH_TEXTS,
+        ["loss run.pdf"],
+    ),
+    "a banner added on the way": (
+        _multi("mixed", BANNER, _multi("mixed", PLAIN, PDF)),
+        f"CAUTION: external email.\n\n{WORDS}",
+        ["loss run.pdf"],
+    ),
+    "a banner above formatted text": (
+        _multi("mixed", BANNER, _multi("related", BOTH, LOGO), PDF),
+        f"CAUTION: external email.\n\n{WORDS}",
+        ["loss run.pdf"],
+    ),
+    "signed": (_multi("signed", _multi("mixed", PLAIN, PDF), SIGNATURE), WORDS, ["loss run.pdf"]),
+    "a text file beside formatted text": (_multi("mixed", BOTH, NOTES), WORDS, ["notes.txt"]),
+    "plain and formatted text one after the other": (
+        _multi("mixed", PLAIN, HTML, PDF),
+        WORDS,
+        ["loss run.pdf"],
+    ),
+    # The message is itself the file, as a scanner sends it.
+    "only a file": (_multi("mixed", PDF), "", ["loss run.pdf"]),
+    "a scan and nothing else": (PDF, "", ["loss run.pdf"]),
+    "a scan shown in the message": (PDF_INLINE, "", ["loss run.pdf"]),
+    # What offices send besides.
+    "a broker's email attached": (_multi("mixed", PLAIN, FORWARDED), WORDS, ["broker.eml"]),
+    "a broker's email attached to formatted text": (
+        _multi("alternative", PLAIN, _multi("mixed", HTML, FORWARDED)),
+        WORDS,
+        ["broker.eml"],
+    ),
+    "an invitation": (_multi("alternative", PLAIN, HTML, INVITATION), WORDS, ["invite.ics"]),
+    "an invitation, attached as well": (
+        _multi("mixed", _multi("alternative", PLAIN, HTML, INVITATION), INVITE_FILE),
+        WORDS,
+        ["invite.ics"],
+    ),
+    # Nothing anybody sent as a file: no document to sort.
+    "a logo in a signature": (_multi("related", BOTH, LOGO), WORDS, []),
+    "a logo in formatted text only": (
+        _multi("alternative", PLAIN, _multi("related", HTML, LOGO)),
+        WORDS,
+        [],
+    ),
+    "signed text": (_multi("signed", PLAIN, SIGNATURE), WORDS, []),
+    "a banner above text": (
+        _multi("mixed", BANNER, BOTH),
+        f"CAUTION: external email.\n\n{WORDS}",
+        [],
+    ),
+}
+
+
+@pytest.fixture
+def receive(inbox: Inbox, upload: Callable[..., Any], model: Any) -> Callable[..., Any]:
+    original = parse_eml(inbox.standard.data)
+    head = HEAD.replace(b"tamsin.ure@hollowell-brokers.example", original.sender.encode()).replace(
+        b"Loss runs", original.subject.encode()
+    )
+
+    def read(message: bytes) -> dict[str, Any]:
+        shown: dict[str, Any] = upload(inbox.standard.model_copy(update={"data": head + message}))
+        assert shown["attention"] == []
+        (submission,) = shown["submissions"]
+        assert all(d["submission_id"] == submission["id"] for d in shown["documents"])
+        return shown
+
+    return read
+
+
+@pytest.mark.parametrize("shape", SHAPES)
+def test_every_file_is_taken_and_nothing_else(shape: str, receive: Callable[..., Any]) -> None:
+    message, body, files = SHAPES[shape]
+    shown = receive(message)
+    expected = files + (["loss run.pdf"] if "broker.eml" in files else [])
+    assert (shown["body"], sorted(d["filename"] for d in shown["documents"])) == (
+        body,
+        sorted(expected),
+    )
+    parsed = parse_eml(HEAD + message)
+    assert [a.filename for a in parsed.attachments] == files
+    for a in parsed.attachments:
+        if a.filename == "loss run.pdf":
+            assert a.data == b"%PDF-1.4 x"
+        if a.filename == "notes.txt":
+            assert a.data in (b"Payroll by class", b"Notes")
+
+
+def _picture(size: int, disposition: str | None = "inline", named: bool = True) -> bytes:
+    """A picture; `named` when the formatted text shows it by its name (Content-ID)."""
+    headers = ["Content-ID: <x>"] if named else []
+    if disposition:
+        headers.append(f'Content-Disposition: {disposition}; filename="roof.jpg"')
+    return _part('image/jpeg; name="roof.jpg"', b"\xff\xd8\xff" + b"x" * (size - 3), *headers)
+
+
+SHOWN = _part("text/html; charset=utf-8", f'<p>{WORDS}</p><img src="cid:x">'.encode())
+SHOWING = _multi("alternative", PLAIN, SHOWN)
+# How mail programs send a picture, and whether a small one is taken: a logo that the text
+# shows is not, a picture beside the text is, as every file is.
+PICTURES: dict[str, tuple[Callable[[int], bytes], list[str]]] = {
+    "Outlook, pasted": (lambda n: _multi("related", SHOWING, _picture(n)), []),
+    "Outlook, pasted, with a file": (
+        lambda n: _multi("mixed", _multi("related", SHOWING, _picture(n)), PDF),
+        ["loss run.pdf"],
+    ),
+    "Outlook, not said to be inline": (
+        lambda n: _multi("related", SHOWING, _picture(n, None)),
+        [],
+    ),
+    "Gmail, in the text": (
+        lambda n: _multi("mixed", _multi("related", SHOWING, _picture(n))),
+        [],
+    ),
+    "Apple Mail, formatted": (
+        lambda n: _multi("alternative", PLAIN, _multi("related", SHOWN, _picture(n))),
+        [],
+    ),
+    "in the text, sent beside it": (lambda n: _multi("mixed", SHOWING, _picture(n)), []),
+    "iPhone, between two lines": (
+        lambda n: _multi("mixed", PLAIN, _picture(n, named=False), REGARDS),
+        ["roof.jpg"],
+    ),
+    "attached": (
+        lambda n: _multi("mixed", BOTH, _picture(n, "attachment", named=False)),
+        ["roof.jpg"],
+    ),
+}
+
+
+@pytest.mark.parametrize("shape", PICTURES)
+def test_a_photo_is_taken_however_it_is_sent_and_a_logo_in_the_text_is_not(
+    shape: str, receive: Callable[..., Any]
+) -> None:
+    build, with_a_logo = PICTURES[shape]
+    taken = {
+        size: sorted(d["filename"] for d in receive(build(size))["documents"])
+        for size in (6_000, 19_999, 20_000, 400_000)
+    }
+    photo = sorted({*with_a_logo, "roof.jpg"})
+    assert taken == {
+        6_000: with_a_logo,
+        19_999: with_a_logo,
+        20_000: photo,
+        400_000: photo,
+    }
+
+
+CANNOT_READ = (
+    "Part of this email could not be read here: open it in your mail program, and if a file "
+    "is missing, attach it to a new email and upload that email in Intake"
+)
+
+
+def _nested(levels: int) -> bytes:
+    part = PDF
+    for _ in range(levels):
+        part = _multi("mixed", part)
+    return part
+
+
+def test_excessive_nesting_is_said_once() -> None:
+    part = _nested(70)
+    shown = parse_eml(HEAD + _multi("mixed", PLAIN, part, part))
+    assert shown.notes == [CANNOT_READ]
+    assert shown.subject == "Loss runs"
+
+
+def test_an_attached_message_keeps_its_bytes() -> None:
+    original = HEAD + _multi("mixed", PLAIN, PDF)
+    (file,) = parse_eml(HEAD + _multi("mixed", PLAIN, FORWARDED)).attachments
+    assert file.data == original
