@@ -536,6 +536,7 @@
   animation: var(--motion) 1s ease-out;
 }
 
+body[data-settling],
 main:has([data-settling]) #next-bar {
   pointer-events: none;
 }

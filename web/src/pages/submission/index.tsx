@@ -3,6 +3,7 @@ import { FileText } from "lucide-react";
 import { useCallback, useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore } from "react";
 import { Link, useParams } from "react-router";
 
+import { NextScope } from "@/components/next";
 import { Failed } from "@/components/ui/states";
 import { StageBadge } from "@/components/StageBadge";
 import { Notice, Tag, Working } from "@/components/ui/marks";
@@ -329,14 +330,15 @@ export function SubmissionPage() {
           style={boxesPadding ? { paddingTop: boxesPadding } : undefined}
         >
           {topics.filter((topic) => page.drawn(topic.key)).map((topic) => (
-            <TopicSection
-              key={`${id}:${topic.key}`}
-              topic={topic}
-              shown={topic.key === page.shown}
-              attention={topic.key === "overview" ? null : attention(topic)}
-              panel={panel}
-              parts={topic.parts ? parts : undefined}
-            />
+            <NextScope key={`${id}:${topic.key}`} visible={!error && topic.key === page.shown}>
+              <TopicSection
+                topic={topic}
+                shown={topic.key === page.shown}
+                attention={topic.key === "overview" ? null : attention(topic)}
+                panel={panel}
+                parts={topic.parts ? parts : undefined}
+              />
+            </NextScope>
           ))}
         </div>
       </div>

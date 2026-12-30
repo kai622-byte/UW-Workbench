@@ -515,7 +515,7 @@ export function TopicList(props: {
               choosing it re-wraps no name and moves none below it. */}
           <span className={cn("grid items-center", next && "grid-cols-[1fr_auto] gap-x-2")}>
             <span className="col-start-1 row-start-1">{next ? <span className="link">{topic.label}</span> : topic.label}</span>
-            {next && <NextTag points="left" />}
+            {next && <span className="-my-0.5 flex"><NextTag points="left" /></span>}
             {enabled && (
               <span aria-hidden data-room className="invisible col-start-1 row-start-1 font-semibold">
                 {topic.label}

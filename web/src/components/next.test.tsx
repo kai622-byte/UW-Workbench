@@ -230,3 +230,65 @@ it("leads to the first button in a group", () => {
   fireEvent.click(screen.getByRole("button", { name: "Go to your decision" }));
   expect(screen.getByText("Start")).toHaveFocus();
 });
+
+it("forgets a bar as soon as its target goes, even if the observer has no new entry", () => {
+  const { rerender } = render(tree());
+  see(0, 5000);
+  expect(nexts()).toEqual(["Go to the hand-off"]);
+  const late = see;
+  rerender(tree({ on: false }));
+  late(0, 5000);
+  rerender(tree());
+  expect(nexts()).toEqual([]);
+  see(1);
+  expect(nexts()).toEqual(["Hand off"]);
+});
+
+it("plays again after the switch is turned off and on in the same window", () => {
+  render(tree());
+  see(1);
+  fireEvent.keyDown(document.body);
+  expect(moving()).toEqual([]);
+  act(() => showNextStep(me, false));
+  act(() => showNextStep(me, true));
+  see(1);
+  expect(moving()).toEqual(["Next", "Hand off"]);
+});
+
+it("turns the arrow when a scroll jumps past the target without crossing an observer threshold", () => {
+  render(tree());
+  see(0, 5000);
+  const rect = vi.spyOn(button(), "getBoundingClientRect");
+  for (const [top, points] of [[-80, "up"], [5000, "down"]] as const) {
+    rect.mockReturnValue(new DOMRect(0, top, 100, 30));
+    fireEvent.scroll(window);
+    expect(document.querySelector("#next-bar [data-next-tag]")).toHaveAttribute("data-next-tag", points);
+  }
+  rect.mockRestore();
+});
+
+it("lets a bar link open its page, then blocks clicks there for 600 milliseconds", () => {
+  vi.useFakeTimers();
+  try {
+    const go = vi.fn();
+    const { rerender } = render(<main>
+      <Next on bar={{ sentence: "Open the file." }}>
+        {({ tag, thing }) => <a href="#file" {...thing} onClick={(e) => { e.preventDefault(); go(); }}>{tag}Open</a>}
+      </Next>
+      <NextBar />
+    </main>);
+    see(0, 5000);
+    fireEvent.click(document.querySelector("#next-bar a")!);
+    expect(go).toHaveBeenCalledOnce();
+    const decide = vi.fn();
+    rerender(<main><button onClick={decide}>Decide</button><NextBar /></main>);
+    act(() => vi.advanceTimersByTime(599));
+    fireEvent.click(screen.getByText("Decide"));
+    expect(decide).not.toHaveBeenCalled();
+    act(() => vi.advanceTimersByTime(1));
+    fireEvent.click(screen.getByText("Decide"));
+    expect(decide).toHaveBeenCalledOnce();
+  } finally {
+    vi.useRealTimers();
+  }
+});

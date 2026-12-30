@@ -714,6 +714,12 @@ describe("WorkQueuePage", () => {
         act(() => link.focus());
         await later();
         expect(nexts()).toEqual(["Insured 6 LLC"]);
+        for (const name of [screen.getByRole("link", { name: "Insured 1 LLC" }), link]) {
+          fireEvent.keyDown(document.activeElement!, { key: "Tab" });
+          act(() => name.focus());
+          await later();
+          expect(name).toHaveAttribute("data-moving", "once");
+        }
         // Another place in the table is not the way out of it.
         act(() => screen.getByRole("button", { name: "Insured" }).focus());
         await later();

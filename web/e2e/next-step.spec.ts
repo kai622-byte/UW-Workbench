@@ -1,6 +1,6 @@
 import { expect, test, type Locator, type Page } from "@playwright/test";
 
-import { assignTo, fileStage, fileToWork, sessionOf, signIn } from "./helpers";
+import { assignTo, fileInReview, fileStage, fileToWork, openTopic, sessionOf, signIn, topic } from "./helpers";
 
 /** The first card of the Overview, which says what comes next: the innermost box with that heading. */
 const card = (page: Page, heading: string) => page.locator("section").filter({ has: page.getByRole("heading", { name: heading, exact: true }) }).last();
@@ -482,3 +482,125 @@ async function expectPageHeld(page: Page, position: number) {
   });
   expect(positions).toEqual([position, position, position, position]);
 }
+
+for (const width of [390, 540]) {
+  test(`a second tap on the bar never hands off the file at ${width}`, async ({ page }) => {
+    await page.setViewportSize({ width, height: width === 390 ? 844 : 800 });
+    await signIn(page, "Constance Achterberg");
+    const id = await fileInReview(page, "property", "excess");
+    const sent = decisions(page);
+    const handOff = page.getByRole("button", { name: "Hand off ready for rating" });
+    for (const delay of [120, 400]) {
+      await page.goto(`/submissions/${id}?topic=endorsements`);
+      const go = page.getByRole("button", { name: "Go to the hand-off" });
+      await expect(go).toBeInViewport();
+      await page.mouse.wheel(0, 150);
+      await expect.poll(() => page.evaluate(() => window.scrollY)).toBeGreaterThan(0);
+      const box = (await go.boundingBox())!;
+      const x = box.x + box.width / 2;
+      const y = box.y + box.height / 2;
+      await page.mouse.click(x, y);
+      await page.waitForTimeout(delay);
+      await page.mouse.click(x, y);
+      await expect(page.locator("[data-settling]")).toHaveCount(0);
+      expect(sent).toEqual([]);
+      const button = (await handOff.boundingBox())!;
+      expect(x).toBeGreaterThan(button.x);
+      expect(x).toBeLessThan(button.x + button.width);
+      expect(y).toBeGreaterThan(button.y);
+      expect(y).toBeLessThan(button.y + button.height);
+    }
+    await press(page, handOff);
+    await expect(fileStage(page, "Ready for rating")).toBeVisible();
+    expect(sent).toEqual(["hand-off"]);
+  });
+}
+
+test("pressing Enter twice or holding it on the bar cannot start a review", async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  await signIn(page, "Constance Achterberg");
+  const { id } = await fileToWork(page, "North Hill Dairy", "property");
+  const sent = decisions(page);
+  const start = page.getByRole("button", { name: "Start risk review" });
+  for (const hold of [false, true]) {
+    await page.goto(`/submissions/${id}?topic=triage`);
+    await page.getByRole("button", { name: "Go to your decision" }).focus();
+    await page.keyboard.down("Enter");
+    if (!hold) await page.keyboard.up("Enter");
+    await expect(start).toBeFocused();
+    await page.keyboard.down("Enter");
+    await expect(page.locator("[data-settling]")).toHaveCount(0);
+    if (hold) await page.keyboard.down("Enter");
+    await page.keyboard.up("Enter");
+    await expect(start).toBeFocused();
+    expect(sent).toEqual([]);
+  }
+  await page.keyboard.press("Enter");
+  await expect(card(page, "Continue review")).toBeVisible();
+  expect(sent).toEqual(["move-to-review"]);
+});
+
+test("the bar on Overview leaves with its link to Triage and comes back on Overview", async ({ page }) => {
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await signIn(page, "Constance Achterberg");
+  const { id } = await fileToWork(page, "North Hill Bakery", "property", "excess");
+  await page.goto(`/submissions/${id}`);
+  const bar = page.locator("#next-bar");
+  await expect(await next(page)).toHaveAccessibleName("Go to Triage");
+  await page.keyboard.press("End");
+  await expect(bar.getByRole("link", { name: "Go to Triage" })).toBeInViewport();
+  await press(page, await next(page));
+  await expect(page.getByRole("group", { name: "Triage decisions" })).toBeVisible();
+  await expect(bar).toBeEmpty();
+  await expect(await next(page)).toHaveAccessibleName("Triage decisions");
+  await openTopic(page, "Overview");
+  await expect(await next(page)).toHaveAccessibleName("Go to Triage");
+});
+
+for (const phone of [true, false]) {
+  const from = phone ? "Triage" : "Endorsements, hand-off";
+  const to = phone ? "Coverages" : "Findings";
+  test(`the bar belongs only to the open topic from ${from} to ${to} and back`, async ({ page }) => {
+    await page.setViewportSize(phone ? { width: 390, height: 844 } : { width: 1440, height: 900 });
+    await signIn(page, "Constance Achterberg");
+    const id = phone ? (await fileToWork(page, "North Hill Creamery")).id : await fileInReview(page, "property", "excess");
+    await page.goto(`/submissions/${id}?topic=${phone ? "triage" : "endorsements"}`);
+    const go = phone ? "Go to your decision" : "Go to the hand-off";
+    const marked = phone ? from : "Overview";
+    await expect(await next(page)).toHaveAccessibleName(go);
+    const button = topic(page, marked);
+    const height = (await button.boundingBox())!.height;
+    await openTopic(page, to);
+    await expect(page.locator("#next-bar")).toBeEmpty();
+    await expect(await next(page)).toHaveAccessibleName(marked);
+    expect((await button.boundingBox())!.height).toBe(height);
+    expect(height).toBe(36);
+    await openTopic(page, from);
+    await expect(await next(page)).toHaveAccessibleName(go);
+  });
+}
+
+test("queue names align with brokers without making the marked row taller", async ({ page }) => {
+  await signIn(page, "Constance Achterberg");
+  await fileToWork(page, "North Hill Coffee");
+  await page.goto("/queue");
+  await expect(page.locator("tbody [aria-describedby=next-step]")).toHaveCount(1);
+  await expect(page.locator("tbody").getByText("Renewal", { exact: true }).first()).toBeVisible();
+  for (const width of [390, 1440, 2500]) {
+    await page.setViewportSize({ width, height: 900 });
+    const rows = await page.locator("tbody tr:has([data-file])").evaluateAll((rows) => rows.map((row) => {
+      const link = row.querySelector("[data-file]")!;
+      const columns = [...row.closest("table")!.querySelectorAll("thead th")];
+      const broker = row.children[columns.findIndex((th) => th.textContent === "Broker")]!.firstElementChild!;
+      return {
+        height: Math.round(row.getBoundingClientRect().height),
+        offset: link.firstElementChild!.getBoundingClientRect().top - broker.getBoundingClientRect().top,
+        marked: link.hasAttribute("aria-describedby"),
+      };
+    }));
+    const other = rows.find((r) => !r.marked)!;
+    expect(rows.find((r) => r.marked)!.height).toBe(other.height);
+    expect(other.height).toBe(42);
+    expect(Math.max(...rows.map((r) => Math.abs(r.offset)))).toBeLessThan(1);
+  }
+});

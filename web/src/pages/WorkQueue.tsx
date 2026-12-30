@@ -164,7 +164,7 @@ function InsuredName({ row }: { row: SubmissionListItem }) {
   return (
     <Next on={guide.id === row.id} behind once={guide.once} still={guide.still} bar={{ sentence: CHOOSE }}>
       {({ tag, thing }) => (
-        <Link {...thing} data-file={row.id} to={`/submissions/${row.id}`} className={cn(nextLink, "min-w-0")}>
+        <Link {...thing} data-file={row.id} to={`/submissions/${row.id}`} className={cn(nextLink, "min-w-0 [.insured_&]:-my-2")}>
           <span className="truncate">{row.insured.legal_name}</span>{tag}
         </Link>
       )}

@@ -1,4 +1,4 @@
-import { useEffect, useLayoutEffect, useState, type ReactNode } from "react";
+import { createContext, useContext, useEffect, useLayoutEffect, useState, type ReactNode } from "react";
 import { createPortal } from "react-dom";
 
 import { useAuth } from "@/lib/auth";
@@ -18,7 +18,47 @@ export function NextTag({ points, hidden, moving }: { points: Direction; hidden?
   );
 }
 
+const NextVisible = createContext(true);
+
+export function NextScope({ visible, children }: { visible: boolean; children: ReactNode }) {
+  return <NextVisible value={visible}>{children}</NextVisible>;
+}
+
 export function NextBar() {
+  // The second tap can land on a decision, even on another page. The bar's
+  // container outlives the link that moved the page or the keyboard focus.
+  useEffect(() => {
+    let timer: number | undefined;
+    let holding = false;
+    const inBar = (e: Event) => e.target instanceof Element && !!e.target.closest("#next-bar a, #next-bar button");
+    function enter(e: KeyboardEvent) {
+      if (e.key !== "Enter") return;
+      if (!e.repeat) holding = inBar(e);
+      else if (holding) e.preventDefault();
+    }
+    function resume() {
+      delete document.body.dataset.settling;
+      timer = undefined;
+    }
+    function click(e: MouseEvent) {
+      if (timer !== undefined) {
+        e.preventDefault();
+        e.stopImmediatePropagation();
+      } else if (inBar(e)) {
+        document.body.dataset.settling = "true";
+        timer = window.setTimeout(resume, 600);
+      }
+    }
+    window.addEventListener("click", click, true);
+    window.addEventListener("keydown", enter, true);
+    return () => {
+      window.removeEventListener("click", click, true);
+      window.removeEventListener("keydown", enter, true);
+      window.clearTimeout(timer);
+      resume();
+    };
+  }, []);
+
   return (
     <>
       <span id="next-step" hidden>Next step</span>
@@ -40,10 +80,12 @@ type Parts = {
 function watch(element: HTMLElement, report: (place: Place) => void) {
   const header = document.querySelector<HTMLElement>("main header");
   let observer: IntersectionObserver;
+  let live = true;
   function measure() {
     const covered = header && getComputedStyle(header).position === "sticky" ? header.offsetHeight : 0;
     observer?.disconnect();
     observer = new IntersectionObserver(([entry]) => {
+      if (!live) return;
       const { width, top } = entry!.boundingClientRect;
       if (!width) report(null);
       else if (entry!.intersectionRatio >= 0.9) report("here");
@@ -55,6 +97,7 @@ function watch(element: HTMLElement, report: (place: Place) => void) {
   if (header) size.observe(header);
   else measure();
   return () => {
+    live = false;
     observer?.disconnect();
     size.disconnect();
   };
@@ -75,15 +118,28 @@ export function Next({ on, bar, behind, once, still, reserve, children }: {
   const [place, setPlace] = useState<Place>(null);
   const [stopped, stop] = useState<"bar" | "both">();
   useLayoutEffect(() => {
-    if (target) return watch(target, (where) => {
+    if (!target) return;
+    const unwatch = watch(target, (where) => {
       setPlace(where);
       if (!where) stop(undefined);
     });
+    return () => {
+      unwatch();
+      setPlace(null);
+      stop(undefined);
+    };
   }, [target]);
 
-  const active = labels && on;
+  const active = useContext(NextVisible) && labels && on;
   const here = active && place === "here";
   const away = active && bar && (place === "up" || place === "down");
+  // A single scroll can skip over the target without changing its intersection.
+  useEffect(() => {
+    if (!away || !target) return;
+    const turn = () => setPlace(target.getBoundingClientRect().top < window.innerHeight / 2 ? "up" : "down");
+    window.addEventListener("scroll", turn);
+    return () => window.removeEventListener("scroll", turn);
+  }, [away, target]);
   const play = moves && !still && (here ? stopped !== "both" : away && !stopped);
   useEffect(() => {
     if (!play) return;
