@@ -234,3 +234,36 @@ def exercise(state, python, request, session, admin, *, gateway=False):
         for step, kind in enumerate(changes):
             check(boundary, kind, cases["property" if (index + step) % 2 == 0 else "auto"])
     check("omission", "missing", cases["property"])
+
+    actor = session("456")
+    path = "/api/submissions/" + cases["auto"]["submission"]
+
+    def again():
+        before = get(path + "/agent", actor)["agents"][0]["runs"]
+        scope = get(path + "/agent/review-scope", actor)
+        check = get(path + "/ai-check", actor)
+        assert not check["running"]
+        actor["X-Submission-Version"] = str(get(path, actor)["version"])
+        code, body = request(
+            path + "/ai-check",
+            {**actor, "X-Workbench-Review": json.dumps(signed(state, python, scope, 180))},
+            json.dumps({"parts": [scope["agent"]], "seen": check["id"], "again": True}),
+        )
+        assert code == 202, (code, body[:240])
+        wait(lambda: not get(path + "/ai-check", actor)["running"])
+        runs = get(path + "/agent", actor)["agents"][0]["runs"]
+        assert len(runs) == len(before) + 1 and runs[0]["needs_review"]
+        return runs[0]["id"]
+
+    def accept(run):
+        actor["X-Submission-Version"] = str(get(path, actor)["version"])
+        return request(path + "/agent/runs/" + run + "/review", actor, '{"decision":"accept"}')
+
+    older, newer = again(), again()
+    assert accept(newer)[0] == 200
+    code, reply = accept(older)
+    assert code == 409 and b"superseded" in reply
+    runs = get(path + "/agent", actor)["agents"][0]["runs"]
+    assert [r["id"] for r in runs if r["is_current"]] == [newer]
+    assert next(r for r in runs if r["id"] == older)["findings"]
+    print("Only the newer accepted reading stands. The earlier one stays readable.", flush=True)

@@ -935,3 +935,68 @@ def test_a_flag_decision_catches_up_but_does_not_go_back_to_an_older_playbook(
     assert triage.read_since(db, file, newest) is None
     assert triage.read_since(db, file, previous) == newer
     assert ai.asked == [PLAYBOOK_TASK]
+
+
+def test_an_unchanged_page_reuses_the_label_of_the_same_file_and_playbook(
+    db: Session, ai: Model, page: Page, file: Submission, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    assert page.press().status_code == 202
+    assert page.view()["gap"] is None
+    db.flush()
+    held = coverage.checks_of(db, file)[0]
+    assert held.seen_version == file.version and held.seen_playbook_id
+
+    recalculations = []
+    settle = coverage.settle
+
+    def observed(*args: Any, **kwargs: Any) -> None:
+        recalculations.append(True)
+        settle(*args, **kwargs)
+
+    monkeypatch.setattr(coverage, "settle", observed)
+    assert page.view()["gap"] is None
+    assert page.label() == "recalculated"
+    assert not recalculations
+
+
+def test_the_second_copy_of_a_part_starts_nothing(
+    db: Session, ai: Model, page: Page, file: Submission
+) -> None:
+    parts = page.missing()
+    assert page.press([*parts, parts[0]]).status_code == 409
+    assert page.view()["id"] is None and ai.asked == [] and not _runs(db, file)
+
+
+def test_the_check_left_by_a_stopped_workbench_waits_ten_minutes(
+    db: Session, ai: Model, page: Page, file: Submission, later: Later
+) -> None:
+    assert page.press().status_code == 202
+    row = db.get_one(AiCheck, later.check_id)
+    for seconds, running in ((570, True), (630, False)):
+        then = datetime.now(UTC) - timedelta(seconds=seconds)
+        for run in _runs(db, file):
+            run.status, run.finished_at = AgentRunStatus.FAILED, then
+            run.failure = work.LEFT_WORKING
+        row.updated_at = then
+        db.flush()
+        assert page.view()["running"] is running
+
+
+def test_a_result_waiting_for_acceptance_can_be_run_again_only_by_request(
+    db: Session, page: Page, file: Submission, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setattr(llm, "status", lambda: "not_configured")
+    assert page.press().status_code == 202
+    (first,) = _runs(db, file)
+    first.input_digest = "1" * 64
+    db.flush()
+    shown = page.view()
+    assert page.states()["casualty"] == "review" and page.missing() == []
+    assert page.press(["casualty"]).status_code == 409
+    assert page.press(["casualty"], again=True, seen=None).status_code == 409
+    assert page.press(["casualty"], again=True, seen=shown["id"]).status_code == 202
+    runs = page.client.get(f"/api/submissions/{file.id}/agent", headers=page.headers).json()
+    latest, earlier = runs["agents"][0]["runs"]
+    assert earlier["id"] == str(first.id) and earlier["findings"]
+    assert latest["id"] != earlier["id"]
+    assert len(_runs(db, file)) == 2 and page.label() == "preliminary"

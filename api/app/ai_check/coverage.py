@@ -12,7 +12,7 @@ from sqlalchemy.orm import Session
 from app.agent import kinds
 from app.enums import AgentKind, AgentRunStatus, Stage
 from app.guide import playbook, spotting
-from app.models import AgentRun, AiCheck, Score, Submission
+from app.models import AgentRun, AiCheck, ConfigVersion, Score, Submission
 
 if TYPE_CHECKING:
     from app.workflow.moves import Move
@@ -110,6 +110,12 @@ def settle(
     row.seen_playbook_id = version.id if version else None
 
 
+def stale(row: AiCheck, file: Submission, current: ConfigVersion | None) -> bool:
+    return row.seen_version != file.version or row.seen_playbook_id != (
+        current.id if current else None
+    )
+
+
 def labels(
     db: Session, org: uuid.UUID, rows: list[tuple[Submission, Score | None]]
 ) -> dict[uuid.UUID, str]:
@@ -127,9 +133,7 @@ def labels(
         current = playbook.current(db, org)
         for row in latest:
             file = files[row.submission_id]
-            if row.seen_version != file.version or row.seen_playbook_id != (
-                current.id if current else None
-            ):
+            if stale(row, file, current):
                 settle(db, file, checks_of(db, file))
             if not row.gap:
                 result[file.id] = "recalculated"

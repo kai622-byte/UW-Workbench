@@ -17,7 +17,7 @@ from app.agent import kinds, settings, work
 from app.ai_check import coverage
 from app.background import after_response, after_response_each
 from app.enums import ActorType, AgentKind, AgentRunStatus, AiCheckPart, Stage
-from app.guide import spotting
+from app.guide import playbook, spotting
 from app.models import AgentFinding, AgentRun, AiCheck, Submission, User
 from app.people import user_summary
 from app.risk import summary
@@ -150,7 +150,7 @@ def _part(
 def view(db: Session, file: Submission) -> AiCheckOut:
     checks = reap(db, file)
     last = checks[0] if checks else None
-    if last:
+    if last and coverage.stale(last, file, playbook.current(db, file.organisation_id)):
         coverage.settle(db, file, checks)
     now = coverage.inputs(db, file)
     runs = coverage.runs_of(db, checks)
@@ -240,7 +240,7 @@ def start(
             raise work.Refused(f"{WORDS[p.part].capitalize()}: {p.reason}")
     missing = {p.part for p in shown.parts if p.state in ("missing", "failed", "limit")}
     if body.again:
-        if not asked <= missing | {p.part for p in shown.parts if p.state == "done"}:
+        if not asked <= missing | {p.part for p in shown.parts if p.state in ("done", "review")}:
             raise work.Refused(CHANGED)
     elif asked != missing:
         raise work.Refused(CHANGED)

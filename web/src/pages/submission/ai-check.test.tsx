@@ -562,3 +562,31 @@ it("announces a check that ended before the answer came back once across the fil
   await settled();
   expect(changed.mock.calls.filter(([change]) => change?.at === "agent/check")).toHaveLength(1);
 });
+
+it.each(["casualty", "property"] as const)("offers the waiting %s result only as a paid repeat", async (agent) => {
+  const off = { reason: "not available here" };
+  vi.mocked(api.aiCheck).mockResolvedValue(doneCheck({
+    gap: "incomplete", red: 0, parts: [part(agent, "review"), part("playbook", "unavailable", off), part("summary", "unavailable", off)],
+  }));
+  show(page(file("in_review", 2)));
+  const fold = (await screen.findByText("Run a part again")).closest("details")!;
+  expect(fold).not.toHaveAttribute("open");
+  expect(screen.getByText("Done. What it found waits below for somebody to accept it.")).toBeVisible();
+  expect(screen.queryByRole("button", { name: /Run the AI check/, hidden: true })).toBeNull();
+  expect(within(fold).getAllByRole("listitem", { hidden: true }).map(li => li.textContent)).toEqual([
+    "An agent: a limit of $3.00. The last step of the run can go over it.",
+  ]);
+  click(within(fold).getByRole("button", { name: `Run the ${agent} agent again (paid)`, hidden: true }), 0);
+  await waitFor(() => expect(api.startAiCheck).toHaveBeenCalledExactlyOnceWith("s1", [agent], "c1", true));
+});
+
+it("names what may follow a waiting result run again", async () => {
+  vi.mocked(api.aiCheck).mockResolvedValue(doneCheck({
+    gap: "incomplete", parts: [part("casualty", "review"), part("playbook", "done"), part("summary", "done")],
+  }));
+  show(page(file("in_review", 2)));
+  const fold = (await screen.findByText("Run a part again")).closest("details")!;
+  expect(within(fold).getAllByRole("listitem", { hidden: true })[0]).toHaveTextContent(
+    "An agent: a limit of $3.00. The last step of the run can go over it. The playbook check can run again too if the agent finds something new, and the summary is written again if what it is based on has changed by then: usually less than $1 together, without a limit.",
+  );
+});
