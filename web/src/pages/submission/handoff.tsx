@@ -92,7 +92,7 @@ function ReasonForm({
       <Button type="submit" variant="outline" disabled={!reason.trim() || pending}>
         {confirm}
       </Button>
-      <Button type="button" variant="ghost" onClick={onCancel}>
+      <Button type="button" variant="ghost" disabled={pending} onClick={onCancel}>
         Cancel
       </Button>
       {pending && <Working>Saving</Working>}
@@ -267,7 +267,7 @@ function LineCard({
           </ReasonForm>
         </div>
       )}
-      <Unsaved error={change.error} />
+      {change.error && <div className="mt-2"><Unsaved error={change.error} /></div>}
       <WhatChanged file={submissionId} at={at} className="mt-2" />
     </div>
   );

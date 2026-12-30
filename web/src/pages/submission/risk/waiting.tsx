@@ -134,7 +134,7 @@ export function WaitingControl({ submission: s, can, onChanged }: PanelProps) {
           <Button type="submit" variant="outline" disabled={!thing.trim() || wait.isPending}>
             Save
           </Button>
-          <Button type="button" variant="ghost" onClick={() => setOpen(false)}>
+          <Button type="button" variant="ghost" disabled={wait.isPending} onClick={() => setOpen(false)}>
             Cancel
           </Button>
           {wait.isPending && <Working>Saving</Working>}

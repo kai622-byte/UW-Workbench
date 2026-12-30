@@ -350,7 +350,7 @@ function ReasonForm({
           )}
         </Next>
       )}
-      <Button type="button" variant="ghost" onClick={onCancel}>
+      <Button type="button" variant="ghost" disabled={pending} onClick={onCancel}>
         Cancel
       </Button>
       {pending && <Working>Saving</Working>}
@@ -499,11 +499,11 @@ function Decisions(props: PanelProps & { failure?: ReactNode }) {
       {open && (forms.includes(open) || act.isPending || act.isError) && (
         <ReasonForm
           key={open}
-          guide={mine && inForm}
+          guide={mine && inForm && !props.failure}
           label={FORMS[open].label}
           confirm={FORMS[open].confirm}
-          pending={pending || !!props.failure}
-          onSubmit={forms.includes(open) ? (words) => decide(open, words) : undefined}
+          pending={pending}
+          onSubmit={!props.failure && forms.includes(open) ? (words) => decide(open, words) : undefined}
           onCancel={() => { setOpen(null); setCancelled(true); }}
         >
           {open === "send_on" && <p className="w-full type-meta">Sending on {STARTS} Cannot be undone.</p>}

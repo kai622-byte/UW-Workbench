@@ -1161,6 +1161,8 @@ describe("what comes next, on the page", () => {
     expect(screen.getByDisplayValue("Outside")).toBeVisible();
     expect(screen.queryByRole("button", { name: "Start risk review" })).toBeNull();
     expect(nexts()).toEqual([]);
+    expect(screen.getByRole("button", { name: "Cancel" })).toBeEnabled();
+    expect(screen.queryByText("Saving")).toBeNull();
     await userEvent.clear(screen.getByPlaceholderText("Why, for the log"));
     expect(nexts()).toEqual([]);
     await userEvent.type(screen.getByPlaceholderText("Why, for the log"), "Outside");

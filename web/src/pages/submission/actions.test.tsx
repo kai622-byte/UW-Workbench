@@ -206,6 +206,18 @@ describe("Triage", () => {
     expect(document.querySelectorAll("del")).toHaveLength(0);
   });
 
+  it("keeps the reason open while dropping a line", async () => {
+    vi.spyOn(api, "dropLine").mockReturnValue(new Promise(() => {}));
+    show(TriagePanel, file(), ["drop_line"]);
+    await open("How the tier was worked out");
+    await userEvent.click(await screen.findByRole("button", { name: "Drop a line…" }));
+    await userEvent.selectOptions(screen.getByRole("combobox", { name: "Line to drop" }), "excess");
+    await userEvent.type(screen.getByPlaceholderText("Why, for the log"), "Elsewhere");
+    await userEvent.click(screen.getByRole("button", { name: "Drop the line" }));
+    expect(await screen.findByText("Saving")).toBeVisible();
+    expect(screen.getByRole("button", { name: "Cancel" })).toBeDisabled();
+  });
+
   it("does not look past a later Re-score by the same person to an older drop", async () => {
     const less = triage(score("b", "40"), { lines: [GL], dropped: [{ line: "excess", label: "Excess" }] });
     vi.spyOn(api, "dropLine").mockRejectedValue(new TypeError("Failed to fetch"));
@@ -410,6 +422,7 @@ describe("the endorsements and the outcome", () => {
     await userEvent.click(save);
     expect(await screen.findByText("Saving")).toBeVisible();
     expect(save).toBeDisabled();
+    expect(screen.getByRole("button", { name: "Cancel" })).toBeDisabled();
     expect(screen.getByRole("button", { name: "Remove…" })).toBeDisabled();
     expect(reason).toHaveValue("New terms");
     act(() => refuse());
@@ -736,6 +749,7 @@ describe("a wait", () => {
     await userEvent.type(screen.getByLabelText("What do you need? (required)"), "photos");
     await userEvent.click(save);
     await screen.findByText("Saving");
+    expect(screen.getByRole("button", { name: "Cancel" })).toBeDisabled();
     expect(save).toBeDisabled();
     expect(changes()).toEqual([]);
     await act(async () => finish(file()));

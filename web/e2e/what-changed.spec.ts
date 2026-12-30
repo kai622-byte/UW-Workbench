@@ -426,6 +426,41 @@ for (const action of ["Re-score", "Run the recommendations again"]) {
   });
 }
 
+test("the reason stays with the endorsement while Remove is saving and after refusal", async ({ page }) => {
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await signIn(page, "Constance Achterberg");
+  const id = await fileInReview(page, "property");
+  await page.goto(`/submissions/${id}?topic=endorsements`);
+  await page.getByRole("button", { name: "Remove…" }).first().click();
+  const reason = page.getByPlaceholder("Why, for the log");
+  await reason.fill("Terms changed");
+  const remove = page.getByRole("button", { name: "Remove", exact: true });
+  const cancel = page.getByRole("button", { name: "Cancel" });
+  let release!: () => void;
+  const pending = new Promise<void>((resolve) => { release = resolve; });
+  await page.route("**/endorsements", async (route) => {
+    if (route.request().method() !== "POST") return route.continue();
+    await pending;
+    await route.fulfill({ status: 409, json: { detail: "Cannot adjust" } });
+  });
+  await remove.click({ trial: true });
+  const box = (await remove.boundingBox())!;
+  const tap = () => page.mouse.click(box.x + box.width / 2, box.y + box.height / 2);
+  await tap();
+  await expect(page.getByText("Saving", { exact: true })).toBeVisible();
+  await expect.soft(cancel).toBeDisabled({ timeout: 1_000 });
+  await tap();
+  release();
+  const warning = page.getByRole("alert").filter({ hasText: "Nothing changed." });
+  await expect(warning).toBeVisible();
+  await expect.poll(async () => {
+    const add = (await page.getByRole("button", { name: "Add an endorsement…" }).first().boundingBox())!;
+    return (await warning.boundingBox())!.y - (add.y + add.height);
+  }, { timeout: 2_000 }).toBeGreaterThanOrEqual(8);
+  await expect(reason).toHaveValue("Terms changed");
+  await expect(cancel).toBeEnabled();
+});
+
 test("running the recommendations again brings the answer into view on the phone", async ({ page }) => {
   await page.setViewportSize({ width: 390, height: 844 });
   await signIn(page, "Constance Achterberg");
