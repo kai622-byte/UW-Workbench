@@ -73,6 +73,25 @@ it("gives no assignment reason to someone whose role cannot decide", () => {
   expect(beforeReview(s, "priya", none).note).toBeNull();
 });
 
+it("checking a value never takes precedence over another underwriter’s decision", () => {
+  const s = file("theirs", "triaged");
+  expect(beforeReview(s, "another", { ...none, value: VALUE }).link).toBeUndefined();
+});
+
+it("puts a current wait before missing information, after checking who decides", () => {
+  const mine = file("yours", "triaged", { score_state: "needs_information" });
+  const theirs = file("theirs", "in_review");
+  const known = { ...none, wait: BROKER };
+  expect(beforeReview(mine, "priya", known).link?.words).toBe("Back to the work queue");
+  expect(inReview(theirs, "another", { ...known, recommended: 3 }).link).toBeUndefined();
+});
+
+it("keeps an assigned file with its owner when the header offers to take it", () => {
+  const s = file("theirs", "triaged");
+  s.allowed_actions = s.allowed_actions.map((a) => a.name === "claim" ? { ...a, allowed: true } : a);
+  expect(whose(s, "another")).toBe("theirs");
+});
+
 it("keeps abbreviations when naming the missing values in a sentence", () => {
   const missing = ["SIC code", "ZIP code", "Industry type"].map((label) => ({ label, blocks_decline: true }));
   expect(missingNames({ missing } as Triage)).toBe("SIC code, ZIP code, industry type");

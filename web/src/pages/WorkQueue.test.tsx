@@ -759,6 +759,14 @@ describe("WorkQueuePage", () => {
       expect(nexts()).toEqual([]);
     });
 
+    it("does not say nothing waits on a different tab with work still to decide", async () => {
+      tabs = count({ to_work: 2 });
+      renderQueue("/queue?tab=waiting");
+      await screen.findByRole("button", { name: "To work 2" });
+      expect(screen.queryByText("Nothing waits for your decision right now.")).toBeNull();
+      expect(nexts()).toEqual([]);
+    });
+
     it("does not offer In review on a page beyond the last page of To work", async () => {
       tabs = count({ to_work: 1, in_review: 2 });
       rows.splice(0);

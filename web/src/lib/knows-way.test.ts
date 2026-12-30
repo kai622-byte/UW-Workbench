@@ -57,6 +57,10 @@ it("stays off when switched off, and begins from the first file when switched on
   expect(way.current.moves).toBe(false);
 });
 
+it("shows neither a step nor a message without a signed-in reader", () => {
+  expect(renderHook(() => useKnowsWay(null)).result.current).toEqual({ labels: false, moves: false, justOff: false });
+});
+
 it("counts for one person of one organisation", () => {
   decide(1, 10);
   expect(show().current.labels).toBe(false);

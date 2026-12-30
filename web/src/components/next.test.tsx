@@ -103,6 +103,24 @@ describe("the bar", () => {
     expect(margin).toBe(expected);
   });
 
+  it("watches only a real target and offers no bar for an open form", () => {
+    const watch = vi.spyOn(IntersectionObserver.prototype, "observe");
+    try {
+      const { rerender } = render(tree({ bar: undefined, still: true }));
+      expect(watch).toHaveBeenCalledExactlyOnceWith(button());
+      see(0, 5000);
+      expect(nexts()).toEqual([]);
+      expect(document.querySelector("#next-bar")).toBeEmptyDOMElement();
+      see(1);
+      expect(nexts()).toEqual(["Hand off"]);
+      watch.mockClear();
+      rerender(<div>{tree({ on: false })}</div>);
+      expect(watch).not.toHaveBeenCalled();
+    } finally {
+      watch.mockRestore();
+    }
+  });
+
   it("is not there for a topic that is not shown", () => {
     render(tree());
     see(0, 0, 0);

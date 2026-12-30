@@ -1541,6 +1541,31 @@ describe("the way through the file", () => {
     expect(nexts()).toEqual(["Start risk review, Decline…, Withdraw…"]);
   });
 
+  it("leads to assignment from the bar only while it is the step on the page", async () => {
+    shown = { ...mine, stage: "triaged", score_state: "scored", assigned_underwriter: null, allowed_actions: [action("claim"), action("decline", false)] } as unknown as SubmissionDetail;
+    const bar = document.createElement("div");
+    bar.id = "next-bar";
+    document.body.append(bar);
+    vi.stubGlobal("IntersectionObserver", class {
+      constructor(private readonly report: IntersectionObserverCallback) {}
+      observe() {
+        this.report([{ boundingClientRect: { width: 90, top: 1400 }, intersectionRatio: 0 } as IntersectionObserverEntry], this as never);
+      }
+      disconnect() {}
+    });
+    try {
+      renderFile("/submissions/s1?topic=triage");
+      expect(await within(bar).findByText("Assign this file to yourself to decide on it.")).toBeVisible();
+      expect(nexts()).toEqual(["Go to “Assign to me”"]);
+      await userEvent.click(screen.getByRole("button", { name: /^Coverages/ }));
+      expect(screen.getByRole("button", { name: "Assign to me" }).closest("header")).not.toBeNull();
+      expect(bar).toBeEmptyDOMElement();
+    } finally {
+      bar.remove();
+      vi.unstubAllGlobals();
+    }
+  });
+
   it("points at taking a file that nobody has, where the page says so and not in the header", async () => {
     shown = { ...mine, stage: "triaged", score_state: "scored", assigned_underwriter: null, allowed_actions: [action("claim"), action("decline", false)] } as unknown as SubmissionDetail;
     renderFile();

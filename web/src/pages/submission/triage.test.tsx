@@ -910,6 +910,26 @@ describe("Triage in two parts", () => {
     expect(screen.queryByText(/The guide suggests declining XS/)).not.toBeInTheDocument();
   });
 
+  it("replaces the broker link in a form, hides the label during re-scoring and stays still after a refusal", async () => {
+    renderPanel(["decline", "withdraw", "rescore"]);
+    await ready();
+    const link = screen.getByRole("link", { name: "Review broker requests" });
+    expect(link).toHaveAttribute("data-moving", "true");
+    await userEvent.click(screen.getByRole("button", { name: "Decline…" }));
+    expect(nexts()).toEqual(["(box)"]);
+    let refuse!: () => void;
+    vi.mocked(fetch).mockImplementationOnce(() => new Promise((resolve) => {
+      refuse = () => resolve(Response.json({ detail: "Already running" }, { status: 409 }));
+    }));
+    await userEvent.click(screen.getByRole("button", { name: "Re-score" }));
+    expect(nexts()).toEqual([]);
+    refuse();
+    await screen.findByRole("alert");
+    await userEvent.click(screen.getByRole("button", { name: "Cancel" }));
+    expect(nexts()).toEqual(["Review broker requests"]);
+    expect(screen.getByRole("link", { name: "Review broker requests" })).not.toHaveAttribute("data-moving");
+  });
+
   it("tells a manager to ask the broker for somebody else's file, and points at nothing", async () => {
     answer = { ...triage, missing: [{ field: "years_in_business", label: "Years in business", rules: 1, blocks_decline: true }] };
     renderPanel(["decline", "withdraw"], vi.fn(), { ...submission, assigned_underwriter: { id: "u2", name: "Halima Osei" } } as SubmissionDetail);
