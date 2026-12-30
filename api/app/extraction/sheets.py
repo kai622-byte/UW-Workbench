@@ -193,6 +193,26 @@ def reference(sheet: str, column: int, row: int) -> str:
     return f"{sheet}!{get_column_letter(column)}{row}"
 
 
+def single_cell(sheet: Worksheet, address: str) -> tuple[int, int] | None:
+    """A single address or the only filled cell in a range, as (column, row).
+    Look only at existing cells: indexing the whole range creates every empty cell."""
+    try:
+        left, top, right, bottom = range_boundaries(address)
+    except ValueError:
+        return None
+    if not (left and top and right and bottom):
+        return None
+    if (left, top) == (right, bottom):
+        return left, top
+    found = None
+    for (row, col), cell in sheet._cells.items():
+        if left <= col <= right and top <= row <= bottom and cell_text(cell.value):
+            if found is not None:
+                return None
+            found = col, row
+    return found
+
+
 def read_cell(workbook: Workbook, ref: str) -> Any:
     """The value at "Sheet!B7", or None if there is no such sheet or cell."""
     sheet_name, _, address = ref.rpartition("!")

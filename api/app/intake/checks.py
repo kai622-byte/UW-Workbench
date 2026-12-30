@@ -196,6 +196,17 @@ def check_result(
                 )
             )
             continue
+        if raw.value is None and raw.cell:
+            findings.append(
+                Finding(
+                    "cell_not_read",
+                    "error",
+                    f"{path.text}: not read, because the place the reader gave, {raw.cell!r}, "
+                    "is not one cell: look it up in the file",
+                    [path.text],
+                )
+            )
+            continue
         if path.text in checked:
             findings.append(
                 Finding(

@@ -6,14 +6,19 @@ it was read from, and one part that cannot be read does not take the others with
 
 from __future__ import annotations
 
+import io
 import uuid
+from datetime import date
 from typing import Any
 
 import pytest
-from app.enums import DocumentType
-from app.extraction import fields
+from app import llm
+from app.enums import DocumentType, Evidence
+from app.extraction import fields, sheets
+from app.extraction.builtin import submission_documents
 from app.extraction.interface import ExtractedValue, ExtractionResult, PageText, StoredDocument
 from app.intake import checks
+from openpyxl import Workbook
 
 FIELDS = {
     "yes or no": fields.BUILDINGS.field("sprinklered"),
@@ -136,3 +141,122 @@ def test_the_tick_is_evidence_for_an_answer() -> None:
         ExtractedValue(field="buildings[0].sprinklered", value=True, quote="✓", page=1),
     )
     assert not values["buildings[0].sprinklered"].flags
+
+
+# -- the cell a reading points at --------------------------------------------------
+
+
+def _form(merged: bool) -> StoredDocument:
+    book = Workbook()
+    sheet = book.active
+    assert sheet is not None
+    sheet.title = "Application"
+    for row in (
+        ["Named insured", None, "Alder Fabrication LLC"],
+        ["Effective", None, date(2027, 2, 1)],
+        ["Prior carriers", None, "One", "Two"],
+    ):
+        sheet.append(row)
+    if merged:
+        sheet.merge_cells("C1:E1")
+    out = io.BytesIO()
+    book.save(out)
+    loaded = sheets.open_workbook(out.getvalue())
+    return StoredDocument(
+        id=uuid.uuid4(),
+        filename="winter.xlsx",
+        content_type="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+        sha256="",
+        data=out.getvalue(),
+        pages=[PageText(number=1, text=sheets.sheet_text(loaded.worksheets[0]))],
+    )
+
+
+def _pointed_at(
+    monkeypatch: pytest.MonkeyPatch, kind: DocumentType, cells: list[dict[str, str]], merged: bool
+) -> Any:
+    class _Reader:
+        model = "stub"
+
+        def structured(self, **_: Any) -> llm.Reply:
+            return llm.Reply(data={"cells": cells, "tables": []}, model="stub")
+
+    monkeypatch.setattr(llm, "get_client", _Reader)
+    document = _form(merged)
+    result = submission_documents.extract(document, kind)
+    values, findings = checks.check_result(document, kind, result)
+    return {v.path.text: v for v in values}, findings
+
+
+@pytest.mark.parametrize("address", ["C1:E1", "C1:D1", "Application!C1:E1", "B1:C1", "$C$1"])
+@pytest.mark.parametrize("merged", [True, False])
+def test_a_merged_cell_is_read(monkeypatch: pytest.MonkeyPatch, address: str, merged: bool) -> None:
+    values, findings = _pointed_at(
+        monkeypatch,
+        DocumentType.APPLICATION,
+        [{"field": "insured.legal_name", "sheet": "Application", "cell": address}],
+        merged,
+    )
+    read = values["insured.legal_name"]
+    assert (read.value, read.raw.cell) == ("Alder Fabrication LLC", "Application!C1")
+    assert (read.evidence, findings) == (Evidence.VERIFIED, [])
+
+
+@pytest.mark.parametrize(
+    ("sheet", "address"),
+    [
+        ("Application", "C3:D3"),
+        ("Application", "C"),
+        ("Application", "C:C"),
+        ("Application", "3"),
+        ("Application", ""),
+        ("Application", "A0"),
+        ("Application", "see note"),
+        ("Staff", "B2"),
+    ],
+)
+def test_a_place_that_is_not_one_cell_is_named_and_the_other_values_stay(
+    monkeypatch: pytest.MonkeyPatch, sheet: str, address: str
+) -> None:
+    values, findings = _pointed_at(
+        monkeypatch,
+        DocumentType.APPLICATION,
+        [
+            {"field": "insured.dba", "sheet": sheet, "cell": address},
+            {"field": "submission.effective_date", "sheet": "Application", "cell": "C2"},
+        ],
+        merged=False,
+    )
+    assert {name: v.value for name, v in values.items()} == {
+        "submission.effective_date": date(2027, 2, 1)
+    }
+    (said,) = findings
+    assert (said.code, said.severity, said.fields) == ("cell_not_read", "error", ["insured.dba"])
+    assert said.message == (
+        f"insured.dba: not read, because the place the reader gave, '{sheet}!{address}', is not "
+        "one cell: look it up in the file"
+    )
+
+
+def test_a_schedule_s_own_cells_are_read_the_same_way(monkeypatch: pytest.MonkeyPatch) -> None:
+    """The reader of a statement of values looks its single cells up as a form's are."""
+    cells = [
+        {"field": "sov.insured_name", "sheet": "Application", "cell": "C3:D3"},
+        {"field": "sov.total_insured_value", "sheet": "Application", "cell": "B:B"},
+    ]
+    values, findings = _pointed_at(monkeypatch, DocumentType.STATEMENT_OF_VALUES, cells, False)
+    assert values == {}
+    assert sum(f.code == "cell_not_read" for f in findings) == 2
+
+
+def test_an_empty_cell_is_passed_over(monkeypatch: pytest.MonkeyPatch) -> None:
+    values, findings = _pointed_at(
+        monkeypatch,
+        DocumentType.APPLICATION,
+        [
+            {"field": "insured.dba", "sheet": "Application", "cell": "F9"},
+            {"field": "insured.legal_name", "sheet": "Application", "cell": "C1"},
+        ],
+        merged=False,
+    )
+    assert set(values) == {"insured.legal_name"} and findings == []

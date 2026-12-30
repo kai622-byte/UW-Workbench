@@ -68,6 +68,29 @@ def _emit(
     )
 
 
+def _cells(
+    workbook: Workbook,
+    kind: DocumentType,
+    items: list[dict[str, str]],
+    single: fields.Group | None = None,
+) -> list[ExtractedValue]:
+    values = []
+    for item in items:
+        path = str(item.get("field", ""))
+        parsed = fields.parse_path(path, kind)
+        if parsed is None or (single is not None and parsed.group is not single):
+            continue
+        name = str(item.get("sheet", ""))
+        address = str(item.get("cell", "")).rpartition("!")[2]
+        sheet = workbook[name] if name in workbook.sheetnames else None
+        target = sheets.single_cell(sheet, address) if isinstance(sheet, Worksheet) else None
+        if target is None or sheet is None:
+            values.append(ExtractedValue(field=path, value=None, cell=f"{name}!{address}"))
+        elif (target[1], target[0]) in sheet._cells:
+            _emit(values, path, kind, workbook, sheet, *target)
+    return values
+
+
 def _row_texts(sheet: Worksheet, row: int, width: int) -> list[str]:
     """Each cell of a row as text, from column A to `width`. A row before the first, from a
     header row the model put below 1, is refused as openpyxl refuses `sheet[row]`."""
@@ -100,20 +123,7 @@ def extract_spreadsheet(document: StoredDocument, kind: DocumentType) -> list[Ex
     single, table = prompts.sheet_groups(kind)
     table_fields = {spec.name for spec in table.fields}
     totals = _TOTALS.get(kind, {})
-    values: list[ExtractedValue] = []
-
-    for item in reply.data.get("cells", []):
-        path = str(item.get("field", ""))
-        sheet_name = str(item.get("sheet", ""))
-        address = str(item.get("cell", "")).rpartition("!")[2]
-        parsed = fields.parse_path(path, kind)
-        if parsed is None or parsed.group is not single or sheet_name not in workbook.sheetnames:
-            continue
-        try:
-            target = workbook[sheet_name][address]
-        except (ValueError, KeyError):
-            continue
-        _emit(values, path, kind, workbook, workbook[sheet_name], target.column, target.row)
+    values = _cells(workbook, kind, reply.data.get("cells", []), single)
 
     index = 0
     for mapping in reply.data.get("tables", []):
@@ -188,16 +198,4 @@ def extract_cells(document: StoredDocument, kind: DocumentType) -> list[Extracte
     except llm.ModelUnavailable as exc:
         raise ProviderUnavailable(str(exc)) from exc
 
-    values: list[ExtractedValue] = []
-    for item in reply.data.get("cells", []):
-        path = str(item.get("field", ""))
-        sheet_name = str(item.get("sheet", ""))
-        address = str(item.get("cell", "")).rpartition("!")[2]
-        if fields.parse_path(path, kind) is None or sheet_name not in workbook.sheetnames:
-            continue
-        try:
-            target = workbook[sheet_name][address]
-        except (ValueError, KeyError):
-            continue
-        _emit(values, path, kind, workbook, workbook[sheet_name], target.column, target.row)
-    return values
+    return _cells(workbook, kind, reply.data.get("cells", []))
