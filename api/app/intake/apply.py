@@ -279,7 +279,10 @@ def _submission_values(w: _Writer, values: list[CheckedValue]) -> None:
         group, name = checked.path.group, checked.path.spec.name
         if group is fields.INSURED:
             w.write(submission.insured, "insured", name, name, checked)
-            if name == "legal_name":
+            if name == "legal_name" and (
+                w.again is None
+                or fields.same(checked.path.spec, submission.insured.legal_name, checked.value)
+            ):
                 _first_named(w, checked)
         elif group is fields.SUBMISSION:
             w.write(submission, "submission", name, name, checked)
@@ -703,6 +706,12 @@ def _named_insureds(w: _Writer, values: list[CheckedValue]) -> None:
         relation = _value(item, "relation")
         if relation is None and fields.match_key(name) == insured_name:
             relation = NamedInsuredRelation.FIRST_NAMED.value
+        if (
+            w.again is not None
+            and relation == NamedInsuredRelation.FIRST_NAMED
+            and fields.match_key(name) != insured_name
+        ):
+            continue
         db.refresh(submission, ["named_insureds"])
         existing = [n for n in submission.named_insureds if not n.removed]
         named = next(

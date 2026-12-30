@@ -1183,3 +1183,183 @@ def test_the_confirmation_gets_the_readings_together(office: Office) -> None:
     finally:
         event.remove(Engine, "before_cursor_execute", capture)
     assert len(statements) <= 2, statements
+
+
+@pytest.mark.parametrize("general", [False, True])
+def test_an_exposure_keeps_its_premises_when_the_address_goes(
+    office: Office, general: bool
+) -> None:
+    submission = office.opens()
+    added = office.adds(submission, office.values({"street": "2 Alder Road", "stories": 2}))
+    values = {
+        "exposures[0].location_number": "1",
+        "exposures[0].measure": "sales",
+        "exposures[0].amount": "250",
+    }
+    if general:
+        values.update({"exposures[1].measure": "sales", "exposures[1].amount": "600"})
+    other = office.adds(submission, office.application(**values))
+    (location,) = submission.locations
+    key = location.id
+    assert {e.location_id for e in submission.exposures if e.location_id} == {key}
+    office.deletes(added)
+    assert len(office.page(submission)["locations"]) == 1
+    assert submission.locations[0].street == ""
+    assert {e.location_id for e in submission.exposures if e.location_id} == {key}
+    assert len(submission.exposures) == 1 + general
+    office.deletes(other)
+    assert office.page(submission)["locations"] == []
+
+
+@pytest.mark.parametrize("field", ["street", "city", "state", "postal_code"])
+def test_a_premises_loses_its_position_with_an_address_part(office: Office, field: str) -> None:
+    address = {"street": "5 Light Road", "city": "Dover", "state": "DE", "postal_code": "19901"}
+    part = address.pop(field)
+    submission = office.opens(office.values({**address, "stories": 3}))
+    added = office.adds(submission, office.values({field: part}))
+    (loc,) = submission.locations
+    assert getattr(loc, field) == part
+    loc.latitude, loc.longitude, loc.county = 39.15, -75.52, "Kent"
+    office.deletes(added)
+    assert office.page(submission)["locations"][0][field] == ""
+    assert all(v is None for v in (loc.latitude, loc.longitude, loc.county, loc.geog))
+
+
+@pytest.mark.parametrize("street", ["1 Elm Road", "5 Light Road"])
+def test_a_position_belongs_to_one_address(office: Office, street: str) -> None:
+    submission = office.opens()
+    added = office.adds(submission, office.values({"street": "5 Light Road"}))
+    office.adds(submission, office.values({"street": street, "stories": 3}))
+    (loc,) = submission.locations
+    loc.latitude, loc.longitude, loc.county = 39.15, -75.52, "Kent"
+    office.deletes(added)
+    assert office.page(submission)["locations"][0]["street"] == street
+    expected = (39.15, -75.52, "Kent") if street == "5 Light Road" else (None, None, None)
+    assert (loc.latitude, loc.longitude, loc.county) == expected
+
+
+def test_an_earlier_year_goes_back_to_unstated(office: Office) -> None:
+    row = {
+        "line": "general_liability",
+        "measure": "sales",
+        "period_start": "2025-01-01",
+        "period_end": "2026-01-01",
+        "amount": "75000",
+    }
+
+    def year(**extra: str) -> File:
+        return office.application(
+            **{f"exposure_periods[0].{k}": v for k, v in (row | extra).items()}
+        )
+
+    submission = office.opens(year())
+    added = office.adds(submission, year(kind="audited"))
+    (held,) = submission.exposure_periods
+    assert held.kind == "audited"
+    office.deletes(added)
+    assert held.kind == "not_stated"
+    assert "kind" not in office.facts(submission)
+
+
+def test_broker_matches_are_reset_before_an_unmatched_reading(office: Office) -> None:
+    from app.models import Broker, BrokerOffice
+
+    submission = office.opens()
+    original = submission.office_id
+    other = BrokerOffice(
+        organisation_id=submission.organisation_id,
+        broker_id=submission.broker_id,
+        name="Dover Branch",
+    )
+    retailer = office.db.scalars(select(Broker).where(Broker.id != submission.broker_id)).first()
+    assert retailer
+    office.db.add(other)
+    office.db.commit()
+    added = office.adds(
+        submission, office.application(broker__office=other.name, broker__retailer=retailer.name)
+    )
+    office.adds(
+        submission, office.application(broker__office="Deptford", broker__retailer="Elsewhere")
+    )
+    assert (submission.office_id, submission.retail_broker_id) == (other.id, retailer.id)
+    office.deletes(added)
+    assert (submission.office_id, submission.retail_broker_id) == (original, None)
+    assert {"retailer_not_matched", "office_not_matched"} <= {
+        n["code"] for n in office.page(submission)["attention"]
+    }
+
+
+@pytest.mark.parametrize(
+    ("gone", "kept"),
+    [("application", "schedule"), ("schedule", "application"), ("schedule", "schedule")],
+)
+def test_the_first_name_from_either_kind_of_paper_returns(
+    office: Office, gone: str, kept: str
+) -> None:
+    def paper(kind: str, name: str) -> File:
+        if kind == "application":
+            return office.application(insured__legal_name=name)
+        return office.table("named_insured_schedule", {"name": name, "relation": "first_named"})
+
+    submission = office.opens()
+    added = office.adds(submission, paper(gone, BIRCH))
+    office.adds(submission, paper(kept, ALDER))
+    assert _named(office, submission) == {BIRCH: False}
+    office.deletes(added)
+    assert office.page(submission)["insured"]["legal_name"] == ALDER
+    assert _named(office, submission) == {ALDER: False}
+
+
+@pytest.mark.parametrize("schedule", [True, False])
+def test_a_corrected_header_does_not_acquire_a_conflicting_first_name(
+    office: Office, schedule: bool
+) -> None:
+    submission = office.opens()
+    added = office.adds(submission, office.application(insured__legal_name=BIRCH))
+    paper = (
+        office.table("named_insured_schedule", {"name": ALDER, "relation": "first_named"})
+        if schedule
+        else office.application(insured__legal_name=ALDER)
+    )
+    office.adds(submission, paper)
+    office.corrects(submission, "legal_name", "Cedar Supply LLC")
+    office.deletes(added)
+    assert office.page(submission)["insured"]["legal_name"] == "Cedar Supply LLC"
+    assert _named(office, submission) == {}
+
+
+@pytest.mark.parametrize("kind", ["buildings", "states", "together"])
+def test_only_the_last_difference_clears_a_decision_note(office: Office, kind: str) -> None:
+    one = office.values({"building_value": 500}, {"building_number": 2, "building_value": 300})
+    submission = office.opens(one)
+    if kind == "buildings":
+        reads = [("building", b.id, "sprinklered") for b in office.buildings(submission).values()]
+        first = office.values({"sprinklered": "yes"})
+        second = office.values({"building_number": 2, "sprinklered": "yes"})
+    else:
+        reads = [
+            ("insured", submission.insured_id, "state"),
+            ("location", submission.locations[0].id, "state"),
+        ]
+        first = office.application(insured__state="DE")
+        second = office.values({"state": "OH"})
+    decisions.record_basis(office.db, submission, DecisionKind.CLEARANCE, reads)
+    office.db.commit()
+
+    def count_notes() -> int:
+        return sum(
+            n["code"] == "decision_may_not_hold" and n["fields"] == [reads[0][2]]
+            for n in office.page(submission)["attention"]
+        )
+
+    if kind == "together":
+        both = office.adds(submission, first, second)
+        assert count_notes() == 1
+        office.deletes(both)
+    else:
+        a, b = office.adds(submission, first), office.adds(submission, second)
+        assert count_notes() == 1
+        office.deletes(a)
+        assert count_notes() == 1
+        office.deletes(b)
+    assert count_notes() == 0

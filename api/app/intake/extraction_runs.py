@@ -187,7 +187,12 @@ def described_by(document: Document, run: ExtractionRun) -> dict[str, tuple[Any,
         elif group is fields.VEHICLE_LIST:
             key = ("vin", vin.normalise(row["vin"] or ""))
         elif group is fields.NAMED_INSUREDS:
-            key = ("name", fields.match_key(row["name"] or ""))
+            relation = values.get(f"named_insureds[{index}].relation")
+            key = (
+                ("insured.legal_name",)
+                if relation in (None, "first_named")
+                else ("name", fields.match_key(row["name"] or ""))
+            )
         elif group.repeated:
             if group is fields.EXPOSURES and not row["line"]:
                 row["line"] = Line.GENERAL_LIABILITY.value

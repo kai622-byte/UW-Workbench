@@ -27,7 +27,7 @@ from typing import Any, Literal
 from sqlalchemy import delete, func, or_, select, text, update
 from sqlalchemy.orm import Session
 
-from app import activity, decisions, listeners, workflow
+from app import activity, decisions, enums, listeners, workflow
 from app.agent import forgetting as agent_forgetting
 from app.auth.permissions import Permission, has_permission
 from app.enums import EmailLinkRole, EmailStatus, FactSource, FactStatus, Line, Stage
@@ -61,6 +61,7 @@ from app.models import (
     Vehicle,
     VehicleGroup,
 )
+from app.outside.location_grades import ADDRESS_PARTS
 from app.storage import email_prefix
 from app.triage import run as triage
 from app.triage.score import without_words_of
@@ -568,6 +569,8 @@ def _remove_documents(
                     confidence=1,
                 )
             )
+        elif fact.field in _BROKER_IDS:
+            _clear_value(db, submission, fact)
     lost = {f.field for f in removed}
     submission.attention = [
         a
@@ -577,6 +580,9 @@ def _remove_documents(
             and lost.intersection(a["fields"])
         )
     ]
+    # A schedule can precede the application or opening email that names the insured.
+    if restored := name_after(db, submission, removed, documents):
+        submission.insured.legal_name = restored
     supported.update(extraction_runs.apply_again(db, submission, documents))
     dropped = _drop_records(db, submission, removed, supported)
     # A first named insured now gone may have stood in the way of another.
@@ -595,9 +601,17 @@ def _remove_documents(
                 db.add(fact)
                 current[key] = fact
     missing = [f for f in removed if (f.subject_id, f.field) not in current]
-    for fact in missing:
-        if fact.subject_id not in dropped:
+    for fact in removed:
+        if fact.subject_id in dropped:
+            continue
+        replacement = current.get((fact.subject_id, fact.field))
+        if replacement is None:
             _clear_value(db, submission, fact)
+        elif replacement.value == fact.value:
+            continue
+        if fact.subject_type == "location" and fact.field in ADDRESS_PARTS:
+            location = db.get_one(Location, fact.subject_id)
+            location.latitude = location.longitude = location.county = None
     if lost.intersection(("lines", _LIMIT)):
         _settle_lines(submission, current.get((submission.id, "lines")))
     decisions.facts_removed(db, missing)
@@ -614,10 +628,16 @@ def _drop_records(
     for kind, model in _RECORDS.items():
         for key in touched.get(kind, set()):
             row = db.get_one(model, key)
-            if kind == "building":
+            if kind in ("building", "exposure") and row.location_id:
                 touched.setdefault("location", set()).add(row.location_id)
             if key in supported or (
-                kind == "location" and any(b.id not in dropped for b in row.buildings)
+                kind == "location"
+                and (
+                    any(b.id not in dropped for b in row.buildings)
+                    or any(
+                        e.id not in dropped and e.location_id == key for e in submission.exposures
+                    )
+                )
             ):
                 continue
             dropped.add(key)
@@ -672,6 +692,8 @@ def _clear_value(db: Session, submission: Submission, fact: Fact) -> None:
     column = type(record).__table__.columns.get(fact.field)
     if fact.field == "legal_name":
         record.legal_name = pipeline.UNKNOWN_INSURED
+    elif isinstance(record, ExposurePeriod) and fact.field == "kind":
+        record.kind = enums.ExposurePeriodKind.NOT_STATED
     elif (
         column is not None
         and fact.field != "claim_number"

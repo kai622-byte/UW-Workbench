@@ -182,7 +182,7 @@ def fact_changed(db: Session, changes: list[tuple[Fact, Any, bool]]) -> None:
             if submission_id in bases:
                 submission = db.get(Submission, submission_id)
                 if submission is not None:
-                    _flag_decisions(submission, bases[submission_id], facts)
+                    _flag_decisions(db, submission, bases[submission_id], facts)
         if FACT_LISTENERS:
             for submission_id, submission_changes in by_submission.items():
                 submission = db.get(Submission, submission_id)
@@ -199,7 +199,10 @@ def fact_changed(db: Session, changes: list[tuple[Fact, Any, bool]]) -> None:
                 )
 
 
-def _flag_decisions(submission: Submission, bases: list[DecisionBasis], facts: list[Fact]) -> None:
+def _flag_decisions(
+    db: Session, submission: Submission, bases: list[DecisionBasis], facts: list[Fact]
+) -> None:
+    current = None
     items = list(submission.attention or [])
     for fact in facts:
         for basis in bases:
@@ -216,6 +219,19 @@ def _flag_decisions(submission: Submission, bases: list[DecisionBasis], facts: l
             if read is None:
                 continue
             if read["value"] == fact.value:
+                others = [r for r in basis.facts if r["field"] == fact.field and r is not read]
+                if others and current is None:
+                    # Before flush, the changes in this batch outrank the stored values.
+                    stored = SubmissionFacts.load(db, submission, Fact.value)
+                    current = {
+                        (f.subject_type, str(f.subject_id), f.field): f.value
+                        for f in [*stored.rows, *facts]
+                    }
+                if current and any(
+                    current.get((r["subject_type"], r["subject_id"], fact.field)) != r["value"]
+                    for r in others
+                ):
+                    continue
                 items = [
                     i
                     for i in items
