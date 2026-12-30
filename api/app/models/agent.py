@@ -225,3 +225,34 @@ class AgentFinding(Base, IdMixin, TenantMixin, TimestampMixin):
     is_current: Mapped[bool] = mapped_column(Boolean, default=True, server_default="true")
     # When a fact it cites changed (A16).
     stale_since: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+
+
+class AiCheck(Base, IdMixin, TenantMixin, TimestampMixin):
+    """A person's request and the two readings of the score on either side of it."""
+
+    __tablename__ = "ai_check"
+    __table_args__ = (
+        Index(
+            "uq_ai_check_working",
+            "submission_id",
+            unique=True,
+            postgresql_where=text("finished_at IS NULL"),
+        ),
+        Index("ix_ai_check_history", "submission_id", "started_at"),
+    )
+
+    submission_id: Mapped[uuid.UUID] = mapped_column(
+        ForeignKey("submission.id", ondelete="CASCADE")
+    )
+    started_by_user_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("app_user.id"))
+    started_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
+    finished_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    inputs: Mapped[dict[str, Any]] = mapped_column(JSONB)
+    parts: Mapped[dict[str, Any]] = mapped_column(JSONB)
+    score_before: Mapped[Decimal | None] = mapped_column(Numeric(5, 2))
+    score_after: Mapped[Decimal | None] = mapped_column(Numeric(5, 2))
+    flags_before: Mapped[dict[str, int] | None] = mapped_column(JSONB)
+    flags_after: Mapped[dict[str, int] | None] = mapped_column(JSONB)
+    gap: Mapped[str | None] = mapped_column(String(40))
+    seen_version: Mapped[int | None] = mapped_column(Integer)
+    seen_playbook_id: Mapped[uuid.UUID | None] = mapped_column(ForeignKey("config_version.id"))
