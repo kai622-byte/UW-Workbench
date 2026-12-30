@@ -123,6 +123,34 @@ describe("Triage", () => {
     expect(changes()).toEqual([]);
   });
 
+  it.each(["Re-score", "Decline"])("clears a refused %s when the other decision succeeds", async (first) => {
+    const declined = file({ version: 8, stage: "declined", stage_label: "Declined" });
+    vi.spyOn(api, "waitingOn").mockResolvedValue({ current: null, parties: [] });
+    vi.spyOn(api, "submission").mockResolvedValue(file());
+    vi.spyOn(api, "decline").mockResolvedValue(declined);
+    vi.spyOn(api, "rescore").mockResolvedValue(before);
+    const refusal = new ApiError(409, "Cannot save");
+    if (first === "Re-score") vi.mocked(api.rescore).mockRejectedValueOnce(refusal);
+    else vi.mocked(api.decline).mockRejectedValueOnce(refusal);
+    show(TriagePanel, file(), ["rescore", "decline"]);
+    const click = async (name: string) => {
+      if (name === "Decline") {
+        await userEvent.click(await screen.findByRole("button", { name: "Decline…" }));
+        await userEvent.type(screen.getByPlaceholderText("Why, for the log"), "Outside appetite");
+      }
+      await userEvent.click(await screen.findByRole("button", { name }));
+    };
+    await click(first);
+    expect(await screen.findByRole("alert")).toHaveTextContent("Cannot save");
+    if (first === "Decline") {
+      expect(screen.getByPlaceholderText("Why, for the log")).toHaveValue("Outside appetite");
+      await userEvent.click(screen.getByRole("button", { name: "Cancel" }));
+    }
+    await click(first === "Re-score" ? "Decline" : "Re-score");
+    await waitFor(() => expect(changes()).toHaveLength(1));
+    expect(screen.queryByRole("alert")).toBeNull();
+  });
+
   it("scored again: what moved, the guide's version, and nothing twice", async () => {
     const now = triage(score("b", "45"), { earlier: [score("a", "50")], appetite_version: 4 });
     vi.spyOn(api, "rescore").mockResolvedValue(now);

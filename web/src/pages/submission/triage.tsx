@@ -434,6 +434,10 @@ function Decisions(props: PanelProps & { failure?: ReactNode }) {
       return { at: "triage/score", did, follows: true };
     },
   });
+  function decide(what: Form | "start", words?: string) {
+    rescore.reset();
+    act.mutate({ what, words });
+  }
   const pending = act.isPending || rescore.isPending;
   const forms = (Object.keys(FORMS) as Form[]).filter((name) => can(FORMS[name].action));
   const start = can("move_to_review");
@@ -465,7 +469,7 @@ function Decisions(props: PanelProps & { failure?: ReactNode }) {
                   <div {...thing} role="group" aria-label="Triage decisions"
                     className={cn("flex min-w-0 flex-wrap items-center gap-2", frame && "rounded-lg border border-input p-2")}>
                     {start && (
-                      <Button variant="outline" size="sm" disabled={pending} onClick={() => act.mutate({ what: "start" })}>
+                      <Button variant="outline" size="sm" disabled={pending} onClick={() => decide("start")}>
                         Start risk review
                       </Button>
                     )}
@@ -480,7 +484,7 @@ function Decisions(props: PanelProps & { failure?: ReactNode }) {
             </Next>
           )}
           {can("rescore") && (
-            <Button variant="outline" size="sm" disabled={pending} onClick={() => rescore.mutate()}>Re-score</Button>
+            <Button variant="outline" size="sm" disabled={pending} onClick={() => { act.reset(); rescore.mutate(); }}>Re-score</Button>
           )}
           {pending && <Working>Working</Working>}
         </div>
@@ -499,7 +503,7 @@ function Decisions(props: PanelProps & { failure?: ReactNode }) {
           label={FORMS[open].label}
           confirm={FORMS[open].confirm}
           pending={pending || !!props.failure}
-          onSubmit={forms.includes(open) ? (words) => act.mutate({ what: open, words }) : undefined}
+          onSubmit={forms.includes(open) ? (words) => decide(open, words) : undefined}
           onCancel={() => { setOpen(null); setCancelled(true); }}
         >
           {open === "send_on" && <p className="w-full type-meta">Sending on {STARTS} Cannot be undone.</p>}

@@ -713,6 +713,25 @@ describe("ReviewPage", () => {
       expect(screen.getByText("The file's overview")).toBeVisible();
     });
 
+    it.each([
+      ["Confirm", "Correct"], ["Confirm 4 verified, unflagged", "Confirm"], ["Confirm", "Confirm 4 verified, unflagged"],
+    ])("clears a refused %s after %s is saved", async (first, second) => {
+      renderReview(link);
+      const button = await screen.findByRole("button", { name: first });
+      vi.mocked(fetch).mockResolvedValueOnce(Response.json({ detail: "Not confirmed" }, { status: 409 }));
+      await userEvent.click(button);
+      expect(await screen.findByRole("alert")).toHaveTextContent("Nothing changed.");
+      await userEvent.click(screen.getByRole("button", { name: second }));
+      if (second === "Correct") {
+        await userEvent.clear(screen.getByLabelText("Correct value"));
+        await userEvent.type(screen.getByLabelText("Correct value"), "1500000");
+        await userEvent.type(screen.getByLabelText("Reason for the correction"), "Corrected by broker");
+        await userEvent.click(screen.getByRole("button", { name: "Save correction" }));
+      }
+      await waitFor(() => expect(changes()).toHaveLength(1));
+      expect(screen.queryByRole("alert")).toBeNull();
+    });
+
     it.each(["refused", "lost", "accepted"])("keeps findings until this file’s confirmation succeeds (%s)", async (result) => {
       const client = renderReview(link);
       const confirm = await screen.findByRole("button", { name: "Confirm" });

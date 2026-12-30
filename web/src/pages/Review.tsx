@@ -111,6 +111,7 @@ export function ReviewPage() {
   }, [finished, id, queryClient]);
 
   function reviewed(updated: FactList) {
+    if (confirmAll.isError) confirmAll.reset();
     queryClient.setQueryData(["facts", id], updated);
     void queryClient.invalidateQueries({ queryKey: ["submission", id] });
     // A stale finding would offer the value just checked while the next one loads.
@@ -741,7 +742,7 @@ function FactRow(props: {
                         Confirm
                       </Button>
                     )}
-                    <Button size="sm" variant="outline" onClick={() => setEditing(true)}>
+                    <Button size="sm" variant="outline" onClick={() => { confirm.reset(); setEditing(true); }}>
                       <Pencil aria-hidden />
                       Correct
                     </Button>
