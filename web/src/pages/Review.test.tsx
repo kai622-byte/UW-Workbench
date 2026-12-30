@@ -309,6 +309,7 @@ function renderReview(address = "/submissions/s1/review") {
       </MemoryRouter>
     </QueryClientProvider>,
   );
+  return client;
 }
 
 const values = () => screen.getByRole("region", { name: "Extracted values" });
@@ -585,9 +586,28 @@ describe("ReviewPage", () => {
       expect(screen.getByText("The file's overview")).toBeVisible();
     });
 
+    it.each(["refused", "lost", "accepted"])("keeps findings until this file’s confirmation succeeds (%s)", async (result) => {
+      const client = renderReview(link);
+      const confirm = await screen.findByRole("button", { name: "Confirm" });
+      client.setQueryData(["findings", "s1"], { needs_attention: 4 });
+      client.setQueryData(["findings", "s2"], { needs_attention: 8 });
+      if (result === "refused") vi.mocked(fetch).mockResolvedValueOnce(Response.json({ detail: "Not confirmed" }, { status: 409 }));
+      if (result === "lost") vi.mocked(fetch).mockRejectedValueOnce(new TypeError("Failed to fetch"));
+      await userEvent.click(confirm);
+      if (result === "accepted") {
+        await waitFor(() => expect(screen.queryByRole("button", { name: "Confirm" })).toBeNull());
+        expect(client.getQueryData(["findings", "s1"])).toBeUndefined();
+      } else {
+        expect(await screen.findByRole("alert")).toBeVisible();
+        expect(client.getQueryData(["findings", "s1"])).toEqual({ needs_attention: 4 });
+      }
+      expect(client.getQueryData(["findings", "s2"])).toEqual({ needs_attention: 8 });
+    });
+
     it("once corrected says so too, and only there", async () => {
       on = { stage: "in_review", assigned_underwriter: priya };
-      renderReview(link);
+      const client = renderReview(link);
+      client.setQueryData(["findings", "s1"], { needs_attention: 2 });
       await userEvent.click(await screen.findByRole("button", { name: "Correct" }));
       const field = screen.getByLabelText("Correct value");
       await userEvent.clear(field);
@@ -595,6 +615,7 @@ describe("ReviewPage", () => {
       await userEvent.type(screen.getByLabelText("Reason for the correction"), "Typing error");
       await userEvent.click(screen.getByRole("button", { name: "Save correction" }));
       expect(await screen.findByText("Corrected by you.")).toBeVisible();
+      expect(client.getQueryData(["findings", "s1"])).toBeUndefined();
       await userEvent.click(row(/Paid/));
       expect(screen.queryByText("Corrected by you.")).toBeNull();
     });

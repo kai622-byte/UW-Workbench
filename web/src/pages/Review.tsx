@@ -102,7 +102,8 @@ export function ReviewPage() {
   function reviewed(updated: FactList) {
     queryClient.setQueryData(["facts", id], updated);
     void queryClient.invalidateQueries({ queryKey: ["submission", id] });
-    void queryClient.invalidateQueries({ queryKey: ["findings", id] });
+    // A stale finding would offer the value just checked while the next one loads.
+    queryClient.removeQueries({ queryKey: ["findings", id], exact: true, type: "inactive" });
     void queryClient.invalidateQueries({ queryKey: ["ask", id] });
     void queryClient.invalidateQueries({ queryKey: ["activity", id] });
   }

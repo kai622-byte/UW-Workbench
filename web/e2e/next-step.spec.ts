@@ -88,7 +88,28 @@ test("from the queue to the hand-off by doing what each page says", async ({ pag
   await expect(page.getByRole("button", { name: "Confirm", exact: true })).toBeInViewport({ ratio: 1 });
   await page.getByRole("button", { name: "Confirm", exact: true }).click();
   await expect(page.getByText("Confirmed by you.")).toBeVisible();
-  await page.getByRole("link", { name: "Back to the review" }).click();
+  let release!: () => void;
+  const wait = new Promise<void>((resolve) => { release = resolve; });
+  const findings = `**/submissions/${id}/findings`;
+  await page.route(findings, async (route) => {
+    await wait;
+    await route.fulfill({ status: 409, json: { detail: "Findings are unavailable" } });
+  });
+  const pending = page.waitForRequest((r) => r.url().endsWith(`/${id}/findings`));
+  const first = card(page, "Continue review");
+  try {
+    await page.getByRole("link", { name: "Back to the review" }).click();
+    await pending;
+    await expect(first).toBeVisible();
+    expect(await first.getByRole("link", { name: "Check the value and its source" }).count()).toBe(0);
+  } finally {
+    release();
+  }
+  await expect(first).toContainText("Could not load findings.");
+  await expect(first).not.toContainText("Nothing else is open.");
+  await expect(first).not.toContainText("No open findings.");
+  await page.unroute(findings);
+  await first.getByRole("button", { name: "Try again" }).click();
 
   // The recommendations come by themselves, and the row leads to them.
   await expect(card(page, "Continue review")).toContainText(/Look through the \d+ recommended endorsements?, then hand the file off\./);

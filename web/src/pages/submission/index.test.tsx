@@ -1117,6 +1117,32 @@ describe("what comes next, on the page", () => {
     }
   });
 
+  it("stops showing a cleared wait as the next step while the new list is on its way", async () => {
+    shown = { ...mine, allowed_actions: [...mine.allowed_actions, action("set_waiting_on")] } as unknown as SubmissionDetail;
+    const usual = vi.mocked(fetch).getMockImplementation()!;
+    let release!: (answer: Response) => void;
+    const fresh = new Promise<Response>((resolve) => { release = resolve; });
+    let cleared = false;
+    vi.mocked(fetch).mockImplementation(async (input, init) => {
+      const path = String(input);
+      if (path.endsWith("/waiting-on/clear")) {
+        cleared = true;
+        return Response.json({ ...shown, version: 2 });
+      }
+      if (cleared && path.endsWith("/waiting-on")) return fresh;
+      return usual(input, init);
+    });
+    const client = renderFile();
+    await screen.findByText("This file waits on the broker.");
+    await userEvent.click(screen.getByRole("button", { name: /^Findings/ }));
+    await userEvent.click(await screen.findByRole("button", { name: "Clear wait" }));
+    await waitFor(() => expect(client.isFetching({ queryKey: ["waiting", "s1"] })).toBe(1));
+    await userEvent.click(screen.getByRole("button", { name: /^Overview/ }));
+    expect(screen.queryByText("This file waits on the broker.")).toBeNull();
+    release(Response.json({ current: null, parties: [] }));
+    expect(await screen.findByRole("link", { name: "Go to Triage" })).toBeVisible();
+  });
+
   it("keeps the reason and offers another try after a later failure to read the score", async () => {
     shown = mine;
     const client = renderFile("/submissions/s1?topic=triage");

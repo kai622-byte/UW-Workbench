@@ -47,7 +47,8 @@ export function WaitingControl({ submission: s, can, onChanged }: PanelProps) {
     setOpen(false);
     setThing("");
     setDue("");
-    for (const key of ["waiting", "findings"]) void queryClient.invalidateQueries({ queryKey: [key, s.id] });
+    void queryClient.resetQueries({ queryKey: waitingQuery(s.id).queryKey, exact: true });
+    void queryClient.invalidateQueries({ queryKey: ["findings", s.id] });
     onChanged(updated);
   };
   const set = useMutation({ mutationFn: () => api.setWaitingOn(s.id, party, thing.trim(), due || null), onSuccess: done });
