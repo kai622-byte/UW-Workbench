@@ -74,6 +74,8 @@ export function WhatChanged({ file, page, at, children, className }: {
 function Row({ change, here, children, className }: { change: Change; here: boolean; children?: ReactNode; className?: string }) {
   const client = useQueryClient();
   const { followed, time, trigger } = change;
+  // The same button can submit a different outcome once the list refreshes.
+  const repeatable = change.at === "triage/score" || (change.at === "endorsements/run" && change.seen.endorsements != null);
   const heading = useRef<HTMLHeadingElement>(null);
   const [moving, setMoving] = useState(() => Date.now() - time < 700);
   useLayoutEffect(() => {
@@ -85,22 +87,20 @@ function Row({ change, here, children, className }: { change: Change; here: bool
       if (!here || !node || node.closest("[hidden]")) return;
       const part = node.closest("details");
       if (part) part.open = true;
-      if (document.activeElement === document.body) {
-        // Disabling a button while saving drops focus even when the button stays.
-        const button = trigger?.deref();
-        if (button?.isConnected && !button.closest("[hidden]")) {
-          if (button.disabled) frame = requestAnimationFrame(focus);
-          else button.focus({ preventScroll: true });
-          return;
-        }
-        node.focus({ preventScroll: true });
-        node.parentElement!.scrollIntoView({ block: "nearest" });
+      const button = trigger?.deref();
+      if (document.activeElement !== document.body && document.activeElement !== button) return;
+      const target = repeatable && button?.isConnected && !button.closest("[hidden]") ? button : node;
+      if (target instanceof HTMLButtonElement && target.disabled) {
+        frame = requestAnimationFrame(focus);
+        return;
       }
+      target.focus({ preventScroll: true });
+      node.parentElement!.scrollIntoView({ block: "nearest" });
     }
     return () => { clearTimeout(timer); cancelAnimationFrame(frame); };
-  }, [here, moving, trigger]);
+  }, [here, moving, repeatable, trigger]);
   return (
-    <div data-changed={moving ? "moving" : ""} className={`type-body w-full min-w-0 border-l-[3px] border-link py-1 pl-3 wrap-anywhere ${className ?? ""}`}>
+    <div data-changed={moving ? "moving" : ""} className={`type-body w-full min-w-0 border-l-[3px] border-link py-1 pl-3 wrap-anywhere ${className ?? "scroll-mb-px"}`}>
       <h3 className="type-subheading" ref={heading} tabIndex={-1}>What changed</h3>
       <Say file={change.file} words={change.did} />
       {Array.isArray(followed) ? <Say file={change.file} words={followed} /> : messages[followed]}

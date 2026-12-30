@@ -413,7 +413,7 @@ function EndorsementsPanel(props: PanelProps) {
       )}
       {again.isPending && <Working>Running the recommendations</Working>}
       <Unsaved error={again.error} />
-      <WhatChanged file={s.id} at="endorsements/run" />
+      <WhatChanged file={s.id} at="endorsements/run" className="scroll-mb-40" />
       {missing &&
         (expecting ? (
           <p className="text-muted-foreground">

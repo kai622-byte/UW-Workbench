@@ -117,12 +117,20 @@ describe("the row “What changed”", () => {
 
   it.each(["hidden", "still saving"])("checks the original button again after saving (%s)", async (state) => {
     render(wrap(<><div hidden={state === "hidden"}><button disabled={state === "still saving"}>Re-score</button></div>
-      <WhatChanged file="s1" at="triage/lines" /></>));
+      <WhatChanged file="s1" at="triage/score" /></>));
     const button = screen.getByText<HTMLButtonElement>("Re-score");
-    act(() => lastChange.set(change({ trigger: new WeakRef(button) })));
+    act(() => lastChange.set(change({ at: "triage/score", trigger: new WeakRef(button) })));
     await new Promise(requestAnimationFrame);
     button.disabled = false;
     await waitFor(() => expect(state === "hidden" ? screen.getByRole("heading") : button).toHaveFocus());
+  });
+
+  it.each(["outcomes", "triage/lines", "endorsements/excess", "endorsements/run"])("leaves a reused button for the heading after %s", async (at) => {
+    render(wrap(<><button>Save</button><WhatChanged file="s1" at={at} /></>));
+    const button = screen.getByRole<HTMLButtonElement>("button");
+    button.focus();
+    act(() => lastChange.set(change({ at, trigger: new WeakRef(button) })));
+    await waitFor(() => expect(screen.getByRole("heading")).toHaveFocus());
   });
 
   it("leads to the line the guide now suggests declining", () => {

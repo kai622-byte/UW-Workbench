@@ -248,7 +248,8 @@ export function SubmissionPage() {
       settle();
       choose("overview");
     },
-    submission: s, can, onChanged: changed,
+    submission: s, can,
+    onChanged: page.shown === "outcomes" ? (file) => { changed(file); settle(); } : changed,
     openedWithFigures: submission.isFetchedAfterMount && openedWithFigures === s,
   };
 
@@ -260,7 +261,12 @@ export function SubmissionPage() {
   const parts = { part: page.part, drawn: page.drawn, available, onChoose: choose };
 
   return (
-    <div data-settling={pause?.id === id || undefined} style={pause?.id === id ? { pointerEvents: "none" } : undefined}>
+    <div data-settling={pause?.id === id || undefined} style={pause?.id === id ? { pointerEvents: "none" } : undefined}
+      onKeyDownCapture={(event) => {
+        if (event.repeat && (event.key === "Enter" || event.key === " ") && event.target instanceof HTMLButtonElement)
+          event.preventDefault();
+      }}
+    >
       <header
         ref={headerRef}
         className="sticky top-0 z-10 -mx-3 -mt-4 space-y-2 border-b bg-background px-3 pt-4 pb-3 md:-mt-6 md:ml-0 md:pt-6 md:pl-0"

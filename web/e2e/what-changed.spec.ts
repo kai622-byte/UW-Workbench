@@ -1,7 +1,7 @@
 /** What a click changed: the old value crossed out, the new one beside it, said once (docs/screens.md, "What a click changed"). */
 import { expect, test, type Locator, type Page } from "@playwright/test";
 
-import { asPerson, assignTo, fileToWork, openTopic, sessionOf, signIn, topic } from "./helpers";
+import { asPerson, assignTo, fileInReview, fileToWork, openTopic, sessionOf, signIn, topic } from "./helpers";
 
 const row = (page: Page) => page.locator("[data-changed]").filter({ visible: true });
 /** The row as a person reads it: ~~old~~ **new**, without the words only a screen reader hears. */
@@ -309,3 +309,136 @@ for (const values of [false, true]) {
     }
   });
 }
+
+async function answerInView(page: Page) {
+  await expect.poll(() => row(page).evaluate((answer) => {
+    const top = document.querySelector("main header")!.getBoundingClientRect().bottom;
+    const bottom = Math.min(innerHeight, document.querySelector("#next-bar")!.getBoundingClientRect().top);
+    const box = answer.getBoundingClientRect();
+    return Math.min(box.top - top, bottom - box.bottom);
+  }), { timeout: 3_000 }).toBeGreaterThanOrEqual(0);
+}
+
+// Playwright sends the repeat flag on each subsequent down, but doesn't generate repeats itself.
+async function hold(page: Page, key: "Enter" | "Space") {
+  const end = Date.now() + 1_500;
+  await page.keyboard.down(key);
+  while (Date.now() < end) {
+    await page.waitForTimeout(100);
+    await page.keyboard.down(key);
+  }
+  await page.keyboard.up(key);
+}
+
+for (const width of [390, 1440]) {
+  for (const gesture of ["Enter twice", "hold Enter", "hold Space", "second click"]) {
+    test(`recording a quote at ${width}px with ${gesture} records one outcome`, async ({ page }) => {
+      await page.setViewportSize({ width, height: 844 });
+      await signIn(page, "Constance Achterberg");
+      const id = await fileInReview(page, "property");
+      await page.goto(`/submissions/${id}?topic=endorsements`);
+      await page.getByRole("button", { name: "Hand off ready for rating" }).click();
+      await expect(page.getByRole("heading", { name: "Ready for rating" })).toBeVisible();
+      await page.goto(`/submissions/${id}?topic=outcomes`);
+      await page.getByRole("textbox", { name: "Premium as reported" }).fill("12000.50");
+      const quote = page.getByRole("button", { name: "Record quoted" });
+      const bind = page.getByRole("button", { name: "Record bound" });
+      await quote.evaluate((b) => b.scrollIntoView({ block: "center" }));
+      await quote.click({ trial: true });
+      await quote.focus();
+      const sent: string[] = [];
+      page.on("request", (request) => {
+        if (request.method() === "POST" && request.url().endsWith("/outcomes")) sent.push(request.postDataJSON().kind);
+      });
+      if (gesture === "second click") {
+        const box = (await quote.boundingBox())!;
+        const tap = () => page.mouse.click(box.x + box.width / 2, box.y + box.height / 2);
+        await tap();
+        await expect(row(page)).toContainText("$12,000.50");
+        await expect(row(page).getByRole("heading")).toBeFocused();
+        await tap();
+        await expect(page.locator("[data-settling]")).toHaveCount(1, { timeout: 1_000 });
+        await press(page, bind);
+        await expect(page.locator("[data-settling]")).toHaveCount(0);
+      } else if (gesture === "Enter twice") {
+        await page.keyboard.press("Enter");
+        await page.waitForTimeout(1_200);
+        await page.keyboard.press("Enter");
+      } else await hold(page, gesture === "hold Space" ? "Space" : "Enter");
+      await expect(row(page)).toHaveAttribute("data-changed", "");
+      expect(sent).toEqual(["quoted"]);
+      if (gesture !== "second click") await expect(row(page).getByRole("heading")).toBeFocused();
+      await answerInView(page);
+      await expect(bind).toBeEnabled();
+      await expect(page.locator("[data-outcome]")).toHaveCount(1);
+    });
+  }
+
+  test(`Re-score keeps its answer in view from three positions at ${width}px`, async ({ page }) => {
+    await page.setViewportSize({ width, height: 844 });
+    await signIn(page, "Constance Achterberg");
+    const { id } = await fileToWork(page, "Northmere Timber", "property", "excess");
+    await page.goto(`/submissions/${id}?topic=triage`);
+    const score = page.getByRole("button", { name: "Re-score" });
+    // The desktop fixture normally starts at 439px. Leave room above the topic to scroll it to 800px.
+    if (width === 1440) await page.addStyleTag({ content: "#topic-triage { padding-top: 500px }" });
+    await score.click({ trial: true });
+    for (const y of [420, 700, 800]) {
+      await score.evaluate((button, top) => window.scrollBy(0, button.getBoundingClientRect().top - top), y);
+      await expect.poll(async () => Math.round((await score.boundingBox())!.y)).toBe(y);
+      await score.focus();
+      const before = (await score.boundingBox())!;
+      const [previous] = await row(page).elementHandles();
+      const response = page.waitForResponse((r) => r.url().endsWith("/triage/rescore"));
+      await page.keyboard.press("Enter");
+      expect((await response).ok()).toBeTruthy();
+      await previous?.waitForElementState("hidden");
+      await expect(row(page)).toContainText("Tier, score and open items are unchanged.");
+      await expect(row(page)).toHaveAttribute("data-changed", "");
+      await expect(score).toBeFocused();
+      await answerInView(page);
+      await expect(score).toBeInViewport({ ratio: 1 });
+      if (y === 420) await expect.poll(() => score.boundingBox()).toEqual(before);
+    }
+  });
+}
+
+for (const action of ["Re-score", "Run the recommendations again"]) {
+  test(`holding a key on ${action} sends once per press`, async ({ page }) => {
+    const score = action === "Re-score";
+    await signIn(page, "Constance Achterberg");
+    const id = score ? (await fileToWork(page, "Northmere Timber", "property")).id : await fileInReview(page, "property");
+    await page.goto(`/submissions/${id}?topic=${score ? "triage" : "endorsements"}`);
+    const button = page.getByRole("button", { name: action });
+    await button.click({ trial: true });
+    await button.focus();
+    let sent = 0;
+    page.on("request", (request) => {
+      if (request.method() === "POST" && request.url().endsWith(score ? "/triage/rescore" : "/endorsements/run-again")) sent++;
+    });
+    await hold(page, "Enter");
+    await expect(row(page)).toContainText(score ? "The file was scored again." : "Ran again under endorsement rules");
+    await expect(button).toBeFocused();
+    expect(sent).toBe(1);
+    await hold(page, "Space");
+    await expect.poll(() => sent).toBe(2);
+    await expect(button).toBeFocused();
+  });
+}
+
+test("running the recommendations again brings the answer into view on the phone", async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  await signIn(page, "Constance Achterberg");
+  const id = await fileInReview(page, "property");
+  await page.goto(`/submissions/${id}?topic=endorsements`);
+  const run = page.getByRole("button", { name: "Run the recommendations again" });
+  await run.click({ trial: true });
+  await run.evaluate((b) => window.scrollBy(0, b.getBoundingClientRect().top - 780));
+  await expect.poll(async () => Math.round((await run.boundingBox())!.y)).toBe(780);
+  await run.focus();
+  await page.keyboard.press("Enter");
+  await expect(row(page)).toContainText("Ran again under endorsement rules");
+  await expect(run).toBeFocused();
+  await answerInView(page);
+  await expect(run).toBeInViewport({ ratio: 1 });
+});
