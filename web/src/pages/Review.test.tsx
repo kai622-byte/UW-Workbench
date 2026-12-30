@@ -580,6 +580,18 @@ describe("ReviewPage", () => {
       }
     });
 
+    it("does not replay the movement when a correction is cancelled", async () => {
+      on = { stage: "in_review", assigned_underwriter: priya };
+      actions = [...ACTIONS, allowed("adjust_endorsements")];
+      renderReview(link);
+      const group = await screen.findByRole("group", { name: "Confirm or correct" });
+      expect(group).toHaveAttribute("data-moving", "true");
+      await userEvent.click(screen.getByRole("button", { name: "Correct" }));
+      await userEvent.click(screen.getByRole("button", { name: "Cancel" }));
+      expect(nexts()).toEqual(["Confirm, Correct"]);
+      expect(screen.getByRole("group", { name: "Confirm or correct" })).not.toHaveAttribute("data-moving");
+    });
+
     it("stands open with its source, and can be closed", async () => {
       renderReview(link);
       const revenue = await screen.findByRole("button", { name: /Annual revenue/, expanded: true });

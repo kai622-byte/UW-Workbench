@@ -160,6 +160,7 @@ describe("the hand-off", () => {
     await userEvent.click(button);
     expect(button).toBeDisabled();
     expect(nexts()).toEqual([]);
+    expect(button.previousElementSibling).toHaveClass("invisible");
   });
 
   it("leads on once handed off, with the note as typed", async () => {

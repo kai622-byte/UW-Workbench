@@ -19,7 +19,7 @@ export function useAssignment(id: string, onChanged: (updated?: SubmissionDetail
   return {
     error: claim.error ?? assign.error,
     claim: (sentence?: string) => (
-      <Next on={!!sentence && !claim.isPending} still={claim.isError}
+      <Next on={!!sentence && !claim.isPending} reserve={!!sentence} still={claim.isError}
         bar={sentence ? { sentence, go: "Go to “Assign to me”" } : undefined}>
         {({ tag, thing }) => (
           <span className="inline-flex items-center gap-2">

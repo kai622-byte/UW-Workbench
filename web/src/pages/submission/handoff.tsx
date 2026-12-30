@@ -312,7 +312,7 @@ function HandOff(props: PanelProps & { unavailable: boolean; next: boolean; hand
         <Input value={note} onChange={(event) => setNote(event.target.value)} maxLength={4000} />
       </label>
       {!props.unavailable && (
-        <Next on={props.next && !handOff.isPending} still={handOff.isError}
+        <Next on={props.next && !handOff.isPending} reserve={props.next} still={handOff.isError}
           bar={{ sentence: lookThrough(recommendedCount(props.handoff), true, true), go: "Go to the hand-off" }}>
           {({ tag, thing }) => (
             <div className="flex items-center gap-2">

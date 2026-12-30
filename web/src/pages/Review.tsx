@@ -611,6 +611,7 @@ function FactRow(props: {
 }) {
   const { fact, open, canReview, document } = props;
   const [editing, setEditing] = useState(false);
+  const [cancelled, setCancelled] = useState(false);
   const confirm = useMutation({
     mutationFn: () => api.confirmFact(fact.id),
     onSuccess: (updated) => props.onReviewed(updated, "Confirmed by you."),
@@ -700,7 +701,7 @@ function FactRow(props: {
             )}
           </dl>
           {canReview && !editing && (
-            <Next on={frame && !confirm.isPending} reserve={frame} still={confirm.isError}
+            <Next on={frame && !confirm.isPending} reserve={frame} still={confirm.isError || cancelled}
               bar={{ sentence: "Confirm the value or correct it.", go: "Go to " + fact.label }}>
               {({ tag, thing }) => (
                 <div className="flex items-center gap-2">
@@ -731,7 +732,7 @@ function FactRow(props: {
           {editing && (
             <OverrideForm
               fact={fact}
-              onCancel={() => setEditing(false)}
+              onCancel={() => { setEditing(false); setCancelled(true); }}
               onDone={(facts) => {
                 setEditing(false);
                 props.onReviewed(facts, "Corrected by you.");
