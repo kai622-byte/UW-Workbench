@@ -83,10 +83,13 @@ describe("the hand-off", () => {
 
   it("keeps the page and the note when a later read of the endorsements fails, and offers another try when the first does", async () => {
     vi.mocked(api.handoff).mockRejectedValueOnce(new TypeError("Failed to fetch"));
+    const button = () => screen.queryByRole("button", { name: "Hand off ready for rating" });
     show();
     expect(await screen.findByRole("alert")).toHaveTextContent("Could not load the endorsements. The workbench did not answer. Try again");
+    expect(button()).toBeNull();
     await userEvent.click(screen.getByRole("button", { name: "Try again" }));
     await userEvent.type(await screen.findByLabelText("Note for the log (optional)"), "Ready");
+    expect(button()).toBeVisible();
     vi.mocked(api.handoff).mockRejectedValue(new TypeError("Failed to fetch"));
     await act(async () => {
       await client.refetchQueries({ queryKey: ["handoff", "s1"] });
@@ -94,6 +97,7 @@ describe("the hand-off", () => {
       await new Promise((done) => setTimeout(done));
     });
     expect(client.getQueryState(["handoff", "s1"])!.status).toBe("error");
+    expect(button()).toBeNull();
     expect(screen.getByLabelText("Note for the log (optional)")).toHaveValue("Ready");
   });
 });

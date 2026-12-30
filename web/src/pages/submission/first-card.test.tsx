@@ -308,6 +308,26 @@ describe("Continue review", () => {
     }
   });
 
+  it("after a start asks for the summary and playbook reading until each arrives", async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true, now: new Date(AT) });
+    try {
+      const flags = (read_at: string | null) => ({ lines: [], missing: [], flags: { playbook_version: 1, read_at } }) as unknown as Triage;
+      vi.mocked(api.triage).mockResolvedValueOnce(flags(null)).mockResolvedValue(flags(AT));
+      const pending = { model_configured: true, summary: null } as const;
+      vi.mocked(api.summary).mockResolvedValueOnce(pending as never).mockResolvedValueOnce(pending as never)
+        .mockResolvedValue({ ...pending, summary: { text: "A summary" } } as never);
+      await show(file("in_review"), { decided: { at: Date.now(), started: true, already: false } });
+      await vi.advanceTimersByTimeAsync(3_200);
+      expect(api.triage).toHaveBeenCalledTimes(2);
+      expect(api.summary).toHaveBeenCalledTimes(3);
+      await vi.advanceTimersByTimeAsync(12_000);
+      expect(api.triage).toHaveBeenCalledTimes(2);
+      expect(api.summary).toHaveBeenCalledTimes(3);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
   it("asks for recommendations that are still to come, also for who comes back a moment after the start", async () => {
     vi.useFakeTimers({ shouldAdvanceTime: true });
     try {
