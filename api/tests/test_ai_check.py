@@ -1356,3 +1356,98 @@ def test_deleting_an_email_during_a_check(
     assert db.get(AiCheck, key, populate_existing=True) is None
     if when != "first":
         assert not spotting.last_reading(db, file) and not summaries.current(db, file)
+
+
+@pytest.mark.parametrize("earlier", [False, True])
+def test_the_read_that_gives_an_agent_up_closes_its_check(
+    db: Session, ai: Model, page: Page, file: Submission, later: Later, earlier: bool
+) -> None:
+    assert page.press().status_code == 202
+    (run,) = _runs(db, file)
+    row = db.get_one(AiCheck, later.check_id)
+    assert run.status == AgentRunStatus.WORKING
+    run.requested_at = row.updated_at = datetime.now(UTC) - work.REAP_AFTER + timedelta(seconds=30)
+    db.flush()
+    assert page.view()["running"] and page.states()["casualty"] == "working"
+    assert page.press(["playbook"], again=True).status_code == 409
+    run.requested_at -= timedelta(minutes=1)
+    db.flush()
+    if earlier:
+        assert work.reap(db, file.organisation_id) == 1
+        db.flush()
+    assert not page.view()["running"]
+    assert run.status == AgentRunStatus.FAILED and run.failure == work.LEFT_WORKING
+    assert row.finished_at and row.parts["playbook"]["reason"] == check.LEFT
+    assert page.press().status_code == 202
+
+
+def test_a_check_without_an_agent_is_closed_after_ten_minutes(
+    db: Session, ai: Model, page: Page, later: Later
+) -> None:
+    assert page.press(["summary"], again=True).status_code == 202
+    row = db.get_one(AiCheck, later.check_id)
+    row.updated_at = datetime.now(UTC) - timedelta(minutes=10, seconds=1)
+    db.flush()
+    assert not page.view()["running"] and row.parts["summary"]["reason"] == check.LEFT
+
+
+@pytest.mark.parametrize("topic", ["ai-check", "agent"])
+def test_the_first_read_after_upgrade_ends_a_run_left_working(
+    db: Session, ai: Model, page: Page, file: Submission, later: Later, topic: str
+) -> None:
+    assert page.press(["casualty"], again=True).status_code == 202
+    (run,) = _runs(db, file)
+    row = db.get_one(AiCheck, later.check_id)
+    # 0036 links the original run to a closed record without flag counts.
+    row.flags_before = None
+    row.finished_at = datetime.now(UTC)
+    db.flush()
+    assert run.status == AgentRunStatus.WORKING
+    response = page.client.get(f"/api/submissions/{file.id}/{topic}", headers=page.headers)
+    assert response.status_code == 200
+    assert run.status == AgentRunStatus.FAILED and run.failure == work.LEFT_WORKING
+    assert not page.view()["running"] and page.states()["casualty"] == "failed"
+    assert page.press().status_code == 202
+
+
+def test_a_summary_loses_its_place_before_the_overview_is_opened(
+    db: Session, file: Submission, person: Person, page: Page, ai: Model
+) -> None:
+    from app.models import SpottedFlag
+
+    ai.cites = "score 35"
+    assert page.press().status_code == 202
+    assert page.states()["summary"] == "done"
+    flag = db.scalars(select(SpottedFlag).where(SpottedFlag.submission_id == file.id)).one()
+    spotting.decide(db, person(RoleKey.UNDERWRITER), flag, False, "A different loss")
+    saved = summaries.current(db, file)
+    assert saved and not saved.stale_since and summaries.changed_sources(db, file, saved)
+    assert page.missing() == ["summary"]
+    summaries.mark_if_changed(db, file)
+    assert page.missing() == ["summary"]
+
+
+def test_no_passages_need_no_documents(
+    db: Session, file: Submission, ai: Model, page: Page, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    _empty(db, file)
+    monkeypatch.setattr(playbook, "for_submission", lambda *args: [])
+    assert page.states()["playbook"] == "unavailable"
+    assert page.view()["unchecked"] is None
+    assert page.press().status_code == 202
+    assert page.label() == "recalculated" and page.view()["gap"] is None
+
+
+def test_a_file_still_in_triage_keeps_up_with_the_next_document(
+    db: Session, file: Submission, page: Page, ai: Model, person: Person
+) -> None:
+    assert page.press().status_code == 202
+    file.stage = Stage.TRIAGED
+    row = coverage.checks_of(db, file)[0]
+    row.flags_before = row.seen_version = None
+    db.flush()
+    assert page.label() == "recalculated"
+    _new_document(db, file, person)
+    file.version += 1
+    db.flush()
+    assert page.label() == "preliminary" and page.view()["gap"] == "documents"

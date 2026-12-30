@@ -93,7 +93,10 @@ def settle(
     row = checks[0]
     if not leaving and (
         row.finished_at is None
-        or (submission.stage != Stage.IN_REVIEW and row.seen_version is not None)
+        or (
+            submission.stage not in (Stage.TRIAGED, Stage.IN_REVIEW)
+            and row.seen_version is not None
+        )
     ):
         return
     now = inputs(db, submission)

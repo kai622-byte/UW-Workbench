@@ -172,8 +172,11 @@ def last_reading(
 
 
 def unchecked(db: Session, submission: Submission) -> str | None:
-    if playbook.current(db, submission.organisation_id) is None:
+    version = playbook.current(db, submission.organisation_id)
+    if version is None:
         return "no_playbook"
+    if not _scope(db, submission, version):
+        return None
     return None if any(d.pages for d in documents(db, submission)) else "no_documents"
 
 

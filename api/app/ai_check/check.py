@@ -172,9 +172,8 @@ def view(db: Session, file: Submission) -> AiCheckOut:
             runs,
         )
     )
-    written = summary.current(db, file)
     parts.append(
-        _part(db, file, checks, "summary", bool(written and not written.stale_since), model, runs)
+        _part(db, file, checks, "summary", _summary_current(db, file) is True, model, runs)
     )
     gap = last.gap if last else "not_run"
     before = last.flags_before if last and last.flags_before else {}
@@ -309,25 +308,46 @@ def _end(db: Session, row: AiCheck, file: Submission, reason: str) -> None:
 
 def reap(db: Session, file: Submission) -> list[AiCheck]:
     checks = coverage.checks_of(db, file)
+    # Imported runs have a closed history row without a snapshot of the flag counts.
+    imported = tuple(
+        uuid.UUID(p["run_id"])
+        for c in checks
+        if c.flags_before is None
+        for p in c.parts.values()
+        if "run_id" in p
+    )
+    if imported or (checks and not checks[0].finished_at):
+        work.reap(db, file.organisation_id, interrupted=imported)
     if checks and not checks[0].finished_at:
         row = checks[0]
-        work.reap(db, file.organisation_id)
         runs = coverage.runs_of(db, [row]).values()
         if not any(r.status == AgentRunStatus.WORKING for r in runs):
-            since = max([row.updated_at, *(r.finished_at for r in runs if r.finished_at)])
-            if datetime.now(UTC) - since > LEFT_AFTER:
-                db.refresh(row, with_for_update=True)
-                if not row.finished_at and datetime.now(UTC) - row.updated_at > LEFT_AFTER:
-                    _end(db, row, file, LEFT)
+            # Giving up a run does not buy the abandoned check another ten minutes.
+            ended = [
+                r.finished_at for r in runs if r.finished_at and r.failure != work.LEFT_WORKING
+            ]
+            cutoff = datetime.now(UTC) - LEFT_AFTER
+            if (
+                max([row.updated_at, *ended]) < cutoff
+                and (pair := _locked(db, row.id))
+                and pair[1].updated_at < cutoff
+            ):
+                _end(db, pair[1], pair[0], LEFT)
     return checks
+
+
+def _summary_current(db: Session, file: Submission) -> bool | None:
+    saved = summary.current(db, file)
+    if saved is None:
+        return None
+    return not (saved.stale_since or summary.changed_sources(db, file, saved))
 
 
 def _follows(db: Session, file: Submission, row: AiCheck, name: str) -> bool:
     if name not in row.inputs["follow"]:
         return False
     if name == "summary":
-        saved = summary.current(db, file)
-        return bool(saved and (saved.stale_since or summary.changed_sources(db, file, saved)))
+        return _summary_current(db, file) is False
     results = {run.web_result_id for run in coverage.runs_of(db, [row]).values()}
     return any(f.result_id in results for f in spotting.findings(db, file))
 

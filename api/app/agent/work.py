@@ -309,16 +309,28 @@ def working(db: Session, submission_id: uuid.UUID, agent: AgentKind) -> AgentRun
     return found
 
 
-def reap(db: Session, organisation_id: uuid.UUID | None = None) -> int:
+def reap(
+    db: Session,
+    organisation_id: uuid.UUID | None = None,
+    *,
+    interrupted: tuple[uuid.UUID, ...] = (),
+) -> int:
     """Mark failed every `working` run started more than fifteen minutes ago: no run may
     work longer, so it was left by a workbench that stopped. Not resumed."""
     cutoff = datetime.now(UTC) - REAP_AFTER
-    query = select(AgentRun).where(
-        AgentRun.status == AgentRunStatus.WORKING, AgentRun.requested_at < cutoff
-    )
+    abandoned = AgentRun.requested_at < cutoff
+    if interrupted:
+        abandoned = abandoned | AgentRun.id.in_(interrupted)
+    query = select(AgentRun).where(AgentRun.status == AgentRunStatus.WORKING, abandoned)
     if organisation_id is not None:
         query = query.where(AgentRun.organisation_id == organisation_id)
-    left = list(db.scalars(query.with_for_update(skip_locked=True)))
+    left = list(
+        db.scalars(
+            query.with_for_update(skip_locked=not interrupted).execution_options(
+                populate_existing=True
+            )
+        )
+    )
     for run in left:
         review.release(run.id)
         run.status = AgentRunStatus.FAILED
