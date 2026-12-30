@@ -14,6 +14,11 @@ const card = (page: Page, name: string) => page.locator("div").filter({ has: pag
 const score = (page: Page) => page.getByRole("region", { name: "Overview" }).locator("div").filter({ has: page.getByRole("heading", { name: "Score", exact: true }) }).last().locator("..");
 const PAID = /\(paid\)$/;
 
+// A last refresh can still be reading the real response when the assertions finish.
+test.afterEach(async ({ page }) => {
+  await page.unrouteAll({ behavior: "wait" });
+});
+
 /** Answers for one file as if AI were on: the check held in `check`, and the score with it. */
 async function simulate(page: Page, id: string, check: AiCheck) {
   const held = { check, value: "50.00", started: [] as unknown[] };

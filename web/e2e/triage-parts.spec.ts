@@ -170,6 +170,6 @@ test("the readings fit the box at phone, tablet and desktop widths, including bo
         }
       }
     }
-    await page.unroute(route);
+    await page.unrouteAll({ behavior: "wait" });
   }
 });
