@@ -536,6 +536,18 @@
   animation: var(--motion) 1s ease-out;
 }
 
+@keyframes cross-out {
+  from { text-decoration-color: transparent; }
+  50%, to { text-decoration-color: currentColor; }
+}
+@keyframes appear {
+  from, 50% { opacity: 0; }
+  to { opacity: 1; }
+}
+[data-changed="moving"] del { animation: cross-out 700ms ease-out; }
+[data-changed="moving"] ins { animation: appear 700ms ease-out; }
+main:has([data-changed]) [data-moving] { animation-delay: 1.5s, 9s; }
+
 body[data-settling],
 main:has([data-settling]) #next-bar {
   pointer-events: none;

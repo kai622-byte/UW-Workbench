@@ -7,13 +7,15 @@ import { useQueryClient } from "@tanstack/react-query";
 import { useEffect, useEffectEvent, useRef, useState } from "react";
 import { useLocation } from "react-router";
 
-import { api, openFile } from "@/lib/api";
+import { api, openFile, type SubmissionDetail } from "@/lib/api";
+import { useAuth } from "@/lib/auth";
+import { lastChange } from "@/lib/what-changed";
 
 /**
  * While this page is mounted, `id` is the open file. `query` is the page's submission
  * query: its version is taken each time it is fetched.
  */
-export function useOpenFile(id: string, query: { data?: { version: number }; dataUpdatedAt: number }) {
+export function useOpenFile(id: string, query: { data?: SubmissionDetail; dataUpdatedAt: number }) {
   useEffect(() => openFile.open(id), [id]);
   // Each screen that shows the file records the opening once (the submission file, the
   // review page, which Intake and Email open directly): not on each refetch, and the ref
@@ -26,11 +28,13 @@ export function useOpenFile(id: string, query: { data?: { version: number }; dat
       // Only the operations record misses it; the file itself is unaffected.
     });
   }, [id]);
-  const version = query.data?.version;
+  const file = query.data;
   const fetchedAt = query.dataUpdatedAt;
   useEffect(() => {
-    if (version !== undefined) openFile.saw(id, version);
-  }, [id, version, fetchedAt]);
+    if (!file) return;
+    openFile.saw(id, file.version);
+    lastChange.check(file);
+  }, [id, file, fetchedAt]);
 }
 
 /**
@@ -60,4 +64,11 @@ export function useFileChanged(): boolean {
     };
   }, [queryClient]);
   return refusedOn !== null && refusedOn === pathname;
+}
+
+export function useForgetChange() {
+  const { user } = useAuth();
+  const { pathname } = useLocation();
+  const file = pathname.match(/^\/submissions\/([^/]+)/)?.[1];
+  useEffect(() => () => lastChange.set(null), [file, user?.id]);
 }
