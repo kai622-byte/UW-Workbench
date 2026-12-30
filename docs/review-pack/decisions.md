@@ -14,7 +14,7 @@ Where every decision about the workbench is written down, with its date, so a re
 
 Found while this log was built, on 23 November 2026. The log does not choose between them; they are for the owner.
 
-1. **Whether the tick calls a model.** `AGENTS.md` says, in "Follow-ups and the standing picture", that the tick calls no model, and point 34 of plan section 14 says no model is called. Both are written about the follow-ups and the standing picture, which are worded by code. But the tick as built also runs two jobs that go to a model when one is configured: reading changed documents again for the playbook, and writing a stale summary again (`api/app/tick/__init__.py`, `JOBS`). Read alone, the sentence in `AGENTS.md` says more than is true of the whole tick.
+1. **Whether the tick calls a model.** Settled on 30 December 2026: it does not. The two jobs that did, reading changed documents again for the playbook and writing a stale summary again, are gone (`api/app/tick/__init__.py`, `JOBS`). Both are done only in the AI check, after a person's click.
 2. **What is recorded behind a model's answer.** Design decision 10 says the activity log records the model and prompt version behind every model output. For three tasks the code does not: `docs/review-pack/threat-model.md`, row M5. This is a source against the code, not against another source, and is listed here so it is not missed.
 
 ## The plan: design decisions (section 6)

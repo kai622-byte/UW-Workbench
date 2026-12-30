@@ -222,7 +222,7 @@ Unchanged in structure (the owner expects to revisit it after discussion at the 
 
 ## 7. What unattended work does
 
-The tick runs once a day and after `clock:set`. Its jobs, each safe to run again: open the clearance window for submissions held as too early; lapse clearances past `cleared_until`; make a broker of record letter effective when its rescission days have passed; list quotes with no outcome (DP9); write follow-up drafts for asks past `follow_up_days`; refresh rule results, scores and summaries marked stale by a changed fact; write each person's brief; weekly, the appetite replay over the open book and the calibration memo. It never declines, moves a stage, confirms a fact, sends anything or changes a point or a weight.
+The tick runs once a day and after `clock:set`. Its jobs, each safe to run again: open the clearance window for submissions held as too early; lapse clearances past `cleared_until`; make a broker of record letter effective when its rescission days have passed; list quotes with no outcome (DP9); write follow-up drafts for asks past `follow_up_days`; refresh rule results and scores marked stale by a changed fact, and scores whose documents were read under a newer playbook; no job calls a model; write each person's brief; weekly, the appetite replay over the open book and the calibration memo. It never declines, moves a stage, confirms a fact, sends anything or changes a point or a weight.
 
 ## 8. Synthetic inputs
 
@@ -459,7 +459,7 @@ Each route has its rows in `api/tests/access/`.
 | | Decision | What it means |
 |---|---|---|
 | A1 | Two agents, chosen by code | `casualty` for general liability, commercial auto, workers compensation and excess; `property` for commercial property. Code picks from the submission's lines; with both kinds, both run, each on its own lines. They share the tools and differ in their instructions and skill files. No model chooses, and neither calls the other |
-| A2 | A person starts a run | Action `run_agent`, permission `agent:run`. One run at a time for a submission and an agent. It is refused, in words, when no version of the skill files is approved, when no model is configured, when a run is already working, or when the submission has no line of that agent's kind. It is not a deciding action (section 11): it decides nothing, like asking an outside source |
+| A2 | A person starts the AI check (section 24), which starts a run of each agent the lines call for | Action `run_agent`, permission `agent:run`, in review only. One run at a time for a submission and an agent. It is refused, in words, when no version of the skill files is approved, when no model is configured, when a run is already working, or when the submission has no line of that agent's kind. It is not a deciding action (section 11): it decides nothing, like asking an outside source |
 | A3 | Six steps, three of them working | 1 where the submission stands; 2 investigate and reconcile; 3 fill gaps from outside data; 4 flags against the playbook; 5 recommend the next step; 6 schedule modification criteria. Steps 3, 5 and 6 are listed on every run as "Not available yet": they do nothing and show no result (plan points 28, 31, 32). Which step a run is at is worked out by code from the tools it has called, never reported by the model |
 | A4 | The tools are the reach | The tool list below is the whole of what an agent can do, and a lane may not add to it. A test lists the registered tools and fails on one that is not in this section. Every tool runs inside the organisation and with the permissions of the person who started the run, checked at each call |
 | A5 | Premiums | A reading tool may return the premium of a policy under an excess submission as held, and the agent may quote a premium printed on a page it has read. No tool returns anything of `outcome` or `outcome_line_premium`. A finding with a premium on one of its sides is shown with the words "as the submission reports it", and no rule, score or summary reads it (the owner, 22 November 2026) |
@@ -468,11 +468,11 @@ Each route has its rows in `api/tests/access/`.
 | A8 | Markdown only | A skill is a folder with one `SKILL.md` and Markdown reference files. Anything else is refused at load: a script, a spreadsheet, a file outside its folder, a file over 100,000 characters. The draft lists for its readers every line that holds a figure with a unit (a currency amount, a percentage, points), worded by code, so a threshold that has slipped in is seen; nothing is refused for it, since a method may mention a figure. A `README.md` beside the two agents' folders is for people and is not loaded |
 | A9 | The skill files are served by a tool | A run is tied, when it starts, to the approved version of the skill files. `list_skills` gives the names and one-line descriptions of that agent's skills in that version, and `read_skill` gives one file of one of them, in pages. The agent opens a skill when a task calls for it. Nothing is uploaded to the platform as a skill, so approval is enforced by the workbench alone and there is nothing to release. The same two tools serve the swap for Foundry unchanged (A18). A version approved while a run works applies from the next run |
 | A10 | The agent as defined at the platform | The platform still holds an agent for each of the two: its instructions, the tool definitions, the model (`claude-opus-5-5`, effort high) and whether the web tools are on, all of which come from code and from `agent_settings`. Before a run the workbench makes sure the platform's agent matches the current definition, and creates or updates it if not (`agent_definition`). A failure there fails the run with words for a person. It holds nothing of the skill files. A session also needs an environment at the platform: one, of the platform's default kind with open networking, since the trial showed that limited networking with no sites listed refuses every search, and an open search cannot list its sites in advance. With every shell and file tool off, nothing in that environment can use the network; the web tools run on Anthropic's servers |
-| A11 | A run is background work, under a cap | The endpoint commits the run and schedules the work (`app/background.py`). The work opens a session under the cap, sends the submission's reference and lines and nothing else, follows the session's events, runs each tool call and returns its result, and stores every event. No database session is held while the service is awaited. The platform prices a session at list prices and stops it at the cap, which is `agent_settings.run_cap`, first $3.00 (the owner, 23 November 2026); the run stores the cap it ran under and the cost the platform reported. The cost is the model's, not a premium. A run ends as `finished`, `failed` (with words for a person) or `stopped_at_cap`; what was written before a failure or the cap stays. The platform does not end a session itself: at the end of its work, and at the cap, the session goes idle and says why, and the work reads that as the end (the trial). The cost can pass the cap by one model request. The work follows a session by reading its events every few seconds, and time the session spends waiting for a tool's answer is not charged. A run left working by a restart is marked failed and is not resumed. Nothing retries by itself |
+| A11 | A run is background work, under a cap | The endpoint commits the run and schedules the work together with the AI check it belongs to (`app/background.py`). The work opens a session under the cap, sends the submission's reference and lines and nothing else, follows the session's events, runs each tool call and returns its result, and stores every event. No database session is held while the service is awaited. The platform prices a session at list prices and stops it at the cap, which is `agent_settings.run_cap`, first $3.00 (the owner, 23 November 2026); the run stores the cap it ran under and the cost the platform reported. The cost is the model's, not a premium. A run ends as `finished`, `failed` (with words for a person) or `stopped_at_cap`; what was written before a failure or the cap stays. The platform does not end a session itself: at the end of its work, and at the cap, the session goes idle and says why, and the work reads that as the end (the trial). The cost can pass the cap by one model request. The work follows a session by reading its events every few seconds, and time the session spends waiting for a tool's answer is not charged. A run left working by a restart is marked failed and is not resumed. Nothing retries by itself |
 | A12 | A finding, checked by code | `record_finding` takes a kind, the sides set against each other, each with its source, and one sentence. Code resolves every source, and only against what this run was given through a tool, so an agent cannot cite a page it did not read. A quote is checked against its page as any reading is; a value on a side that is a fact is read by code from the fact, not taken from the model; a value on a side that is a quote must be in the quote. A side that fails is "source not found", and so is the finding: it is kept, shown apart, and counts for nothing. The screen words the sides by code and shows the model's sentence inside `WrittenByAI` |
 | A13 | Never a fact | Nothing an agent writes changes a value, a fact's status, a rule result, the tier or the stage. The one route from an agent's work to the score is the playbook reading of A15 |
 | A14 | The web | The run's searching is one `outside_data_result` under a new source, `web`, and each thing the agent records from a page is an `outside_finding` of kind `web` with the page's address, its title, the words, the name it is about and whether that is the insured. Code checks the words against what the run's record says the page reading returned; words on no returned page are "source not found". The trial showed how: a page's text is in the event that answers the page reading, as plain text, and its address is in the request that event answers, so code joins the two; a search result carries each page's address, title and an extract. A title is checked against the search results, and a page read without a search has no title on record. The agent is told to record "nothing found for this insured" and not a near match: `record_web_finding` also takes "nothing found" and "not reached" for a question it searched on, with no page and no words. Code checks that the run's record shows the search, or the page reading that failed, and the entry is shown as such, never as a finding about the insured. A web finding is used for two things (the owner, 22 November 2026): the playbook reading reads it as it reads any outside finding, and the agent may set it against the submission in a finding of kind `outside_discrepancy`. It is never written into facts |
-| A15 | The playbook reading | `start_playbook_reading` runs the reading that exists (`playbook.spot`) under the current approved playbook version, as a person's request does, and returns the flags it spotted. The flags, their points, their confirmation and the re-score are unchanged (design decision 19; section 4, D4). The reading reads documents and outside findings, the web's among them; it does not read the agent's own findings, since a flag must rest on words on a page or in a source and not on a model's sentence |
+| A15 | The playbook reading | The documents are read for the playbook after the last agent of the AI check has ended, so that what an agent found on the web is read too. `start_playbook_reading` starts nothing: it returns the flags that are held. The reading reads documents and outside findings, the web's among them; it does not read the agent's own findings, since a flag must rest on words on a page or in a source and not on a model's sentence |
 | A16 | A new run retires the last | When a later run of the same agent finishes, the earlier run's findings stop being current and are kept. When a fact a current finding cites changes, the finding is marked out of date |
 | A17 | A person hides, and gives feedback | A person can hide a finding with a reason and show it again, as for an outside finding. Feedback takes an agent's finding as a subject |
 | A18 | The loop is behind one interface | `app/agent/` holds the tools, the checks and the interface "run this agent on this submission with these tools". Its first implementation calls Managed Agents through `app/llm.py`, the only module that imports a model SDK. A stand-in replays a recorded run's events for tests (`evals/recordings/agent/`); no test calls a live agent. The second implementation, a tool loop on the ordinary model call, is built when IT asks (plan point 29) |
@@ -492,7 +492,7 @@ Used as they are: `config:edit` and `config:approve` for a version of the skill 
 
 | Action | Label | While | Permission | Lane |
 |---|---|---|---|---|
-| `run_agent` | Run the underwriter agent (casualty, property, or both as the lines decide) | triaged, in review | `agent:run` | `m5l-agent` |
+| `run_agent` | Run the AI check (the agents the lines call for, the check against the playbook, the summary) | in review | `agent:run` | `m5l-agent` |
 | `hide_agent_finding` | Hide a finding of the agent's with a reason; show it again | triaged, in review | `agent:run` | `m5l-agent` |
 | `hide_finding` (existing) | Now also while triaged, for a web finding | triaged, in review | `outside_data:request` | `m5l-agent` |
 
@@ -535,7 +535,7 @@ No event kind is added to the event record. The activity log gains `agent.define
 | `get_playbook_flags` | The flags held on the file, from rules and from readings, with their status | 4 |
 | `record_finding` | Writes an `agent_finding` after the checks of A12, and says what did not check | 2 |
 | `record_web_finding` | Writes an `outside_finding` of kind `web` after the check of A14; or records "nothing found" or "not reached" for a question searched on | 2 |
-| `start_playbook_reading` | Runs the playbook reading and returns the flags spotted (A15) | 4 |
+| `start_playbook_reading` | Returns the flags the documents gave (A15) | 4 |
 
 There is no tool that confirms, corrects or enters a value; moves, declines, withdraws or hands off a submission; changes a rule, its points or a setting; writes or copies a draft; asks an outside source; or returns a recorded outcome.
 
@@ -691,7 +691,7 @@ Not tried: listing sites for limited networking or for one web tool; a result lo
 The Summary card, with the owner's example as it reads once it says less. The numbers under a row of `▔` are in `type-figure`; everything else is as today.
 
 ```
-┌ Summary ── Written by AI · <model> · Nov 23, 2:56 PM ──────────────────────── [Write it again] ┐
+┌ Summary ── Written by AI · <model> · Nov 23, 2:56 PM ──────────────────────── ──────────────── ┐
 │ Ironvale Builders Group LLC is an Ohio insured in commercial and institutional building        │
 │ construction.  3 sources                                                                       │
 │ It requests general liability, excess and property effective 1 January 2027.  4 sources        │
@@ -712,7 +712,7 @@ The Summary card, with the owner's example as it reads once it says less. The nu
 - **What went:** the sentence of limits (they are in the card's "Asked for"), and the sentence of the building's three values (their total is the card's insured value).
 - **Dates and names stay plain:** "1 January 2027" and "Location 1, building 1" are not numbers to the check.
 - **A tier's word stays a word** in a sentence. The tier's chip is on the Score card and beside an out-of-line figure, and a chip in running text would read as a second signal.
-- **Nothing else on the card changes:** the sources under each sentence, the lines' tabs, the feedback and "Write it again" are as they are.
+- **Nothing else on the card changes:** the sources under each sentence, the lines' tabs and the feedback are as they are.
 
 **The build.** No contract code. Lane `m5m-key-figures` on Opus, reviewed by Codex, in two pull requests in turn. The first calls no model: the module, the route with its row, the card, the overview's removals, the numbers marked in the summary's sentences, and the new type role in `index.css`, with its place in the design rules' test and in the list of type roles in `AGENTS.md`. The second is the summary that says less: the prompt's new version, its limits in code, and new recordings, which need the model's key once. Its tests hold each key figure equal to the figure its topic shows for the same submission, and hold every number set apart in a sentence to one the check matched to a cited source.
 
@@ -752,13 +752,13 @@ The Summary card, with the owner's example as it reads once it says less. The nu
 | T11 | Undesirable suggests a decline | A `decline` on a line gives the tier `undesirable` and suggests declining that line. Every requested line `undesirable`, or a `decline` on the submission itself: "decline suggested" in place of a score. "Every requested line" leaves out a dropped line and, since 7 December 2026, a line whose tier is `na`, as T5's average does (the owner; plan section 14, point 69), and it needs one line or more that is left in: general liability `undesirable` and excess `na` is suggested for decline, and every line `na` is not. A line with no tier is left in: it is unknown, not `na`, and not `undesirable`, so the submission stays scored. `app/triage/tiers.py` holds the test, as it holds the average. Its reasons list every line's rule, not the first two | Decided (49, 69) |
 | T12 | The flag score | 50 for every submission, whatever its tier. Each playbook passage with a red flag takes off `points_flag`; each with a green flag adds `points_prefer`. The points are the settings' alone: no rule carries points of its own (T2 for an appetite rule; a playbook rule never could). Once per passage, and once per rule where two passages hold the same rule (section 6). Held between 0 and 100. With no approved playbook it is 50 and says so | Decided (50) |
 | T13 | Green flags | A playbook rule returns `flag` (red), `prefer` (green) or `comment`. A "look for" passage carries the colour the CUO gives it; the model that reads a submission against it never chooses the colour and never gives a number. A spotted flag carries its passage's colour. A passage has one colour: a rule or a "look for" that would give a passage a second colour is refused, and where a version kept from before holds both, the red stands. Only what counts gives a passage its colour, so a dismissed flag gives none. Finding no red flag is never a green one. Recorded, confirmed, dismissed and "source not found" work for a green flag as for a red one. Amends D4 and section 4 | Decided (50; 20.7) |
-| T14 | Which flags count | The playbook's alone: its rules on the fields, and what the playbook reading spots, whoever started the reading. An agent's other findings are shown under "Additional findings outside the playbook", move nothing and are left to the underwriter. A13 and A15 stand | Decided (51) |
+| T14 | Which flags count | The playbook's alone: its rules on the fields, and what the playbook reading spots, in the AI check a person started. An agent's other findings are shown under "Additional findings outside the playbook", move nothing and are left to the underwriter. A13 and A15 stand | Decided (51) |
 | T15 | The score is composed by the CUO | `score_settings.components`: a list of components, each ticked or not, each with a weight. The score is the weighted average of the ticked ones. `flags` is always ticked with a weight above zero, and at first holds the whole weight. `hit_ratio` may be ticked now. `likelihood_to_bind` and `profitability` are drawn "Not available yet". A component is tested code; the CUO chooses and weighs and writes no formula. A change is a version of the score settings: replayed, then submitted, then approved by the second person. Submitting is refused until the draft has a finished replay of the numbers it holds now, so a version changed after its replay is replayed again; the one exception is an organisation with no approved score settings yet, which has nothing to replay against | Decided (54) |
 | T16 | A ticked component that cannot be worked out counts as 50 | It is listed with why, and its weight is not shared among the rest. This replaces "the weights of those left out shared among the rest" of whole-path section 6 | Decided (20.7) |
 | T17 | One reading of the broker's record in the score | `hit_ratio` and `likelihood_to_bind` are never both ticked while the likelihood to bind rests on the hit ratio alone | Decided (20.7) |
 | T18 | Likelihood to bind | A reading of its own, under the name the owner confirmed on 27 November 2026: the level (low, below average, average, above average, high, or not enough history), with the broker's record behind it, and from the likelihood model when one is approved (section 6). It is shown beside the score and is not part of it unless `hit_ratio` is ticked | Decided (52) |
 | T19 | Profitability is set aside | No score reads the table and no screen of a submission shows a profitability tier. The table, its loads, its routes and their rows in `api/tests/access/` stay; the CUO's Profitability page leaves the menu | Decided (53; 20.7) |
-| T20 | A 50 says what it rests on | The score says whether the playbook has been read against the file under the playbook version in force, and when. A file nobody has read shows "not read yet" beside its 50. Every completed reading works the score out again, one that spotted nothing included, so the score never says "not read yet" of a file that was read | Decided (20.7) |
+| T20 | A 50 says what it rests on | The score is "Preliminary" until the AI check stands behind it (section 24), and "Recalculated" from then on. A document check that found nothing works the score out again too, so the label changes also when the number does not | Decided (20.7; the owner, 30 December 2026) |
 | T21 | The queue | Each line is shown by its short name alone (GL, CA, WC, XS, Prop) on its tier's colour: the colour says the tier and the tier's word is not written in the cell (the owner, 26 November 2026). The word is given on hover and to a screen reader, so the tier is never told by colour alone; the submission's tier, the score and the likelihood to bind each have a column. Within the scored submissions the order is the tier (Preferred, Considered, N/A, Undesirable, unknown), then the score, then the reference | Decided (45; 20.7) |
 | T22 | The tier's colours | The owner's four fills: Preferred `#68A68A` (`#67909B` until 7 December 2026, changed at the owner's request; plan section 14, point 68), Considered `#E9A04D`, Undesirable `#D37061`, N/A `#CFC2B7`. Tokens of their own in `index.css`, drawn only by `components/ui/marks.tsx`, in both themes, with the tier's word beside or on the colour everywhere but one mark: a requested line, in the queue's Lines column and, since 7 December 2026, in the submission file's header (point 67), the Line column of the Triage topic's tier table, where the Tier column beside it writes the word (point 68), and the heading of its table in the Loss runs topic (point 71), carries its short name on the colour, and the tier's word on hover and for a screen reader (T21). A key at the foot of the main menu, for whoever reads submissions, says what the colours mean: each fill as a swatch with the tier's word beside it, captioned "Color represents appetite tier" (point 68). They are not signals, and the pass and fail chips no longer stand for a tier; Preferred's green is not the pass signal's. Since 8 December 2026 only the submission's tier is drawn on the fill; a line's tier, its short name or the tier's word, and the tier a rule gives are text in the colour with no fill (the owner; plan section 14, point 73) | Decided (45, 68, 71, 73) |
 | T23 | The word on a tier's colour | The first text ink, `#0B1A2E`: 6.17:1 on Preferred (5.03:1 on its fill until 7 December 2026), 7.99:1, 5.21:1 and 10.03:1. The owner's swatches print it in white, which gives 2.83:1 on Preferred (3.48:1 before), 2.19:1, 3.35:1 and 1.74:1 against the 4.5:1 a chip is held to. Reported, not changed: the fills are the owner's as given. Since 8 December 2026 this is the submission's tier; a line's tier is text in the colour itself, which reads on the panel at 2.83:1, 2.19:1, 3.35:1 and 1.74:1 in the light theme and 6.05:1, 7.84:1, 5.11:1 and 9.84:1 in the dark: below 4.5:1 in the light theme, an exception the owner named for these words (plan section 14, point 73) | Decided (73; 20.7) |
@@ -851,7 +851,7 @@ Put to the owner on 26 November 2026 and approved as proposed the same day, all 
 8. **T13.** The colour of a "look for" passage is the CUO's, set on the passage, never the model's?
 9. **T10.** The expiring premium given by the assigned underwriter or a person who may assign, from extracted to in review?
 10. **T19.** The CUO's Profitability page leaves the menu while the table stays loadable through the API?
-11. **T20.** A file no reading has run on shows "not read yet" beside its 50?
+11. **T20.** Answered on 30 December 2026: the word is "Preliminary".
 12. **Rows kept from before.** A structure 1 score keeps its number and is marked as the earlier structure, and no file is scored under structure 1 settings again?
 
 ## 21. Amendment: sanctions screening against OFAC's lists (the owner, 30 November 2026)
@@ -949,3 +949,111 @@ Migration 0035 adds a tenant erasure record per destination. The record keeps th
 For file reviews the agent run holds input and transcript SHA-256 digests and, after a person accepts the evidence, the accepting user and time. The person needs the agent action on that submission. A cancellation or incomplete review leaves prior evidence intact. Evidence needs verified independent sources, a requested line and human relevance review. Acceptance changes no fact or underwriting decision. A rolling reservation and a single-use approval receipt survive case removal without case contents.
 
 For gateway and Apps access, assignment authority permits oversight and the built-in table export. Other readers are restricted to assigned cases and unassigned submissions opened by their uploads, within existing permissions. A restricted reader is never sent the reference, broker, typed reason or deciding person of a case they cannot open. A flag about such a case is still shown, as "A possible conflict with another file", and still counts; a search matches another case's reference or insured only when the reader can open it. Every block reads "Moved to blocked at clearance", by "Clearance", and a clearing says who and when, never a typed reason, whether or not another case is involved. Every renewal mark reads "Marked as a renewal", with who and when and empty details, and is always sent, whether the earlier case is hidden, can be opened or was never named; the reason typed when a mark is removed is never sent. An activity entry, event record, broker of record letter or renewal link about another case is otherwise sent only when the reader can open every case it names. The activity entry for a letter recorded or rescinded says only that, and a letter names the broker it replaces only where the reader sees that broker on a case of the same insured. Installed file intake requires an external scanner approval in shared mode. The job can write only daily briefs and their dated receipts. Hosted provider processing, live reference rights and enterprise access remain separately controlled. See the installation guides for activation, expiry, recovery and operator evidence.
+
+## 24. Amendment: the AI check (the owner, 30 December 2026)
+
+### What is stored
+
+One table, migration 0036, the only one of this step.
+
+| Column | What it holds |
+|---|---|
+| `submission_id`, `started_by_user_id`, `started_at`, `finished_at` | whose file, who pressed, from when to when |
+| `inputs` | the insured, the documents and the lines at the click, and what was missing then and not asked for |
+| `parts` | for an agent the run it belongs to; for the playbook and the summary the state and, if it failed, the reason in words |
+| `score_before`, `score_after` | the score at the click and at the end; empty if there was none |
+| `flags_before`, `flags_after` | how many passages with a red and a green flag each of the two scores counted (KTD13); empty for a run from before this release |
+| `gap` | why the score is preliminary, empty when it is not |
+| `seen_version`, `seen_playbook_id` | the file's version and the approved playbook for which `gap` was worked out |
+
+**On files that are there already.** The migration writes one row for each earlier run of an agent, with the documents that were there and read when it started, and with today's insured and lines, because those of that day were not kept. `gap` is worked out when the file is next shown. A run that was working while the workbench was stopped for the change ends as "failed" the next time it is read, as after every restart. Nothing else is touched. A file without a run gets no row and reads "The AI check has not run yet."
+
+**Forwards only.** Going back drops the table and nothing else; the runs, flags, summaries and scores stay.
+
+**What is not stored:** what the playbook check and the summary cost. No code knows it today.
+
+### Who may start it, and what others see
+
+| | |
+|---|---|
+| An underwriter, an assistant, a manager | the button, on any file in review, also on a colleague's |
+| Everybody else who can read the file | the sentence "Your access does not include starting the AI check.", what was found, and the label |
+| A second person or window while it runs | "Running. You can go on working.", each part's state, and no button |
+| The same person in another window | the same; the row "What changed" appears in every window that had the file open before it ended |
+| Somebody who opens the file afterwards | the label, the sentence below the score, the row "AI check" with date and result; no mark |
+| Activity | who started what, and how it ended |
+
+**The order: the agents side by side, then the playbook, then the summary,** `app/ai_check/check.py`. The documents are checked once, after the last agent, because what an agent finds on the web is read too. The summary comes last, because it speaks of the flags and the score. Each part is saved as it ends; one that fails rolls back its own work and leaves the others. Two parts can follow without having been asked for, and the cost list names them beforehand (table C). **The playbook check** follows the agents when something was found outside that it has not looked at, and at the click it was done or had nothing to look at. Without an agent in the click it never follows. **The summary** follows when what it is based on is no longer what it was, whether this check has changed it or somebody had before the click: it would otherwise still name the old score beside the new one. The sentence therefore says "has changed by then". A part that was missing at the click and that the person did not ask for ("Run a part again" beside something missing) does not follow: the check keeps what was left open. A document that arrives while the agents work starts nothing by itself (R8); if the playbook check runs in this check anyway, it reads that document too.
+
+**F. Why the score is preliminary after a check,** the first that holds
+
+| | Words |
+|---|---|
+| Another insured | "The insured changed after the AI check." |
+| A document added or taken away | "The documents changed after the AI check." |
+| A line added | "A line was added after the AI check." |
+| A new playbook | "A new playbook was approved after the AI check." |
+| A new finding from outside | "New findings from outside sources arrived after the AI check." |
+| Other passages apply | "Other parts of the playbook apply to this file since the AI check." |
+
+**Why it stays preliminary whatever is paid for,** the first that holds. The sentence stands at the top of the page "AI check" while the file is in review, has a score and AI is on, before the click and after it. If a reason of the table above holds too, that reason stands before it, and "The score is preliminary." goes.
+
+| | Words |
+|---|---|
+| No playbook is approved | "The score of [50] stays preliminary: no playbook is approved yet." |
+| The file has no document | "The score of [50] stays preliminary: this file has no documents to check." |
+| The agents' instructions are not approved | "The score of [50] stays preliminary: the instructions for the agents are not approved." |
+| The playbook check, or an agent, cannot run in this installation | "The score of [50] stays preliminary: [the check against the playbook] cannot run here." |
+
+The work queue shows "Preliminary" for all of them, before the check and after it, and gives no reason: it never does. When the first document arrives, or a playbook is approved, it is the ordinary case: the score is preliminary, and the button offers the check.
+
+**What "What it costs" says, line by line,** in this order. A line stands only where its row holds; a part that cannot run on this file is never named.
+
+| When | Line |
+|---|---|
+| One agent is in the list | "The agent: a limit of [$3.00]. The last step of the run can go over it." |
+| Two agents are in the list | "The agents: a limit of [$3.00] each, two for this file. The last step of a run can go over the limit." |
+| The playbook check and the summary are in the list | "The playbook check and the summary: extra, usually less than $1 together. They have no limit." |
+| Only one of these two is | "The playbook check: extra, usually less than $1. It has no limit." or "The summary: extra, usually less than $1. It has no limit." |
+| No agent is in the list | the two lines above without "extra, " |
+| An agent is in the list, and the playbook check is not but can follow | "If the agent finds something new, the playbook check can run again too: usually less than $1, without a limit." |
+| The same, and the summary is done | in place of the line above: "The playbook check can run again too if the agent finds something new, and the summary is written again if what it is based on has changed by then: usually less than $1 together, without a limit." |
+| The summary is done, an agent or the playbook check is in the list, and the playbook check cannot follow | "If what the summary is based on has changed by then, the summary is written again too: usually less than $1, without a limit." |
+| An agent in the list had stopped at its limit | "[The property agent] starts again from the beginning and can stop at its limit again." Two: "… start again from the beginning and can stop at their limit again." |
+| Another part in the list had failed | "What failed costs again." |
+| Any part is done | "Nothing else runs, and nothing else costs anything." |
+
+With two agents in the list the lines on what can follow say "the agents find". **The playbook check can follow** when it is done, and also when there was nothing for it to look at yet: no document and nothing from outside. In the second case it has never run, and the word "again" goes: "… the playbook check can run too: …". It cannot follow without an approved playbook, where the playbook looks for nothing in a file like this, where only agents can run, and when it was missing at the click and nobody asked for it.
+
+**Every state of the list.** The line for the agents comes first in rows 1 to 9. The lines on a limit and on a failure come in before "Nothing else …" wherever they hold.
+
+| | In the list | Not in the list | What the box says after the line for the agents |
+|---|---|---|---|
+| 1 | one or two agents, playbook check, summary | – | both, extra |
+| 2 | one or two agents, playbook check | summary done | playbook check, extra · the summary can follow · nothing else |
+| 3 | one or two agents, summary | playbook check done | summary, extra · the playbook check can run again · nothing else |
+| 4 | one or two agents | both done | both can follow · nothing else |
+| 5 | one or two agents, summary | nothing for the playbook check to look at yet | summary, extra · the playbook check can run |
+| 6 | one or two agents | the same, and the summary done | both can follow, without "again" for the playbook check · nothing else |
+| 7 | one or two agents, summary | the playbook check cannot run | summary, extra |
+| 8 | one or two agents | the same, and the summary done | the summary can follow · nothing else |
+| 9 | one or two agents | neither can run here | no further line |
+| 10 | playbook check, summary | the agents done, or not able to run | both, without "extra" · nothing else, if an agent is done |
+| 11 | playbook check | summary done | playbook check, without "extra" · the summary can follow · nothing else |
+| 12 | summary | the rest done, or not able to run | summary, without "extra" · nothing else, if a part is done |
+
+If one agent is in the list and the other is done, "Nothing else runs, …" ends the box in every row. If nothing is in the list, there is neither button nor box.
+
+**The cost in "Run a part again".** One click there runs one part, so each part that is done has a line of its own, and the line names what can follow in the words of the table above:
+
+- "An agent: a limit of [$3.00]. The last step of the run can go over it." and then the line on what can follow.
+- "The playbook check: usually less than $1, without a limit." and, if the summary is done, "If what the summary is based on has changed by then, …".
+- "The summary: usually less than $1, without a limit."
+
+If the workbench stopped while a check was at work, the check is closed after ten minutes with that reason. Nothing is started again by itself.
+
+While a check runs, the hand-off, the decline and the withdrawal are not held up. Their forms say that they stop it and that what it has cost so far is still charged. The step at work ends, no further one begins, and the label keeps what had finished at that moment (R11, R13): "Preliminary", unless every agent and the check of the documents had already ended.
+
+**What called a model before goes, and is not switched off:** the listeners that read for the playbook and wrote the summary when a review began, the one that read again when documents changed, the nightly jobs `read_changed` and `rewrite_stale`, the routes `POST …/agent/runs`, `POST …/flags/read` and `POST …/summary`, the action `write_summary` and the permission `summary:write`. The agent's tool `start_playbook_reading` keeps its name and now only returns the flags that are held; the definition of the agents gets version 6 for that.
+
+The likelihood, the tier and the endorsements never wait for it and are never labelled by it.

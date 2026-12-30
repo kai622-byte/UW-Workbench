@@ -67,7 +67,7 @@ Work queue                                                                    7 
 [Search insured or reference] [All lines ▾] [Any tier ▾] [Assigned to me ▾] [More filters]   [View options ▾]
 
 Score                   Tier           Likelihood to bind    Insured                      Broker              Lines       Effective
-50  Playbook unchecked  Considered     Not enough history    Ironvale Builders Group LLC   Hollowell Com…     GL XS Prop  Jan 1, 2027
+50  Preliminary         Considered     Not enough history    Ironvale Builders Group LLC   Hollowell Com…     GL XS Prop  Jan 1, 2027
 ```
 
 - The personal To work view starts with these seven columns. Other personal tabs also show Stage. Show Office by default for people who can assign submissions. On a narrow screen, show Insured first. Preserve explicit column choices and saved views.
@@ -209,8 +209,8 @@ A new or moved place for the label is checked by following one file through its 
 | Nobody's | May take it: "Assign this file to yourself to decide on it." and "Assign to me". May only assign, or neither: the sentences of table A |
 | The role does not decide | "Next step for [name]: decide on this file." |
 | Needs information | "Ranking is on hold: [industry type] is missing." "Your decision: …" does not stand there then. Who may decide but not send on, further: "Ask the broker for it, or enter it below if you know it. A person who can send files on can do so without it." and **Review broker requests** |
-| Below the buttons, small | "Start risk review records your decision to continue. It starts document checks, a summary and endorsement recommendations where available. Open items stay open. Cannot be undone." Then "Decline and Withdraw ask for a reason first."; who may send on: "All three ask for a reason first."; who may only send on, as today: "Send on asks for a reason first." |
-| In the form "Send on to review…" | "Sending on starts document checks, a summary and endorsement recommendations where available. Cannot be undone." |
+| Below the buttons, small | "Start risk review records your decision to continue and lets the endorsement rules run. No AI runs and nothing is charged. Open items stay open. Cannot be undone." Then "Decline and Withdraw ask for a reason first."; who may send on: "All three ask for a reason first."; who may only send on, as today: "Send on asks for a reason first." |
+| In the form "Send on to review…" | "Sending on lets the endorsement rules run. No AI runs and nothing is charged. Cannot be undone." |
 | In review | "In review since [date and time]" and any current wait |
 | Declined or withdrawn | "Declined by [name] on [date and time]." and "Reason: [reason]", two lines, then "Show all". One's own file, or one that nobody had and the reader closed: **Back to the work queue**. Without a recorded change of stage, only "On [date and time]." |
 
@@ -242,7 +242,7 @@ The buttons are "Start risk review", "Send on to review…", "Decline…", "With
 7. "Results so far" gives the recommended endorsements by number of endorsements and lines, the reasons for any gaps and any warnings from Endorsements, with **Refresh**.
 8. "Earlier work (n)" shows the three newest entries by people since the review began, then **Show n more**. See table D under "What a click changed".
 
-After a start here, the Overview checks for the summary when a model is configured and for the playbook reading when there is a playbook. Each check stops when its own answer arrives or after 20 seconds.
+After a start here, the Overview asks for the endorsement recommendations until they are there or 20 seconds have passed. Nothing else follows from a start.
 
 | Stage | First card |
 |---|---|
@@ -276,13 +276,13 @@ The others begin "Not sent on.", "Not declined.", "Not withdrawn.", "Not handed 
 
 The row belongs below the button, form or list the person used. On the other pages of the way through the file it stands above the next step. A page shows it once. The heading is "What changed", with a 3-pixel rule in the link ink on the left. Say what the person did, what changed, what stayed the same and where the work queue now lists the file if it moved.
 
-Cross out the old value in the muted ink. Give the new one weight 600 on the selected surface, keeping the look of a stage, tier or score. Use "New:" for an addition. The crossing and appearance together take 700 milliseconds, once. "Next" starts a second later. With reduced motion both are there at once. A screen reader hears "before 50, now 35" and each result once, as it arrives. If the control has gone, the keyboard goes on from the row’s heading. After a start or a hand-off it goes on from the first heading of the page.
+Cross out the old value in the muted ink. Give the new one weight 600 on the selected surface, keeping the look of a stage, tier or score. Use "New:" for an addition. The crossing and appearance together take 700 milliseconds, once. "Next" starts a second later. With reduced motion both are there at once. A screen reader hears "before 50, now 35" and each result once, as it arrives. If the control has gone, the keyboard goes on from the row’s heading. It does so too where the button stays but pressing it again would ask for something else (“Record quoted” becomes “Record bound”). Of the buttons that save, only Re-score and Run the recommendations again get the keyboard back. A paid button never does. What came by itself, the end of an AI check, moves neither the keyboard nor the page. After a start or a hand-off it goes on from the first heading of the page.
 
 Only the last saved action in this window carries marks. They stay across topics and the values page. A new saved action replaces them. Leaving the file, reloading or signing out clears them. A second reader or window sees the new state and the activity. A mark goes if the value moves on. A later version with a different stage or underwriter from the one marked clears the row too.
 
-A refusal keeps the typed words and any earlier marks. Without an answer, read the file and the newest action by a person. Check both who acted and whether the value, flag, line or endorsement shows the intended result. "Try again" only reads. For an outcome, the form opens for the next entry together with the new list.
+A refusal keeps the typed words and any earlier marks. Without an answer, read the file and the newest action by a person. Check both who acted and whether the value, flag, line or endorsement shows the intended result. Where the same click can be made twice (Re-score, Run the recommendations again, a wait, an outcome), what is read must be newer than what was seen before the click. An older entry by the same person proves nothing, even when the file shows what was asked for. "Try again" only reads. For an outcome, the form opens for the next entry together with the new list.
 
-Only name a change with a known earlier reading. Read the results afresh after the save. If another scoring came between, take the old score from the server’s history and claim neither a change of open items nor a new decline suggestion. After a start, show score movement only for a counted flag with no intervening scoring. Give the number of open items read after the start. A failed score leaves the value saved.
+Only name a change with a known earlier reading. Read the results afresh after the save. If another scoring came between, take the old score from the server’s history and claim neither a change of open items nor a new decline suggestion. A start moves neither tier nor score nor open items: say that they are unchanged, or, if somebody else has moved one of them meanwhile, only how many items are open. A failed score leaves the value saved.
 
 The references in the tables are to the [rules for a change](plans/2026-12-29-2015-feat-every-click-shows-its-change-plan.md).
 
@@ -335,26 +335,220 @@ The same words stand on every page. No row for notes, thumbs, copying a draft, h
 | What | Words |
 |---|---|
 | Endorsements | "New: **[9] endorsements recommended.**" or "No endorsement is recommended." |
-| Summary | "New: **a summary.**" |
-| Document checks | "Documents checked against the playbook: [1 red flag and 2 green flags] counted." or "… no flag counted." If a flag counted, the score moved and nobody else had the file scored (R19): tier and score with old and new |
-| Open items | "[5] items are still open.", read after the start; a number, never a change |
-| Still coming | "[Document checks, a summary and endorsement recommendations] have been started." "A summary has been started." |
-| After 20 seconds | "Not there yet: [a summary]." and "Refresh" |
+| Cost | "No AI was started and nothing was charged." |
+| Open items | “Tier, score and open items are unchanged.” If one of them has moved meanwhile: “[5] items are still open.” |
+| Still coming | “Endorsement recommendations have been started.” |
+| After 20 seconds | “Not there yet: endorsement recommendations.” “Refresh” stands in “Results so far”. |
 
 **D. The end of "Continue review"**
 
 | Part | Words |
 |---|---|
 | Results so far | "[9] endorsements recommended on [3] lines." "No endorsement recommended." "Endorsements: not run yet." The API's reason to wait. If a rule lacks a value: "…; incomplete for [Property]: [industry type] missing." "Could not load endorsements. [Reason]." Always "Refresh". After the sentence, show each warning in `stale` exactly as it stands on Endorsements, including when the run is incomplete or has not yet taken place. An empty list adds nothing. |
-| Earlier work ([n]) | Each entry as Activity words it, then the name and the time. The entry of this person's last click has "New:" and the new value's look. None: "Nothing recorded yet. What you confirm, request or decide is kept here." |
+| Earlier work ([n]) | Each entry as Activity words it, then the name and the time. The entry of this person's last click has "New:" and the new value's look. None: "Nothing recorded yet. What you confirm, request or decide is kept here." An AI check is one entry, “Started the AI check: …”; what it does afterwards is not listed. |
 
 **E. Marks at the values themselves:** stage and underwriter in the header; tier and score in the box at the top of Triage; "~~0~~ **1** confirmed by a person" on the values page; "~~5~~ **4 items to review**" at Findings in the topic list; "New" there at Endorsements after a start and at Outcomes after a hand-off, small, in the room between two names; where a topic already gives a reason to look, the reason alone.
+
+### The AI check
+
+The one primary button in a submission file is **Run the AI check (paid)**, with a coin. Only a person who can start it sees it, in review, on AI check. The page names what will run above the button and what it will cost below, including anything that may follow. It offers only the missing work. Completed parts are under “Run a part again”. A second press does nothing, as does a mouse click in the first 600 milliseconds. On a phone the bar leads to the box, never to the paid button. “Next” never points to the button.
+
+The label belongs to a number under the current score rules. It stays preliminary until every agent needed has finished and the documents have been checked against the approved playbook. A change that leaves something unchecked makes it preliminary again. Without documents or an approved playbook the page warns before the click. The label holds while work runs and is fixed when review ends. Say what is unchecked wherever nobody has looked.
+
+At the end show the old score, the new one and why, without moving the keyboard or page. The row belongs on Overview and AI check. Elsewhere the bar leads to Overview. On Overview in review the score gives the numbers, the AI check row gives progress and the Summary card gives the summary.
+
+Square brackets mark what comes from the file. ~~Old~~ is crossed out, **new** is the new value's look, as in the release before.
+
+**A. At the score**
+
+| State | Beside the score | Below it |
+|---|---|---|
+| Not run | Preliminary | "The AI check has not run yet." |
+| Not run, and AI is off | Preliminary | "The AI check is not available here." |
+| Not run, and the review is over | Preliminary | "The AI check was not run." |
+| Running | as it was | "The AI check is running." |
+| Not complete, score as before | Preliminary | "The AI check is not complete." |
+| Not complete, the score moved | Preliminary | "[50] before the AI check, which is not complete." |
+| Something changed since | Preliminary | "The AI check no longer covers the whole file." |
+| Done, the score moved | Recalculated | "[50] before the AI check." |
+| Done, the same score | Recalculated | "Also [50] before the AI check." |
+| Done, and a person changed something since | Recalculated | "[50] before the AI check, [35] after it." |
+| Done, no score before | Recalculated | "No score before the AI check." |
+| The check cannot be read | nothing | "Could not load the AI check." |
+
+**On the Overview of a file in review** only the sentences stand that begin with a number, with "Also" or with "No score before"; the row "AI check" beside it says the others in its own words. The label always stands. Triage, and the Overview after the review, have the whole table.
+
+The work queue and its export have the first column only. The export writes "50 (Preliminary)".
+
+**B. The row "AI check" in "Continue review",** between what is still open and "Results so far"
+
+| State | Words | Link |
+|---|---|---|
+| Not run | "Optional, costs money. Not run yet: the agents have not looked through the file, the documents are not checked against the playbook and no summary is written. One button does all three." With two: "… One button does both." With one: "… One button does it." Where the file has no documents: "… what outside sources found is not checked against the playbook …", and nothing of it if there is nothing | See what it does and costs |
+| Not run, information missing | "Optional, costs money. Not run yet. [Industry type] is missing, so there is no score. The AI check can look for evidence, but it enters no value." | the same |
+| Not run, the guide suggests declining | "Optional, costs money. Not run yet. It can look for evidence, but it does not change the guide’s suggestion to decline." | the same |
+| Not run, and this person may not start it | "Not run yet. Your access does not include starting it." | none |
+| AI off | "Not available here: AI is off. The score of [50] stays preliminary. That does not hold up the review." | none |
+| Not run, and nothing of it can be started | "Not run yet. [The casualty agent] cannot run yet: the instructions for the agents are not approved. The score of [50] stays preliminary." | none |
+| Running | "Running. You can go on working." | See the progress |
+| Done | "Done on [date and time]: [1 red flag counted, not yet confirmed]." or "Done on […]: no flag counted." The same whether the score moved or not; the numbers stand in the Score box | What the agents found |
+| Done, no score | "Done on […]. There is still no score: [industry type] is missing." or "… The guide still suggests declining this submission." | the same |
+| Done, and no summary could be written | the words for "Done", then "The summary could not be written." | See what it does and costs |
+| Done, and a part failed when it was run again | "Done: [1 red flag counted, not yet confirmed]. [The casualty agent] was run again on [date and time] and failed. What was found before still stands." At its limit: "… and reached its limit of [$3.00]. What …" The playbook check: "The check of the documents was run again on […] and failed. What …" The summary: "Done: […]. Writing the summary again failed. The one from before still stands." No date stands after "Done", because it would be that of the run that failed | See what it does and costs |
+| A part failed | "Not complete: [the property agent] failed. The score of [50] stays preliminary." At its limit: "… reached its limit of [$3.00]." All parts: "The AI check failed. …" | See what it does and costs |
+| Only an agent ran, before this release | "Not complete. Still to do: [the check against the playbook and the summary]. The score of [50] stays preliminary." | the same |
+| No document was checked | "Not complete. The documents were not checked: [no playbook is approved yet / this file has no documents]. The score of [50] stays preliminary." | See what it does and costs, or What the agents found if nothing is missing |
+| An agent cannot run yet | "Not complete. [The casualty agent] cannot run yet: the instructions for the agents are not approved. The score of [50] stays preliminary." | none, unless an agent has run on this file |
+| Something changed since | "[The reason of table F] The score is preliminary." | See what it does and costs |
+| An agent's result waits for somebody to accept it | "Not complete. What [the property agent] found waits for somebody to accept it. The score of [50] stays preliminary." | the same |
+| Where only agents can run | "Not complete. The check against the playbook and the summary cannot run here. The score of [50] stays preliminary." | What the agents found |
+
+Where several of the reasons for "Not complete" hold, the first of these is said: what failed or reached its limit, what is still to do, what waits for somebody, the documents, what cannot run.
+
+Flags are counted as the score counts them, each passage once: "1 red flag and 2 green flags counted", then ", not yet confirmed" or ", 2 not yet confirmed". When flags count, a second link stands beside the first: "The flag in Triage", "The flags in Triage".
+
+**C. The page "AI check"**
+
+| Place | Words |
+|---|---|
+| At the top, above the parts, when something has changed since | "[The reason of table F] The score is preliminary." |
+| In the same place, when the score stays preliminary whatever runs | "The score of [50] stays preliminary: [this file has no documents to check]." (the second table under F) |
+| Above the list | "Optional. One click starts three things:" ("two things", "one thing"; after a check, or when a part is done or cannot run: "what is missing") |
+| The list | "The [casualty agent looks] through the file for evidence." With two: "The casualty and property agents look …" · "The documents are checked against the playbook. A flag that counts changes the score of [50]." On a file without documents, if there is something: "What outside sources found is checked against the playbook. A flag that counts changes the score of [50]." · "A summary of the file is written." |
+| Below it | "The AI decides nothing and changes no value in the file." |
+| The button | **Run the AI check (paid)**, after a check **Run the AI check again (paid)** |
+| "What it costs" | One line for what is in the list, one for what can follow, one for the rest: the two tables below |
+| While it starts | "Starting" beside three moving dots |
+| The workbench has refused | "Nothing was started. [The reason of table G]." |
+| No answer, and no new check is there | "Nothing was started so far. The workbench did not answer. You can try again: it starts only once." |
+| While it runs | "Running. You can go on working." and each part with "Waiting", "Working" or its result |
+| Each part afterwards | "[2] findings. They change nothing by themselves." · "Nothing found." · "1 red flag counted, not yet confirmed." · "Written." · "Failed. [The reason]." · "Stopped at its limit of [$3.00]. What it found until then is kept below." · "Done. What it found waits below for somebody to accept it." · "No longer covers the whole file." · "Not done yet." · "Not available here." · "No playbook is approved yet." · "This file has no documents." · "The playbook looks for nothing in a file like this." · "Cannot run yet: the instructions for the agents are not approved." |
+| Links there | "See it in Triage" / "See them in Triage", "Read it on the Overview", and at the end "Back to the review" |
+| No button, before the review | "The AI check can run once the review has started." |
+| No button, after it | "The AI check was not run on this file." If it was run: nothing |
+| No button, AI off | "Not available here: AI is off. The review and the hand-off work without it." |
+| No button, no right | "Your access does not include starting the AI check." |
+| Run a part again (closed) | **Run the casualty agent again (paid)**, **Run the property agent again (paid)**, **Check the documents again (paid)**, on a file without documents **Check what was found outside again (paid)**, **Write the summary again (paid)**, and the cost of each (below) |
+| The bar on a phone | "The AI check is optional and costs money." and the link "See its button and what it costs" |
+| Below all | "What the agents found", with each agent's run as before. While no agent has run, nothing |
+
+**What "What it costs" says, line by line,** in this order. A line stands only where its row holds; a part that cannot run on this file is never named.
+
+| When | Line |
+|---|---|
+| One agent is in the list | "The agent: a limit of [$3.00]. The last step of the run can go over it." |
+| Two agents are in the list | "The agents: a limit of [$3.00] each, two for this file. The last step of a run can go over the limit." |
+| The playbook check and the summary are in the list | "The playbook check and the summary: extra, usually less than $1 together. They have no limit." |
+| Only one of these two is | "The playbook check: extra, usually less than $1. It has no limit." or "The summary: extra, usually less than $1. It has no limit." |
+| No agent is in the list | the two lines above without "extra, " |
+| An agent is in the list, and the playbook check is not but can follow | "If the agent finds something new, the playbook check can run again too: usually less than $1, without a limit." |
+| The same, and the summary is done | in place of the line above: "The playbook check can run again too if the agent finds something new, and the summary is written again if what it is based on has changed by then: usually less than $1 together, without a limit." |
+| The summary is done, an agent or the playbook check is in the list, and the playbook check cannot follow | "If what the summary is based on has changed by then, the summary is written again too: usually less than $1, without a limit." |
+| An agent in the list had stopped at its limit | "[The property agent] starts again from the beginning and can stop at its limit again." Two: "… start again from the beginning and can stop at their limit again." |
+| Another part in the list had failed | "What failed costs again." |
+| Any part is done | "Nothing else runs, and nothing else costs anything." |
+
+With two agents in the list the lines on what can follow say "the agents find". **The playbook check can follow** when it is done, and also when there was nothing for it to look at yet: no document and nothing from outside. In the second case it has never run, and the word "again" goes: "… the playbook check can run too: …". It cannot follow without an approved playbook, where the playbook looks for nothing in a file like this, where only agents can run, and when it was missing at the click and nobody asked for it.
+
+**Every state of the list.** The line for the agents comes first in rows 1 to 9. The lines on a limit and on a failure come in before "Nothing else …" wherever they hold.
+
+| | In the list | Not in the list | What the box says after the line for the agents |
+|---|---|---|---|
+| 1 | one or two agents, playbook check, summary | – | both, extra |
+| 2 | one or two agents, playbook check | summary done | playbook check, extra · the summary can follow · nothing else |
+| 3 | one or two agents, summary | playbook check done | summary, extra · the playbook check can run again · nothing else |
+| 4 | one or two agents | both done | both can follow · nothing else |
+| 5 | one or two agents, summary | nothing for the playbook check to look at yet | summary, extra · the playbook check can run |
+| 6 | one or two agents | the same, and the summary done | both can follow, without "again" for the playbook check · nothing else |
+| 7 | one or two agents, summary | the playbook check cannot run | summary, extra |
+| 8 | one or two agents | the same, and the summary done | the summary can follow · nothing else |
+| 9 | one or two agents | neither can run here | no further line |
+| 10 | playbook check, summary | the agents done, or not able to run | both, without "extra" · nothing else, if an agent is done |
+| 11 | playbook check | summary done | playbook check, without "extra" · the summary can follow · nothing else |
+| 12 | summary | the rest done, or not able to run | summary, without "extra" · nothing else, if a part is done |
+
+If one agent is in the list and the other is done, "Nothing else runs, …" ends the box in every row. If nothing is in the list, there is neither button nor box.
+
+**The cost in "Run a part again".** One click there runs one part, so each part that is done has a line of its own, and the line names what can follow in the words of the table above:
+
+- "An agent: a limit of [$3.00]. The last step of the run can go over it." and then the line on what can follow.
+- "The playbook check: usually less than $1, without a limit." and, if the summary is done, "If what the summary is based on has changed by then, …".
+- "The summary: usually less than $1, without a limit."
+
+**D. When it has ended**
+
+| | Words |
+|---|---|
+| The row, score moved | "The AI check is done. Score: ~~50~~ **35**, ~~Preliminary~~ **Recalculated**, because [1 red flag] counted. New: **[a summary and 2 findings].**" The reason is what the score counts now and did not count before, or the other way round: "because [1 green flag] counted and [1 red flag] no longer counted" |
+| The row, score moved, but by no flag | "The AI check is done. Score: ~~50~~ **35**, ~~Preliminary~~ **Recalculated**. No new flag moved it: something else has changed since the score was last worked out. New: **[…].**" |
+| The row, same score | "The AI check is done. Still [50], ~~Preliminary~~ **Recalculated**: no flag counted. New: **[…].**" |
+| The row, a score where there was none | "The AI check is done. Score: 35, ~~Preliminary~~ **Recalculated**. [1 red flag counted.] New: **[…].**" |
+| The row, no score | "The AI check is done. [No flag counted.] There is no score. New: **[…].**" |
+| The row, a part failed | "The AI check is not complete: [the property agent failed]. Score: ~~50~~ **35**, because [1 red flag] counted, and preliminary. New: **[a summary and 2 findings].**" The same score: "… Still [50], and preliminary. New: **[…].**" |
+| The row, a part failed when it was run again | "[The casualty agent] was run again and failed. What was found before still stands. Still [35]: [1 red flag] counted." At its limit: "… was run again and reached its limit of [$3.00]. …" "The check of the documents was run again and failed. What was found before still stands. …" "Writing the summary again failed. The one from before still stands. …" After it the score as in the rows above |
+| The row, no document was checked | "The AI check is not complete: the documents were not checked. Still [50], and preliminary. New: **[…].**" If what was found outside moved the score: "… Score: ~~50~~ **35**, because [1 red flag] counted, and preliminary. New: **[…].**" |
+| The row, something changed while it ran | "The AI check is done. Still [50], and preliminary, because something changed while it ran. New: **[…].**" or "… Score: ~~50~~ **35**, because [1 red flag] counted, and preliminary, because something changed while it ran. New: **[…].**" If a part failed as well, the words for that stand, and nothing is said of the change here; the row "AI check" names it |
+| The row, one part was run again while others are left behind | the same without "because something changed while it ran": it had changed before |
+| The bar, other pages | "The AI check is done. Score [50], now [35]." · "… Still [50]." · "… Score now [35]." · "The AI check is not complete." · "The AI check is not complete. Score [50], now [35]." · if something changed while it ran: "The AI check is done. Score [50], now [35], and preliminary." or "The AI check is done. Still [50], and preliminary." · if a part failed when it was run again: "[The casualty agent] failed. The score stays [35]." or "… reached its limit of [$3.00]. The score stays [35]." ("The check of the documents failed. …", "Writing the summary again failed. …"). With "See what changed" and "Close" |
+
+"New: …" stands only when there is something new: a summary this check has written, and what its agents found.
+
+**E. The other pages**
+
+| Page | Was | Becomes |
+|---|---|---|
+| Triage, below the decision | "Start risk review records your decision to continue. It starts document checks, a summary and endorsement recommendations where available. …" | "Start risk review records your decision to continue and lets the endorsement rules run. No AI runs and nothing is charged. Open items stay open. Cannot be undone." |
+| Triage, the form to send on | "Sending on starts …" | "Sending on lets the endorsement rules run. No AI runs and nothing is charged. Cannot be undone." |
+| The row after the start | document checks, summary, score | "New: **[9] endorsements recommended.** No AI was started and nothing was charged. Tier, score and open items are unchanged." Until they are there: "… Endorsement recommendations have been started.", after 20 seconds "… Not there yet: endorsement recommendations." The one "Refresh" stands below, in "Results so far", and what it finds comes into this row too. The start itself moves none of the three. If one of them has moved meanwhile, that is somebody else's work, and the row says only "[4] items are still open." |
+| Overview, "Earlier work" | an entry for each agent somebody started | one entry for the click: "Started the AI check: [the casualty agent, the check against the playbook, the summary]", with the name and the time. What the check then does by itself is not listed there |
+| Triage, "Flags from the playbook" | "Not read for the playbook yet." and a button | "The documents have not been checked against the playbook. That is part of the AI check, which is optional and costs money." with "See what it does and costs". On a file without documents, if there is something else to check: "What outside sources found has not been checked against the playbook. …". Before the review: "… That is part of the AI check, which can run after the review has started." While it runs, without a link: "The documents have not been checked against the playbook yet. The AI check is running." Where it cannot run, without a link: "The documents have not been checked against the playbook. [Not available here. / This file has no documents. / The playbook looks for nothing in a file like this.]" After a change: "Read for the playbook v[1] […]. That does not cover the file as it is now. That is part of …", and while it runs "… That does not cover the file as it is now. The AI check is running." If the documents are checked once more without a change, only "The AI check is running." stands behind the reading. Without an approved playbook it stays "There is no approved playbook yet." Closed, the part says "documents not checked yet" or "not checked since the file changed" |
+| Summary | "No summary has been written yet." and a button | "Not written yet. It is part of the AI check." No link: the row "AI check" on the same page has it. While it is written: "The summary is being written." After the review: "No summary was written." Below a summary: "Written by the AI check that [name] started." When a value has changed: "A value it cites has changed since it was written ([date])." and, for whoever may start it, while the review goes on and no check runs: "It can be written again on the page “AI check”, which costs money." |
+| Above the hand-off button | "[4] items are still open. You can hand off anyway." | "[4] items are still open and the score of [50] is preliminary. You can hand off anyway." Without open items: "The score of [50] is preliminary. You can hand off anyway." |
+| Hand-off, decline, withdraw, while it runs | – | "The AI check is still running. [Handing off] stops it, and what it has cost so far is still charged." ("Declining", "Withdrawing") |
+| Drafts for the broker | "Use AI for the greeting and closing" | "Use AI for the greeting and closing (paid, about 2 cents)" |
+| Intake | "… is held for review." | "… is held for review. AI reads each new email, which costs a little each time." |
+| Work queue, score | "Playbook unchecked" | "Preliminary" or "Recalculated" |
+| Topic list | "Underwriter agent" | "AI check" |
+
+**F. Why the score is preliminary after a check,** the first that holds
+
+| | Words |
+|---|---|
+| Another insured | "The insured changed after the AI check." |
+| A document added or taken away | "The documents changed after the AI check." |
+| A line added | "A line was added after the AI check." |
+| A new playbook | "A new playbook was approved after the AI check." |
+| A new finding from outside | "New findings from outside sources arrived after the AI check." |
+| Other passages apply | "Other parts of the playbook apply to this file since the AI check." |
+
+**Why it stays preliminary whatever is paid for,** the first that holds. The sentence stands at the top of the page "AI check" while the file is in review, has a score and AI is on, before the click and after it. If a reason of the table above holds too, that reason stands before it, and "The score is preliminary." goes.
+
+| | Words |
+|---|---|
+| No playbook is approved | "The score of [50] stays preliminary: no playbook is approved yet." |
+| The file has no document | "The score of [50] stays preliminary: this file has no documents to check." |
+| The agents' instructions are not approved | "The score of [50] stays preliminary: the instructions for the agents are not approved." |
+| The playbook check, or an agent, cannot run in this installation | "The score of [50] stays preliminary: [the check against the playbook] cannot run here." |
+
+The work queue shows "Preliminary" for all of them, before the check and after it, and gives no reason: it never does. When the first document arrives, or a playbook is approved, it is the ordinary case: the score is preliminary, and the button offers the check.
+
+**G. What the server says**
+
+| Case | Words |
+|---|---|
+| A check runs already | "The AI check is already running on this file" |
+| The page was older than the file | "What this file needs has changed since you opened it" |
+| The workbench stopped | "The workbench stopped while this was working" |
+| The review ended first | "The review ended first" |
+| Anything unexpected | "It stopped unexpectedly" |
+| Activity | "Started the AI check: [the casualty agent, the check against the playbook, the summary]" · "The AI check is done" · "The AI check is not complete: [the summary] did not finish" · "The AI check is not complete", when nothing failed and the score stays preliminary |
 
 ## 4. Triage topic (m2c)
 
 ```
 Appetite tier     Score                                                    Likelihood to bind
-[Considered]      50  Documents haven’t been checked against the playbook.  Not enough history        [up] [down]
+[Considered]      50  Preliminary  Not enough history        [up] [down]
+                  The AI check has not run yet.
 
 By line    {GL Considered} · {XS Undesirable} · {Prop Preferred}
 The guide suggests declining XS. See why, or drop the line ▸
@@ -362,13 +556,13 @@ Prop has no expiring premium. It only affects the weight of the line. Enter it �
 
 Your decision: review this file, decline it or withdraw it.
 [Start risk review]  [Decline…]  [Withdraw…]
-Start risk review records your decision to continue. It starts document checks, a summary and endorsement recommendations where available.
+Start risk review records your decision to continue and lets the endorsement rules run. No AI runs and nothing is charged.
 Open items stay open. Cannot be undone.
 Decline and Withdraw ask for a reason first.
 
 Details    The explanation behind the summary. Open what you want to check.
 ▸ How the tier was worked out                  3 lines · 1 expiring premium missing
-▸ How the score was worked out                 from 50, no flag counted
+▸ How the score was worked out                 from 50
 ▸ How the likelihood to bind was worked out    1 of 3 quotes bound, 10 quotes needed
 ▸ Flags from the playbook                      documents not checked yet
 ▸ Versions and assignment
@@ -389,8 +583,8 @@ The words asking for a decision apply while the file is triaged. Once the review
 | Nobody's | May take it: "Assign this file to yourself to decide on it." and "Assign to me". May only assign, or neither: the sentences of table A |
 | The role does not decide | "Next step for [name]: decide on this file." |
 | Needs information | "Ranking is on hold: [industry type] is missing." "Your decision: …" does not stand there then. Who may decide but not send on, further: "Ask the broker for it, or enter it below if you know it. A person who can send files on can do so without it." and **Review broker requests** |
-| Below the buttons, small | "Start risk review records your decision to continue. It starts document checks, a summary and endorsement recommendations where available. Open items stay open. Cannot be undone." Then "Decline and Withdraw ask for a reason first."; who may send on: "All three ask for a reason first."; who may only send on, as today: "Send on asks for a reason first." |
-| In the form "Send on to review…" | "Sending on starts document checks, a summary and endorsement recommendations where available. Cannot be undone." |
+| Below the buttons, small | "Start risk review records your decision to continue and lets the endorsement rules run. No AI runs and nothing is charged. Open items stay open. Cannot be undone." Then "Decline and Withdraw ask for a reason first."; who may send on: "All three ask for a reason first."; who may only send on, as today: "Send on asks for a reason first." |
+| In the form "Send on to review…" | "Sending on lets the endorsement rules run. No AI runs and nothing is charged. Cannot be undone." |
 | In review | "In review since [date and time]" and any current wait |
 | Declined or withdrawn | "Declined by [name] on [date and time]." and "Reason: [reason]", two lines, then "Show all". One's own file: **Back to the work queue**. Without a recorded change of stage, only "On [date and time]." |
 
@@ -404,7 +598,7 @@ When a value is missing, “What is missing” comes first under Details, open a
 
 When an approved model gives the likelihood to bind, the title names the version, as in “from likelihood model version 3”. Otherwise a short record shows the minimum kept with the score, as in “0 of 1 quote bound, 10 quotes needed” or “no quotes yet, 10 needed”. A score without that minimum keeps “not enough history” when the record is short.
 
-“How the score was worked out” describes the flags counted in that score. “Flags from the playbook” uses the same current reading as the list inside. Its title stands alone while loading. It can say “no approved playbook yet”, “documents not checked yet” or, after a change of version, “not checked for playbook v2 yet”. After a reading under the current version it gives the number of current flags with evidence that have not been dismissed, as in “1 flag, confirmed”, “3 flags, all confirmed” or “3 flags, 2 not yet confirmed”.
+“How the score was worked out” describes the flags counted in that score. Without a counted flag the closed title says “from 50”. It adds “, no flag counted” only after a reading under the approved playbook, even if the file has since changed. “Flags from the playbook” uses the same current reading as the list inside. Its title stands alone while loading. It can say “no approved playbook yet”, “documents not checked yet”, “not checked since the file changed” or, after a change of version, “not checked for playbook v2 yet”. After a reading under the current version it gives the number of current flags with evidence that have not been dismissed, as in “1 flag, confirmed”, “3 flags, all confirmed” or “3 flags, 2 not yet confirmed”.
 
 A link in the box keeps the open files and other topics’ settings. Each click opens its part and moves focus to the place it names. For an expiring premium the top of the line’s row comes into view below the header and the cursor goes into its box. Closing another file or refreshing the data leaves the part and scroll position alone. An error opens the part it belongs to. Closing a part preserves what was typed. Entering a premium, dropping a line or restoring one leaves the part open.
 
@@ -732,7 +926,7 @@ General liability, Excess, Property · Effective 01 Jan 2027 · 12 Harbor St, Sa
 │ Findings                │
 │ Workplace safety        │
 │ Drafts for the broker   │
-│ Underwriter agent       │
+│ AI check                │
 │ Endorsements, hand-off  │
 │ Outcomes                │
 │ Files                   │
@@ -778,7 +972,7 @@ Plan section 14, points 72 and 73. Where a drawing elsewhere in this file shows 
 
 ```
 ┌ Score ─────────────────────────────────────────────────────────────────────────┐
-│ 35   not read yet   [Considered]                                  [up] [down]  │
+│ 35   Preliminary   [Considered]                                  [up] [down]  │
 │ Likelihood to bind average                                                     │
 │ Appetite tier                                                                  │
 │  − {GL Undesirable}, suggested: decline this line (Hospitality                 │   the rule's name as written
@@ -805,7 +999,7 @@ Plan section 14, point 73. Where a drawing or a sentence elsewhere in this file 
 
 ```
  Score              Tier            Likelihood to bind   Insured            Lines
- 50  not read yet   [Considered]    Not enough history   Ironvale Buil…     GL  XS  Prop        each in its tier's colour
+ 50  Preliminary   [Considered]    Not enough history   Ironvale Buil…     GL  XS  Prop        each in its tier's colour
 
 Larchmere Hotels LLC   Triaged   GL  XS  Prop   Renewal
 
@@ -951,11 +1145,11 @@ This replaces what sections 2, 3, 4, 8 and 10 draw of the tier, the score and th
 Work queue
  Score              Tier          Likelihood to bind   Insured            Lines
  65                 Preferred     Above average        Larchmere Hot…     GL  Prop             each in its tier's colour
- 50  not read yet   Considered    Not enough history   Ironvale Buil…     GL  XS  Prop
+ 50  Preliminary   Considered    Not enough history   Ironvale Buil…     GL  XS  Prop
  Decline suggested  Undesirable   Average              Yarrowdale Co…     XS
 ```
 
-- **The queue.** Three columns: the score, the submission's tier and the likelihood to bind. Each line of business is its short name alone (GL, CA, WC, XS, Prop) in its tier's colour (Preferred `#68A68A`, `#67909B` until 7 December 2026, Considered `#E9A04D`, Undesirable `#D37061`, N/A `#CFC2B7`), with no fill since 8 December 2026, when it was the name in the first text ink on the colour (point 73). The tier's word is not written in the Lines column (the owner, 26 November 2026); it is given on hover and to a screen reader, and the Tier column beside it still says the submission's tier in words. The submission file's header draws the lines the same way, after the stage, and so does the Line column of the Triage topic's tier table; a key at the foot of the main menu says what each colour means ("The owner's changes of 7 December 2026", above). Scored submissions are ordered by tier (Preferred, Considered, N/A, Undesirable, unknown), then score, then reference. A file no playbook reading has run on says "not read yet" beside its 50. Hovering or focusing "decline suggested" lists the rule behind every line.
+- **The queue.** Three columns: the score, the submission's tier and the likelihood to bind. Each line of business is its short name alone (GL, CA, WC, XS, Prop) in its tier's colour (Preferred `#68A68A`, `#67909B` until 7 December 2026, Considered `#E9A04D`, Undesirable `#D37061`, N/A `#CFC2B7`), with no fill since 8 December 2026, when it was the name in the first text ink on the colour (point 73). The tier's word is not written in the Lines column (the owner, 26 November 2026); it is given on hover and to a screen reader, and the Tier column beside it still says the submission's tier in words. The submission file's header draws the lines the same way, after the stage, and so does the Line column of the Triage topic's tier table; a key at the foot of the main menu says what each colour means ("The owner's changes of 7 December 2026", above). Scored submissions are ordered by tier (Preferred, Considered, N/A, Undesirable, unknown), then score, then reference. A file without a complete, current AI check says "Preliminary" beside its 50. Hovering or focusing "decline suggested" lists the rule behind every line.
 - **The Score card and the Triage topic** show the three readings apart. *Appetite tier*: the submission's tier as the average of its lines', and for each line its tier, the rules behind it with their passages, its value, its weight, and its expiring premium with its source and "estimated" where a person ticked it; the lines left out (N/A, unknown, dropped) are listed with why; it says whether the average was weighted and, when not, why. *Score*: 50, then each playbook passage counted, red or green, with its points, its rules and spotted flags and whether a person confirmed each; then the components with their weights, and what counted as 50 and why. *Likelihood to bind*: the level, with the broker's record behind it. No profitability tier is shown.
 - **Giving the expiring premium.** On a line of the Triage topic and in the value review: an amount, and a tick "estimated". Offered to the assigned underwriter and to a person who may assign.
 - **A score kept from before** shows its number and its earlier tier word, and says it was worked out under the earlier structure, where the worst line set the tier.
@@ -1104,7 +1298,7 @@ Hazard and crime grades      Public sources: FEMA National Risk Index, by census
 Approved by the owner on 22 and 23 November 2026 (plan section 14, points 23 to 33; depth contract section 17). Lane `m5l-agent`, after the contract step.
 
 ```
-Underwriter agent                                              [Run the casualty agent]     m5l-agent
+AI check                                                      [Run the AI check (paid)]     m5l-agent
  Casualty agent · run 23 Nov 10:42 by H. Osei · finished in 6 min · cost $1.85 of a $3.00 cap
  skill files version 2 · instructions 1 · claude-opus-5-5
 
@@ -1126,7 +1320,7 @@ Underwriter agent                                              [Run the casualty
   Source not found (1)        kept, and counts for nothing
 ```
 
-- **The topic** is in the submission file's list as "Underwriter agent". It is greyed until a run exists, and the action is shown only when the API allows it.
+- **The topic** is in the submission file's list as "AI check". Before the review it says when it can run.
 - **A run** shows who started it, how long it took, what it cost against its cap, and the versions it ran under. While it works, the step it is at shows `Working`. A run that failed or reached its limit shows a `Notice kind="failed"` with the reason. A capped run says "Limit reached", and a step that did not finish says "Not completed". Findings already written stay.
 - **The three placeholder steps** are listed on every run and say "Not available yet". The switch for schedule modification is drawn in the disabled colours. None does anything or shows a result.
 - **A finding** is worded by code from its sides, each side leading to its page, fact or source. The agent's own sentence sits under it inside `WrittenByAI`, with feedback and Hide. A finding whose source was not found is listed apart. A quote of a page whose email a person has since deleted, while the submission stays, is kept and shown struck through with the words "from a deleted email", and leads to no page (depth contract 17, point 17).
@@ -1169,7 +1363,7 @@ On the overview, after the Score card and before the Summary. It takes the place
 The Summary card, with the owner's example as it reads once it says less. The numbers under a row of `▔` are in `type-figure`; everything else is as today.
 
 ```
-┌ Summary ── Written by AI · <model> · Nov 23, 2:56 PM ──────────────────────── [Write it again] ┐
+┌ Summary ── Written by AI · <model> · Nov 23, 2:56 PM ──────────────────────── ──────────────── ┐
 │ Ironvale Builders Group LLC is an Ohio insured in commercial and institutional building        │
 │ construction.  3 sources                                                                       │
 │ It requests general liability, excess and property effective 1 January 2027.  4 sources        │
@@ -1184,13 +1378,14 @@ The Summary card, with the owner's example as it reads once it says less. The nu
 │                        ▔▔▔▔  ▔             ▔▔▔▔▔▔                                              │
 │ It is not sprinklered and is in protection class 3.  2 sources                                 │
 │                                                  ▔                                             │
+│ Written by the AI check that [name] started.                                                   │
 └────────────────────────────────────────────────────────────────────────────────────────────────┘
 ```
 
 - **What went:** the sentence of limits (they are in the card's "Asked for"), and the sentence of the building's three values (their total is the card's insured value).
 - **Dates and names stay plain:** "1 January 2027" and "Location 1, building 1" are not numbers to the check.
 - **A tier's word stays a word** in a sentence. The tier's mark is on the Score card and beside an out-of-line figure, and a mark in running text would read as a second signal.
-- **Nothing else on the card changes:** the sources under each sentence, the lines' tabs, the feedback and "Write it again" are as they are.
+- **Nothing else on the card changes:** the sources under each sentence, the lines' tabs and the feedback are as they are.
 
 ## What the requirements document asked for that is not on any screen
 
