@@ -399,10 +399,14 @@ describe("the endorsements and the outcome", () => {
     vi.mocked(api.activity).mockResolvedValue([logged(remove ? "handoff.endorsement_removed" : "handoff.endorsement_added")]);
     show(ENDORSEMENTS!, review, ["adjust_endorsements"], "endorsements");
     await userEvent.click((await screen.findAllByRole("button", { name: add ? "Add an endorsement…" : verb + "…" })).at(-1)!);
-    if (add) await userEvent.selectOptions(screen.getByRole("combobox"), "9");
     const reason = screen.getByPlaceholderText("Why, for the log");
     await userEvent.type(reason, "New terms");
     const save = screen.getByRole("button", { name: verb });
+    if (add) {
+      await userEvent.click(save);
+      expect(api.adjustEndorsement).not.toHaveBeenCalled();
+      await userEvent.selectOptions(screen.getByRole("combobox"), "9");
+    }
     await userEvent.click(save);
     expect(await screen.findByText("Saving")).toBeVisible();
     expect(save).toBeDisabled();
@@ -415,11 +419,17 @@ describe("the endorsements and the outcome", () => {
     const retry = await screen.findByRole("button", { name: "Try again" });
     expect(reason).toHaveValue("New terms");
     expect(changes()).toEqual([]);
-    vi.mocked(api.handoff).mockResolvedValue(handoff(pick("1", true), pick(add ? "9" : "4", !remove, !add)));
+    vi.mocked(api.activity).mockResolvedValue([system, logged(remove ? "handoff.endorsement_removed" : "handoff.endorsement_added")]);
     await userEvent.click(retry);
+    expect(await screen.findByRole("alert")).toHaveTextContent("Nothing changed.");
+    expect(changes()).toEqual([]);
+    expect(reason).toHaveValue("New terms");
+    if (add) expect(screen.getByRole("combobox")).toHaveValue("9");
+    vi.mocked(api.handoff).mockResolvedValue(handoff(pick("1", true), pick(add ? "9" : "4", !remove, !add)));
+    await userEvent.click(save);
     await waitFor(() => expect(changes()[0]).toContain(remove ? "You removed" : "You added"));
     expect(reason).not.toBeInTheDocument();
-    expect(api.adjustEndorsement).toHaveBeenCalledTimes(2);
+    expect(api.adjustEndorsement).toHaveBeenCalledTimes(3);
   });
 
   it("one endorsement less, and the number on its line", async () => {

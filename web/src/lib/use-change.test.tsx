@@ -66,6 +66,19 @@ describe("an action that shows what it changed", () => {
     await waitFor(() => expect(lastChange.get()?.marks).toEqual({ score: { was: "50", now: "35" }, open: { was: "5", now: "4" } }));
   });
 
+  it("remembers the button that started the save when focus moves", async () => {
+    const button = document.body.appendChild(document.createElement("button"));
+    const action = change();
+    try {
+      button.focus();
+      act(() => action.current.mutate());
+      button.blur();
+      await waitFor(() => expect(lastChange.get()?.trigger?.deref()).toBe(button));
+    } finally {
+      button.remove();
+    }
+  });
+
   it("does not take a reading that was under way when it was saved for what followed", async () => {
     let old!: (then: never) => void;
     vi.mocked(api.triage).mockReturnValueOnce(new Promise((resolve) => { old = resolve; }));
