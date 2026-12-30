@@ -25,6 +25,7 @@ from app.workflow.moves import Move
 from fastapi.testclient import TestClient
 from sqlalchemy import select
 from sqlalchemy.orm import Session
+from uw_synth import Dataset
 
 SignIn = Callable[[str], dict[str, str]]
 
@@ -767,8 +768,8 @@ EXAMPLES = ["Ironvale Builders Group LLC", "Yarrowdale Assurance Partners LLC"]
 
 
 @pytest.mark.parametrize("insured", EXAMPLES)
-def test_the_recorded_example_says_less(db: Session, insured: str) -> None:
-    from app.models import Insured
+def test_the_recorded_example_says_less(db: Session, insured: str, dataset: Dataset) -> None:
+    from app.models import IngestionDelivery, Insured
     from app.workflow import triage as triage_actions
 
     submission = db.scalars(
@@ -779,6 +780,16 @@ def test_the_recorded_example_says_less(db: Session, insured: str) -> None:
             Submission.stage.in_((Stage.TRIAGED, Stage.IN_REVIEW)),
         )
     ).one()
+    # The recording names the delivery as it arrived in the sample book's year,
+    # before delivery numbers restarted in January.
+    delivered = db.scalars(
+        select(Submission.id)
+        .join(IngestionDelivery, IngestionDelivery.submission_id == Submission.id)
+        .order_by(Submission.reference)
+    ).all()
+    if submission.id in delivered:
+        number = len(dataset.submissions) + delivered.index(submission.id) + 1
+        submission.reference = f"SUB-{dataset.as_of.year}-{number:05d}"
     if submission.stage == Stage.TRIAGED:
         priya = db.scalars(select(User).where(User.name == "Priya Venkataraman")).one()
         triage_actions.move_to_review(db, submission, priya, None)

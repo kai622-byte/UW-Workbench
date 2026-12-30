@@ -644,17 +644,36 @@ def test_a_saved_county_cut_opens_the_merged_part_under_either_old_spelling(
 
 
 def test_the_premium_by_state_says_how_many_exposure_rows_the_insured_placed(
-    client: TestClient, manager: dict[str, str]
+    client: TestClient, manager: dict[str, str], db: Session, book: Book
 ) -> None:
+    submission = book.add(stage=Stage.BOUND, outcomes=(OutcomeKind.BOUND,))
+    submission.insured.state = "TX"
+    for state in (None, "CA"):
+        db.add(
+            Exposure(
+                organisation_id=book.org,
+                submission_id=submission.id,
+                line=Line.GENERAL_LIABILITY,
+                measure="sales",
+                state=state,
+                amount=Decimal("1000000"),
+            )
+        )
+    db.flush()
+
     def answer(by: str) -> Any:
         return _get(
-            client, manager, "premium",
+            client, manager, "premium", broker_id=book.broker.id,
             of="bound", by=by, premium_line="general_liability", measure="sales", unit="",
         )  # fmt: skip
 
     by_state = answer("state")
-    assert 0 < by_state["exposure_placed_by_insured"] <= by_state["exposure_rows"]
-    assert any(r["share_of_exposure"] is not None for r in by_state["rows"])
+    assert by_state["exposure_rows"] == 2
+    assert by_state["exposure_placed_by_insured"] == 1
+    assert {r["key"]: Decimal(r["share_of_exposure"]) for r in by_state["rows"]} == {
+        "TX": Decimal("0.5"),
+        "CA": Decimal("0.5"),
+    }
     assert answer("industry_type")["exposure_placed_by_insured"] == 0
 
 
