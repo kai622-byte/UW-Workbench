@@ -284,7 +284,7 @@ def _submission_values(w: _Writer, values: list[CheckedValue]) -> None:
                 submission.requested_coverage = coverage
                 # Asking for an excess limit puts the excess line on the submission.
                 if group is fields.COVERAGE_EXCESS and name == "limit":
-                    _add_line(submission, Line.EXCESS)
+                    add_line(submission, Line.EXCESS)
 
 
 def _locations(w: _Writer, values: list[CheckedValue]) -> None:
@@ -953,7 +953,7 @@ def _delivery_conflict(submission: Submission, path: str, note: str) -> None:
         submission.attention = [*submission.attention, item]
 
 
-def _add_line(submission: Submission, line: Line) -> None:
+def add_line(submission: Submission, line: Line) -> None:
     if line.value not in submission.lines:
         order = [x.value for x in Line]
         submission.lines = sorted([*submission.lines, line.value], key=order.index)

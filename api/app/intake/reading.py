@@ -367,7 +367,11 @@ def judge(
             + (f"it reads {other}" if other else "it does not find this value")
             + (f" ({reason})" if reason else "")
         )
-        checked.flags.append(message)
-        checked.confidence = min(checked.confidence, JUDGED_CONFIDENCE)
+        doubt_again(checked, message)
         findings.append(Finding("judge_disagrees", "error", message, [checked.path.text]))
     return findings
+
+
+def doubt_again(checked: CheckedValue, message: str) -> None:
+    checked.flags.append(message)
+    checked.confidence = min(checked.confidence, JUDGED_CONFIDENCE)

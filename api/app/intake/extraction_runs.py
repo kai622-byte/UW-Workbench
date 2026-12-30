@@ -7,6 +7,7 @@ registry, so the pipeline works the same whichever function fills the slot.
 from __future__ import annotations
 
 import logging
+from collections.abc import Iterator
 from datetime import UTC, datetime
 from typing import Any
 
@@ -154,36 +155,45 @@ def _typed_values(run: ExtractionRun, kind: DocumentType) -> dict[str, Any]:
     return values
 
 
-def _email_entry(db: Session, submission: Submission) -> dict[str, Any] | None:
-    """What the originating email's reading said about this submission."""
+def read_from(submission: Submission) -> Iterator[tuple[Document, ExtractionRun]]:
+    for document in submission.documents:
+        if run := latest_run(document, RunStatus.SUCCEEDED):
+            yield document, run
+
+
+def _email_entry(db: Session, submission: Submission) -> dict[str, Any]:
     link = db.scalar(
         select(EmailSubmission).where(
             EmailSubmission.submission_id == submission.id,
             EmailSubmission.role == EmailLinkRole.ORIGIN,
         )
     )
-    if link is None or not link.inbound_email.reading:
-        return None
-    for entry in link.inbound_email.reading.get("submissions", []):
+    return link.inbound_email.reading or {} if link else {}
+
+
+def opening_email(
+    db: Session, submission: Submission
+) -> tuple[dict[str, Any], dict[str, Any] | None]:
+    """What the originating email's reading said about this submission."""
+    decision = _email_entry(db, submission)
+    for entry in decision.get("submissions", []):
         if entry.get("submission_id") == str(submission.id):
-            return dict(entry)
-    return None
+            return decision, dict(entry)
+    return decision, None
 
 
 def refresh_submission(db: Session, submission: Submission) -> None:
     """Re-run the checks across the submission's documents, and move it to "extracted"
     once every document that can be read has been."""
     db.refresh(submission, ["documents"])
-    documents = []
-    for document in submission.documents:
-        run = latest_run(document, RunStatus.SUCCEEDED)
-        if run is not None:
-            documents.append(
-                DocumentValues(
-                    document.id, document.filename, document.type, _typed_values(run, document.type)
-                )
-            )
-    findings = checks.cross_document(documents, _email_entry(db, submission))
+    documents = [
+        DocumentValues(
+            document.id, document.filename, document.type, _typed_values(run, document.type)
+        )
+        for document, run in read_from(submission)
+    ]
+    _, entry = opening_email(db, submission)
+    findings = checks.cross_document(documents, entry)
     # The checks' findings are rewritten each time; items others raised are kept.
     others = [a for a in submission.attention if a.get("code") in decisions.KEPT_ATTENTION]
     submission.attention = others + [f.as_dict() for f in findings]

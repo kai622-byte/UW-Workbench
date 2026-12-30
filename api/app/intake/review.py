@@ -217,7 +217,7 @@ def _confidence_by_slot(db: Session, facts: list[Fact]) -> list[SlotConfidence]:
     return out
 
 
-def _set_typed_value(db: Session, fact: Fact, submission: Submission, value: Any) -> None:
+def set_typed_value(db: Session, fact: Fact, submission: Submission, value: Any) -> None:
     """Write a corrected value to the record the fact is about."""
     if fact.subject_type == "submission" and fact.field.startswith("custom."):
         facts_module.set_custom_value(submission, fact.field, value)
@@ -308,7 +308,7 @@ def override(
             if not fields.is_out_of_range_flag(f) and f != fields.negative_flag(found[1])
         ]
         fact.flags = kept + fields.doubts(found[1], typed)
-    _set_typed_value(db, fact, submission, typed)
+    set_typed_value(db, fact, submission, typed)
     activity.record(
         db,
         organisation_id=submission.organisation_id,
