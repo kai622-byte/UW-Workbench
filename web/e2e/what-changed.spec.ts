@@ -19,6 +19,24 @@ const header = (page: Page) => page.locator("header").filter({ has: page.getByRo
 const topics = (page: Page) => page.getByRole("navigation", { name: "Topics" }).locator("[data-topic]:visible").evaluateAll((all) =>
   all.map((one) => `${one.getAttribute("data-topic")} ${(one as HTMLElement).offsetWidth} × ${(one as HTMLElement).offsetHeight}`));
 
+// The topic enters from 2 px above its final position. A trial click can see two
+// identical frames there, and the font can still change the button's width.
+async function waitForEntrance(button: Locator) {
+  await button.evaluate(async (element) => {
+    await document.fonts.ready;
+    const entrance = element.closest(".animate-enter")?.getAnimations() ?? [];
+    await Promise.all(entrance.map((animation) => animation.finished));
+  });
+}
+
+async function readyToScore(page: Page) {
+  // The comparison also needs the opening count of items to review.
+  await expect(topic(page, "Findings")).toHaveAttribute("title", /items? to review/);
+  const score = page.getByRole("button", { name: "Re-score" });
+  await waitForEntrance(score);
+  return score;
+}
+
 async function press(page: Page, target: Locator) {
   await expect(target).toBeVisible();
   const box = (await target.boundingBox())!;
@@ -124,7 +142,7 @@ test("on a phone: a change is claimed only when it was saved, and the keyboard k
   const { id } = await fileToWork(page, "Larkmoor Weavers", "property", "excess");
   const file = `/submissions/${id}`;
   await page.goto(`${file}?topic=triage`);
-  const again = page.getByRole("button", { name: "Re-score" });
+  const again = await readyToScore(page);
   await expect(again).toBeVisible();
   await again.evaluate((button) => button.scrollIntoView({ block: "center" }));
   expect(await page.evaluate(() => window.scrollY)).toBeGreaterThan(0);
@@ -239,7 +257,7 @@ test("the keyboard stays with Re-score and with the button to run recommendation
   await signIn(page, "Constance Achterberg");
   const { id } = await fileToWork(page, "Northmere Timber", "property", "excess");
   await page.goto(`/submissions/${id}?topic=triage`);
-  const score = page.getByRole("button", { name: "Re-score" });
+  const score = await readyToScore(page);
   await score.evaluate((button) => button.scrollIntoView({ block: "center" }));
   await score.click({ trial: true });
   await score.focus();
@@ -343,6 +361,7 @@ for (const width of [390, 1440]) {
       await page.getByRole("textbox", { name: "Premium as reported" }).fill("12000.50");
       const quote = page.getByRole("button", { name: "Record quoted" });
       const bind = page.getByRole("button", { name: "Record bound" });
+      await waitForEntrance(quote);
       await quote.evaluate((b) => b.scrollIntoView({ block: "center" }));
       await quote.click({ trial: true });
       await quote.focus();
@@ -379,7 +398,7 @@ for (const width of [390, 1440]) {
     await signIn(page, "Constance Achterberg");
     const { id } = await fileToWork(page, "Northmere Timber", "property", "excess");
     await page.goto(`/submissions/${id}?topic=triage`);
-    const score = page.getByRole("button", { name: "Re-score" });
+    const score = await readyToScore(page);
     // The desktop fixture normally starts at 439px. Leave room above the topic to scroll it to 800px.
     if (width === 1440) await page.addStyleTag({ content: "#topic-triage { padding-top: 500px }" });
     await score.click({ trial: true });
@@ -443,6 +462,7 @@ test("the reason stays with the endorsement while Remove is saving and after ref
     await pending;
     await route.fulfill({ status: 409, json: { detail: "Cannot adjust" } });
   });
+  await waitForEntrance(remove);
   await remove.click({ trial: true });
   const box = (await remove.boundingBox())!;
   const tap = () => page.mouse.click(box.x + box.width / 2, box.y + box.height / 2);
@@ -467,6 +487,7 @@ test("running the recommendations again brings the answer into view on the phone
   const id = await fileInReview(page, "property");
   await page.goto(`/submissions/${id}?topic=endorsements`);
   const run = page.getByRole("button", { name: "Run the recommendations again" });
+  await waitForEntrance(run);
   await run.click({ trial: true });
   await run.evaluate((b) => window.scrollBy(0, b.getBoundingClientRect().top - 780));
   await expect.poll(async () => Math.round((await run.boundingBox())!.y)).toBe(780);
