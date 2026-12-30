@@ -1,11 +1,13 @@
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { render, screen, waitFor, within } from "@testing-library/react";
+import { act, render, screen, waitFor, within } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
 import { MemoryRouter, Route, Routes } from "react-router";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { AppShell } from "@/components/AppShell";
 import { FILE_CHANGED, openFile, post, session, type Me } from "@/lib/api";
 import { AuthProvider } from "@/lib/auth";
+import { decidedOn } from "@/lib/knows-way";
 import { ThemeProvider } from "@/lib/theme";
 
 const reader: Me = {
@@ -117,6 +119,32 @@ describe("the shell", () => {
       "Undesirable",
       "N/A",
     ]);
+  });
+
+  it("switches the next step off and on in the person's menu, and says once when it has gone by itself", async () => {
+    me = underwriter;
+    renderShell();
+    await userEvent.click(await screen.findByRole("button", { name: /^Account settings/ }));
+    const control = () => screen.getByRole("switch", { name: "Show the next step on this browser" });
+    expect(control()).toBeChecked();
+    await userEvent.click(control());
+    expect(control()).not.toBeChecked();
+    // Switched off by hand it needs no explanation.
+    const gone = "You know the way now, so the “Next” labels are off. You can switch them on again in your menu.";
+    expect(screen.queryByText(gone)).toBeNull();
+    await userEvent.click(control());
+    act(() => { for (let n = 0; n < 10; n += 1) decidedOn(underwriter, `file-${n}`); });
+    expect(screen.getByRole("status")).toHaveTextContent(gone);
+    expect(control()).not.toBeChecked();
+    await userEvent.click(document.body);
+    expect(screen.queryByText(gone)).toBeNull();
+  });
+
+  it("has no such switch for who opens no file", async () => {
+    me = reader;
+    renderShell();
+    await userEvent.click(await screen.findByRole("button", { name: /^Account settings/ }));
+    expect(screen.queryByRole("switch", { name: /next step/ })).toBeNull();
   });
 
   it("asks only for the waiting count to label Clearance", async () => {

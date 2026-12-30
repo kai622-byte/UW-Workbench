@@ -3,6 +3,7 @@
 import { useMutation } from "@tanstack/react-query";
 import type { ReactNode } from "react";
 
+import { Next } from "@/components/next";
 import { Button } from "@/components/ui/button";
 import { api, type SubmissionDetail } from "@/lib/api";
 
@@ -17,10 +18,18 @@ export function useAssignment(id: string, onChanged: (updated?: SubmissionDetail
   });
   return {
     error: claim.error ?? assign.error,
-    claim: (
-      <Button variant="outline" onClick={() => claim.mutate()} disabled={claim.isPending}>
-        Assign to me
-      </Button>
+    claim: (sentence?: string) => (
+      <Next on={!!sentence && !claim.isPending} reserve={!!sentence} still={claim.isError}
+        bar={sentence ? { sentence, go: "Go to “Assign to me”" } : undefined}>
+        {({ tag, thing }) => (
+          <span className="inline-flex items-center gap-2">
+            {tag}
+            <Button variant="outline" onClick={() => claim.mutate()} disabled={claim.isPending} {...thing}>
+              Assign to me
+            </Button>
+          </span>
+        )}
+      </Next>
     ),
     controls: (s: SubmissionDetail, can: (action: string) => boolean): ReactNode => (
       <>

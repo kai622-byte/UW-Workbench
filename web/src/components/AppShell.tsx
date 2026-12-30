@@ -3,6 +3,7 @@ import { ChevronDown, Lightbulb, LogOut } from "lucide-react";
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { NavLink, Outlet } from "react-router";
 
+import { NextBar } from "@/components/next";
 import { SuggestPanel } from "@/components/SuggestPanel";
 import { Button } from "@/components/ui/button";
 import { Marked, Notice, TierLegend, WaitingCount, Working } from "@/components/ui/marks";
@@ -10,6 +11,7 @@ import { NativeSelect } from "@/components/ui/native-select";
 import { Switch } from "@/components/ui/switch";
 import { api, type Me, type ThemeChoice } from "@/lib/api";
 import { useAuth } from "@/lib/auth";
+import { showNextStep, useKnowsWay } from "@/lib/knows-way";
 import { saveStartPage, startPage, startPages } from "@/lib/start-page";
 import { THEME_CHOICES, useTheme } from "@/lib/theme";
 import { FILE_CHANGED_MESSAGE } from "@/lib/api";
@@ -49,6 +51,7 @@ export function AppShell() {
   const theme = useTheme();
   const [suggesting, setSuggesting] = useState(false);
   const fileChanged = useFileChanged();
+  const { justOff } = useKnowsWay(user);
   const readsSubmissions = user?.permissions.includes("submission:read") ?? false;
   // How many emails are waiting for a person, shown beside the intake link.
   const waiting = useQuery({
@@ -104,6 +107,11 @@ export function AppShell() {
           <AccountSettings user={user} key={user.id} />
         </div>
       </header>
+      {justOff && (
+        <p role="status" className="px-4 pt-4 md:px-6">
+          You know the way now, so the “Next” labels are off. You can switch them on again in your menu.
+        </p>
+      )}
       {theme.error && (
         <p role="alert" className="w-full px-4 pt-4 text-xs md:px-6">
           <Marked kind="failed">Your choice was not saved: {theme.error.message}</Marked>
@@ -144,6 +152,7 @@ export function AppShell() {
           )}
           {suggesting && canSuggest && <SuggestPanel onClose={() => setSuggesting(false)} />}
           <Outlet />
+          <NextBar />
         </main>
       </div>
     </div>
@@ -152,6 +161,7 @@ export function AppShell() {
 
 function AccountSettings({ user }: { user: Me }) {
   const { signOut } = useAuth();
+  const { labels } = useKnowsWay(user);
   const theme = useTheme();
   const ref = useRef<HTMLDivElement>(null);
   const trigger = useRef<HTMLButtonElement>(null);
@@ -225,6 +235,12 @@ function AccountSettings({ user }: { user: Me }) {
                 {choices.map(({ path, label }) => <option key={path} value={path}>{label}</option>)}
               </NativeSelect>
               {error && <Notice kind="failed" role="alert">This browser could not save your start page.</Notice>}
+            </div>
+          )}
+          {user.permissions.includes("submission:read") && (
+            <div className="flex items-center justify-between gap-2">
+              <label htmlFor="next-labels" className="type-label">Show the next step on this browser</label>
+              <Switch id="next-labels" checked={labels} onCheckedChange={(on) => showNextStep(user, on)} />
             </div>
           )}
           <div className="space-y-1">

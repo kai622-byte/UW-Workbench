@@ -4,6 +4,7 @@ import { useEffect, useMemo, useRef, useState, type FormEvent, type ReactNode } 
 import { Link, useParams, useSearchParams } from "react-router";
 
 import { DocumentView } from "@/components/DocumentView";
+import { Next, nextLink } from "@/components/next";
 import { StageBadge } from "@/components/StageBadge";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -209,6 +210,7 @@ export function ReviewPage() {
     ["yours", "open", "take", "role"].includes(who) ||
     !s.allowed_actions.some((a) => ["decline", "adjust_endorsements"].includes(a.name) && a.role_allows)
   );
+  const guide = leadBack && !!selection?.fromLink && !failed;
   const clean = all.filter(isClean);
   const pointsAtActive = selected && selected.document_id === active?.id ? selected : null;
 
@@ -399,6 +401,7 @@ export function ReviewPage() {
                       key={fact.id}
                       fact={fact}
                       open={fact.id === selectedId}
+                      guide={guide && !done && !confirmAll.isPending}
                       canReview={can("review_facts")}
                       document={documents.data.find((d) => d.id === fact.document_id) ?? null}
                       onSelect={() => select(fact)}
@@ -408,11 +411,15 @@ export function ReviewPage() {
                         reviewed(updated);
                       }}
                       next={leadBack && done?.id === fact.id ? (
-                        <div className="flex flex-wrap gap-2">
+                        <div className="flex flex-wrap items-center gap-2" ref={focusLink}>
                           <span role="status">{done.words}</span>
-                          <Link to={back} className="link" ref={focusLink}>
-                            {s.stage === "in_review" ? "Back to the review" : "Back to the file"}
-                          </Link>
+                          <Next on={guide} bar={{ sentence: done.words }}>
+                            {({ tag, thing }) => (
+                              <Link to={back} className={nextLink} {...thing}>
+                                {tag}{s.stage === "in_review" ? "Back to the review" : "Back to the file"}
+                              </Link>
+                            )}
+                          </Next>
                         </div>
                       ) : null}
                     />
@@ -588,11 +595,12 @@ function StatusBadge({ fact }: { fact: Fact }) {
   return <AiMark />;
 }
 
-function focusLink(link: HTMLAnchorElement | null) {
-  link?.focus();
+function focusLink(row: HTMLDivElement | null) {
+  row?.querySelector("a")?.focus();
 }
 
 function FactRow(props: {
+  guide: boolean;
   fact: Fact;
   open: boolean;
   canReview: boolean;
@@ -603,10 +611,12 @@ function FactRow(props: {
 }) {
   const { fact, open, canReview, document } = props;
   const [editing, setEditing] = useState(false);
+  const [cancelled, setCancelled] = useState(false);
   const confirm = useMutation({
     mutationFn: () => api.confirmFact(fact.id),
     onSuccess: (updated) => props.onReviewed(updated, "Confirmed by you."),
   });
+  const frame = props.guide && fact.status === "proposed";
   const where = fact.cell
     ? `cell ${fact.cell}`
     : fact.page
@@ -691,18 +701,27 @@ function FactRow(props: {
             )}
           </dl>
           {canReview && !editing && (
-            <div className="flex gap-2">
-              {fact.status === "proposed" && (
-                <Button size="sm" variant="outline" disabled={confirm.isPending} onClick={() => confirm.mutate()}>
-                  <Check aria-hidden />
-                  Confirm
-                </Button>
+            <Next on={frame && !confirm.isPending} reserve={frame} still={confirm.isError || cancelled}
+              bar={{ sentence: "Confirm the value or correct it.", go: "Go to " + fact.label }}>
+              {({ tag, thing }) => (
+                <div className="flex items-center gap-2">
+                  {tag}
+                  <div {...thing} role="group" aria-label="Confirm or correct"
+                    className={cn("flex min-w-0 flex-wrap gap-2", frame && "rounded-lg border border-input p-2")}>
+                    {fact.status === "proposed" && (
+                      <Button size="sm" variant="outline" disabled={confirm.isPending} onClick={() => confirm.mutate()}>
+                        <Check aria-hidden />
+                        Confirm
+                      </Button>
+                    )}
+                    <Button size="sm" variant="outline" onClick={() => setEditing(true)}>
+                      <Pencil aria-hidden />
+                      Correct
+                    </Button>
+                  </div>
+                </div>
               )}
-              <Button size="sm" variant="outline" onClick={() => setEditing(true)}>
-                <Pencil aria-hidden />
-                Correct
-              </Button>
-            </div>
+            </Next>
           )}
           {props.next}
           {confirm.error && (
@@ -713,7 +732,7 @@ function FactRow(props: {
           {editing && (
             <OverrideForm
               fact={fact}
-              onCancel={() => setEditing(false)}
+              onCancel={() => { setEditing(false); setCancelled(true); }}
               onDone={(facts) => {
                 setEditing(false);
                 props.onReviewed(facts, "Corrected by you.");

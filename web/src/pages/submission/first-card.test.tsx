@@ -1,17 +1,18 @@
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { act, render, screen, within } from "@testing-library/react";
+import { act, cleanup, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { MemoryRouter, useLocation } from "react-router";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { api, ApiError, type ActivityEvent, type Findings, type Handoff, type SubmissionDetail, type Triage } from "@/lib/api";
 import { formatDateTime } from "@/lib/format";
+import { nexts } from "@/test/next";
 
 import { FirstCard } from "./first-card";
 import { RISK_TOPICS } from "./risk";
 import type { Decided } from "./shared";
 
-vi.mock("@/lib/auth", () => ({ useAuth: () => ({ user: reader }) }));
+vi.mock("@/lib/auth", () => ({ useAuth: () => ({ user: { ...reader, organisation: { id: "o1" } } }) }));
 
 const AT = "2026-12-29T15:00:00Z";
 const WHEN = formatDateTime(AT);
@@ -52,13 +53,13 @@ function Address() {
   return <output data-testid="address">{pathname + search}</output>;
 }
 
-async function show(s: SubmissionDetail, { decided = null, may = [] as string[] }: { decided?: Decided | null; may?: string[] } = {}) {
+async function show(s: SubmissionDetail, { decided = null, may = [], files = "" }: { decided?: Decided | null; may?: string[]; files?: string } = {}) {
   const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
   const can = (name: string) => may.includes(name) || s.allowed_actions.some((a) => (a.name as string) === name && a.allowed);
   render(
     <QueryClientProvider client={client}>
-      <MemoryRouter initialEntries={["/submissions/s1?loss_runs.page=2"]}>
-        <FirstCard submission={s} can={can} onChanged={vi.fn()} decided={decided} claim={<button>Assign to me</button>} />
+      <MemoryRouter initialEntries={["/submissions/s1?loss_runs.page=2" + files]}>
+        <FirstCard submission={s} can={can} onChanged={vi.fn()} decided={decided} claim={() => <button>Assign to me</button>} />
         <Address />
       </MemoryRouter>
     </QueryClientProvider>,
@@ -66,7 +67,9 @@ async function show(s: SubmissionDetail, { decided = null, may = [] as string[] 
   const card = (await screen.findAllByRole("region"))[0]!;
   return card;
 }
-const links = (card: HTMLElement) => within(card).queryAllByRole("link").map((link) => link.textContent);
+/** The links of the card, in order; the one that carries the label begins with it. */
+const links = (card: HTMLElement) =>
+  within(card).queryAllByRole("link").map((link) => link.textContent!.replace(/^Next/, "Next: "));
 
 beforeEach(() => {
   reader = PRIYA;
@@ -86,7 +89,7 @@ describe("Continue review", () => {
     expect(await within(card).findByText("Still open (4)")).toBeVisible();
     expect(within(card).getByRole("heading", { level: 2 })).toHaveTextContent("Continue review");
     expect(within(card).getByText(`Risk review started by Priya Venkataraman on ${WHEN}`)).toBeVisible();
-    expect(links(card)).toEqual(["Check the value and its source", "Review broker requests"]);
+    expect(links(card)).toEqual(["Next: Check the value and its source", "Review broker requests"]);
     expect(within(card).getAllByRole("listitem").map((li) => li.textContent)).toEqual([
       "Habitational needs year built", "Ask about the roof", "Excess loss run for 2024", "Named insureds",
     ]);
@@ -96,6 +99,14 @@ describe("Continue review", () => {
     // A link inside the file keeps what the other topics hold in the address.
     await userEvent.click(within(card).getByRole("link", { name: "Review broker requests" }));
     expect(screen.getByTestId("address")).toHaveTextContent("/submissions/s1?loss_runs.page=2&topic=drafts");
+  });
+
+  it.each([["", ""], ["&files=s1,s2", "&files=s1%2Cs2"]])("takes the files the person goes through along to the value, and only there: “%s”", async (files, kept) => {
+    const card = await show(file("in_review"), { files });
+    expect(await within(card).findByRole("link", { name: /Check the value/ })).toHaveAttribute("href", "/submissions/s1/review?field=insured.sic_code" + kept);
+    cleanup();
+    vi.mocked(api.activity).mockResolvedValue([moved("ready_for_rating")]);
+    expect(await within(await show(file("ready_for_rating"), { files })).findByRole("link", { name: /Back to the work queue/ })).toHaveAttribute("href", "/queue");
   });
 
   const value = findings.missing[0]!;
@@ -170,7 +181,7 @@ describe("Continue review", () => {
     ] }));
     const title = await within(card).findByRole("heading", { name: heading });
     expect(title.parentElement).toHaveTextContent(value.label);
-    expect(links(card)).toEqual(link ? ["Check the value and its source"] : []);
+    expect(links(card)).toEqual(link ? ["Next: Check the value and its source"] : []);
     expect(card).not.toHaveTextContent(/Your role does not allow this|recommended endorsements/);
     expect(card).toHaveTextContent("Nothing else is open.");
   });
@@ -227,7 +238,7 @@ describe("Continue review", () => {
     const card = await show(file("in_review"));
     expect(await within(card).findByText("Look through the 9 recommended endorsements, then hand the file off.")).toBeVisible();
     expect(within(card).getByText("No open findings.")).toBeVisible();
-    expect(links(card)).toEqual(["Endorsements and hand-off"]);
+    expect(links(card)).toEqual(["Next: Endorsements and hand-off"]);
   });
 
   it("on hold leads to the clearance, and does not say that open items stop nothing", async () => {
@@ -237,6 +248,15 @@ describe("Continue review", () => {
     expect(await within(card).findByText("This file cannot be handed off yet. A sanctions match is open.")).toBeVisible();
     expect(links(card)[0]).toBe("Clearance");
     expect(card).not.toHaveTextContent("Open items do not stop the hand-off.");
+    // Somebody else has to act there: no label.
+    expect(nexts()).toEqual([]);
+  });
+
+  it.each(["triage", "waitingOn", "activity"] as const)("keeps the label at the row when only the %s cannot be read", async (what) => {
+    vi.mocked(api[what]).mockRejectedValue(new TypeError("Failed to fetch"));
+    const card = await show(file("in_review"));
+    expect(await within(card).findByRole("link", { name: "Check the value and its source" })).toBeVisible();
+    await waitFor(() => expect(nexts()).toEqual(["Check the value and its source"]));
   });
 
   it("says who sent a file on without what was missing, and their reason without the server's words", async () => {
@@ -255,8 +275,9 @@ describe("Continue review", () => {
   it("offers the whole reason only when it no longer fits, leaving focus where it is", async () => {
     let resized = () => {};
     vi.stubGlobal("ResizeObserver", class {
-      constructor(callback: () => void) { resized = callback; }
-      observe() {}
+      constructor(private readonly callback: () => void) {}
+      // The label watches the page too.
+      observe(element: Element) { if (element.matches("p")) resized = this.callback; }
       disconnect() {}
     });
     try {
@@ -323,7 +344,7 @@ describe("Continue review", () => {
     expect(await within(card).findByRole("link", { name: "Review XS in Triage" })).toHaveAttribute("href", "/submissions/s1?loss_runs.page=2&topic=triage#line-excess");
     expect(within(card).getByText(/^The guide suggests declining XS\./)).toBeVisible();
     // Overdue, it holds nothing: the value to check still comes first.
-    expect(links(card)[0]).toBe("Check the value and its source");
+    expect(links(card)[0]).toBe("Next: Check the value and its source");
   });
 
   it("only informs on somebody else's file, and says when it had been started before", async () => {
@@ -412,9 +433,10 @@ describe("a file that is done, or ended", () => {
   });
 
   it.each([
-    ["ready for rating, one's own", file("ready_for_rating"), PRIYA.name, ["record_outcome"], ["Back to the work queue", "Outcomes"],
-      `Ready for ratingHanded off ready for rating by Priya Venkataraman on ${WHEN}.Next stepThis file is done for now. The next one is in your work queue.Back to the work queueWhen you have the outcome, record it under Outcomes.`],
-    ["ready for rating, handed off by a manager for somebody", file("ready_for_rating", { assigned_underwriter: HALIMA }), PRIYA.name, ["record_outcome"], ["Back to the work queue", "Outcomes"], null],
+    ["ready for rating, one's own", file("ready_for_rating"), PRIYA.name, ["record_outcome"], ["Next: Back to the work queue", "Outcomes"],
+      `Ready for ratingHanded off ready for rating by Priya Venkataraman on ${WHEN}.Next stepThis file is done for now. The next one is in your work queue.NextBack to the work queueWhen you have the outcome, record it under Outcomes.`],
+    ["ready for rating, one's own, handed off by a manager", file("ready_for_rating"), HALIMA.name, ["record_outcome"], ["Next: Back to the work queue", "Outcomes"], null],
+    ["ready for rating, handed off by a manager for somebody", file("ready_for_rating", { assigned_underwriter: HALIMA }), PRIYA.name, ["record_outcome"], ["Next: Back to the work queue", "Outcomes"], null],
     ["ready for rating, somebody else's", file("ready_for_rating", { assigned_underwriter: HALIMA }), HALIMA.name, ["record_outcome"], ["Outcomes"],
       `Ready for ratingHanded off ready for rating by Halima Osei on ${WHEN}.When you have the outcome, record it under Outcomes.`],
     ["ready for rating, for who records none", file("ready_for_rating", { assigned_underwriter: HALIMA }), HALIMA.name, [], [],

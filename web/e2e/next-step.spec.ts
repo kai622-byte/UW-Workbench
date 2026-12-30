@@ -1,9 +1,12 @@
 import { expect, test, type Locator, type Page } from "@playwright/test";
 
-import { assignTo, fileStage, fileToWork, sessionOf, signIn } from "./helpers";
+import { assignTo, fileInReview, fileStage, fileToWork, openTopic, sessionOf, signIn, topic } from "./helpers";
 
 /** The first card of the Overview, which says what comes next: the innermost box with that heading. */
 const card = (page: Page, heading: string) => page.locator("section").filter({ has: page.getByRole("heading", { name: heading, exact: true }) }).last();
+// The bar can repeat a link and its sentence while the original is outside the window.
+const values = (page: Page) => page.getByRole("region", { name: "Extracted values" });
+const backToQueue = (page: Page) => card(page, "Ready for rating").getByRole("link", { name: "Back to the work queue" });
 /** Every decision sent about a file. */
 function decisions(page: Page) {
   const sent: string[] = [];
@@ -13,12 +16,48 @@ function decisions(page: Page) {
   });
   return sent;
 }
+/** The one thing on the page that carries "Next", itself or in the bar, in the window without scrolling. */
+async function next(page: Page) {
+  await expect(page.locator("[data-next-tag]:not(.invisible)").filter({ visible: true })).toHaveCount(1);
+  const thing = page.locator("[aria-describedby=next-step]").filter({ visible: true });
+  await expect(thing).toHaveCount(1);
+  await expect(thing).toBeInViewport({ ratio: 0.9 });
+  return thing;
+}
+/** On a usual laptop's window the page leads to this, and to nothing else. */
+async function leadsTo(page: Page, name: string) {
+  const before = page.viewportSize()!;
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await expect(await next(page)).toHaveAccessibleName(name);
+  await page.setViewportSize(before);
+}
+/** What plays on the page now of the ring and the label's step: read from the browser, not waited for. */
+const movement = (page: Page) =>
+  page.evaluate(() => [...new Set(document.getAnimations().map((a) => (a as CSSAnimation).animationName).filter((name) => name?.startsWith("next-")))].sort());
+const NARROW = [{ width: 768, height: 900 }, { width: 390, height: 844 }];
 /** On half a small laptop's screen, then on a phone. */
 async function noSidewaysScroll(page: Page) {
-  for (const size of [{ width: 768, height: 900 }, { width: 390, height: 844 }]) {
+  for (const size of NARROW) {
     await page.setViewportSize(size);
     expect(await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth), `at ${size.width}`).toBeLessThanOrEqual(0);
   }
+}
+
+/** "Next" stands beside the frame it points at, at the same height, however the buttons wrap. */
+async function labelBesideFrame(page: Page) {
+  for (const size of NARROW) {
+    await page.setViewportSize(size);
+    const label = (await page.locator("[data-next-tag=right]").boundingBox())!;
+    const frame = (await page.getByRole("group", { name: "Triage decisions" }).boundingBox())!;
+    expect(label.x + label.width, `at ${size.width}`).toBeLessThan(frame.x);
+    expect(Math.abs(label.y + label.height / 2 - (frame.y + frame.height / 2)), `at ${size.width}`).toBeLessThan(1);
+  }
+}
+
+/** A real click where the thing stands: the locator's own might scroll the page first. */
+async function press(page: Page, thing: Locator) {
+  const { x, y, width, height } = (await thing.boundingBox())!;
+  await page.mouse.click(x + width / 2, y + height / 2);
 }
 
 async function besideItsText(page: Page, link: Locator) {
@@ -71,11 +110,15 @@ test("from the queue to the hand-off by doing what each page says", async ({ pag
   const { insured } = (await (await page.request.get(`/api/submissions/${id}`, { headers: await sessionOf(page, "Priya Venkataraman") })).json()) as { insured: { legal_name: string } };
   const sent = decisions(page);
   await page.goto(`/queue?q=${encodeURIComponent(insured.legal_name)}`);
-  await page.getByRole("link", { name: insured.legal_name }).click();
+  // Every click from here to the queue is on what carries "Next", and on nothing else.
+  await leadsTo(page, insured.legal_name);
+  await page.getByRole("table", { name: /Work queue/ }).getByRole("link", { name: insured.legal_name }).click();
 
   // The second click of a double click starts nothing and opens nothing.
+  await leadsTo(page, "Go to Triage");
   await besideItsText(page, card(page, "Start here").getByRole("link", { name: "Go to Triage" }));
   await card(page, "Start here").getByRole("link", { name: "Go to Triage" }).click();
+  await leadsTo(page, "Triage decisions");
   await clickScrolled(page, page.getByRole("button", { name: "Start risk review" }), true);
   const review = page.getByRole("heading", { name: "Continue review" });
   await expect(review).toBeFocused();
@@ -88,10 +131,13 @@ test("from the queue to the hand-off by doing what each page says", async ({ pag
   await expect(page.locator("[data-settling]")).toHaveCount(0);
 
   // A value to check comes first, and its row stands open with its source.
+  await leadsTo(page, "Check the value and its source");
   await clickScrolled(page, card(page, "Continue review").getByRole("link", { name: "Check the value and its source" }));
   await expect(page.getByRole("button", { name: "Confirm", exact: true })).toBeInViewport({ ratio: 1 });
+  await leadsTo(page, "Confirm or correct");
   await page.getByRole("button", { name: "Confirm", exact: true }).click();
-  await expect(page.getByText("Confirmed by you.")).toBeVisible();
+  await expect(values(page).getByText("Confirmed by you.")).toBeVisible();
+  await leadsTo(page, "Back to the review");
   let release!: () => void;
   const wait = new Promise<void>((resolve) => { release = resolve; });
   const findings = `**/submissions/${id}/findings`;
@@ -102,7 +148,7 @@ test("from the queue to the hand-off by doing what each page says", async ({ pag
   const pending = page.waitForRequest((r) => r.url().endsWith(`/${id}/findings`));
   const first = card(page, "Continue review");
   try {
-    await page.getByRole("link", { name: "Back to the review" }).click();
+    await values(page).getByRole("link", { name: "Back to the review" }).click();
     await pending;
     await expect(first).toBeVisible();
     expect(await first.getByRole("link", { name: "Check the value and its source" }).count()).toBe(0);
@@ -118,10 +164,18 @@ test("from the queue to the hand-off by doing what each page says", async ({ pag
   // The recommendations come by themselves, and the row leads to them.
   await expect(card(page, "Continue review")).toContainText(/Look through the \d+ recommended endorsements?, then hand the file off\./);
   const endorsements = card(page, "Continue review").getByRole("link", { name: "Endorsements and hand-off" });
+  await leadsTo(page, "Endorsements and hand-off");
   await besideItsText(page, endorsements);
   await clickScrolled(page, endorsements);
   await expect(page.getByRole("heading", { name: "Endorsements and hand-off" })).toBeVisible();
   expect(await page.evaluate(() => window.scrollY)).toBe(0);
+  // Another topic only points back at the way; the hand-off is where it was.
+  await page.getByRole("navigation", { name: "Topics" }).getByRole("button", { name: /^Coverages/ }).click();
+  await leadsTo(page, "Overview");
+  await press(page, await next(page));
+  await leadsTo(page, "Endorsements and hand-off");
+  await press(page, endorsements);
+  await leadsTo(page, "Hand off ready for rating");
   await clickScrolled(page, page.getByRole("button", { name: "Hand off ready for rating" }), true);
   const done = page.getByRole("heading", { name: "Ready for rating" });
   await expect(done).toBeFocused();
@@ -130,8 +184,70 @@ test("from the queue to the hand-off by doing what each page says", async ({ pag
   await expect(fileStage(page, "Ready for rating")).toBeVisible();
   await expect(card(page, "Ready for rating")).toContainText("This file is done for now. The next one is in your work queue.");
   expect(sent).toEqual(["move-to-review", "hand-off"]);
-  await page.getByRole("link", { name: "Back to the work queue" }).click();
+  await leadsTo(page, "Back to the work queue");
+  await backToQueue(page).click();
   await expect(page).toHaveURL(/\/queue$/);
+});
+
+test("the label moves until somebody does something, and goes for who knows the way", async ({ page, browser }) => {
+  await signIn(page, "Priya Venkataraman");
+  const { id } = await fileToWork(page, "Larkmoor Pantry", "property");
+  await assignTo(page, id, "Priya Venkataraman");
+  await page.goto(`/submissions/${id}`);
+  await expect(await next(page)).toHaveAccessibleName("Go to Triage");
+  expect(await movement(page)).toEqual(["next-ring", "next-step"]);
+  await page.keyboard.press("Shift");
+  await expect.poll(() => movement(page)).toEqual([]);
+  // With motion switched off on the device the label is there and nothing plays.
+  await page.emulateMedia({ reducedMotion: "reduce" });
+  await page.reload();
+  await expect(await next(page)).toHaveAttribute("data-moving", "true");
+  expect(await movement(page)).toEqual([]);
+  await page.emulateMedia({ reducedMotion: "no-preference" });
+
+  // Two files are decided: this one is the third, and nothing moves from then on.
+  const { id: person, organisation } = (await (await page.request.get("/api/me", { headers: await sessionOf(page, "Priya Venkataraman") })).json()) as { id: string; organisation: { id: string } };
+  const key = `uw.next.${organisation.id}.${person}`;
+  const known = (files: number) =>
+    page.evaluate(([k, value]) => localStorage.setItem(k!, value!), [key, Array.from({ length: files }, (_, n) => `file-${n}`).join(",")]);
+  await known(2);
+  await page.goto(`/submissions/${id}?topic=triage`);
+  await expect(await next(page)).toHaveAttribute("data-moving", "true");
+  await page.getByRole("button", { name: "Start risk review" }).click();
+  await expect(await next(page)).toHaveAccessibleName("Check the value and its source");
+  await expect(page.locator("[data-moving]")).toHaveCount(0);
+
+  // The tenth takes the labels with it, says so until the next click, and it stays so.
+  await known(9);
+  await page.goto(`/submissions/${id}?topic=endorsements`);
+  await page.getByRole("button", { name: "Hand off ready for rating" }).click();
+  const gone = page.getByText("You know the way now, so the “Next” labels are off. You can switch them on again in your menu.");
+  await expect(gone).toBeVisible();
+  await expect(backToQueue(page)).toBeVisible();
+  await expect(page.locator("[data-next-tag]")).toHaveCount(0);
+  await page.getByRole("button", { name: /^Account settings/ }).click();
+  await expect(gone).toHaveCount(0);
+  await page.reload();
+  await expect(backToQueue(page)).toBeVisible();
+  await expect(page.locator("[data-next-tag]")).toHaveCount(0);
+
+  // The switch brings everything back, for this person in this browser.
+  await page.getByRole("button", { name: /^Account settings/ }).click();
+  await page.getByRole("switch", { name: "Show the next step on this browser" }).click();
+  await page.keyboard.press("Escape");
+  await page.reload();
+  await expect(await next(page)).toHaveAccessibleName("Back to the work queue");
+  expect(await movement(page)).toEqual(["next-ring", "next-step"]);
+
+  // A manager's buttons work on somebody else's file, and nothing points at them.
+  const other = await browser.newPage();
+  await signIn(other, "Constance Achterberg", { signOutFirst: true });
+  const { id: theirs } = await fileToWork(other, "Larkmoor Dairy", "property");
+  await assignTo(other, theirs, "Priya Venkataraman");
+  await other.goto(`/submissions/${theirs}?topic=triage`);
+  await expect(other.getByRole("button", { name: "Start risk review" })).toBeEnabled();
+  await expect(other.locator("[data-next-tag]")).toHaveCount(0);
+  await other.close();
 });
 
 test("on a phone: a decision refused, already made or without an answer is said once, where the file stands", async ({ page }) => {
@@ -144,12 +260,22 @@ test("on a phone: a decision refused, already made or without an answer is said 
   const start = page.getByRole("button", { name: "Start risk review" });
   await expect(start).toBeVisible();
   await noSidewaysScroll(page);
+  // The buttons are below the window: the bar leads to them and decides nothing.
+  await expect(await next(page)).toHaveAccessibleName("Go to your decision");
+  const from = await page.evaluate(() => window.scrollY);
+  await press(page, await next(page));
+  await expect(start).toBeFocused();
+  await expect(await next(page)).toHaveAccessibleName("Triage decisions");
+  expect(await page.evaluate(() => window.scrollY)).toBeGreaterThan(from);
+  expect(sent).toEqual([]);
+  await labelBesideFrame(page);
 
   // The request never arrives.
   await page.route("**/move-to-review", (route) => route.abort());
   await start.click();
   await expect(page.getByText("Review was not started. The workbench did not answer.", { exact: true })).toBeVisible();
   await expect(start).toBeEnabled();
+  await expect(page.locator("[data-moving]")).toHaveCount(0);
   expect(sent).toHaveLength(1);
   await page.unroute("**/move-to-review");
 
@@ -242,7 +368,7 @@ for (const size of [{ width: 768, height: 900 }, { width: 390, height: 844 }]) {
     const confirm = page.getByRole("button", { name: "Confirm", exact: true });
     let position: number;
     try {
-      await clickScrolled(page, page.getByRole("link", { name: "Check the value and its source" }));
+      await clickScrolled(page, card(page, "Start here").getByRole("link", { name: "Check the value and its source" }));
       await expect(row).toBeFocused();
       await expect(confirm).toBeInViewport({ ratio: 1 });
       position = await page.evaluate(() => window.scrollY);
@@ -283,9 +409,9 @@ for (const size of [{ width: 768, height: 900 }, { width: 390, height: 844 }]) {
         await page.goto(path);
         const release = late ? await holdDocument(page) : undefined;
         const row = page.getByRole("button", { name: /^SIC code /, expanded: true });
-        const back = page.getByRole("link", { name: "Back to the review" });
+        const back = values(page).getByRole("link", { name: "Back to the review" });
         try {
-          await clickScrolled(page, page.getByRole("link", { name: "Check the value and its source" }));
+          await clickScrolled(page, card(page, "Continue review").getByRole("link", { name: "Check the value and its source" }));
           await expect(row).toBeFocused();
           const position = await page.evaluate(() => window.scrollY);
           if (!late) await passageInView(page);
@@ -309,7 +435,7 @@ for (const size of [{ width: 768, height: 900 }, { width: 390, height: 844 }]) {
             await expectPageHeld(page, position);
             await clickInView(page, page.getByRole("button", { name: "Save correction" }));
           }
-          await expect(page.getByText(action === "Confirm" ? "Confirmed by you." : "Corrected by you.")).toBeVisible();
+          await expect(values(page).getByText(action === "Confirm" ? "Confirmed by you." : "Corrected by you.")).toBeVisible();
           await expect(back).toBeFocused();
           await expectPageHeld(page, position);
           release?.();
@@ -359,3 +485,155 @@ async function expectPageHeld(page: Page, position: number) {
   });
   expect(positions).toEqual([position, position, position, position]);
 }
+
+// Both widths leave the hand-off on its own line, clear of the wrap point beside the note.
+for (const width of [390, 480]) {
+  test(`a second tap on the bar never hands off the file at ${width}`, async ({ page }) => {
+    await page.setViewportSize({ width, height: width === 390 ? 844 : 800 });
+    await signIn(page, "Constance Achterberg");
+    const id = await fileInReview(page, "property", "excess");
+    const sent = decisions(page);
+    const handOff = page.getByRole("button", { name: "Hand off ready for rating" });
+    for (const delay of [120, 400]) {
+      await page.goto(`/submissions/${id}?topic=endorsements`);
+      const go = page.locator("#next-bar").getByRole("button", { name: "Go to the hand-off" });
+      await expect(go).toBeInViewport();
+      await page.mouse.wheel(0, 150);
+      await expect.poll(() => page.evaluate(() => window.scrollY)).toBeGreaterThan(0);
+      const box = (await go.boundingBox())!;
+      const x = box.x + box.width / 2;
+      const y = box.y + box.height / 2;
+      await page.mouse.click(x, y);
+      await page.waitForTimeout(delay);
+      await page.mouse.click(x, y);
+      await expect(page.locator("[data-settling]")).toHaveCount(0);
+      expect(sent).toEqual([]);
+      const button = (await handOff.boundingBox())!;
+      const inset = 8;
+      expect(x).toBeGreaterThan(button.x + inset);
+      expect(x).toBeLessThan(button.x + button.width - inset);
+      expect(y).toBeGreaterThan(button.y + inset);
+      expect(y).toBeLessThan(button.y + button.height - inset);
+    }
+    await press(page, handOff);
+    await expect(fileStage(page, "Ready for rating")).toBeVisible();
+    expect(sent).toEqual(["hand-off"]);
+  });
+}
+
+test("pressing Enter twice or holding it on the bar cannot start a review", async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  await signIn(page, "Constance Achterberg");
+  const { id } = await fileToWork(page, "North Hill Dairy", "property");
+  const sent = decisions(page);
+  const start = page.getByRole("button", { name: "Start risk review" });
+  for (const hold of ["neither", "first", "second"]) {
+    await page.goto(`/submissions/${id}?topic=triage`);
+    await page.locator("#next-bar").getByRole("button", { name: "Go to your decision" }).focus();
+    await page.keyboard.down("Enter");
+    if (hold !== "first") await page.keyboard.up("Enter");
+    await expect(start).toBeFocused();
+    await page.keyboard.down("Enter");
+    await expect(page.locator("[data-settling]")).toHaveCount(0);
+    if (hold !== "neither") await page.keyboard.down("Enter");
+    await page.keyboard.up("Enter");
+    await expect(start).toBeFocused();
+    expect(sent).toEqual([]);
+  }
+  await page.keyboard.press("Enter");
+  await expect(card(page, "Continue review")).toBeVisible();
+  expect(sent).toEqual(["move-to-review"]);
+});
+
+test("the bar on Overview leaves with its link to Triage and comes back on Overview", async ({ page }) => {
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await signIn(page, "Constance Achterberg");
+  const { id } = await fileToWork(page, "North Hill Bakery", "property", "excess");
+  await page.goto(`/submissions/${id}`);
+  const bar = page.locator("#next-bar");
+  await expect(await next(page)).toHaveAccessibleName("Go to Triage");
+  await page.keyboard.press("End");
+  await expect(bar.getByRole("link", { name: "Go to Triage" })).toBeInViewport();
+  await press(page, await next(page));
+  await expect(page.getByRole("group", { name: "Triage decisions" })).toBeVisible();
+  await expect(bar).toBeEmpty();
+  await expect(await next(page)).toHaveAccessibleName("Triage decisions");
+  await openTopic(page, "Overview");
+  await expect(await next(page)).toHaveAccessibleName("Go to Triage");
+});
+
+for (const phone of [true, false]) {
+  const from = phone ? "Triage" : "Endorsements, hand-off";
+  const to = phone ? "Coverages" : "Findings";
+  test(`the bar belongs only to the open topic from ${from} to ${to} and back`, async ({ page }) => {
+    await page.setViewportSize(phone ? { width: 390, height: 844 } : { width: 1440, height: 900 });
+    await signIn(page, "Constance Achterberg");
+    const id = phone ? (await fileToWork(page, "North Hill Creamery")).id : await fileInReview(page, "property", "excess");
+    await page.goto(`/submissions/${id}?topic=${phone ? "triage" : "endorsements"}`);
+    const go = phone ? "Go to your decision" : "Go to the hand-off";
+    const marked = phone ? from : "Overview";
+    await expect(await next(page)).toHaveAccessibleName(go);
+    const button = topic(page, marked);
+    const height = (await button.boundingBox())!.height;
+    await openTopic(page, to);
+    await expect(page.locator("#next-bar")).toBeEmpty();
+    await expect(await next(page)).toHaveAccessibleName(marked);
+    expect((await button.boundingBox())!.height).toBe(height);
+    expect(height).toBe(36);
+    await openTopic(page, from);
+    await expect(await next(page)).toHaveAccessibleName(go);
+  });
+}
+
+test("queue names align with brokers without making the marked row taller", async ({ page }) => {
+  await signIn(page, "Constance Achterberg");
+  await fileToWork(page, "North Hill Coffee");
+  await page.goto("/queue");
+  await expect(page.locator("tbody [aria-describedby=next-step]")).toHaveCount(1);
+  await expect(page.locator("tbody").getByText("Renewal", { exact: true }).first()).toBeVisible();
+  for (const width of [390, 1440, 2500]) {
+    await page.setViewportSize({ width, height: 900 });
+    const rows = await page.locator("tbody tr:has([data-file])").evaluateAll((rows) => rows.map((row) => {
+      const link = row.querySelector("[data-file]")!;
+      const columns = [...row.closest("table")!.querySelectorAll("thead th")];
+      const broker = row.children[columns.findIndex((th) => th.textContent === "Broker")]!.firstElementChild!;
+      return {
+        height: Math.round(row.getBoundingClientRect().height),
+        offset: link.firstElementChild!.getBoundingClientRect().top - broker.getBoundingClientRect().top,
+        marked: link.hasAttribute("aria-describedby"),
+      };
+    }));
+    const other = rows.find((r) => !r.marked)!;
+    expect(rows.find((r) => r.marked)!.height).toBe(other.height);
+    expect(other.height).toBe(42);
+    expect(Math.max(...rows.map((r) => Math.abs(r.offset)))).toBeLessThan(1);
+  }
+});
+
+test("the hand-off stays beside the note while the answer is on its way", async ({ page }) => {
+  await page.setViewportSize({ width: 1200, height: 720 });
+  await signIn(page, "Constance Achterberg");
+  const id = await fileInReview(page, "property");
+  await page.goto(`/submissions/${id}?topic=endorsements`);
+  const handOff = page.getByRole("button", { name: "Hand off ready for rating" });
+  await expect(handOff).toBeEnabled();
+  await page.keyboard.press("End");
+  await expect(handOff).toBeInViewport({ ratio: 1 });
+  await expect(await next(page)).toHaveAccessibleName("Hand off ready for rating");
+  const before = (await handOff.boundingBox())!;
+  let release!: () => void;
+  const wait = new Promise<void>((resolve) => { release = resolve; });
+  await page.route("**/hand-off", async (route) => {
+    await wait;
+    await route.continue();
+  });
+  try {
+    await press(page, handOff);
+    await expect(page.getByText("Handing off", { exact: true })).toBeVisible();
+    await expect(handOff).toBeDisabled();
+    expect((await handOff.boundingBox())!.x).toBe(before.x);
+  } finally {
+    release();
+  }
+  await expect(fileStage(page, "Ready for rating")).toBeVisible();
+});

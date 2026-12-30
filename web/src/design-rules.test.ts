@@ -11,6 +11,8 @@
  *     Triage topic's tier table, where the Tier column beside it writes the word;
  *   - the key to a line's colour (the tier legend) anywhere but the app shell;
  *   - a reason's tiers drawn as tier marks anywhere but the overview's Score card;
+ *   - the label "Next" drawn anywhere but in components/next.tsx, which keeps it to one, and in
+ *     the submission file's topic list;
  *   - weight above 600, except the out-of-guideline number in the marks; <b> or <strong>;
  *   - text, chips, fields or charts below WCAG AA contrast, in the light or the dark theme
  *     (a line's tier as text in its colour on the light panel is the owner's named
@@ -31,6 +33,8 @@ const LINES_SHOWN_IN = ["pages/WorkQueue.tsx", "pages/submission/index.tsx"];
 const TRIAGE_FILE = "pages/submission/triage.tsx";
 const LOSS_HISTORY_FILE = "pages/submission/risk/loss-history.tsx";
 const SHELL_FILE = "components/AppShell.tsx";
+const NEXT_FILE = "components/next.tsx";
+const TOPIC_LIST_FILE = "pages/submission/layout.tsx";
 
 function sourceFiles(dir: string): string[] {
   return readdirSync(dir, { withFileTypes: true }).flatMap((entry) => {
@@ -111,6 +115,11 @@ const RULES: { name: string; pattern: RegExp; allowedIn?: string[] }[] = [
     pattern: /<ReasonLists\b[^>]*\bmarked\b/,
     allowedIn: [TRIAGE_FILE],
   },
+  {
+    name: 'the label "Next" outside its component and the topic list',
+    pattern: /<NextTag\b|(?<!data-)\bnext-tag\b/,
+    allowedIn: [NEXT_FILE, TOPIC_LIST_FILE],
+  },
 ];
 
 function breaches(text: string, name = "sample"): string[] {
@@ -171,6 +180,9 @@ describe("design rules in the source", () => {
     );
     expect(breaches("<ReasonLists reasons={row.reasons} />", LINES_SHOWN_IN[0])).toEqual([]);
     expect(breaches("<ReasonLists reasons={t.score.reasons} submissionId={s.id} marked />", TRIAGE_FILE)).toEqual([]);
+    expect(breaches("<NextTag />")).toContain('the label "Next" outside its component and the topic list');
+    expect(breaches('className="next-tag"')).toContain('the label "Next" outside its component and the topic list');
+    expect(breaches('<NextTag points="left" />', TOPIC_LIST_FILE)).toEqual([]);
     expect(breaches('className="text-disabled"')).toContain("the disabled colours outside a disabled state");
     expect(breaches('className="bg-surface-disabled"')).toContain("the disabled colours outside a disabled state");
     expect(breaches('className="hover:border-border-disabled"')).toContain("the disabled colours outside a disabled state");

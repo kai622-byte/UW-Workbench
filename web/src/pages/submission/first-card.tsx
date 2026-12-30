@@ -1,7 +1,8 @@
 import { useQuery } from "@tanstack/react-query";
-import { useLayoutEffect, useRef, useState, type ReactNode } from "react";
+import { useLayoutEffect, useRef, useState } from "react";
 import { Link, useSearchParams } from "react-router";
 
+import { Next as NextLabel, nextLink } from "@/components/next";
 import { Card } from "@/components/ui/card";
 import { Working } from "@/components/ui/marks";
 import { Failed } from "@/components/ui/states";
@@ -9,7 +10,7 @@ import { api, type ActivityEvent, type Findings, type SubmissionDetail } from "@
 import { useAuth } from "@/lib/auth";
 import { formatDate, formatDateTime, lineCode } from "@/lib/format";
 import {
-  beforeReview, BROKER_REQUESTS, handoffStatus, inReview, missingNames, proposedValue, QUEUE, valueToCheck, waitsOnOthers,
+  beforeReview, BROKER_REQUESTS, HANDED_OFF, handoffStatus, inReview, missingNames, proposedValue, QUEUE, recommendedCount, valueToCheck, waitsOnOthers,
   type Step, type StepLink,
 } from "@/lib/next-step";
 import { useTopicLink } from "@/lib/url-state";
@@ -22,16 +23,22 @@ import { waitingQuery } from "./risk/waiting";
 import type { PanelProps } from "./shared";
 import { activityQuery } from "./submission";
 
-function Way({ link }: { link: StepLink }) {
+export function Way({ link, sentence, still }: { link: StepLink; sentence?: string; still?: boolean }) {
   const topic = useTopicLink("topic" in link ? link.topic : "");
   const [params] = useSearchParams();
-  if ("topic" in link) return <Link className="link" {...topic()}>{link.words}</Link>;
   const files = params.get("files");
-  const keep = files && link.path.includes("/review?") ? "&files=" + encodeURIComponent(files) : "";
-  return <Link className="link" to={link.path + keep}>{link.words}</Link>;
+  const destination = "topic" in link ? topic() : {
+    to: link.path + (files && link.path.includes("/review?") ? "&files=" + encodeURIComponent(files) : ""),
+  };
+  if (!sentence) return <Link className="link" {...destination}>{link.words}</Link>;
+  return (
+    <NextLabel on bar={{ sentence }} still={still}>
+      {({ tag, thing }) => <Link className={nextLink} {...destination} {...thing}>{tag}{link.words}</Link>}
+    </NextLabel>
+  );
 }
 
-function Row({ step, claim, first }: { step: Step; claim?: ReactNode; first?: boolean }) {
+function Row({ step, claim, first }: { step: Step; claim?: PanelProps["claim"]; first?: boolean }) {
   const Heading = first ? "h2" : "h3";
   return (
     <div className={cn("flex flex-wrap items-center gap-x-5 gap-y-2 rounded-md",
@@ -41,8 +48,8 @@ function Row({ step, claim, first }: { step: Step; claim?: ReactNode; first?: bo
         <p className="measure">{step.sentence}</p>
         {step.note && <p className="measure type-meta">{step.note}</p>}
       </div>
-      {step.claim && claim}
-      {step.link && <Way link={step.link} />}
+      {step.claim && claim?.(step.sentence)}
+      {step.link && <Way link={step.link} sentence={step.held ? undefined : step.sentence} />}
     </div>
   );
 }
@@ -132,9 +139,7 @@ function Next({ submission: s, claim, can, decided }: PanelProps) {
   const w = waiting.data?.current;
   const wait = waitsOnOthers(waiting.data);
   const value = review ? proposedValue(findings.data) : valueToCheck(s, findings.data);
-  const h = handoff.data;
-  const recommended = h?.version_number == null ? null
-    : h.lines.flatMap((line) => line.selections).filter(({ selection }) => selection.recommended).length;
+  const recommended = recommendedCount(handoff.data);
   const step = waiting.isPending || findings.isPending || triage.isPending ? null : review
     ? inReview(s, user?.id, { value, wait, recommended })
     : beforeReview(s, user?.id, { value, wait, missing: missingNames(triage.data) });
@@ -204,7 +209,7 @@ export function Ended({ submission: s, can, triage }: PanelProps & { triage?: bo
       <>
         <p>Handed off ready for rating{who}</p>
         {(mine || name === user?.name) && (
-          <Row step={{ heading: "Next step", sentence: "This file is done for now. The next one is in your work queue.", link: QUEUE }} />
+          <Row step={{ heading: "Next step", sentence: HANDED_OFF, link: QUEUE }} />
         )}
         <p>{can("record_outcome") ? <>When you have the outcome, record it under {result}.</> : "The outcome is recorded under Outcomes."}</p>
       </>
@@ -217,7 +222,7 @@ export function Ended({ submission: s, can, triage }: PanelProps & { triage?: bo
     <>
       <p>{triage ? s.stage_label + who : `${name ? "By " + name + " on" : "On"} ${when}.`}</p>
       {typeof event.details.reason === "string" && <Reason text={event.details.reason} />}
-      {triage && mine && <Way link={QUEUE} />}
+      {triage && (mine || (!s.assigned_underwriter && name === user?.name)) && <Way link={QUEUE} sentence={s.stage_label + "."} />}
     </>
   );
 }

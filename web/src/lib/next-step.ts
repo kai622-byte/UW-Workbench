@@ -1,4 +1,4 @@
-import type { Findings, SubmissionDetail, Triage, WaitingView } from "./api";
+import type { Findings, Handoff, SubmissionDetail, Triage, WaitingView } from "./api";
 import { firstLower, formatDay } from "./format";
 
 export type StepLink = { words: string } & ({ path: string } | { topic: string });
@@ -12,6 +12,12 @@ export interface Step {
 }
 
 type Value = { field: string; label: string };
+// Whatever a caller passes in from the API must be current. After a change made elsewhere the
+// old answer is still in memory: `invalidateQueries` keeps drawing it until the new one has
+// arrived, and an answer nobody invalidated counts as fresh for 15 seconds (`main.tsx`). So
+// what ends a step removes or resets the answer that offered it (`reviewed` in
+// `pages/Review.tsx`, `done` in `pages/submission/risk/waiting.tsx`), or the step just done
+// is offered again.
 type Known = { wait: string | null; value: Value | null };
 
 const action = (s: SubmissionDetail, name: string) => s.allowed_actions.find((a) => a.name === name);
@@ -28,6 +34,33 @@ export function whose(s: SubmissionDetail, me?: string) {
   }
   if (right?.allowed) return owner.id === me ? "yours" : "manage";
   return right?.role_allows ? "theirs" : "role";
+}
+
+export function goesOn(who: ReturnType<typeof whose>) {
+  return who === "yours" || who === "open";
+}
+
+export function menuLabel(
+  s: SubmissionDetail, me: string | undefined, topic: string,
+  waiting?: { data?: WaitingView; isPending: boolean; isError: boolean },
+) {
+  const who = whose(s, me);
+  if (topic === "overview" || !(goesOn(who) || who === "take")) return null;
+  if (s.stage === "triaged") {
+    const back = topic === "triage" ? null : "triage";
+    if (who === "take" || waiting?.isError) return back;
+    if (waiting?.isPending) return null;
+    const { link } = beforeReview(s, me, { wait: null, value: null, missing: "" });
+    const request = link === BROKER_REQUESTS;
+    if (waitsOnOthers(waiting?.data)) return back || request ? "overview" : null;
+    if (request && (topic === BROKER_REQUESTS.topic || (topic === "findings" && !waiting?.data?.current))) return null;
+    return back;
+  }
+  if (s.stage === "in_review" && topic !== "endorsements") {
+    if (topic === "clearance" && handoffStatus(s).reason) return null;
+    return "overview";
+  }
+  return null;
 }
 
 export function waitsOnOthers(view?: WaitingView) {
@@ -50,6 +83,7 @@ export function valueToCheck(s: SubmissionDetail, findings?: Findings) {
 }
 
 export const QUEUE = { words: "Back to the work queue", path: "/queue" };
+export const HANDED_OFF = "This file is done for now. The next one is in your work queue.";
 export const BROKER_REQUESTS = { words: "Review broker requests", topic: "drafts" };
 const TRIAGE = { words: "Go to Triage", topic: "triage" };
 const DECIDE_TOO = "You can decide too, because you can assign files.";
@@ -118,11 +152,16 @@ export function triageWords(s: SubmissionDetail, me?: string) {
   return unassigned(s, who)?.sentence;
 }
 
-function lookThrough(count: number | null, clear: boolean) {
-  const then = clear ? ", then hand the file off." : ".";
+export function recommendedCount(h?: Handoff) {
+  if (h?.version_number == null) return null;
+  return h.lines.flatMap((line) => line.selections).filter(({ selection }) => selection.recommended).length;
+}
+
+export function lookThrough(count: number | null, clear: boolean, short = false) {
+  const then = short ? ", then hand off." : clear ? ", then hand the file off." : ".";
   if (count === 0) return "No endorsement is recommended. Look at the list" + then;
-  const words = count === 1 ? "recommended endorsement" : `${count ? count + " " : ""}recommended endorsements`;
-  return `Look through the ${words}${then}`;
+  const number = count === null || count === 1 ? "" : count + " ";
+  return `Look through the ${number}${short ? "" : "recommended "}endorsement${count === 1 ? "" : "s"}${then}`;
 }
 
 export function handoffStatus(s: SubmissionDetail) {

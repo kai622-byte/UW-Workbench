@@ -13,6 +13,7 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Link } from "react-router";
 import { useState, type FormEvent, type ReactNode } from "react";
 
+import { Next } from "@/components/next";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Marked, Notice, NoticeList, Tag, Working } from "@/components/ui/marks";
@@ -32,7 +33,8 @@ import {
 } from "@/lib/api";
 import { formatAsReported, formatDate, formatDateTime, label, plural } from "@/lib/format";
 
-import { stillOpen } from "@/lib/next-step";
+import { useAuth } from "@/lib/auth";
+import { goesOn, lookThrough, recommendedCount, stillOpen, whose } from "@/lib/next-step";
 import { useTopicLink } from "@/lib/url-state";
 
 import { useDecision } from "./decide";
@@ -286,7 +288,7 @@ function RerunWords({ rerun }: { rerun: Rerun }) {
   );
 }
 
-function HandOff(props: PanelProps & { unavailable: boolean }) {
+function HandOff(props: PanelProps & { unavailable: boolean; next: boolean; handoff: Handoff }) {
   const { submission: s, onChanged } = props;
   const client = useQueryClient();
   const [note, setNote] = useState("");
@@ -310,11 +312,20 @@ function HandOff(props: PanelProps & { unavailable: boolean }) {
         <Input value={note} onChange={(event) => setNote(event.target.value)} maxLength={4000} />
       </label>
       {!props.unavailable && (
-        <Button variant="outline" disabled={handOff.isPending} onClick={() => handOff.mutate({ what: "hand_off", words: note.trim() })}>
-          Hand off ready for rating
-        </Button>
+        <Next on={props.next && !handOff.isPending} reserve={props.next} still={handOff.isError}
+          bar={{ sentence: lookThrough(recommendedCount(props.handoff), true, true), go: "Go to the hand-off" }}>
+          {({ tag, thing }) => (
+            <div className="flex items-center gap-2">
+              {tag}
+              <Button {...thing} variant="outline" disabled={handOff.isPending}
+                onClick={() => handOff.mutate({ what: "hand_off", words: note.trim() })}>
+                Hand off ready for rating
+              </Button>
+            </div>
+          )}
+        </Next>
       )}
-      {handOff.isPending && <Working>Handing off</Working>}
+      {handOff.isPending && <Working className="w-full">Handing off</Working>}
       {handOff.error && (
         <Notice kind="failed" role="alert" className="w-full">
           {handOff.error.message}
@@ -327,8 +338,10 @@ function HandOff(props: PanelProps & { unavailable: boolean }) {
 
 // How long to keep asking for recommendations that should follow the move to review.
 const EXPECT_FOR_MS = 20_000;
+const NOT_RUN = "No recommendations have run on this submission yet.";
 
 function EndorsementsPanel(props: PanelProps) {
+  const { user } = useAuth();
   const { submission: s, can } = props;
   const queryClient = useQueryClient();
   const [openedAt] = useState(() => Date.now());
@@ -358,6 +371,10 @@ function EndorsementsPanel(props: PanelProps) {
   if (!handoff.data) return failure;
   const h = handoff.data;
   const canAdjust = can("adjust_endorsements");
+  const review = s.stage === "in_review";
+  const missing = review && h.version_number === null && !h.waiting;
+  const expecting = handoff.dataUpdatedAt - openedAt < EXPECT_FOR_MS;
+  const guide = review && can("hand_off") && goesOn(whose(s, user?.id)) && !handoff.isError && !again.isPending;
   return (
     <div className="space-y-5">
       <div className="flex flex-wrap items-baseline gap-x-3 gap-y-1">
@@ -369,15 +386,17 @@ function EndorsementsPanel(props: PanelProps) {
           </span>
         )}
         {canAdjust && h.current_version_number !== null && (
-          <Button
-            variant="outline"
-            size="sm"
-            className="ml-auto"
-            disabled={again.isPending}
-            onClick={() => again.mutate()}
-          >
-            {h.version_number === null ? "Run the recommendations" : "Run the recommendations again"}
-          </Button>
+          <Next on={guide && missing && !expecting} still={again.isError}
+            bar={{ sentence: NOT_RUN, go: "Go to “Run the recommendations”" }}>
+            {({ tag, thing }) => (
+              <div className="ml-auto flex items-center gap-2">
+                {tag}
+                <Button {...thing} variant="outline" size="sm" disabled={again.isPending} onClick={() => again.mutate()}>
+                  {h.version_number === null ? "Run the recommendations" : "Run the recommendations again"}
+                </Button>
+              </div>
+            )}
+          </Next>
         )}
       </div>
       {failure}
@@ -398,13 +417,13 @@ function EndorsementsPanel(props: PanelProps) {
         </Notice>
       )}
       {rerun && <RerunWords rerun={rerun} />}
-      {h.version_number === null && !h.waiting && s.stage === "in_review" &&
-        (handoff.dataUpdatedAt - openedAt < EXPECT_FOR_MS ? (
+      {missing &&
+        (expecting ? (
           <p className="text-muted-foreground">
             <Working>Recommending endorsements</Working>
           </p>
         ) : (
-          <Notice kind="waiting">No recommendations have run on this submission yet.</Notice>
+          <Notice kind="waiting">{NOT_RUN}</Notice>
         ))}
       <p className="text-xs text-muted-foreground">
         Review the recommended endorsements by number.{canAdjust && " You can add or remove one with a reason."}
@@ -425,7 +444,7 @@ function EndorsementsPanel(props: PanelProps) {
             {h.handed_off.note && <span className="text-muted-foreground">: {h.handed_off.note}</span>}
           </p>
         ) : can("hand_off") ? (
-          <HandOff {...props} unavailable={handoff.isError} />
+          <HandOff {...props} unavailable={handoff.isError} next={guide && !missing} handoff={h} />
         ) : (
           <p className="text-muted-foreground">
             {refusedHere(s, ["hand_off"]) ??
