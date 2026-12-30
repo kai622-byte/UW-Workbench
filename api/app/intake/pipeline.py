@@ -852,10 +852,9 @@ def _create_submission(
     db.flush()
 
     # What the email said is a fact too, until a document says it with evidence.
-    read = email.reading or {}
-    version = (
-        f"{read.get('prompt_version')}+{read.get('model')}" if read.get("by") == "model" else None
-    )
+    decision = email.reading or {}
+    read = decision.get("previous") or decision
+    version_read = f"{read.get('prompt_version')}+{read.get('model')}"
     stated: list[tuple[str, uuid.UUID, str, Any]] = [("insured", insured.id, "legal_name", name)]
     if lines:
         stated.append(("submission", submission.id, "lines", lines))
@@ -871,6 +870,7 @@ def _create_submission(
             )
         )
     for subject_type, subject_id, field, value in stated:
+        version = None if field in entry.get("given", []) else version_read
         db.add(
             Fact(
                 organisation_id=organisation_id,
@@ -882,7 +882,7 @@ def _create_submission(
                 source_type=FactSource.PROVIDER if version else FactSource.USER,
                 provider=EMAIL_READING_PROVIDER if version else None,
                 provider_version=version,
-                source_user_id=None if version else read.get("user_id"),
+                source_user_id=None if version else decision.get("user_id"),
                 confidence=round(float(read.get("confidence", 0.5)), 3) if version else 1,
                 flags=name_flags if field == "legal_name" else [],
             )
@@ -1132,18 +1132,20 @@ def resolve_email(
         "previous": {k: v for k, v in previous.items() if k != "previous"} or None,
     }
     if kind == EmailKind.NEW_SUBMISSION:
-        suggested = (previous.get("submissions") or [{}])[0]
-        decided["submissions"] = [
-            {
-                "insured_name": insured_name or suggested.get("insured_name") or "",
-                "lines": [x.value for x in lines] if lines else suggested.get("lines", []),
-                "effective_date": effective_date.isoformat()
-                if effective_date
-                else suggested.get("effective_date", ""),
-                "attachments": [d.filename for d in email.documents],
-                "existing_reference": "",
-            }
-        ]
+        entries = [dict(item) for item in previous.get("submissions", [])] or [{}]
+        first = entries[0]
+        given = []
+        if insured_name:
+            first["insured_name"] = insured_name
+            given.append("legal_name")
+        if lines:
+            first["lines"] = [line.value for line in lines]
+            given.append("lines")
+        if effective_date:
+            first["effective_date"] = effective_date.isoformat()
+            given.append("effective_date")
+        first["given"] = given
+        decided["submissions"] = entries
         if broker is not None:
             decided["broker_id"] = str(broker.id)
     elif kind == EmailKind.FOLLOW_UP and submission is not None:

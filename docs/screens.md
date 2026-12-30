@@ -781,6 +781,7 @@ Received  From                     Subject                          Read as     
 09:20     someone@new-agency…      New submission: Birch Foods      New subm…    Review needed -            [Try again] [Resolve]
             ⚠ someone@new-agency.example is not a known broker contact
 
+ This opens 2 submissions, one for each insured the email names: Alder Fabrication LLC; Birch Haulage Inc. A name you type replaces the first.
  This email is [A new submission ▾]   Broker [Choose the broker ▾] [Add a broker]   Insured [                 ]   [Save decision]
  someone@new-agency.example is not a known broker contact. Choose the broker, or add it to the list.
 
