@@ -12,7 +12,7 @@ export function Value({ mark: { was, now }, children }: { mark: Mark; children?:
       <span className="sr-only">before </span><del className="text-muted-foreground">{was}</del>
       <span className="sr-only">, now</span>{" "}
     </>}
-    <ins className={children ? "no-underline" : "rounded bg-accent px-0.5 font-semibold text-foreground no-underline"}>{children ?? now}</ins>
+    <ins className={children ? "inline-flex items-center no-underline" : "rounded bg-accent px-0.5 font-semibold text-foreground no-underline"}>{children ?? now}</ins>
   </>;
 }
 

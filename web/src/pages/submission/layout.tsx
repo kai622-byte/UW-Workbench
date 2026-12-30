@@ -529,7 +529,7 @@ export function TopicList(props: {
             )}
           </span>
           {fresh && <span className="relative h-0 w-full -mt-0.5">
-            <span className="type-meta absolute -bottom-2 right-0 bg-accent font-semibold text-foreground">New</span>
+            <span className="type-meta absolute top-0 right-0 bg-accent font-semibold text-foreground">New</span>
           </span>}
           {why && (
             <Marked kind="waiting" className="text-xs text-muted-foreground">

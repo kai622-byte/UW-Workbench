@@ -1,5 +1,5 @@
 /** What a click changed: the old value crossed out, the new one beside it, said once (docs/screens.md, "What a click changed"). */
-import { expect, test, type Page } from "@playwright/test";
+import { expect, test, type Locator, type Page } from "@playwright/test";
 
 import { asPerson, assignTo, fileToWork, openTopic, signIn, topic } from "./helpers";
 
@@ -19,6 +19,12 @@ const header = (page: Page) => page.locator("header").filter({ has: page.getByRo
 const topics = (page: Page) => page.getByRole("navigation", { name: "Topics" }).locator("[data-topic]:visible").evaluateAll((all) =>
   all.map((one) => `${one.getAttribute("data-topic")} ${(one as HTMLElement).offsetWidth} × ${(one as HTMLElement).offsetHeight}`));
 
+async function press(page: Page, target: Locator) {
+  await expect(target).toBeVisible();
+  const box = (await target.boundingBox())!;
+  await page.mouse.click(box.x + box.width / 2, box.y + box.height / 2);
+}
+
 /** Every movement that starts from now on, by its name: heard, not waited for. */
 async function movements(page: Page) {
   await page.evaluate(() => {
@@ -35,7 +41,9 @@ test("each click of a review says what it changed, to this person in this window
   await assignTo(page, id, "Priya Venkataraman");
   await page.goto(`/submissions/${id}?topic=triage`);
   const moved = await movements(page);
-  await page.getByRole("button", { name: "Start risk review" }).click();
+  const start = page.getByRole("button", { name: "Start risk review" });
+  await start.evaluate((button) => button.scrollIntoView({ block: "center" }));
+  await press(page, start);
 
   // The start: the stage, and the results as they come.
   await expect.poll(() => read(page)).toEqual([expect.stringMatching(
@@ -53,11 +61,22 @@ test("each click of a review says what it changed, to this person in this window
   expect(withNew.find((one) => one.startsWith("endorsements"))).toMatch(/ 36$/);
 
   // A value: below its buttons, and again on the page the person goes back to.
-  await page.getByRole("link", { name: "Check the value and its source" }).click();
+  await page.setViewportSize({ width: 390, height: 844 });
+  const endorsements = topic(page, "Endorsements");
+  await expect(endorsements).toBeVisible();
+  const space = await endorsements.evaluate((button) => {
+    const name = button.firstElementChild!.getBoundingClientRect();
+    const mark = button.lastElementChild!.firstElementChild!.getBoundingClientRect();
+    return mark.top - name.bottom;
+  });
+  expect(space).toBeGreaterThanOrEqual(0);
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await page.locator("#topic-overview").getByRole("link", { name: "Check the value and its source" }).click();
   const confirm = page.getByRole("button", { name: "Confirm", exact: true });
   await expect(confirm).toBeVisible();
   await expect(row(page)).toHaveCount(0);
-  await confirm.click();
+  await confirm.evaluate((button) => button.scrollIntoView({ block: "center" }));
+  await press(page, confirm);
   await expect.poll(() => read(page)).toEqual([expect.stringMatching(
     /^What changed ?~~Unconfirmed~~ \*\*Confirmed by you\*\*\. SIC code is still 7642\..*(the score is still|Score: )/)]);
   await page.getByRole("link", { name: "Back to the review" }).click();
@@ -107,6 +126,9 @@ test("on a phone: a change is claimed only when it was saved, and the keyboard k
   await page.goto(`${file}?topic=triage`);
   const again = page.getByRole("button", { name: "Re-score" });
   await expect(again).toBeVisible();
+  await again.evaluate((button) => button.scrollIntoView({ block: "center" }));
+  expect(await page.evaluate(() => window.scrollY)).toBeGreaterThan(0);
+  const place = (await again.boundingBox())!;
   const moved = await movements(page);
   const sent: string[] = [];
   page.on("request", (request) => { if (request.method() === "POST") sent.push(request.url()); });
@@ -114,20 +136,20 @@ test("on a phone: a change is claimed only when it was saved, and the keyboard k
 
   // It never arrives.
   await page.route("**/triage/rescore", (route) => route.abort());
-  await again.click();
+  await press(page, again);
   await expect(page.getByRole("alert")).toHaveText("Nothing changed. The workbench did not answer.");
   await expect(row(page)).toHaveCount(0);
-  const place = (await again.boundingBox())!;
+  expect(await again.boundingBox()).toEqual(place);
   await page.unroute("**/triage/rescore");
 
   // It arrives, neither its answer nor the file can be read; trying again only reads.
   await page.route("**/triage/rescore", async (route) => { await route.fetch(); await route.abort(); });
   await page.route(`**/api${file}`, (route) => route.abort());
-  await again.click();
+  await press(page, again);
   await expect(page.getByRole("alert")).toHaveText("Could not confirm whether this was saved. The workbench did not answer. Try again");
   await expect(row(page)).toHaveCount(0);
   await page.unroute(`**/api${file}`);
-  await page.getByRole("alert").getByRole("button", { name: "Try again" }).click();
+  await press(page, page.getByRole("alert").getByRole("button", { name: "Try again" }));
   await expect.poll(() => read(page)).toEqual([expect.stringMatching(/^What changed ?The file was scored again\..*Tier, score and open items are unchanged\.$/)]);
   expect(scored()).toBe(2);
   // The row stands below the buttons: no other button comes under the finger.
@@ -139,16 +161,16 @@ test("on a phone: a change is claimed only when it was saved, and the keyboard k
   let answer!: () => void;
   const late = new Promise<void>((resolve) => { answer = resolve; });
   await page.route(/\/(triage|findings)$/, async (route) => { await late; await route.continue(); });
-  await again.click();
+  await press(page, again);
   await expect(row(page)).toContainText("The score is being worked out again.");
   await page.keyboard.press("End");
-  const bar = (await page.getByRole("button", { name: "Go to your decision" }).boundingBox())!;
   // "End" glides. A tap before the page stands would be carried on by that movement.
   await expect.poll(() => page.evaluate(async () => {
     const at = window.scrollY;
     await new Promise((done) => setTimeout(done, 150));
     return window.scrollY - at;
   })).toBe(0);
+  const bar = (await page.locator("#next-bar").getByRole("button", { name: "Go to your decision" }).boundingBox())!;
   const tap = () => page.mouse.click(bar.x + bar.width / 2, bar.y + bar.height / 2);
   const decision = page.getByRole("group", { name: "Triage decisions" });
   await tap();
@@ -164,7 +186,9 @@ test("on a phone: a change is claimed only when it was saved, and the keyboard k
   // The form is gone after a decline: the keyboard goes on from the row, which is said once.
   await page.getByRole("button", { name: "Decline…" }).click();
   await page.getByPlaceholder("Why, for the log").fill("Outside the appetite");
-  await page.getByRole("button", { name: "Decline", exact: true }).click();
+  const decline = page.getByRole("button", { name: "Decline", exact: true });
+  await decline.evaluate((button) => button.scrollIntoView({ block: "center" }));
+  await press(page, decline);
   await expect(row(page)).toContainText("You declined this file.");
   await expect(row(page).getByText("What changed", { exact: true })).toBeFocused();
   await expect(row(page)).toBeInViewport();
