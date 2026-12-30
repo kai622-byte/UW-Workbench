@@ -6,6 +6,12 @@ import uuid
 from datetime import UTC, datetime, timedelta
 from decimal import Decimal
 
+from fastapi import BackgroundTasks
+from pydantic import BaseModel
+from sqlalchemy import func, select
+from sqlalchemy.exc import IntegrityError
+from sqlalchemy.orm import Session
+
 from app import activity, llm
 from app.agent import kinds, settings, work
 from app.ai_check import coverage
@@ -17,11 +23,6 @@ from app.people import user_summary
 from app.risk import summary
 from app.schemas import UserSummary
 from app.triage.score import current_score
-from fastapi import BackgroundTasks
-from pydantic import BaseModel
-from sqlalchemy import func, select
-from sqlalchemy.exc import IntegrityError
-from sqlalchemy.orm import Session
 
 
 class Scheduler:

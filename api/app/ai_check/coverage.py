@@ -5,13 +5,14 @@ from __future__ import annotations
 import uuid
 from typing import TYPE_CHECKING, Any
 
+from sqlalchemy import select
+from sqlalchemy.dialects.postgresql import distinct_on
+from sqlalchemy.orm import Session
+
 from app.agent import kinds
 from app.enums import AgentKind, AgentRunStatus, Stage
 from app.guide import playbook, spotting
 from app.models import AgentRun, AiCheck, Score, Submission
-from sqlalchemy import select
-from sqlalchemy.dialects.postgresql import distinct_on
-from sqlalchemy.orm import Session
 
 if TYPE_CHECKING:
     from app.workflow.moves import Move
