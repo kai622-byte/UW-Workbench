@@ -398,6 +398,19 @@ describe("a check that ends while the file is open", () => {
     return again;
   }
 
+  it.each(["ready_for_rating", "declined", "withdrawn"])("leaves the decision in place when the check ends after the file was %s", async stage => {
+    vi.mocked(api.aiCheck).mockResolvedValueOnce(RUNNING).mockResolvedValue(doneCheck({ gap: "incomplete", parts: [part("casualty", "failed")] }));
+    show(watched("triage"));
+    expect(await screen.findByRole("status")).toHaveTextContent("The AI check is running.");
+    const decision = { file: "s1", at: "handoff", time: 7, did: ["The review ended."], followed: [], seen: {}, marks: {}, version: 2 };
+    act(() => lastChange.set(decision));
+    await client.fetchQuery({ queryKey: ["submission", "s1"], queryFn: async () => file(stage, 2) });
+    await act(() => vi.advanceTimersByTimeAsync(3_100));
+    expect(screen.getByRole("status")).toBeEmptyDOMElement();
+    expect(lastChange.get()).toEqual(decision);
+    expect(document.getElementById("next-bar")).toBeEmptyDOMElement();
+  });
+
   it("says on the Overview what it changed, and asks no more", async () => {
     await end("overview");
     expect(changes()).toEqual(["The AI check is done. Score: ~~50~~ **35**, ~~Preliminary~~ **Recalculated**, because 1 red flag counted. New: **a summary and 2 findings.**"]);
@@ -482,6 +495,18 @@ describe("a check that ends while the file is open", () => {
 
 describe("the row in “Continue review”", () => {
   const row = (may = true) => <AiCheckRow submission={file()} can={() => may} onChanged={vi.fn()} />;
+  it.each([
+    ["only rules on the record", [{ counted: true, spotted: [] }, { counted: false, spotted: [{ counts: true }] }], "score"],
+    ["both sources", [{ counted: true, spotted: [] }, { counted: true, spotted: [{ counts: true }] }], "playbook-flags"],
+  ] as const)("both links go to the counted flags for %s", async (_what, passages, target) => {
+    vi.mocked(api.triage).mockResolvedValue({ structure: 2, flags: { passages }, score: { state: "scored", value: "35.00" } } as unknown as Triage);
+    vi.mocked(api.aiCheck).mockResolvedValue(doneCheck());
+    show(<>{row()}{page()}</>);
+    for (const name of ["The flag in Triage", "See it in Triage"]) {
+      await waitFor(() => expect(screen.getByRole("link", { name })).toHaveAttribute("href", "/submissions/s1?topic=triage#" + target));
+    }
+  });
+
   it.each([
     ["not run", aiCheck(), true, ["See what it does and costs"]],
     ["not run, for who may not", aiCheck(), false, []],

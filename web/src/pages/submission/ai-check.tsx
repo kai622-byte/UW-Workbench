@@ -39,6 +39,7 @@ function useFigures(id: string) {
     score: value?.state === "scored" ? scoreText(value) : null,
     missing: value?.state === "needs_information" ? missingNames(data) || "more information" : undefined,
     declines: value?.state === "decline_suggested",
+    flagsAt: data?.flags?.passages.some(p => p.counted && p.spotted.length) ? "playbook-flags" : "score",
   };
 }
 
@@ -67,7 +68,7 @@ export function AiCheckRow({ submission: s, can }: PanelProps) {
     <h3 className="type-subheading">AI check</h3>
     <p>{rowWords(c, figures.score, figures, may)}</p>
     {link && <Link className="link" {...topic()}>{link}</Link>}
-    {!c.running && flags > 0 && <> <Link className="link" {...triage("playbook-flags")}>{flags === 1 ? "The flag" : "The flags"} in Triage</Link></>}
+    {!c.running && flags > 0 && <> <Link className="link" {...triage(figures.flagsAt)}>{flags === 1 ? "The flag" : "The flags"} in Triage</Link></>}
   </div>;
 }
 
@@ -122,14 +123,14 @@ function Offer({ check: c, score, start, disabled }: { check: AiCheck; score: st
   </>;
 }
 
-function Parts({ check: c, offer }: { check: AiCheck; offer: boolean }) {
+function Parts({ check: c, offer, flagsAt }: { check: AiCheck; offer: boolean; flagsAt: string }) {
   const triage = useTopicLink("triage"), overview = useTopicLink("overview");
   const parts = c.id || c.parts.some(p => p.stands) ? c.parts : offer ? c.parts.filter(p => p.state !== "missing") : [];
   const count = c.red + c.green;
   return parts.length ? <ul className="space-y-1">{parts.map(p =>
     <li key={p.part}><span className="type-label">{partName(p).slice(4).replace(/^./, c => c.toUpperCase())}: </span>
       {p.state === "working" ? <Working>Working</Working> : p.state === "empty" ? partWords(c, p) : <span>{partWords(c, p)}</span>}
-      {p.part === "playbook" && p.state === "done" && count > 0 && <> <Link className="link" {...triage("playbook-flags")}>See {count === 1 ? "it" : "them"} in Triage</Link></>}
+      {p.part === "playbook" && p.state === "done" && count > 0 && <> <Link className="link" {...triage(flagsAt)}>See {count === 1 ? "it" : "them"} in Triage</Link></>}
       {p.part === "summary" && p.state === "done" && <> <Link className="link" {...overview("summary")}>Read it on the Overview</Link></>}
     </li>)}</ul> : null;
 }
@@ -139,7 +140,10 @@ function refresh(client: QueryClient, id: string) {
     (file === id && key !== "ai-check") || key === "submissions" });
 }
 
-function announce(file: string, before: AiCheck, current: AiCheck) {
+function announce(client: QueryClient, file: string, stage: SubmissionDetail["stage"], before: AiCheck, current: AiCheck) {
+  // A colleague can end the review between polls. Read the refreshed file before replacing a decision.
+  const latest = client.getQueryState<SubmissionDetail>(["submission", file]);
+  if (latest?.status === "error" || (latest?.data?.stage ?? stage) !== "in_review") return;
   // A recovered response and the file watcher can see the same finish.
   if (!current.id || lastChange.get()?.check === current.id) return;
   lastChange.set({ file, check: current.id, version: current.version, time: Date.now(), at: "agent/check", followed: [], seen: {}, ...checkChanged(before, current) });
@@ -147,7 +151,7 @@ function announce(file: string, before: AiCheck, current: AiCheck) {
 
 export function AiCheckCard({ submission: s, can }: PanelProps) {
   const query = useCheck(s.id), client = useQueryClient();
-  const { score } = useFigures(s.id);
+  const { score, flagsAt } = useFigures(s.id);
   const overview = useTopicLink("overview");
   const heading = useRef<HTMLHeadingElement>(null);
   const locked = useRef(false);
@@ -193,7 +197,7 @@ export function AiCheckCard({ submission: s, can }: PanelProps) {
     }
     if (result && result.id !== c.id) {
       await refresh(client, s.id);
-      if (!result.running && heading.current) announce(s.id, c, result);
+      if (!result.running && heading.current) announce(client, s.id, s.stage, c, result);
     }
     locked.current = false;
     setBusy(false);
@@ -206,7 +210,7 @@ export function AiCheckCard({ submission: s, can }: PanelProps) {
     <CardContent className="measure space-y-3">
       {why && <p>{why}</p>}
       {c.running ? <p>Running. You can go on working.</p> : refusal && <p>{refusal}</p>}
-      <Parts check={c} offer={offer} />
+      <Parts check={c} offer={offer} flagsAt={flagsAt} />
       <WhatChanged at="agent/check" file={s.id} />
       <Unsaved error={error?.failure ?? null} focus={error?.focus} />
       {busy && <Working>Starting</Working>}
@@ -216,7 +220,7 @@ export function AiCheckCard({ submission: s, can }: PanelProps) {
   </Card>;
 }
 
-export function AiCheckWatch({ submission: { id, version }, shown }: { submission: SubmissionDetail; shown: string }) {
+export function AiCheckWatch({ submission: { id, version, stage }, shown }: { submission: SubmissionDetail; shown: string }) {
   const { data } = useCheck(id, true);
   const client = useQueryClient();
   const previous = useRef<AiCheck>(undefined);
@@ -231,8 +235,8 @@ export function AiCheckWatch({ submission: { id, version }, shown }: { submissio
     if (before === data) return;
     const ended = before && !data.running && data.id && (before.running || before.id !== data.id);
     const ready = data.version > version || ended ? refresh(client, id) : Promise.resolve();
-    if (ended) void ready.then(() => { if (previous.current === data) announce(id, before, data); });
-  }, [data, client, id, version]);
+    if (ended) void ready.then(() => { if (previous.current === data) announce(client, id, stage, before, data); });
+  }, [data, client, id, version, stage]);
   useEffect(() => {
     if (data && version > data.version) void client.invalidateQueries({ queryKey: ["ai-check", id] });
   }, [data, client, id, version]);

@@ -75,6 +75,7 @@ export function partWords(c: AiCheck, p: Part) {
       if (p.part === "playbook") return sentence(flagWords(c));
       if (p.part === "summary") return "Written.";
       if (p.findings == null) return "Done.";
+      if (p.findings === 1) return "1 finding. It changes nothing by itself.";
       return p.findings ? plural(p.findings, "finding") + ". They change nothing by themselves." : "Nothing found.";
   }
 }

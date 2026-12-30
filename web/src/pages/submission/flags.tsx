@@ -54,7 +54,7 @@ export function FlagsHint({ id }: { id: string }) {
   if (last.version_number !== version) return `not checked for playbook v${version} yet`;
   if (changedSinceReading(check.data)) return "not checked since the file changed";
   const spotted = flags.filter((flag) => flag.is_current && flag.counts);
-  if (!spotted.length) return "no flag counted";
+  if (!spotted.length) return check.data?.unchecked === "no_documents" ? "no flag in what outside sources found" : "no flag in the documents";
   const waiting = spotted.filter((flag) => flag.status === "recorded").length;
   if (!waiting) return spotted.length === 1 ? "1 flag, confirmed" : `${spotted.length} flags, all confirmed`;
   if (spotted.length === 1) return "1 flag, not yet confirmed";

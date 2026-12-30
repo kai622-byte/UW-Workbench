@@ -765,7 +765,7 @@ describe("Triage in two parts", () => {
 
   it.each([
     ["never checked", null, 1, "documents not checked yet", "from 50"],
-    ["read, no flags", reading, 1, "no flag counted", "from 50, no flag counted"],
+    ["read, no flags", reading, 1, "no flag in the documents", "from 50, no flag counted"],
     ["a new playbook", reading, 2, "not checked for playbook v2 yet", "from 50"],
   ] as const)("the score and flags headings share the current reading: %s", async (_state, last, version, hint, words) => {
     answer = { ...triage, flags: { ...triage.flags!, passages: [], read_at: last ? null : reading.at } };
@@ -789,7 +789,7 @@ describe("Triage in two parts", () => {
   });
 
   it.each([
-    [0, 0, "no flag counted"],
+    [0, 0, "no flag in the documents"],
     [1, 1, "1 flag, not yet confirmed"],
     [1, 0, "1 flag, confirmed"],
     [3, 0, "3 flags, all confirmed"],

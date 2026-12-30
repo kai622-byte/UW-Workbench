@@ -159,10 +159,10 @@ describe("flags from the playbook", () => {
     expect(screen.getByRole("link", { name: "See what it does and costs" })).toBeVisible();
   });
 
-  it.each([["waiting", "documents", "not checked since the file changed"], ["waiting", null, "no flag counted"], ["missing", "insured", "not checked since the file changed"]] as const)(
+  it.each([["waiting", "documents", "not checked since the file changed"], ["waiting", null, "no flag in the documents"], ["done", null, "no flag in what outside sources found"], ["missing", "insured", "not checked since the file changed"]] as const)(
     "names it beside the closed part: %s, %s", async (state, gap, words) => {
       answer = { ...answer, flags: [] };
-      check = checked({ id: "c1", gap, running: state === "waiting" }, part("playbook", state));
+      check = checked({ id: "c1", gap, running: state === "waiting", unchecked: state === "done" ? "no_documents" : null }, part("playbook", state));
       const client = new QueryClient();
       client.setQueryData(["playbook-flags", "s1"], answer);
       render(<QueryClientProvider client={client}><MemoryRouter><FlagsHint id="s1" /></MemoryRouter></QueryClientProvider>);

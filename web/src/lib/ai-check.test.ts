@@ -253,6 +253,7 @@ describe("what one click starts, and what is known of its cost", () => {
   });
 
   it.each([
+    [part("casualty", "done", { findings: 1 }), "1 finding. It changes nothing by itself."],
     [part("casualty", "done", { findings: 2 }), "2 findings. They change nothing by themselves."],
     [part("casualty", "done", { findings: 0 }), "Nothing found."],
     [part("casualty", "done"), "Done."],
