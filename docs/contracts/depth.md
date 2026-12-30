@@ -978,8 +978,8 @@ One table, migration 0036, the only one of this step.
 |---|---|
 | An underwriter, an assistant, a manager | the button, on any file in review, also on a colleague's |
 | Everybody else who can read the file | the sentence "Your access does not include starting the AI check.", what was found, and the label |
-| A second person or window while it runs | "Running. You can go on working.", each part's state, and no button |
-| The same person in another window | the same; the row "What changed" appears in every window that had the file open before it ended |
+| A second person or window reading the file while it runs | "Running. You can go on working.", each part's state, and no button |
+| The same person in another window | A window sees another window’s start when it reads the file again. Once it sees the check running it follows the check to the end |
 | Somebody who opens the file afterwards | the label, the sentence below the score, the row "AI check" with date and result; no mark |
 | Activity | who started what, and how it ended |
 

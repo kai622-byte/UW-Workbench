@@ -47,6 +47,7 @@ describe("the one button that costs money", () => {
     show(page());
     const button = await screen.findByRole("button", PAID);
     expect(screen.getAllByRole("button")).toEqual([button]);
+    expect(button).toHaveAccessibleDescription(/What it costs.*a limit of \$3\.00.*They have no limit/);
     expect(screen.queryByText(/^Running|^Your access|^Starting|^Run a part again/)).toBeNull();
     const steps = screen.getAllByRole("listitem").map((li) => li.textContent);
     expect(steps).toHaveLength(5);
@@ -352,6 +353,8 @@ describe("the one button that costs money", () => {
     const buttons = within(part).getAllByRole("button", { hidden: true });
     expect(buttons.map((b) => b.textContent!.trim())).toEqual(["Run the casualty agent again (paid)", "Check the documents again (paid)", "Write the summary again (paid)"]);
     expect(screen.queryByText(/^Optional/)).toBeNull();
+    fireEvent.click(within(part).getByText("Run a part again"));
+    for (const button of buttons) expect(button).toHaveAccessibleDescription(/An agent: a limit of \$3\.00.*summary/);
     click(buttons[1]!, 0);
     await waitFor(() => expect(api.startAiCheck).toHaveBeenCalledExactlyOnceWith("s1", ["playbook"], "c1", true));
   });

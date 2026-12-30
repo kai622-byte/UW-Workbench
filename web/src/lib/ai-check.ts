@@ -88,6 +88,8 @@ function stillStands(c: AiCheck, p: Part, date = "") {
   return `${repeated(p)} was run again${date} and ${failure(c, p)}. What was found before still stands.`;
 }
 
+const NO_DOCUMENTS = ": this file has no documents to check.";
+
 function incomplete(c: AiCheck, short = false) {
   const failures = c.parts.filter(p => failed(p) && (!short || p.part !== "summary"));
   if (failures.length) return ": " + together(failures.map(p => partName(p) + " " + failure(c, p))) + ".";
@@ -97,6 +99,7 @@ function incomplete(c: AiCheck, short = false) {
   }
   const review = c.parts.find(p => p.state === "review");
   if (review) return `. What ${partName(review)} found waits for somebody to accept it.`;
+  if (short && outside(c)) return NO_DOCUMENTS;
   if (c.unchecked) return short ? ": the documents were not checked." :
     ". The documents were not checked: " + (outside(c) ? "this file has no documents." : "no playbook is approved yet.");
   const blocked = c.parts.filter(p => p.state === "unavailable");
@@ -195,8 +198,9 @@ export function checkChanged(was: AiCheck, c: AiCheck) {
   const again = !c.gap && c.parts.find(p => p.stands && failed(p) && p.latest);
   const partial = c.gap === "incomplete" || (c.gap && c.parts.some(p => p.part !== "summary" && failed(p)));
   const status = partial ? "The AI check is not complete" : "The AI check is done";
-  const did: Words = [again ? stillStands(c, again) : status + (partial ? incomplete(c, true) : ".")];
-  let bar = status + ".";
+  const ending = partial ? incomplete(c, true) : ".";
+  const did: Words = [again ? stillStands(c, again) : status + ending];
+  let bar = status + (ending === NO_DOCUMENTS ? ending : ".");
   if (again) bar = again.part === "summary" ? "Writing the summary again failed." : `${repeated(again)} ${failure(c, again)}.`;
   if (scoreLabel(was) !== scoreLabel(c)) marks.label = pair(scoreLabel(was), scoreLabel(c));
   if (after === null) {

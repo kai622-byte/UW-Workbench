@@ -1,6 +1,6 @@
 import { useQuery, useQueryClient, type QueryClient } from "@tanstack/react-query";
 import { CircleDollarSign } from "lucide-react";
-import { useContext, useEffect, useLayoutEffect, useRef, useState } from "react";
+import { useContext, useEffect, useId, useLayoutEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { Link } from "react-router";
 
@@ -67,15 +67,17 @@ export function AiCheckRow({ submission: s, can }: PanelProps) {
   return <div className="space-y-1 border-t border-subtle pt-3">
     <h3 className="type-subheading">AI check</h3>
     <p>{rowWords(c, figures.score, figures, may)}</p>
-    {link && <Link className="link" {...topic()}>{link}</Link>}
-    {!c.running && flags > 0 && <> <Link className="link" {...triage(figures.flagsAt)}>{flags === 1 ? "The flag" : "The flags"} in Triage</Link></>}
+    <div className="flex flex-wrap gap-x-4 gap-y-1 empty:hidden">
+      {link && <Link className="link" {...topic()}>{link}</Link>}
+      {!c.running && flags > 0 && <Link className="link" {...triage(figures.flagsAt)}>{flags === 1 ? "The flag" : "The flags"} in Triage</Link>}
+    </div>
   </div>;
 }
 
 const AGAIN = { casualty: "Run the casualty agent", property: "Run the property agent", playbook: "Check the documents", summary: "Write the summary" };
 type Start = (parts: CheckPart[], again: boolean, button: HTMLButtonElement) => void;
 
-function PaidButton({ parts, again, disabled, start, words }: { parts: CheckPart[]; again: boolean; disabled: boolean; start: Start; words: string }) {
+function PaidButton({ parts, again, disabled, start, words, cost }: { cost: string; parts: CheckPart[]; again: boolean; disabled: boolean; start: Start; words: string }) {
   const visible = useContext(NextVisible);
   const button = useRef<HTMLButtonElement>(null);
   const shown = useRef(0);
@@ -86,17 +88,18 @@ function PaidButton({ parts, again, disabled, start, words }: { parts: CheckPart
     fold?.addEventListener("toggle", opened);
     return () => fold?.removeEventListener("toggle", opened);
   }, [visible, disabled, words]);
-  return <Button ref={button} disabled={disabled} className="h-auto min-h-9 max-w-full py-1 whitespace-normal" onClick={e => {
+  return <Button ref={button} aria-describedby={cost} disabled={disabled} className="h-auto min-h-9 max-w-full py-1 whitespace-normal" onClick={e => {
     if (e.detail > 1 || (e.detail && performance.now() - shown.current < 600)) return;
     start(parts, again, e.currentTarget);
   }}><CircleDollarSign aria-hidden />{words} (paid)</Button>;
 }
 
 function Offer({ check: c, score, start, disabled }: { check: AiCheck; score: string | null; start: Start; disabled: boolean }) {
+  const id = useId();
   const todo = unfinished(c).map(p => p.part);
   const done = c.parts.filter(p => p.state === "done" || p.state === "review").map(p => p.part);
   const { lead, steps } = startWords(c, score);
-  const price = (parts: CheckPart[], again: boolean) => <ul className="space-y-1 text-sm text-muted-foreground">
+  const price = (parts: CheckPart[], again: boolean) => <ul id={id + (again ? "-again" : "-cost")} className="space-y-1 text-sm text-muted-foreground">
     {costs(c, parts, again).map(line => <li key={line}>{line}</li>)}
   </ul>;
   return <>
@@ -106,8 +109,8 @@ function Offer({ check: c, score, start, disabled }: { check: AiCheck; score: st
       <p>The AI decides nothing and changes no value in the file.</p>
       <Next on still paid bar={{ sentence: "The AI check is optional and costs money.", go: "See its button and what it costs" }}>
         {({ thing }) => <div {...thing} tabIndex={-1} className="space-y-2">
-          <PaidButton parts={todo} again={false} disabled={disabled} start={start} words={c.id ? "Run the AI check again" : "Run the AI check"} />
-          <h3 className="type-subheading">What it costs</h3>
+          <PaidButton cost={id + "-heading " + id + "-cost"} parts={todo} again={false} disabled={disabled} start={start} words={c.id ? "Run the AI check again" : "Run the AI check"} />
+          <h3 id={id + "-heading"} className="type-subheading">What it costs</h3>
           {price(todo, false)}
         </div>}
       </Next>
@@ -116,7 +119,7 @@ function Offer({ check: c, score, start, disabled }: { check: AiCheck; score: st
       <summary className="link cursor-pointer">Run a part again</summary>
       <div className="flex flex-wrap gap-2">{done.map(name => {
         const action = name === "playbook" && c.unchecked === "no_documents" ? "Check what was found outside" : AGAIN[name];
-        return <PaidButton key={name} parts={[name]} again disabled={disabled} start={start} words={action + " again"} />;
+        return <PaidButton key={name} cost={id + "-again"} parts={[name]} again disabled={disabled} start={start} words={action + " again"} />;
       })}</div>
       {price(done, true)}
     </details>}

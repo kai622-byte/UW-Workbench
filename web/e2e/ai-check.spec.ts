@@ -186,3 +186,97 @@ test("a part that failed: one click starts only what is missing, and a lost answ
   await expect(topic.getByRole("button", { name: PAID })).toHaveCount(0);
   expect(held.started).toEqual([{ parts: ["property"], seen: "c1", again: false }]);
 });
+
+for (const width of [1440, 390]) {
+  test(`the running announcement adds no height to the file header: ${width} wide`, async ({ page }) => {
+    await page.setViewportSize({ width, height: 900 });
+    await signIn(page, "Constance Achterberg");
+    const id = await fileInReview(page);
+    await simulate(page, id, aiCheck({ id: "c1", running: true }));
+    await page.goto(`/submissions/${id}`);
+    const status = page.getByRole("status").filter({ hasText: "The AI check is running." });
+    await expect(status).toMatchAriaSnapshot("- status: The AI check is running.");
+    const header = page.locator("header").filter({ has: page.locator("h1") });
+    await waitForEntrance(header);
+    // Measure both layouts in the same frame, with the same words and wrapping.
+    const extra = await status.evaluate((line) => {
+      const header = document.querySelector("header:has(h1)")!;
+      const height = header.getBoundingClientRect().height;
+      const marker = document.createComment("");
+      line.replaceWith(marker);
+      const without = header.getBoundingClientRect().height;
+      marker.replaceWith(line);
+      return height - without;
+    });
+    expect(extra).toBe(0);
+    await expect(status).toHaveText("The AI check is running.");
+  });
+}
+
+for (const action of ["Decline", "Withdraw", "Hand off ready for rating"]) {
+  test(`the end of a check leaves the decision and the page in place after ${action}`, async ({ page }) => {
+    await signIn(page, "Priya Venkataraman");
+    const id = await fileInReview(page);
+    await assignTo(page, id, "Priya Venkataraman");
+    const handoff = action === "Hand off ready for rating";
+    const held = await simulate(page, id, aiCheck({ id: "c1", running: true }));
+    await page.goto(`/submissions/${id}?topic=${handoff ? "endorsements" : "triage"}`);
+    const topic = page.locator(handoff ? "#topic-endorsements" : "#topic-triage");
+    if (!handoff) {
+      await topic.getByRole("button", { name: action + "…" }).click();
+      await topic.getByPlaceholder("Why, for the log").fill("The review has ended.");
+    }
+    await expect(topic).toContainText("The AI check is still running.");
+    await topic.getByRole("button", { name: action, exact: true }).click();
+    const row = changed(page);
+    await expect(row).toContainText(/You (handed the file off|declined this file|withdrew)/);
+    const link = page.getByRole("link", { name: "Back to the work queue" }).filter({ visible: true }).first();
+    const anchor = handoff ? row : link;
+    await expect(anchor).toBeVisible();
+    await expect(page.locator("[data-settling]")).toHaveCount(0);
+    await waitForEntrance(anchor);
+    const initial = await row.innerText();
+    const position = () => anchor.evaluate(e => [window.scrollY, e.getBoundingClientRect().top]);
+    await expect.poll(() => anchor.evaluate(async () => {
+      const top = window.scrollY;
+      await new Promise(requestAnimationFrame);
+      return window.scrollY - top;
+    })).toBe(0);
+    const before = await position();
+    const refreshed = page.waitForResponse(response => response.url().endsWith("/api/submissions/" + id));
+    held.check = doneCheck({ gap: "incomplete", parts: [part("casualty", "failed", { reason: "The review ended first" })] });
+    await refreshed;
+    await expect(page.getByText("The AI check is running.", { exact: true })).toHaveCount(0);
+    await expect(row).toHaveText(initial, { useInnerText: true });
+    await expect.poll(position).toEqual(before);
+    await expect(page.locator("#next-bar")).not.toContainText("See what changed");
+  });
+}
+
+test("on Intake the cost sentence leaves Upload email beside it at 1440", async ({ page }) => {
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await signIn(page, "Constance Achterberg");
+  await page.goto("/intake");
+  const upload = page.getByRole("button", { name: "Upload email (.eml)" });
+  await expect(upload).toBeVisible();
+  await waitForEntrance(upload);
+  const title = page.getByRole("heading", { name: "Intake", exact: true });
+  await expect.poll(async () => (await upload.boundingBox())!.y - (await title.boundingBox())!.y).toBe(0);
+});
+
+test("the links to the agents and to the flag have room between them", async ({ page }) => {
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await signIn(page, "Constance Achterberg");
+  const id = await fileInReview(page);
+  await simulate(page, id, doneCheck());
+  await page.goto(`/submissions/${id}`);
+  const row = card(page, "AI check");
+  const agents = row.getByRole("link", { name: "What the agents found" });
+  const flags = row.getByRole("link", { name: "The flag in Triage" });
+  await expect(flags).toBeVisible();
+  await waitForEntrance(agents);
+  await expect.poll(async () => {
+    const first = (await agents.boundingBox())!, second = (await flags.boundingBox())!;
+    return second.x - first.x - first.width;
+  }).toBeGreaterThanOrEqual(16);
+});

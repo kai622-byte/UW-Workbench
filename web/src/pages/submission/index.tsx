@@ -314,8 +314,8 @@ export function SubmissionPage() {
         <WaitingLine submission={s} /> {/* who the file waits on, for what, by when */}
         <Unsaved error={actionError} />
         <WhatChanged file={id} at="header" />
-        {!["received", "extracted", "cleared"].includes(s.stage) && <AiCheckWatch key={id} submission={s} shown={page.shown} />}
       </header>
+      {!["received", "extracted", "cleared"].includes(s.stage) && <AiCheckWatch key={id} submission={s} shown={page.shown} />}
       {failed}
 
       <div className="mt-4 flex flex-col gap-6 md:flex-row md:items-start md:gap-3">
