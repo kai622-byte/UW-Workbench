@@ -36,9 +36,9 @@ from app.enums import (
     WaitingEndedBy,
 )
 from app.extraction import fields
-from app.intake import isolation, reading, text
+from app.intake import brokers, isolation, reading, text
 from app.intake.emails import ATTACHED_EMAIL_DEPTH as ATTACHED_EMAIL_DEPTH
-from app.intake.emails import Attachment, ParsedEmail, parse_eml
+from app.intake.emails import Attachment, ParsedEmail, may_hold_files, parse_eml
 from app.intake.extraction_runs import (
     is_extractable,
     latest_run,
@@ -112,7 +112,7 @@ def receive_email(
         uploaded_by_user_id=user.id if user else None,
         status=EmailStatus.RECEIVED,
         kind=EmailKind.UNKNOWN,
-        attention=[],
+        attention=[_note("unread_part", note) for note in parsed.notes],
     )
     email.storage_key = storage.email_prefix(organisation_id, email.id) + "message.eml"
     store.put(email.storage_key, raw, "message/rfc822")
@@ -206,8 +206,81 @@ OUTLOOK_MESSAGE_TYPE = "application/vnd.ms-outlook"
 UNREADABLE = "attached_email_unreadable"
 TOO_DEEP = "attached_email_too_deep"
 PARTLY_READ = "attached_email_partly_read"
-# Notes on what intake could not see inside an attached email.
-ATTACHED_EMAIL_NOTES = frozenset({UNREADABLE, TOO_DEEP, PARTLY_READ})
+UNSEEN_NOTES = frozenset({UNREADABLE, TOO_DEEP, PARTLY_READ, "sealed_file", "unread_part"})
+
+
+def unseen_notes(email: InboundEmail) -> list[dict[str, Any]]:
+    return [note for note in email.attention if note["code"] in UNSEEN_NOTES]
+
+
+def _sealed_files(email: InboundEmail, attention: list[dict[str, str]]) -> None:
+    for doc in email.documents:
+        if doc.content_type in {"application/ms-tnef", "application/vnd.ms-tnef"} or (
+            doc.filename.lower() == "winmail.dat"
+        ):
+            if may_hold_files(storage.verified(storage.get_store(), doc.storage_key, doc.sha256)):
+                attention.append(
+                    _note(
+                        "sealed_file",
+                        "winmail.dat may hold files that cannot be opened here: open the email in "
+                        "your mail program, attach the files to a new email and upload that "
+                        "email in Intake",
+                    )
+                )
+        elif doc.content_type in {"application/pkcs7-mime", "application/x-pkcs7-mime"}:
+            attention.append(
+                _note(
+                    "sealed_file",
+                    "This email is encrypted and cannot be read here: open it in your mail "
+                    "program, copy it into a new email and upload that email in Intake",
+                )
+            )
+
+
+def _from_office(db: Session, email: InboundEmail) -> bool:
+    return email.source == EmailSource.UPLOAD or brokers.is_own_address(
+        db, email.organisation_id, email.forwarded_by or email.sender
+    )
+
+
+def _brought_since(db: Session, email: InboundEmail) -> bool:
+    """Receipt order counts, even for an old message uploaded by the office today."""
+    later = (
+        select(InboundEmail)
+        .join(Document)
+        .where(
+            InboundEmail.organisation_id == email.organisation_id,
+            Document.organisation_id == email.organisation_id,
+            Document.submission_id.in_([link.submission_id for link in email.links]),
+            InboundEmail.created_at > email.created_at,
+        )
+    )
+    return any(not unseen_notes(other) and _from_office(db, other) for other in db.scalars(later))
+
+
+def _settle_notes(db: Session, email: InboundEmail) -> None:
+    if unseen_notes(email):
+        if not _brought_since(db, email):
+            return
+        email.attention = [n for n in email.attention if n["code"] not in UNSEEN_NOTES]
+    files_for = {d.submission_id for d in email.documents if d.submission_id}
+    if not files_for or not _from_office(db, email):
+        return
+    earlier = (
+        select(InboundEmail)
+        .join(EmailSubmission)
+        .where(
+            InboundEmail.organisation_id == email.organisation_id,
+            EmailSubmission.organisation_id == email.organisation_id,
+            EmailSubmission.submission_id.in_(files_for),
+            InboundEmail.created_at < email.created_at,
+        )
+    )
+    for other in db.scalars(earlier):
+        if unseen_notes(other):
+            other.attention = [n for n in other.attention if n["code"] not in UNSEEN_NOTES]
+            if not other.attention:
+                other.status = EmailStatus.PROCESSED
 
 
 def is_attached_email(document: Document) -> bool:
@@ -1049,8 +1122,12 @@ def process_email(db: Session, email: InboundEmail) -> None:
     attention: list[dict[str, str]] = []
     db.refresh(email, ["documents", "links"])
     # Once the email is placed its documents are settled; nothing new is given to it.
-    if not email.links:
+    if email.links:
+        attention.extend(unseen_notes(email))
+    else:
+        attention.extend(n for n in email.attention if n["code"] == "unread_part")
         _open_attached_emails(db, email, attention)
+        _sealed_files(email, attention)
 
     if email.kind == EmailKind.UNKNOWN:
         _read(db, email, attention)
@@ -1058,7 +1135,7 @@ def process_email(db: Session, email: InboundEmail) -> None:
         # A model may read an email as unrelated because it could not see inside an
         # attached email; then a person is told. A person's own decision stands quietly.
         decided_by_person = (email.reading or {}).get("by") == "user"
-        unseen = [n for n in attention if n["code"] in ATTACHED_EMAIL_NOTES]
+        unseen = [n for n in attention if n["code"] in UNSEEN_NOTES]
         email.attention = [] if decided_by_person else _distinct(unseen)
         email.status = EmailStatus.NEEDS_REVIEW if email.attention else EmailStatus.UNRELATED
         db.flush()
@@ -1101,6 +1178,8 @@ def process_email(db: Session, email: InboundEmail) -> None:
         refresh_submission(db, link.submission)
 
     email.attention = _distinct(attention)
+    if email.links:
+        _settle_notes(db, email)
     email.status = EmailStatus.NEEDS_REVIEW if email.attention else EmailStatus.PROCESSED
     db.flush()
 

@@ -650,6 +650,7 @@ class EmailListItem(BaseModel):
     kind: EmailKind
     attention: list[FindingOut]
     attachment_count: int
+    can_retry: bool
     submissions: list[EmailSubmissionOut]
 
 

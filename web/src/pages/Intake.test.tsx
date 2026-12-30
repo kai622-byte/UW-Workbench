@@ -32,6 +32,7 @@ function email(n: number, overrides: Partial<EmailListItem> = {}): EmailListItem
     status: "processed",
     kind: "new_submission",
     attention: [],
+    can_retry: false,
     attachment_count: 3,
     submissions: [
       {
@@ -48,6 +49,7 @@ function email(n: number, overrides: Partial<EmailListItem> = {}): EmailListItem
 }
 
 const waiting = email(2, {
+  can_retry: true,
   status: "needs_review",
   kind: "unknown",
   submissions: [],
@@ -145,6 +147,21 @@ function renderIntake() {
 }
 
 describe("IntakePage", () => {
+  it("offers to try again only where the API says that can change something", async () => {
+    const note = "winmail.dat may hold files that cannot be opened here";
+    listed = [
+      waiting,
+      email(5, {
+        status: "needs_review",
+        attention: [{ code: "sealed_file", severity: "warning", message: note, fields: [] }],
+      }),
+    ];
+    renderIntake();
+    expect(await screen.findByText(note)).toBeInTheDocument();
+    expect(screen.getAllByRole("button", { name: /Try again/ })).toHaveLength(1);
+  });
+
+
   it("names the cost of reading each new email before an upload", async () => {
     renderIntake();
     expect(await screen.findByText(/is held for review\. AI reads each new email, which costs a little each time\.$/)).toBeVisible();

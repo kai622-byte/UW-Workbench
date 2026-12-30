@@ -179,9 +179,9 @@ def receive(inbox: Inbox, upload: Callable[..., Any], model: Any) -> Callable[..
         b"Loss runs", original.subject.encode()
     )
 
-    def read(message: bytes) -> dict[str, Any]:
+    def read(message: bytes, *, notes: list[str] | None = None) -> dict[str, Any]:
         shown: dict[str, Any] = upload(inbox.standard.model_copy(update={"data": head + message}))
-        assert shown["attention"] == []
+        assert [note["message"] for note in shown["attention"]] == (notes or [])
         (submission,) = shown["submissions"]
         assert all(d["submission_id"] == submission["id"] for d in shown["documents"])
         return shown
@@ -350,3 +350,68 @@ def test_the_email_and_stored_schedule_keep_the_brokers_letters(
     (file,) = shown["documents"]
     content = client.get(f"/api/documents/{file['id']}/content", headers=sign_in("dexter"))
     assert (shown["body"], content.content, file["page_count"]) == (TOWNS, data, 1)
+
+
+def _outlooks_own(*attributes: tuple[int, bytes]) -> bytes:
+    """A winmail.dat of these attributes, each by its level (2 is an attachment's)."""
+    written = (
+        bytes([level]) + b"\x05\x80\x01\x00" + len(value).to_bytes(4, "little") + value + b"\0\0"
+        for level, value in attributes
+    )
+    return b"\x78\x9f\x3e\x22\x01\x00" + b"".join(written)
+
+
+BOLD_ONLY = _outlooks_own((1, b"\x02" * 40), (1, b""))
+HOLDS_A_FILE = _outlooks_own((1, b"\x02" * 40), (2, b"loss run.pdf\0"))
+
+
+WINMAIL = (
+    "winmail.dat may hold files that cannot be opened here: open the email in your mail "
+    "program, attach the files to a new email and upload that email in Intake"
+)
+ENCRYPTED = (
+    "This email is encrypted and cannot be read here: open it in your mail program, copy "
+    "it into a new email and upload that email in Intake"
+)
+
+
+@pytest.mark.parametrize(
+    ("data", "may"),
+    [
+        (BOLD_ONLY, False),
+        (HOLDS_A_FILE, True),
+        (HOLDS_A_FILE[:30], True),  # cut off on the way
+        (b"something else", True),
+        (b"", True),
+    ],
+)
+def test_outlooks_own_file_shows_whether_it_holds_files(
+    receive: Callable[..., Any], data: bytes, may: bool
+) -> None:
+    file = _file("winmail.dat", "application/octet-stream", data)
+    shown = receive(_multi("mixed", PLAIN, file), notes=[WINMAIL] if may else [])
+    assert shown["documents"][0]["size_bytes"] == len(data)
+    assert shown["status"] == ("needs_review" if may else "processed")
+
+
+@pytest.mark.parametrize(
+    ("file", "says"),
+    [
+        (_file("mail.dat", "application/ms-tnef", HOLDS_A_FILE), WINMAIL),
+        (_file("winmail.dat", "application/octet-stream", BOLD_ONLY), None),
+        (_file("smime.p7m", "application/pkcs7-mime", b"\x30\x80"), ENCRYPTED),
+    ],
+)
+def test_a_file_only_a_mail_program_opens_is_kept_and_the_way_round_it_is_said(
+    receive: Callable[..., Any], file: bytes, says: str | None
+) -> None:
+    shown = receive(_multi("mixed", PLAIN, file), notes=[says] if says else [])
+    assert len(shown["documents"]) == 1
+    assert shown["status"] == ("needs_review" if says else "processed")
+
+
+def test_a_deep_part_is_named_once_beside_the_files_that_were_read(
+    receive: Callable[..., Any],
+) -> None:
+    shown = receive(_multi("mixed", PLAIN, PDF, _nested(70), _nested(71)), notes=[CANNOT_READ])
+    assert [d["filename"] for d in shown["documents"]] == ["loss run.pdf"]

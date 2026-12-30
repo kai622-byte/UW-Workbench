@@ -399,7 +399,8 @@ def _message(storage: _Storage, level: int, name: str) -> ParsedEmail:
         data = attached.binary(PID_ATTACH_DATA)
         if data is None or method not in (None, AF_BY_VALUE):
             notes.append(
-                f"{attachment_name} in {name} is not held in the file, so it was not taken"
+                f"{attachment_name} in {name} is not held in the file, so it was not taken: "
+                "ask the sender to attach it"
             )
             continue
         content_type = (

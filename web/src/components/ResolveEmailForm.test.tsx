@@ -17,6 +17,7 @@ const base: EmailDetail = {
   status: "needs_review",
   kind: "new_submission",
   attention: [],
+  can_retry: true,
   attachment_count: 0,
   submissions: [],
   uploaded_by: "Dexter Lindgren",

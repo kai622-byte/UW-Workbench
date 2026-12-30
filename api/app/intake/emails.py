@@ -86,6 +86,19 @@ _ADDED_BY_THE_PROGRAM = {
 }
 
 
+def may_hold_files(data: bytes) -> bool:
+    """A TNEF attribute has a level, a tag, a length, its value and a two-byte checksum.
+    Only a complete sequence of message-level attributes rules out attachments."""
+    if not data.startswith(b"\x78\x9f\x3e\x22") or len(data) <= 6:
+        return True
+    pos = 6
+    while pos < len(data):
+        if data[pos] != 1 or pos + 11 > len(data):
+            return True
+        pos += 11 + int.from_bytes(data[pos + 5 : pos + 9], "little")
+    return pos != len(data)
+
+
 def _data(part: MIMEPart) -> bytes:
     payload = part.get_payload(decode=True)
     if isinstance(payload, bytes):

@@ -3,19 +3,22 @@ the email or tries it again."""
 
 from __future__ import annotations
 
+import contextlib
 import uuid
 from collections.abc import Callable
+from datetime import timedelta
 from decimal import Decimal
 from email.message import EmailMessage
 from typing import Any
 
 import pytest
-from app.enums import FactSource, Line
-from app.intake import pipeline
-from app.models import Broker, Fact, InboundEmail, Submission
+from app.enums import EmailKind, EmailSource, EmailStatus, FactSource, Line
+from app.intake import jobs, pipeline
+from app.models import Broker, Fact, InboundEmail, Submission, User
 from fastapi.testclient import TestClient
 from sqlalchemy import select
 from sqlalchemy.orm import Session
+from test_attached_msg import OUTLOOK, PARTLY_READ, _partly_readable
 from uw_evals.answer_key_model import AnswerKeyModel
 
 SignIn = Callable[[str], dict[str, str]]
@@ -188,3 +191,158 @@ def test_the_date_and_lines_a_person_gives_replace_only_those_entries(
     assert found["effective_date"].value == "2027-03-01"
     assert found["legal_name"].source_type == FactSource.PROVIDER
     assert all(found[k].source_type == FactSource.USER for k in ("lines", "effective_date"))
+
+
+def test_a_note_on_what_was_not_seen_stays_after_trying_again(
+    use_model: UseModel, send: Send, db: Session, client: TestClient, sign_in: SignIn
+) -> None:
+    use_model(_reads(_entry("Alder Fabrication LLC")))
+    email = _sort(client, sign_in, db, send((MSG_NAME, OUTLOOK, _partly_readable())))
+    assert len(email["submissions"]) == 1
+
+    def noted(shown: dict[str, Any]) -> list[str]:
+        return sorted(a["message"] for a in shown["attention"] if a["message"] in PARTLY_READ)
+
+    assert (email["status"], noted(email)) == ("needs_review", sorted(PARTLY_READ))
+    for _ in range(2):
+        again = client.post(f"/api/intake/emails/{email['id']}/retry", headers=sign_in("dexter"))
+        assert again.status_code == 200, again.text
+        shown = _shown(client, sign_in, email["id"])
+        assert (shown["status"], noted(shown)) == ("needs_review", sorted(PARTLY_READ))
+
+
+A_FILE = ("site plans.txt", "text/plain", b"The plans")
+
+
+@pytest.mark.parametrize(
+    ("source", "sender", "file", "ends"),
+    [
+        (EmailSource.UPLOAD, OURS, A_FILE, True),
+        (EmailSource.UPLOAD, BROKERS, A_FILE, True),
+        (EmailSource.MAILBOX, OURS, A_FILE, True),
+        (EmailSource.MAILBOX, "forward", A_FILE, True),
+        (EmailSource.MAILBOX, BROKERS, A_FILE, False),
+        # Nothing is brought, or only another file that nobody could open.
+        (EmailSource.UPLOAD, OURS, None, False),
+        (EmailSource.UPLOAD, OURS, (MSG_NAME, OUTLOOK, _partly_readable()), False),
+    ],
+)
+def test_a_note_on_what_was_not_seen_ends_when_the_office_brings_the_files(
+    use_model: UseModel,
+    send: Send,
+    db: Session,
+    client: TestClient,
+    sign_in: SignIn,
+    source: EmailSource,
+    sender: str,
+    file: tuple[str, str, bytes] | None,
+    ends: bool,
+) -> None:
+    use_model(_reads(_entry("Alder Fabrication LLC")))
+    first = _sort(client, sign_in, db, send((MSG_NAME, OUTLOOK, _partly_readable())))
+
+    if sender == "forward":
+        later = _written(OURS, "FW: The files", A_FILE).replace(
+            b"Please quote the attached.",
+            f"From: {BROKERS}\nSubject: The files\n\nSite plans attached.".encode(),
+        )
+    else:
+        later = _written(sender, "The files", *([file] if file else []))
+    submission = _opened(db, first)[0]
+    organisation_id, uploader = submission.organisation_id, None
+    if source == EmailSource.UPLOAD:
+        uploader = db.scalars(select(User).where(User.name == "Dexter Lindgren")).one()
+    email, _ = pipeline.receive_email(db, organisation_id, later, source, uploader)
+    # Both were received in this test's one transaction, at one time to the database.
+    email.created_at = db.get_one(InboundEmail, uuid.UUID(first["id"])).created_at + timedelta(
+        hours=1
+    )
+    email.kind = EmailKind.FOLLOW_UP
+    email.reading = {"by": "header", "submission_ids": [str(submission.id)]}
+    pipeline.process_email(db, email)
+
+    shown = _shown(client, sign_in, first["id"])
+    left = [a["message"] for a in shown["attention"]]
+    assert (shown["status"], sorted(left)) == (
+        ("processed", []) if ends else ("needs_review", sorted(PARTLY_READ))
+    )
+    assert (first["status"], first["can_retry"]) == ("needs_review", False)
+    if sender == "forward":
+        assert email.forwarded_by == "dexter.lindgren@quillfeather.example"
+    # Worked once more, the first email says the same.
+    pipeline.process_email(db, db.get_one(InboundEmail, uuid.UUID(first["id"])))
+    assert _shown(client, sign_in, first["id"])["attention"] == shown["attention"]
+
+
+def test_trying_again_is_offered_beside_a_note_it_can_change(
+    use_model: UseModel, send: Send, db: Session, client: TestClient, sign_in: SignIn
+) -> None:
+    use_model(_reads(_entry("Alder Fabrication LLC")))
+    email = send((MSG_NAME, OUTLOOK, _partly_readable()))
+    assert (email["submissions"], email["can_retry"]) == ([], True)
+    placed = _sort(client, sign_in, db, email)
+    stored = db.get_one(InboundEmail, uuid.UUID(placed["id"]))
+    stored.attention = [*stored.attention, {"code": "extraction_failed", "message": "not read"}]
+    db.flush()
+    assert _shown(client, sign_in, placed["id"])["can_retry"] is True
+
+
+def test_a_note_on_what_was_not_seen_outlasts_a_pass_that_stops_with_an_error(
+    use_model: UseModel,
+    send: Send,
+    db: Session,
+    client: TestClient,
+    sign_in: SignIn,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    use_model(_reads(_entry("Alder Fabrication LLC")))
+    email = _sort(client, sign_in, db, send((MSG_NAME, OUTLOOK, _partly_readable())))
+    stored = db.get_one(InboundEmail, uuid.UUID(email["id"]))
+    db.commit()
+
+    def stops(*_: Any) -> None:
+        raise RuntimeError
+
+    monkeypatch.setattr(jobs, "get_sessionmaker", lambda: lambda: contextlib.nullcontext(db))
+    with monkeypatch.context() as during:
+        during.setattr(pipeline, "process_email", stops)
+        jobs.process_in_new_session(stored.id)
+    assert stored.status == EmailStatus.FAILED
+    assert {*PARTLY_READ, "Intake stopped unexpectedly: RuntimeError"} <= {
+        n["message"] for n in stored.attention
+    }
+    # The next pass gets through: only what is still so is left.
+    jobs.process_in_new_session(stored.id)
+    messages = {n["message"] for n in stored.attention}
+    assert _shown(client, sign_in, email["id"])["status"] == "needs_review"
+    assert set(PARTLY_READ) <= messages and not any("stopped" in m for m in messages)
+
+
+@pytest.mark.parametrize("elapsed", [-1, 1])
+def test_notes_when_the_earlier_email_is_placed_last(
+    use_model: UseModel,
+    send: Send,
+    db: Session,
+    client: TestClient,
+    sign_in: SignIn,
+    elapsed: int,
+) -> None:
+    use_model(_reads(_entry("Alder Fabrication LLC")))
+    missing = send((MSG_NAME, OUTLOOK, _partly_readable()))
+    original = db.get_one(InboundEmail, uuid.UUID(missing["id"]))
+    brought = _sort(client, sign_in, db, send(A_FILE))
+    (submission,) = brought["submissions"]
+    original.created_at = db.get_one(InboundEmail, uuid.UUID(brought["id"])).created_at + timedelta(
+        hours=elapsed
+    )
+    db.flush()
+    response = client.post(
+        f"/api/intake/emails/{missing['id']}/resolve",
+        headers=sign_in("dexter"),
+        json={"kind": "follow_up", "submission_id": submission["id"]},
+    )
+    assert response.status_code == 200, response.text
+    shown = _shown(client, sign_in, missing["id"])
+    assert [n["code"] for n in shown["attention"]] == (
+        [] if elapsed < 0 else ["attached_email_partly_read"] * 3
+    )
