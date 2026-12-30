@@ -16,6 +16,14 @@ from app.triage.score import current_score
 from fastapi.testclient import TestClient
 from sqlalchemy import func, select
 from sqlalchemy.orm import Session
+from test_handoff import _in_review, _selected
+from test_outcomes import today
+from test_ownership import _email_on, _user, email
+from test_playbook import _read
+from test_playbook import planted as planted
+from test_playbook import stand_in as stand_in
+from test_triage import _triaged
+from test_triage_depth import _triaged as _with_lines
 
 SignIn = Callable[[str], dict[str, str]]
 
@@ -294,4 +302,236 @@ def test_the_activity_names_a_corrected_value(
             )
         ).one()
         == "Corrected SIC code"
+    )
+
+
+# A person may lose the reply after the save. Activity is newest first and the order,
+# actor and trigger distinguish the action from work it caused (web use-change.ts).
+_SCORED = "triage.scored rules.evaluated rules.evaluated"
+
+
+def _logged(
+    client: TestClient,
+    headers: dict[str, str],
+    submission: Submission,
+    route: str,
+    expected: str,
+    *,
+    stage: str | None = None,
+    **body: Any,
+) -> None:
+    base = f"/api/submissions/{submission.id}"
+
+    def entries() -> list[dict[str, Any]]:
+        answer = client.get(base + "/activity", headers=headers)
+        assert answer.status_code == 200, answer.text
+        rows: list[dict[str, Any]] = answer.json()
+        return rows
+
+    before = {e["id"] for e in entries()}
+    name = client.get("/api/me", headers=headers).json()["name"]
+    answer = client.post(
+        route if route.startswith("/") else f"{base}/{route}", headers=headers, json=body
+    )
+    assert answer.status_code == 200, answer.text
+    events = [e for e in entries() if e["id"] not in before]
+    assert [e["action"] for e in events] == expected.split()
+    for e in events:
+        scoring = e["action"] in {"triage.scored", "rules.evaluated"}
+        if scoring and "facts/" in route:
+            assert e["actor_type"] == "system"
+        else:
+            assert (e["actor_type"], e["actor_name"]) == ("user", name)
+        if scoring:
+            again = route in {"triage/rescore", "endorsements/run-again"}
+            assert e["details"]["trigger"] == ("rescore" if again else "fact_changed")
+        if e["action"] == "submission.stage_changed":
+            assert e["details"]["to_stage"] == stage
+            if route == "outcomes":
+                assert e["details"]["from_stage"] == "ready_for_rating"
+        if e["action"] == "outcome.recorded":
+            assert e["details"]["kind"] == body["kind"]
+            assert e["details"]["occurred_on"] == body["occurred_on"]
+
+
+def test_review_entries(
+    client: TestClient, sign_in: SignIn, db: Session, scored: Submission
+) -> None:
+    headers = sign_in("priya")
+    fact = _sic(db, scored)
+    _logged(client, headers, scored, f"/api/facts/{fact.id}/confirm", f"{_SCORED} fact.confirmed")
+    _logged(
+        client,
+        headers,
+        scored,
+        f"/api/facts/{fact.id}/override",
+        f"{_SCORED} fact.overridden",
+        value=_other_code(db, fact),
+        reason="Broker correction",
+    )
+    ids = db.scalars(
+        select(Fact.id).where(Fact.submission_id == scored.id, Fact.status == FactStatus.PROPOSED)
+    ).all()
+    _logged(
+        client,
+        headers,
+        scored,
+        "facts/confirm",
+        f"{_SCORED} fact.confirmed",
+        fact_ids=[str(i) for i in ids],
+    )
+
+
+def test_triage_entries(client: TestClient, sign_in: SignIn, db: Session) -> None:
+    headers = sign_in("constance")
+    missing = _triaged(db, ScoreState.NEEDS_INFORMATION)
+    code = db.scalars(select(SicMapping.sic_code).order_by(SicMapping.sic_code)).first()
+    _logged(
+        client,
+        headers,
+        missing,
+        "values",
+        f"{_SCORED} fact.entered",
+        path="insured.sic_code",
+        value=code,
+    )
+    scored = _with_lines(db, lines=2, state=ScoreState.SCORED)
+    line = scored.lines[0]
+    _logged(
+        client,
+        headers,
+        scored,
+        "triage/drop-line",
+        f"{_SCORED} submission.line_dropped",
+        line=line,
+        reason="Placed elsewhere",
+    )
+    _logged(
+        client,
+        headers,
+        scored,
+        "triage/restore-line",
+        f"{_SCORED} submission.line_restored",
+        line=line,
+    )
+    _logged(client, headers, scored, "triage/rescore", _SCORED)
+
+
+@pytest.mark.parametrize("act", ["confirm", "dismiss"])
+def test_flag_entries(
+    client: TestClient,
+    sign_in: SignIn,
+    db: Session,
+    planted: Submission,
+    stand_in: Callable[..., Any],
+    act: str,
+) -> None:
+    stand_in()
+    flag = _read(db, planted)
+    _logged(
+        client,
+        sign_in("priya"),
+        planted,
+        f"flags/{flag.id}/{act}",
+        f"{_SCORED} flag.decided",
+        reason="Different location",
+    )
+
+
+def test_assignment_entries(
+    client: TestClient, sign_in: SignIn, db: Session, scored: Submission
+) -> None:
+    scored.assigned_underwriter_id = None
+    _email_on(db, scored, forwarded_by=email(db, "priya"))
+    _logged(client, sign_in("priya"), scored, "claim", "submission.assigned")
+    _logged(
+        client,
+        sign_in("constance"),
+        scored,
+        "assign",
+        "submission.assigned",
+        underwriter_id=str(_user(db, "halima").id),
+    )
+
+
+def test_handoff_entries(client: TestClient, sign_in: SignIn, db: Session) -> None:
+    s = _in_review(db)[0]
+    h = sign_in("constance")
+    line = s.lines[0]
+    code = sorted(_selected(db, s)[line])[0]
+    for selected, action in [
+        (False, "handoff.endorsement_removed"),
+        (True, "handoff.endorsement_added"),
+    ]:
+        _logged(
+            client,
+            h,
+            s,
+            "endorsements",
+            action,
+            line=line,
+            endorsement_code=code,
+            selected=selected,
+            reason="Checked the location",
+        )
+    _logged(client, h, s, "endorsements/run-again", "handoff.recommended rules.evaluated")
+    for party, started, ended in [
+        ("broker", "submission.waiting_on_broker", "submission.broker_replied"),
+        ("underwriter", "submission.waiting_on", "submission.waiting_ended"),
+    ]:
+        _logged(client, h, s, "waiting-on", started, party=party, thing="Plans")
+        _logged(client, h, s, "waiting-on/clear", ended)
+    _logged(
+        client,
+        h,
+        s,
+        "hand-off",
+        "submission.stage_changed handoff.handed_off",
+        stage="ready_for_rating",
+    )
+    _logged(
+        client,
+        h,
+        s,
+        "outcomes",
+        "outcome.recorded",
+        kind="quoted",
+        occurred_on=today().isoformat(),
+        premium="12500.75",
+    )
+    _logged(
+        client,
+        h,
+        s,
+        "outcomes",
+        "submission.stage_changed outcome.recorded",
+        stage="lost",
+        kind="lost",
+        occurred_on=today().isoformat(),
+    )
+
+
+@pytest.mark.parametrize(
+    ("route", "stage"),
+    [
+        ("triage/move-to-review", "in_review"),
+        ("triage/send-on", "in_review"),
+        ("triage/decline", "declined"),
+        ("withdraw", "withdrawn"),
+    ],
+)
+def test_decision_entries(
+    client: TestClient, sign_in: SignIn, db: Session, route: str, stage: str
+) -> None:
+    s = _triaged(
+        db, ScoreState.NEEDS_INFORMATION if route == "triage/send-on" else ScoreState.SCORED
+    )
+    _logged(
+        client,
+        sign_in("constance"),
+        s,
+        route,
+        "submission.stage_changed",
+        stage=stage,
+        reason="Broker confirmed the change",
     )
