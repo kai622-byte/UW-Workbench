@@ -1535,3 +1535,113 @@ describe("the way through the file", () => {
     expect(nexts()).toEqual([]);
   });
 });
+
+describe("the way back from another topic before review", () => {
+  const action = (name: string) => ({ name, label: name, allowed: true, role_allows: true, needs_person: true, reason: null });
+  const mine = { ...submission, stage: "triaged", assigned_underwriter: me, score_state: "scored",
+    allowed_actions: ["decline", "withdraw", "move_to_review", "set_waiting_on"].map(action) } as unknown as SubmissionDetail;
+  const missing = { ...mine, score_state: "needs_information", allowed_actions: [action("decline"), action("withdraw")] } as unknown as SubmissionDetail;
+  const broker = { party: "broker", party_words: "the broker", thing: "Loss runs", since: "2026-11-12T09:00:00Z", overdue: false };
+  const waits = (current: typeof broker | null) => ({ current, parties: [{ value: "broker", label: "the broker" }] });
+
+  function open(topic: string, wait: () => Promise<Response>) {
+    installed = true;
+    const usual = vi.mocked(fetch).getMockImplementation()!;
+    vi.mocked(fetch).mockImplementation(async (input, init) => {
+      const path = String(input);
+      if (path.endsWith("/s2")) return Response.json({ insured: { legal_name: "Westmere" } });
+      if (path.endsWith("/ask")) return Response.json({ items: [], missing: [] });
+      if (path.endsWith("/drafts")) return Response.json({ drafts: [] });
+      if (path.endsWith("/waiting-on/clear") || (path.endsWith("/waiting-on") && init?.method === "POST"))
+        return Response.json({ ...shown, version: shown.version + 1 });
+      if (path.endsWith("/waiting-on")) return wait();
+      const response = await usual(input, init);
+      if (path.endsWith("/overview")) return Response.json({ ...await response.json(), waiting: await (await wait()).json() });
+      return response;
+    });
+    return renderFile("/submissions/s1?files=s1,s2&topic=" + topic);
+  }
+
+  it.each([
+    ["broker", broker, "Overview"],
+    ["overdue", { ...broker, overdue: true }, "Triage"],
+    ["underwriter", { ...broker, party: "underwriter" }, "Triage"],
+    ["failed read", null, "Triage"],
+  ] as const)("waits for the answer before pointing from Coverages, %s", async (_, current, next) => {
+    shown = mine;
+    let answer!: (value: Response) => void;
+    const pending = new Promise<Response>((resolve) => { answer = resolve; });
+    open("coverages", () => pending);
+    await screen.findByRole("navigation", { name: "Topics" });
+    expect(nexts()).toEqual([]);
+    answer(current ? Response.json(waits(current)) : new Response("", { status: 503 }));
+    await waitFor(() => expect(nexts()).toEqual([next]));
+    if (next === "Overview") {
+      await userEvent.click(screen.getByRole("button", { name: next }));
+      await waitFor(() => expect(nexts()).toEqual(["Back to the work queue"]));
+      await userEvent.click(screen.getByRole("button", { name: /^Triage/ }));
+      await waitFor(() => expect(nexts()).toEqual(["Start risk review, Decline…, Withdraw…"]));
+    }
+  });
+
+  it("drops the previous answer while recording and clearing a wait in Findings", async () => {
+    shown = mine;
+    let answer!: (value: Response) => void;
+    let fresh = Promise.resolve(Response.json(waits(null)));
+    open("findings", () => fresh);
+    await waitFor(() => expect(nexts()).toEqual(["Triage"]));
+    await userEvent.click(await screen.findByRole("button", { name: "Record who you’re waiting for" }));
+    await userEvent.type(screen.getByPlaceholderText(/For example: loss runs/), "Loss runs");
+    for (const [name, current, next] of [["Save", broker, "Overview"], ["Clear wait", null, "Triage"]] as const) {
+      fresh = new Promise<Response>((resolve) => { answer = resolve; });
+      await userEvent.click(await screen.findByRole("button", { name }));
+      await waitFor(() => expect(nexts()).toEqual([]));
+      answer(Response.json(waits(current)));
+      await waitFor(() => expect(nexts()).toEqual([next]));
+    }
+  });
+
+  it("follows the request to Drafts without pointing back to Triage", async () => {
+    shown = missing;
+    open("overview", async () => Response.json(waits(null)));
+    const follow = async () => {
+      await userEvent.click(await screen.findByRole("link", { name: "Review broker requests" }));
+      await screen.findByText("No draft written yet.");
+      expect(topicInAddress()).toBe("drafts");
+      expect(screen.getByTestId("address")).toHaveTextContent("files=s1%2Cs2");
+      expect(nexts()).toEqual([]);
+    };
+    await follow();
+    await userEvent.click(screen.getByRole("button", { name: /^Coverages/ }));
+    expect(nexts()).toEqual(["TriageNeeds information"]);
+    await userEvent.click(screen.getByRole("button", { name: /^Triage/ }));
+    await waitFor(() => expect(nexts()).toEqual(["Review broker requests"]));
+    await follow();
+  });
+
+  it.each([
+    ["may send on", { ...missing, allowed_actions: [...missing.allowed_actions, action("send_on_to_review")] }, null, ["TriageNeeds information"]],
+    ["scored", mine, null, ["Triage"]],
+    ["waiting", missing, broker, ["Overview"]],
+    ["a colleague's", { ...mine, assigned_underwriter: { id: "u2", name: "Halima Osei" } }, broker, []],
+  ] as const)("on Drafts for the broker, %s", async (_, file, current, expected) => {
+    shown = file as SubmissionDetail;
+    open("drafts", async () => Response.json(waits(current)));
+    await screen.findByText("No draft written yet.");
+    await waitFor(() => expect(nexts()).toEqual(expected));
+  });
+
+  it.each(["declined", "withdrawn", "bound", "lost", "blocked", "ready_for_rating"] as const)(
+    "on the Overview after the file is %s", async (stage) => {
+      shown = { ...mine, stage, stage_label: stage };
+      const usual = vi.mocked(fetch).getMockImplementation()!;
+      vi.mocked(fetch).mockImplementation((input, init) => String(input).endsWith("/activity")
+        ? Promise.resolve(Response.json([{ action: "submission.stage_changed", actor_type: "user", actor_name: me.name,
+          occurred_at: "2026-12-28T11:23:00Z", details: { to_stage: stage } }])) : usual(input, init));
+      open("overview", async () => Response.json(waits(null)));
+      const card = await screen.findByRole("region", { name: "Next step" });
+      await within(card).findByText(/Dec 28/);
+      expect(nexts()).toEqual(stage === "ready_for_rating" ? ["Back to the work queue"] : []);
+    },
+  );
+});

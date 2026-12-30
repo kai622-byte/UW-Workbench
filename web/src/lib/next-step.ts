@@ -40,10 +40,20 @@ export function goesOn(who: ReturnType<typeof whose>) {
   return who === "yours" || who === "open";
 }
 
-export function menuLabel(s: SubmissionDetail, me: string | undefined, topic: string) {
+export function menuLabel(
+  s: SubmissionDetail, me: string | undefined, topic: string,
+  waiting?: { data?: WaitingView; isPending: boolean; isError: boolean },
+) {
   const who = whose(s, me);
   if (topic === "overview" || !(goesOn(who) || who === "take")) return null;
-  if (s.stage === "triaged" && topic !== "triage") return "triage";
+  if (s.stage === "triaged" && topic !== "triage") {
+    if (who === "take" || waiting?.isError) return "triage";
+    if (waiting?.isPending) return null;
+    const { link } = beforeReview(s, me, { wait: waitsOnOthers(waiting?.data), value: null, missing: "" });
+    if (link === QUEUE) return "overview";
+    if (link === BROKER_REQUESTS && topic === BROKER_REQUESTS.topic) return null;
+    return "triage";
+  }
   if (s.stage === "in_review" && topic !== "endorsements") return "overview";
   return null;
 }

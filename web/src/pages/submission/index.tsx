@@ -27,7 +27,7 @@ import { BackLink, byKey, hasDataFor, type Decided, type OverviewCard, type Pane
 import { PROPERTY_CARD, PROPERTY_EXPOSURES_TOPIC } from "./property";
 import { RISK_TOPICS, WAITING_CARD } from "./risk";
 import { known } from "./risk/pieces";
-import { WaitingLine } from "./risk/waiting";
+import { WaitingLine, waitingQuery } from "./risk/waiting";
 import { AGENT_TOPIC } from "./agent";
 import { DRAFTS_TOPIC } from "./drafts";
 import { EXPOSURE_TOPIC } from "./exposure";
@@ -137,6 +137,9 @@ export function SubmissionPage() {
   const tabs = useFileTabs(id);
   const { ref: headerRef, height: headerHeight } = useHeight<HTMLElement>();
   const s = submission.data;
+  // WaitingLine in the file header already asks. Follow the same answer, including its
+  // reset when a person records or clears a wait, without starting a second read.
+  const waiting = useQuery({ ...waitingQuery(id), enabled: false });
   const available = (topic: TopicPart) => !!s && hasDataFor(topic, s);
   const topics = TOPICS.filter(available);
   const page = useShownTopic(id, topics, available);
@@ -312,7 +315,7 @@ export function SubmissionPage() {
         <TopicList
           key={id}
           stage={s.stage}
-          next={labels && !error ? menuLabel(s, user?.id, page.shown) : null}
+          next={labels && !error ? menuLabel(s, user?.id, page.shown, waiting) : null}
           topics={TOPICS}
           available={available}
           attention={attention}
