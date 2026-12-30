@@ -55,12 +55,12 @@ test("adjust the endorsements, hand off, record quoted then bound", async ({ pag
   await form.getByRole("combobox", { name: "Outcome" }).selectOption("quoted");
   await form.getByRole("textbox", { name: "Premium as reported" }).fill("18450.00");
   await form.getByRole("button", { name: "Record quoted" }).click();
-  await expect(outcomes.getByText("$18,450.00")).toBeVisible();
+  await expect(outcomes.locator("[data-outcome]").getByText("$18,450.00")).toBeVisible();
 
   await form.getByRole("combobox", { name: "Outcome" }).selectOption("bound");
   await form.getByRole("textbox", { name: "Premium as reported" }).fill("42375.50");
   await form.getByRole("button", { name: "Record bound" }).click();
-  await expect(outcomes.getByText("$42,375.50")).toBeVisible();
+  await expect(outcomes.locator("[data-outcome]").getByText("$42,375.50")).toBeVisible();
   await expect(outcomes.getByRole("form", { name: "Record an outcome" })).toHaveCount(0);
   await expect(page.getByText("Bound").first()).toBeVisible();
 });

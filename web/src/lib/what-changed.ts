@@ -1,0 +1,126 @@
+import { useSyncExternalStore } from "react";
+
+import type { ActivityEvent, Score, SubmissionDetail, Triage } from "@/lib/api";
+import { firstLower, label, lineCode } from "@/lib/format";
+
+export type Mark = { was?: string; now: string; why?: string };
+export type Words = (string | Mark)[];
+export type MarksByName = Record<string, Mark>;
+export type Seen = { triage?: Triage; open?: number; endorsements?: number | null; summary?: string };
+export type Change = {
+  file: string; version?: number; time: number; at: string; did: Words; seen: Seen;
+  marks: MarksByName; followed: Words | "waiting" | "failed" | "unscored"; entry?: RegExp; by?: string;
+  trigger?: WeakRef<HTMLButtonElement>;
+  consequence?: (event: ActivityEvent) => boolean;
+  started?: boolean; results?: { endorsements?: Words; summary?: Words; checks?: Words; open?: Words; pending?: Words };
+};
+
+export const fullStop = (value: string) => value.endsWith(".") ? "" : ".";
+
+let current: Change | null = null;
+const listeners = new Set<() => void>();
+export const lastChange = {
+  get: () => current,
+  subscribe(notify: () => void) {
+    listeners.add(notify);
+    return () => { listeners.delete(notify); };
+  },
+  set(change: Change | null) {
+    current = change;
+    listeners.forEach((notify) => notify());
+  },
+  add(change: Change, more: Partial<Change>) {
+    if (current === change) lastChange.set({ ...change, ...more });
+  },
+  check(file: SubmissionDetail) {
+    if (current?.file !== file.id || file.version <= (current.version ?? 0)) return;
+    const { stage, assigned } = current.marks;
+    if ((stage && stage.now !== file.stage_label) || (assigned && assigned.now !== assignee(file)))
+      lastChange.set(null);
+  },
+};
+
+export function useLastChange(file?: string) {
+  const change = useSyncExternalStore(lastChange.subscribe, lastChange.get);
+  return change?.file === file ? change : null;
+}
+
+export const assignee = (s: SubmissionDetail) => s.assigned_underwriter?.name ?? "Unassigned";
+export const pair = (was: string | number, now: string | number) => ({ was: String(was), now: String(now) });
+export const scoreText = (s: Pick<Score, "state" | "value">) =>
+  s.state === "scored" ? String(Math.round(Number(s.value))) : firstLower(label(s.state));
+export const tierText = (s: Pick<Score, "tier">) => s.tier === "none" ? "unknown" : label(s.tier);
+
+export function inQueue({ stage, waiting_on_broker_since }: SubmissionDetail) {
+  if (stage === "bound") return "Bound, in “History and all files”";
+  if (["declined", "blocked", "lost", "withdrawn"].includes(stage)) return "Closed, in “History and all files”";
+  if (waiting_on_broker_since) return "Waiting on broker";
+  if (stage === "triaged") return "To work";
+  if (stage === "in_review") return "In review";
+  return stage === "ready_for_rating" ? "Ready for rating" : "Arriving";
+}
+
+export function movedInQueue(from: SubmissionDetail, to: SubmissionDetail) {
+  return inQueue(from) === inQueue(to) ? "" : ` In the work queue it is now under ${inQueue(to)}.`;
+}
+
+export function stageChange(from: SubmissionDetail, to: SubmissionDetail, extra = "") {
+  const stage = pair(from.stage_label, to.stage_label);
+  const did: Words = [" Stage: ", stage, "." + extra + movedInQueue(from, to)];
+  const marks: MarksByName = { stage };
+  if (to.stage === "in_review") marks["topic:endorsements"] = { now: "" };
+  if (to.stage === "ready_for_rating") marks["topic:outcomes"] = { now: "" };
+  return { did, marks };
+}
+
+export function newlyDeclined(was: Triage | undefined, now: Triage): Words {
+  return now.lines.flatMap(({ line, decline_suggested }) =>
+    decline_suggested && was?.lines.some((l) => l.line === line && !l.decline_suggested)
+      ? [" ", { now: `the guide suggests declining ${lineCode(line)}.`, why: line }] : []);
+}
+
+export const openWords = (n: number) =>
+  n === 0 ? "No item is open." : n === 1 ? "1 item is still open." : `${n} items are still open.`;
+
+// Another scoring can have come between the last look and the click. The server
+// kept the previous score, but it has no such record for the open items or lines.
+export function figures(before: Seen, after: Seen): [MarksByName, Words] {
+  const now = after.triage!.score;
+  const seen = before.triage?.score;
+  const old = now?.id === seen?.id ? seen : after.triage!.earlier[0];
+  const known = seen?.id === old?.id;
+  const values: MarksByName = {};
+  if (seen && old && now) {
+    values.tier = pair(tierText(old), tierText(now));
+    values.score = pair(scoreText(old), scoreText(now));
+  }
+  if (known && before.open != null && after.open != null) values.open = pair(before.open, after.open);
+  if (before.endorsements != null && after.endorsements != null && before.endorsements !== after.endorsements)
+    values.endorsements = pair(before.endorsements, after.endorsements);
+  return [values, known ? newlyDeclined(before.triage, after.triage!) : []];
+}
+
+export function changed(values: MarksByName) {
+  return Object.fromEntries(Object.entries(values).filter(([, mark]) => mark.was !== mark.now));
+}
+
+export function followed(values: MarksByName, more: Words): Words {
+  const names: Record<string, string> = { tier: "Tier", score: "Score", open: "Open items", endorsements: "Endorsements" };
+  const words: Words = [];
+  const same: string[] = [];
+  for (const [key, value] of Object.entries(values)) {
+    const { was, now } = value;
+    if (was !== now) words.push(` ${names[key]}: `, value, ".");
+    else if (key === "open") same.push(firstLower(openWords(Number(now))).slice(0, -1));
+    else {
+      const text = key === "score" && !/^\d+$/.test(now) ? `“${now}”` : now;
+      same.push(`the ${key} is still ${text}`);
+    }
+  }
+  if (same.length === 3) words.push(" Tier, score and open items are unchanged.");
+  else if (same.length) {
+    const sentence = same.join(" and ");
+    words.push(" " + sentence[0]!.toUpperCase() + sentence.slice(1) + ".");
+  }
+  return [...words, ...more];
+}

@@ -4,6 +4,9 @@ import { useEffect, useMemo, useRef, useState, type FormEvent, type ReactNode } 
 import { Link, useParams, useSearchParams } from "react-router";
 
 import { DocumentView } from "@/components/DocumentView";
+import { Marks, Unsaved, WhatChanged } from "@/components/what-changed";
+import { useChange } from "@/lib/use-change";
+import { fullStop, pair, useLastChange } from "@/lib/what-changed";
 import { Next, nextLink } from "@/components/next";
 import { StageBadge } from "@/components/StageBadge";
 import { Button } from "@/components/ui/button";
@@ -22,7 +25,7 @@ import {
   type Finding,
 } from "@/lib/api";
 import { CONFIDENCE_HELP, lowNote, percent, SLOT_NAMES } from "@/lib/confidence";
-import { formatDateTime, formatValue, label, plural, readingIssueWords } from "@/lib/format";
+import { formatAsReported, formatDateTime, formatValue, label, plural, readingIssueWords } from "@/lib/format";
 import { useAuth } from "@/lib/auth";
 import { whose } from "@/lib/next-step";
 import { useOpenFile } from "@/lib/open-file";
@@ -30,6 +33,13 @@ import { attentionMark, findingMark, runMark } from "@/lib/status";
 import { cn } from "@/lib/utils";
 
 import { PremiumEntries } from "./submission/triage";
+
+const confirmed = (list: FactList) => list.counts.confirmed + list.counts.overridden;
+const shown = (value: FactValue, type: string) => type === "money" && value != null && value !== ""
+  ? formatAsReported(String(value)) : formatValue(value, type);
+const valueOf = (fact: Fact) => shown(fact.value, fact.value_type) + (fact.estimated ? ", estimated" : "");
+const savedFact = (list: FactList, fact: Fact) => list.facts.find((f) => f.id === fact.id)!;
+const follows = (list: FactList) => list.score_failed ? "unscored" as const : true;
 
 type Filter = "all" | "attention" | "document";
 const DOCUMENT_TYPES: DocumentType[] = [
@@ -101,6 +111,7 @@ export function ReviewPage() {
   }, [finished, id, queryClient]);
 
   function reviewed(updated: FactList) {
+    if (confirmAll.isError) confirmAll.reset();
     queryClient.setQueryData(["facts", id], updated);
     void queryClient.invalidateQueries({ queryKey: ["submission", id] });
     // A stale finding would offer the value just checked while the next one loads.
@@ -108,9 +119,18 @@ export function ReviewPage() {
     void queryClient.invalidateQueries({ queryKey: ["ask", id] });
     void queryClient.invalidateQueries({ queryKey: ["activity", id] });
   }
-  const confirmAll = useMutation({
-    mutationFn: (ids: string[]) => api.confirmFacts(id, ids),
-    onSuccess: reviewed,
+  const change = useLastChange(id);
+  const count = facts.data && confirmed(facts.data);
+  const confirmAll = useChange(id, {
+    send: (ids: string[]) => api.confirmFacts(id, ids),
+    read: () => api.facts(id), entry: /^fact\.confirmed$/, done: reviewed,
+    shows: (answer, ids) => ids.every((key) => answer.facts.some((f) => f.id === key && f.status === "confirmed")),
+    saved: (answer) => {
+      const now = confirmed(answer);
+      const mark = pair(count!, now);
+      return { at: "review/all", marks: { confirmed: mark }, follows: follows(answer),
+        did: [`You confirmed ${plural(now - count!, "value")}. Confirmed by a person: `, mark, "."] };
+    },
   });
 
   const all = useMemo(() => facts.data?.facts ?? [], [facts.data]);
@@ -212,6 +232,7 @@ export function ReviewPage() {
   );
   const guide = leadBack && !!selection?.fromLink && !failed;
   const clean = all.filter(isClean);
+  const place = selectedId && shown.includes(selected!) ? "review/" + selectedId : null;
   const pointsAtActive = selected && selected.document_id === active?.id ? selected : null;
 
   function select(fact: Fact) {
@@ -242,7 +263,7 @@ export function ReviewPage() {
         <div className="text-xs text-muted-foreground lg:text-right">
           <p aria-label="Review progress">
             {all.length} values · {facts.data.needs_attention} flagged ·{" "}
-            {facts.data.counts.confirmed + facts.data.counts.overridden} confirmed by a person
+            <Marks file={id} of="confirmed" now={String(count)} /> confirmed by a person
           </p>
           {facts.data.confidence.length > 0 && (
             <ul aria-label="Extraction confidence" title={CONFIDENCE_HELP} className="mt-0.5">
@@ -371,10 +392,9 @@ export function ReviewPage() {
               </Button>
             )}
           </div>
-          {confirmAll.error && (
-            <Notice kind="failed" role="alert" className="px-3 py-2">
-              {confirmAll.error.message}
-            </Notice>
+          <Unsaved error={confirmAll.error} />
+          {change?.at.startsWith("review/") && change.at !== place && (
+            <div className="px-3 py-2"><WhatChanged file={id} at={change.at} /></div>
           )}
           <div ref={listRef} className="relative min-h-0 flex-1 overflow-auto">
             {s.attention.length > 0 && <Findings title="Across documents" items={s.attention} />}
@@ -399,6 +419,8 @@ export function ReviewPage() {
                   {group.facts.map((fact) => (
                     <FactRow
                       key={fact.id}
+                      file={id}
+                      count={count!}
                       fact={fact}
                       open={fact.id === selectedId}
                       guide={guide && !done && !confirmAll.isPending}
@@ -412,10 +434,9 @@ export function ReviewPage() {
                       }}
                       next={leadBack && done?.id === fact.id ? (
                         <div className="flex flex-wrap items-center gap-2" ref={focusLink}>
-                          <span role="status">{done.words}</span>
                           <Next on={guide} bar={{ sentence: done.words }}>
                             {({ tag, thing }) => (
-                              <Link to={back} className={nextLink} {...thing}>
+                              <Link to={back} className={cn(nextLink, "scroll-mb-16")} {...thing}>
                                 {tag}{s.stage === "in_review" ? "Back to the review" : "Back to the file"}
                               </Link>
                             )}
@@ -600,6 +621,8 @@ function focusLink(row: HTMLDivElement | null) {
 }
 
 function FactRow(props: {
+  file: string;
+  count: number;
   guide: boolean;
   fact: Fact;
   open: boolean;
@@ -612,9 +635,16 @@ function FactRow(props: {
   const { fact, open, canReview, document } = props;
   const [editing, setEditing] = useState(false);
   const [cancelled, setCancelled] = useState(false);
-  const confirm = useMutation({
-    mutationFn: () => api.confirmFact(fact.id),
-    onSuccess: (updated) => props.onReviewed(updated, "Confirmed by you."),
+  const at = "review/" + fact.id;
+  const confirm = useChange<void, FactList>(props.file, {
+    send: () => api.confirmFact(fact.id), read: () => api.facts(props.file), entry: /^fact\.confirmed$/,
+    shows: (list) => savedFact(list, fact).reviewed_at !== fact.reviewed_at,
+    done: (updated) => props.onReviewed(updated, "Confirmed by you."),
+    saved: (list) => {
+      const value = valueOf(savedFact(list, fact));
+      return { at, follows: follows(list), marks: { confirmed: pair(props.count, confirmed(list)) },
+        did: [pair("Unconfirmed", "Confirmed by you"), `. ${fact.label} is still ${value}${fullStop(value)}`] };
+    },
   });
   const frame = props.guide && fact.status === "proposed";
   const where = fact.cell
@@ -641,7 +671,7 @@ function FactRow(props: {
         <span className="min-w-0">
           <span className="block text-xs text-muted-foreground">{fact.label}</span>
           <span className="block truncate font-medium text-foreground">
-            {formatValue(fact.value, fact.value_type)}
+            {shown(fact.value, fact.value_type)}
             {fact.estimated && <span className="font-normal text-muted-foreground"> estimated</span>}
           </span>
         </span>
@@ -686,7 +716,7 @@ function FactRow(props: {
               <>
                 <dt className="text-faint">Was</dt>
                 <dd>
-                  {formatValue(fact.original_value, fact.value_type)}
+                  {shown(fact.original_value, fact.value_type)}
                   <span className="text-muted-foreground"> · {fact.override_reason}</span>
                 </dd>
               </>
@@ -714,7 +744,7 @@ function FactRow(props: {
                         Confirm
                       </Button>
                     )}
-                    <Button size="sm" variant="outline" onClick={() => setEditing(true)}>
+                    <Button size="sm" variant="outline" onClick={() => { confirm.reset(); setEditing(true); }}>
                       <Pencil aria-hidden />
                       Correct
                     </Button>
@@ -723,14 +753,13 @@ function FactRow(props: {
               )}
             </Next>
           )}
+          <WhatChanged file={props.file} at={at} />
           {props.next}
-          {confirm.error && (
-            <Notice kind="failed" role="alert">
-              {confirm.error.message}
-            </Notice>
-          )}
+          <Unsaved error={confirm.error} />
           {editing && (
             <OverrideForm
+              file={props.file}
+              count={props.count}
               fact={fact}
               onCancel={() => { setEditing(false); setCancelled(true); }}
               onDone={(facts) => {
@@ -746,6 +775,8 @@ function FactRow(props: {
 }
 
 function OverrideForm(props: {
+  file: string;
+  count: number;
   fact: Fact;
   onCancel: () => void;
   onDone: (facts: FactList) => void;
@@ -754,10 +785,17 @@ function OverrideForm(props: {
   const [value, setValue] = useState<FactValue>(fact.value);
   const [reason, setReason] = useState("");
   const [estimated, setEstimated] = useState(fact.estimated ?? false);
-  const override = useMutation({
-    mutationFn: () =>
+  const override = useChange<void, FactList>(props.file, {
+    read: () => api.facts(props.file), entry: /^fact\.overridden$/,
+    shows: (list) => savedFact(list, fact).reviewed_at !== fact.reviewed_at,
+    saved: (list) => {
+      const now = valueOf(savedFact(list, fact));
+      return { at: "review/" + fact.id, follows: follows(list), marks: { confirmed: pair(props.count, confirmed(list)) },
+        did: [fact.label + ": ", pair(valueOf(fact), now), fullStop(now)] };
+    },
+    send: () =>
       api.overrideFact(fact.id, value, reason.trim(), fact.may_be_estimated ? estimated : undefined),
-    onSuccess: props.onDone,
+    done: props.onDone,
   });
   function submit(event: FormEvent) {
     event.preventDefault();
@@ -841,11 +879,7 @@ function OverrideForm(props: {
           Cancel
         </Button>
       </div>
-      {override.error && (
-        <Notice kind="failed" role="alert">
-          {override.error.message}
-        </Notice>
-      )}
+      <Unsaved error={override.error} />
     </form>
   );
 }

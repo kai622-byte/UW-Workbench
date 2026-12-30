@@ -536,6 +536,24 @@
   animation: var(--motion) 1s ease-out;
 }
 
+@keyframes cross-out {
+  from { text-decoration-color: transparent; }
+  50%, to { text-decoration-color: currentColor; }
+}
+@keyframes appear {
+  from, 50% { opacity: 0; }
+  to { opacity: 1; }
+}
+[data-changed="moving"] del { animation: cross-out 700ms ease-out; }
+[data-changed="moving"] ins { animation: appear 700ms ease-out; }
+main:has([data-changed]) [data-moving] { animation-delay: 1.5s, 9s; }
+
+/* Leave room for the bar and a wrapping line as the saved list arrives.
+   The overview takes focus before the bar appears. At a control like Re-score,
+   reserving that space without a bar would move the control under the finger. */
+#topic-overview:has([data-changed]) h2[tabindex],
+main:has(#next-bar:not(:empty)) [data-changed] { scroll-margin-bottom: 10rem; }
+
 body[data-settling],
 main:has([data-settling]) #next-bar {
   pointer-events: none;

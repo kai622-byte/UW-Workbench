@@ -4,13 +4,14 @@ import type { ReactNode } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { openFile, session, type SubmissionDetail } from "@/lib/api";
+import { lastChange } from "@/lib/what-changed";
 
 import { useDecision } from "./decide";
 
 vi.mock("@/lib/auth", () => ({ useAuth: () => ({ user: { id: "priya", name: "Priya Venkataraman", organisation: { id: "o1" } } }) }));
 
 const NO_ANSWER = new TypeError("Failed to fetch");
-const file = (stage: string, version = 7) => ({ id: "s1", stage, version }) as SubmissionDetail;
+const file = (stage: string, version = 7) => ({ id: "s1", stage, version, ...(stage === "triaged" && { stage_label: "Triaged" }) }) as SubmissionDetail;
 const json = (body: unknown, status = 200) => () => Promise.resolve(new Response(JSON.stringify(body), { status }));
 const lost = () => Promise.reject(NO_ANSWER);
 const refused = json({ detail: "The score is being worked out again" }, 409);
@@ -28,6 +29,7 @@ const posts = () => sent.filter((r) => r.method === "POST");
 beforeEach(() => {
   sent = [];
   answers = {};
+  lastChange.set(null);
   session.forgetFiles();
   session.set("test-token");
   window.history.pushState({}, "", "/submissions/s1?topic=triage");
@@ -69,10 +71,26 @@ function mount() {
     });
     await waitFor(() => expect(result.current.isError).toBe(true));
   };
-  return { run, twice, drawn, onChanged, onDecided };
+  return { run, twice, drawn, onChanged, onDecided, client };
 }
 
 const PATH = { start: "s1/triage/move-to-review", send_on: "s1/triage/send-on", decline: "s1/triage/decline", withdraw: "s1/withdraw", hand_off: "s1/hand-off" };
+
+it.each([
+  ["start", "in_review"], ["send_on", "in_review"], ["decline", "declined"],
+  ["withdraw", "withdrawn"], ["hand_off", "ready_for_rating"],
+] as const)("recovers %s from the stage entry ahead of any hand-off entry", async (what, stage) => {
+  const person = { actor_type: "user", actor_name: "Priya Venkataraman" };
+  const events = [{ ...person, action: "submission.stage_changed", details: { to_stage: stage } }];
+  answers = {
+    [PATH[what]]: lost,
+    s1: json({ ...file(stage, 8), stage_label: stage }),
+    "s1/activity": json(what === "hand_off" ? [...events, { ...person, action: "handoff.handed_off" }] : events),
+  };
+  const { run } = mount();
+  await run(what);
+  expect(lastChange.get()?.did[0]).toMatch(/^You /);
+});
 
 describe("the start of the review", () => {
   it("leads on after the answer", async () => {
@@ -180,6 +198,53 @@ describe("every other decision", () => {
     expect(counted()).toHaveLength(files);
   });
 
+  it.each([
+    ["send_on", "in_review", "In review", "overview", "You sent the file on to review without payroll. Stage: ~~Triaged~~ **In review**. In the work queue it is now under In review."],
+    ["withdraw", "withdrawn", "Withdrawn", "triage/decisions", "You withdrew this file. Stage: ~~Triaged~~ **Withdrawn**. In the work queue it is now under Closed, in “History and all files”."],
+    ["hand_off", "ready_for_rating", "Ready for rating", "overview", "You handed the file off. Stage: ~~Triaged~~ **Ready for rating**. The 3 open items stay listed in Findings. In the work queue it is now under Ready for rating."],
+  ] as const)("%s says what it changed, where the person is after it", async (what, stage, label, at, words) => {
+    answers = { [PATH[what]]: json({ ...file(stage, 8), stage_label: label }) };
+    const { run, client } = mount();
+    client.setQueryData(["triage", "s1"], { missing: [{ label: "Payroll", blocks_decline: true }], lines: [] });
+    client.setQueryData(["findings", "s1"], { needs_attention: 3 });
+    await run(what);
+    const { did, at: place, marks } = lastChange.get()!;
+    expect(did.map((w) => (typeof w === "string" ? w : `~~${w.was}~~ **${w.now}**`)).join("")).toBe(words);
+    expect(place).toBe(at);
+    expect(marks.stage).toEqual({ was: "Triaged", now: label });
+  });
+
+  it.each([
+    ["start", "in_review", 3, "You started the review. Stage: ", ["stage", "topic:endorsements"]],
+    ["send_on", "in_review", 3, "You sent the file on to review. Stage: ", ["stage", "topic:endorsements"]],
+    ["decline", "declined", 3, "You declined this file. Stage: ", ["stage"]],
+    ["hand_off", "ready_for_rating", 1, "You handed the file off. Stage: ~~Triaged~~ **Ready**. The open item stays listed in Findings.", ["stage", "topic:outcomes"]],
+    ["hand_off", "ready_for_rating", 0, "You handed the file off. Stage: ~~Triaged~~ **Ready**. In the work queue", ["stage", "topic:outcomes"]],
+  ] as const)("%s to %s with %i open marks the topic it opens, and names open items only at the hand-off", async (what, stage, open, words, marked) => {
+    answers = { [PATH[what]]: json({ ...file(stage, 8), stage_label: "Ready" }) };
+    const { run, client } = mount();
+    client.setQueryData(["findings", "s1"], { needs_attention: open });
+    await run(what);
+    const { did, marks, at, started } = lastChange.get()!;
+    const said = did.map((w) => (typeof w === "string" ? w : `~~${w.was}~~ **${w.now}**`)).join("");
+    expect(said.startsWith(words)).toBe(true);
+    expect(said.includes("listed in Findings")).toBe(what === "hand_off" && open > 0);
+    expect(Object.keys(marks)).toEqual(marked);
+    expect(at).toBe(what === "decline" ? "triage/decisions" : "overview");
+    expect(!!started).toBe(stage === "in_review");
+  });
+
+  it.each([
+    ["refused", refused, json(file("triaged"))],
+    ["found done by a colleague", lost, json(file("declined", 8))],
+    ["met by a colleague's hand-off", refused, json(file("ready_for_rating", 8))],
+  ])("%s, claims no change of this person's", async (_case, answer, now) => {
+    answers = { [PATH.decline]: answer, s1: now, "s1/activity": startedBy("Halima Osei", "declined") };
+    const { run } = mount();
+    await run("decline");
+    expect(lastChange.get()).toBeNull();
+  });
+
   it("after a lost answer never decides on a colleague's version unseen", async () => {
     answers = { [PATH.decline]: lost, s1: lost };
     const { run } = mount();
@@ -245,4 +310,31 @@ it("does not count a change by the system even when the name matches", async () 
   ]) };
   await mount().run("hand_off");
   expect(counted()).toEqual([]);
+});
+
+it("a start remembers the summary it showed and drops even a reading still under way before the save", async () => {
+  answers = { [PATH.start]: json(file("in_review", 8)) };
+  const { run, client } = mount();
+  const keys = ["triage", "summary", "findings", "handoff"];
+  for (const key of keys) {
+    client.setQueryData([key, "s1"], { summary: { id: "old" }, lines: [], missing: [] });
+    void client.fetchQuery({ queryKey: [key, "s1"], queryFn: () => new Promise(() => {}), staleTime: 0 }).catch(() => {});
+  }
+  client.setQueryData(["findings", "s2"], { needs_attention: 3 });
+  await run("start");
+  expect(client.getQueryState(["findings", "s2"])?.isInvalidated).toBe(false);
+  expect(client.getQueryState(["submission", "s1"])?.isInvalidated).toBe(false);
+  expect(lastChange.get()?.seen.summary).toBe("old");
+  for (const key of keys) {
+    expect(client.getQueryState([key, "s1"])?.fetchStatus).toBe("idle");
+    expect(client.getQueryState([key, "s1"])?.isInvalidated).toBe(true);
+  }
+});
+
+it("a decline leaves the review readings alone", async () => {
+  answers = { [PATH.decline]: json(file("declined", 8)) };
+  const { run, client } = mount();
+  client.setQueryData(["findings", "s1"], { needs_attention: 4 });
+  await run("decline");
+  expect(client.getQueryState(["findings", "s1"])?.isInvalidated).toBe(false);
 });

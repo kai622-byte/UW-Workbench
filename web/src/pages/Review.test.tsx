@@ -2,7 +2,7 @@ import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { act, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { MemoryRouter, Route, Routes } from "react-router";
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import type {
   AllowedAction,
@@ -14,7 +14,10 @@ import type {
   Triage,
 } from "@/lib/api";
 import { session } from "@/lib/api";
+import { ResultsSoFar } from "@/pages/submission/results";
 import { ReviewPage } from "@/pages/Review";
+import { lastChange } from "@/lib/what-changed";
+import { changes, marked } from "@/test/changed";
 import { nexts } from "@/test/next";
 
 const me = { id: "u1", name: "Priya Venkataraman", permissions: [], organisation: { id: "o1" } };
@@ -197,6 +200,7 @@ let on: Partial<SubmissionDetail>;
 let posts: { path: string; body: unknown }[];
 // The Triage answer the review screen reads for a line's expiring premium to give; none by default.
 let triageAnswer: Partial<Triage> | null;
+let scoreFails: boolean;
 // The review page records the file opening (the operations record), apart from actions.
 let opened: string[];
 
@@ -217,6 +221,8 @@ function factList(): FactList {
   };
 }
 
+// The shell forgets it when the person leaves the file; these tests have none.
+afterEach(() => act(() => lastChange.set(null)));
 beforeEach(() => {
   facts = initialFacts.map((f) => ({ ...f }));
   listed = documents;
@@ -225,6 +231,7 @@ beforeEach(() => {
   posts = [];
   opened = [];
   triageAnswer = null;
+  scoreFails = false;
   session.set("test-token");
   vi.stubGlobal(
     "fetch",
@@ -259,14 +266,14 @@ beforeEach(() => {
           const sent = body as { value: string; reason: string; estimated?: boolean };
           facts = facts.map((f) =>
             f.id === override[1]
-              ? { ...f, status: "overridden", original_value: f.value, value: sent.value, override_reason: sent.reason, estimated: sent.estimated ?? false }
+              ? { ...f, status: "overridden", original_value: f.value, value: sent.value, override_reason: sent.reason, estimated: sent.estimated ?? false, reviewed_by: "Priya V", reviewed_at: "2026-11-14T11:00:00Z" }
               : f,
           ); // prettier-ignore
         } else if (path === "/submissions/s1/facts/confirm") {
           const ids = (body as { fact_ids: string[] }).fact_ids;
-          facts = facts.map((f) => (ids.includes(f.id) ? { ...f, status: "confirmed" } : f));
+          facts = facts.map((f) => (ids.includes(f.id) ? { ...f, status: "confirmed", reviewed_at: "2026-11-14T11:00:00Z" } : f));
         }
-        return json(factList());
+        return json({ ...factList(), score_failed: scoreFails });
       }
       if (path === "/submissions/s1") {
         return json({
@@ -291,6 +298,7 @@ beforeEach(() => {
       if (path === "/submissions/s1/documents") return json(listed);
       if (path === "/submissions/s1/facts") return json(factList());
       if (path === "/submissions/s1/triage" && triageAnswer) return json(triageAnswer);
+      if (path === "/submissions/s1/findings" && triageAnswer) return json({ needs_attention: 1 });
       if (path === "/documents/d-loss/sheets") return json(sheets);
       if (path === "/documents/d-app/content") return new Response(new ArrayBuffer(8));
       return new Response("{}", { status: 404 });
@@ -298,14 +306,14 @@ beforeEach(() => {
   );
 });
 
-function renderReview(address = "/submissions/s1/review") {
-  const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+function renderReview(address = "/submissions/s1/review", overview = <p>The file's overview</p>) {
+  const client = new QueryClient({ defaultOptions: { queries: { retry: false, staleTime: 15_000 } } });
   render(
     <QueryClientProvider client={client}>
       <MemoryRouter initialEntries={[address]}>
         <Routes>
           <Route path="/submissions/:id/review" element={<ReviewPage />} />
-          <Route path="/submissions/:id" element={<p>The file's overview</p>} />
+          <Route path="/submissions/:id" element={overview} />
         </Routes>
       </MemoryRouter>
     </QueryClientProvider>,
@@ -404,6 +412,31 @@ describe("ReviewPage", () => {
     expect(screen.getByText(/Misread; see page 1/)).toBeInTheDocument();
   });
 
+  it.each(["", null])("leaves a missing money value without a dollar sign (%s)", async (value) => {
+    facts.find((f) => f.id === "f-revenue")!.value = value;
+    renderReview();
+    const amount = await screen.findByRole("button", { name: /Annual revenue/ });
+    expect(amount).toHaveTextContent("-");
+    expect(amount).not.toHaveTextContent("$");
+  });
+
+  it.each(["Annual revenue", "Excess: expiring premium"])("keeps cents on both sides of a correction to %s", async (label) => {
+    facts.push(fact({ id: "money", subject_type: "submission", field: "requested_coverage.excess.expiring_premium",
+      label: "Excess: expiring premium", value: "12000.25", value_type: "money", may_be_estimated: true }));
+    facts.find((f) => f.id === "f-revenue")!.value = "12000.25";
+    renderReview();
+    await userEvent.click(await screen.findByRole("button", { name: new RegExp(label) }));
+    await userEvent.click(screen.getByRole("button", { name: "Correct" }));
+    const input = screen.getByLabelText("Correct value");
+    await userEvent.clear(input);
+    await userEvent.type(input, "12000.45");
+    await userEvent.type(screen.getByLabelText("Reason for the correction"), "Transposed digits");
+    await userEvent.click(screen.getByRole("button", { name: "Save correction" }));
+    await waitFor(() => expect(changes()[0]).toContain(`${label}: ~~$12,000.25~~ **$12,000.45**.`));
+    expect(row(new RegExp(label))).toHaveTextContent("$12,000.45");
+    expect(screen.getByText("$12,000.25", { selector: "dd" })).toBeVisible();
+  });
+
   it("ticks a corrected expiring premium as estimated, only where the field allows it", async () => {
     facts.push(
       fact({
@@ -459,6 +492,7 @@ describe("ReviewPage", () => {
   it("gives a line's expiring premium not yet held, where the Triage answer offers it", async () => {
     triageAnswer = {
       score: null,
+      missing: [],
       enterable: [
         { path: "coverage.excess.expiring_premium", label: "Excess: expiring premium", kind: "money", hint: null, choices: [], has_value: false, value: null, may_be_estimated: true },
       ],
@@ -476,6 +510,7 @@ describe("ReviewPage", () => {
         { path: "/submissions/s1/values", body: { path: "coverage.excess.expiring_premium", value: "4000", estimated: true } },
       ]),
     );
+    await waitFor(() => expect(changes()[0]).toContain("Excess: expiring premium: ~~unknown~~ **$4,000, estimated**."));
     // The value given joins the list; the entry, no longer offered, goes.
     await waitFor(() => expect(row(/Excess: expiring premium/)).toHaveTextContent("estimated"));
     expect(within(values()).queryByRole("region", { name: "Expiring premiums not given" })).not.toBeInTheDocument();
@@ -497,6 +532,58 @@ describe("ReviewPage", () => {
       body: { fact_ids: ["f-name", "f-revenue", "f-paid", "f-status"] },
     });
     expect(row(/Federal tax ID/)).toHaveTextContent("Source not found");
+  });
+
+  it("says how many it confirmed and what is still the same, at the top of the list, and marks the count", async () => {
+    triageAnswer = { score: { id: "sc", value: "50", tier: "considered", state: "scored" }, earlier: [], lines: [], missing: [], enterable: [] } as unknown as Partial<Triage>;
+    const client = renderReview();
+    await screen.findByText("Federal tax ID");
+    client.setQueryData(["findings", "s1"], { needs_attention: 5 });
+    await userEvent.click(await screen.findByRole("button", { name: "Confirm 4 verified, unflagged" }));
+    await waitFor(() => expect(changes()).toEqual([expect.stringMatching(/^You confirmed 4 values\. Confirmed by a person: ~~0~~ \*\*4\*\*\. Open items: ~~5~~ \*\*1\*\*\. The tier is still Considered and the score is still 50\.$/)]));
+    expect(marked(screen.getByLabelText("Review progress"))).toMatch(/~~0~~ \*\*4\*\* confirmed by a person$/);
+    // An open value has a row of its own: this one is about all of them and stays at the top, once.
+    await userEvent.click(row(/Legal name/));
+    expect(changes()).toHaveLength(1);
+  });
+
+  it("leaves the last full stop of a legal name alone", async () => {
+    facts = facts.map((f) => f.label === "Legal name" ? { ...f, value: "Foxtail Ltd." } : f);
+    renderReview();
+    await userEvent.click(await screen.findByRole("button", { name: /Legal name/ }));
+    await userEvent.click(await screen.findByRole("button", { name: "Confirm" }));
+    await waitFor(() => expect(changes()).toEqual([expect.stringMatching(/Legal name is still Foxtail Ltd\.(?!\.)/)]));
+  });
+
+  it("says that the value is saved when only the score could not be worked out", async () => {
+    scoreFails = true;
+    renderReview();
+    await userEvent.click(await screen.findByRole("button", { name: /Annual revenue/ }));
+    await userEvent.click(await screen.findByRole("button", { name: "Confirm" }));
+    await waitFor(() => expect(changes()).toEqual([
+      "~~Unconfirmed~~ **Confirmed by you**. Annual revenue is still $1,250,000. The value is saved, but the score could not be worked out. Refresh",
+    ]));
+    expect(row(/Annual revenue/)).toHaveTextContent("Confirmed by a person");
+  });
+
+  it("says the same after all values were confirmed, and names an estimate as one", async () => {
+    scoreFails = true;
+    facts = facts.map((f) => (f.label === "Federal tax ID" ? { ...f, estimated: true } : f));
+    renderReview();
+    await userEvent.click(await screen.findByRole("button", { name: "Confirm 4 verified, unflagged" }));
+    await waitFor(() => expect(changes()).toEqual([expect.stringMatching(/^You confirmed 4 values\..* The value is saved, but the score could not be worked out\. Refresh$/)]));
+    await userEvent.click(row(/Federal tax ID/));
+    await userEvent.click(await screen.findByRole("button", { name: "Confirm" }));
+    await waitFor(() => expect(changes()).toEqual([expect.stringMatching(/^~~Unconfirmed~~ .*Federal tax ID is still 00-0000001, estimated\./)]));
+  });
+
+  it("keeps the row in sight when the value leaves the list that is shown", async () => {
+    renderReview();
+    await userEvent.click(await screen.findByRole("button", { name: "Needs attention (1)" }));
+    await userEvent.click(row(/Federal tax ID/));
+    await userEvent.click(await screen.findByRole("button", { name: "Confirm" }));
+    await waitFor(() => expect(within(values()).queryByRole("button", { name: /Federal tax ID/ })).toBeNull());
+    expect(changes()).toEqual([expect.stringMatching(/^~~Unconfirmed~~ \*\*Confirmed by you\*\*\. Federal tax ID is still 00-0000001\./)]);
   });
 
   it("filters to the values that need attention", async () => {
@@ -622,13 +709,35 @@ describe("ReviewPage", () => {
       await userEvent.click(screen.getByRole("button", { name: "Confirm" }));
       await waitFor(() => expect(screen.queryByRole("button", { name: "Confirm" })).toBeNull());
       expect(nexts()).toEqual(back ? [back] : []);
-      if (!back) return expect(screen.queryByText("Confirmed by you.")).toBeNull();
-      expect(screen.getByRole("status")).toHaveTextContent("Confirmed by you.");
+      expect(changes()).toEqual([expect.stringMatching(/^~~Unconfirmed~~ \*\*Confirmed by you\*\*\. Annual revenue is still \$/)]);
+      expect(changes()[0]).not.toContain("could not be worked out");
+      // Said once: no longer beside the way back as well.
+      expect(screen.queryByText("Confirmed by you.")).toBeNull();
+      if (!back) return;
       const way = screen.getByRole("link", { name: back });
       expect(way).toHaveFocus();
       expect(way).toHaveAttribute("href", "/submissions/s1?files=s1%2Cs2");
       await userEvent.click(way);
       expect(screen.getByText("The file's overview")).toBeVisible();
+    });
+
+    it.each([
+      ["Confirm", "Correct"], ["Confirm 4 verified, unflagged", "Confirm"], ["Confirm", "Confirm 4 verified, unflagged"],
+    ])("clears a refused %s after %s is saved", async (first, second) => {
+      renderReview(link);
+      const button = await screen.findByRole("button", { name: first });
+      vi.mocked(fetch).mockResolvedValueOnce(Response.json({ detail: "Not confirmed" }, { status: 409 }));
+      await userEvent.click(button);
+      expect(await screen.findByRole("alert")).toHaveTextContent("Nothing changed.");
+      await userEvent.click(screen.getByRole("button", { name: second }));
+      if (second === "Correct") {
+        await userEvent.clear(screen.getByLabelText("Correct value"));
+        await userEvent.type(screen.getByLabelText("Correct value"), "1500000");
+        await userEvent.type(screen.getByLabelText("Reason for the correction"), "Corrected by broker");
+        await userEvent.click(screen.getByRole("button", { name: "Save correction" }));
+      }
+      await waitFor(() => expect(changes()).toHaveLength(1));
+      expect(screen.queryByRole("alert")).toBeNull();
     });
 
     it.each(["refused", "lost", "accepted"])("keeps findings until this file’s confirmation succeeds (%s)", async (result) => {
@@ -649,6 +758,64 @@ describe("ReviewPage", () => {
       expect(client.getQueryData(["findings", "s2"])).toEqual({ needs_attention: 8 });
     });
 
+    it.each([["Confirm", "fact.confirmed"], ["Correct", "fact.overridden"], ["Confirm 4 verified, unflagged", "fact.confirmed"]])("%s without an answer is saved only if the value shows it, not another one done before", async (name, action) => {
+      renderReview(link);
+      if (name === "Correct") await userEvent.click(await screen.findByRole("button", { name }));
+      else await screen.findByRole("button", { name });
+      const usual = vi.mocked(fetch).getMockImplementation()!;
+      let version = 2;
+      let saved = false;
+      // The preceding confirmation concerns a value outside this batch.
+      if (name.startsWith("Confirm 4")) facts.push(fact({ id: "earlier", status: "confirmed" }));
+      vi.mocked(fetch).mockImplementation(async (input, init) => {
+        const path = String(input);
+        if (init?.method === "POST" && path.includes("/facts/")) {
+          if (saved) await usual(input, init);
+          throw new TypeError("Failed to fetch");
+        }
+        if (path.endsWith("/s1/activity")) return Response.json([
+          ...saved ? [] : [{ action: "submission.document_added", actor_type: "system", actor_name: "Intake" }],
+          ...["triage.scored", "rules.evaluated", "rules.evaluated"].map((name) => ({
+            action: name, actor_type: "system", actor_name: name === "triage.scored" ? "Triage" : "Rules", details: { trigger: "fact_changed" },
+          })),
+          { action, actor_type: "user", actor_name: me.name },
+        ]);
+        if (path.endsWith("/submissions/s1")) return Response.json({ ...(await (await usual(input, init)).json()), version });
+        return usual(input, init);
+      });
+      const send = async () => {
+        if (name === "Correct" && !saved) await userEvent.type(screen.getByLabelText("Reason for the correction"), "Typing error");
+        await userEvent.click(screen.getByRole("button", { name: name === "Correct" ? "Save correction" : name }));
+      };
+      await send();
+      await waitFor(() => expect(screen.getAllByRole("alert").at(-1)).toHaveTextContent(/^Nothing changed\. This file has changed since you opened it/));
+      expect(changes()).toEqual([]);
+      if (name === "Correct") expect(screen.getByLabelText("Reason for the correction")).toHaveValue("Typing error");
+      saved = true;
+      version = 3;
+      await send();
+      await waitFor(() => expect(changes()).toHaveLength(1));
+    });
+
+    it("keeps both the correction and its reason through a refusal and an unanswered read", async () => {
+      renderReview(link);
+      await userEvent.click(await screen.findByRole("button", { name: "Correct" }));
+      const value = screen.getByLabelText("Correct value");
+      await userEvent.clear(value);
+      await userEvent.type(value, "1400000");
+      await userEvent.type(screen.getByLabelText("Reason for the correction"), "Typing error");
+      const lost = new TypeError("Failed to fetch");
+      vi.mocked(fetch).mockResolvedValueOnce(Response.json({ detail: "Not saved" }, { status: 409 }))
+        .mockRejectedValueOnce(lost).mockRejectedValueOnce(lost);
+      for (const message of ["Not saved", "Could not confirm"]) {
+        await userEvent.click(screen.getByRole("button", { name: "Save correction" }));
+        await waitFor(() => expect(screen.getByRole("alert")).toHaveTextContent(message));
+        expect(screen.getByLabelText("Correct value")).toHaveValue("1400000");
+        expect(screen.getByLabelText("Reason for the correction")).toHaveValue("Typing error");
+        expect(changes()).toEqual([]);
+      }
+    });
+
     it("keeps the linked source in its pane while editing and after a refused correction", async () => {
       on = { stage: "in_review", assigned_underwriter: priya };
       renderReview(link);
@@ -667,7 +834,7 @@ describe("ReviewPage", () => {
       };
       await edit();
       await userEvent.click(screen.getByRole("button", { name: "Confirm" }));
-      await screen.findByText("Confirmed by you.");
+      await screen.findByText("Confirmed by you");
       await edit();
     });
 
@@ -723,9 +890,31 @@ describe("ReviewPage", () => {
       const confirm = await screen.findByRole("button", { name: "Confirm" });
       expect(nexts()).toEqual([]);
       await userEvent.click(confirm);
-      expect(await screen.findByText("Confirmed by you.")).toBeVisible();
+      expect(await screen.findByText("Confirmed by you")).toBeVisible();
       expect(screen.getByRole("link", { name: "Back to the review" })).toHaveFocus();
       expect(nexts()).toEqual([]);
+    });
+
+    it("brings back the fresh warning about the selection after correcting a value with the old answer in memory", async () => {
+      on = { stage: "in_review", assigned_underwriter: priya };
+      actions = [...ACTIONS, allowed("adjust_endorsements")];
+      const warning = "Annual revenue has changed since the endorsement selection: the decision may no longer hold";
+      const before = { version_number: 2, ran_at: "2026-12-29T15:00:00Z", lines: [], stale: [] };
+      const usual = vi.mocked(fetch).getMockImplementation()!;
+      const read = vi.fn(() => new Response(JSON.stringify({ ...before, stale: [warning] })));
+      vi.mocked(fetch).mockImplementation(async (url, options) =>
+        String(url).endsWith("/s1/handoff") ? read() : usual(url, options));
+      const client = renderReview(link, <ResultsSoFar submission={{ id: "s1" } as SubmissionDetail} />);
+      client.setQueryData(["handoff", "s1"], before);
+      await userEvent.click(await screen.findByRole("button", { name: "Correct" }));
+      await userEvent.clear(screen.getByLabelText("Correct value"));
+      await userEvent.type(screen.getByLabelText("Correct value"), "1400000");
+      await userEvent.type(screen.getByLabelText("Reason for the correction"), "Typing error");
+      await userEvent.click(screen.getByRole("button", { name: "Save correction" }));
+      await waitFor(() => expect(read).toHaveBeenCalledTimes(1));
+      await userEvent.click(screen.getByRole("link", { name: "Back to the review" }));
+      expect(await screen.findByText(warning)).toBeVisible();
+      expect(read).toHaveBeenCalledTimes(1);
     });
 
     it("once corrected says so too, and only there", async () => {
@@ -738,10 +927,12 @@ describe("ReviewPage", () => {
       await userEvent.type(field, "1400000");
       await userEvent.type(screen.getByLabelText("Reason for the correction"), "Typing error");
       await userEvent.click(screen.getByRole("button", { name: "Save correction" }));
-      expect(await screen.findByText("Corrected by you.")).toBeVisible();
+      await waitFor(() => expect(changes()).toEqual([expect.stringMatching(/^Annual revenue: ~~\$.*~~ \*\*\$1,400,000\*\*\./)]));
       expect(client.getQueryData(["findings", "s1"])).toBeUndefined();
       await userEvent.click(row(/Paid/));
-      expect(screen.queryByText("Corrected by you.")).toBeNull();
+      // The value is closed: the row stays, at the top of the list.
+      expect(changes()).toHaveLength(1);
+      expect(screen.queryByRole("link", { name: "Back to the review" })).toBeNull();
     });
   });
 

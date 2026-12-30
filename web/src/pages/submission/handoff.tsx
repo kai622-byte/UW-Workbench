@@ -9,7 +9,10 @@
  * allow. The premium is shown exactly as it was entered and never worked on.
  */
 
-import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { Unsaved, WhatChanged } from "@/components/what-changed";
+import { useChange } from "@/lib/use-change";
+import { fullStop, pair, stageChange, type Words } from "@/lib/what-changed";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { Link } from "react-router";
 import { useState, type FormEvent, type ReactNode } from "react";
 
@@ -89,7 +92,7 @@ function ReasonForm({
       <Button type="submit" variant="outline" disabled={!reason.trim() || pending}>
         {confirm}
       </Button>
-      <Button type="button" variant="ghost" onClick={onCancel}>
+      <Button type="button" variant="ghost" disabled={pending} onClick={onCancel}>
         Cancel
       </Button>
       {pending && <Working>Saving</Working>}
@@ -119,7 +122,7 @@ function SelectionRow({
 }: {
   view: SelectionView;
   canAdjust: boolean;
-  onChange: (selected: boolean, reason: string) => void;
+  onChange: (selected: boolean, reason: string, close: () => void) => void;
   pending: boolean;
 }) {
   const [open, setOpen] = useState(false);
@@ -131,7 +134,7 @@ function SelectionRow({
         {s.recommended ? <span className="type-meta">Recommended</span> : <Tag>Added by a person</Tag>}
         {!s.selected && <span className="text-xs text-muted-foreground">removed</span>}
         {canAdjust && !open && (
-          <Button variant="outline" size="sm" className="ml-auto" onClick={() => setOpen(true)}>
+          <Button variant="outline" size="sm" className="ml-auto" disabled={pending} onClick={() => setOpen(true)}>
             {s.selected ? "Remove…" : "Add back…"}
           </Button>
         )}
@@ -148,10 +151,7 @@ function SelectionRow({
           label={`${s.selected ? "Remove" : "Add back"} ${view.name}`}
           confirm={s.selected ? "Remove" : "Add back"}
           pending={pending}
-          onSubmit={(reason) => {
-            onChange(!s.selected, reason);
-            setOpen(false);
-          }}
+          onSubmit={(reason) => onChange(!s.selected, reason, () => setOpen(false))}
           onCancel={() => setOpen(false)}
         />
       )}
@@ -176,19 +176,29 @@ function LineCard({
   const onLine = new Set(line.selections.map((v) => v.selection.endorsement.code));
   const addable = handoff.catalogue.filter((e) => !onLine.has(e.code));
   const [code, setCode] = useState("");
-  const change = useMutation({
-    mutationFn: (args: { code: string; selected: boolean; reason: string }) =>
+  const at = "endorsements/" + line.line;
+  const selections = (h: Handoff) => h.lines.find((l) => l.line === line.line)!.selections;
+  const pick = (h: Handoff, code: string) => selections(h).find((v) => v.selection.endorsement.code === code);
+  const change = useChange(submissionId, {
+    read: () => api.handoff(submissionId), entry: /^handoff\.endorsement_(added|removed)$/,
+    shows: (answer, args) => pick(answer, args.code)?.selection.selected === args.selected,
+    saved: (answer, args) => {
+      const verb = !args.selected ? "removed" : onLine.has(args.code) ? "added back" : "added";
+      const now = selections(answer).filter((v) => v.selection.selected).length;
+      return { at, did: [`You ${verb} “${pick(answer, args.code)!.name}”. ${line.label}: `,
+        pair(selected, now), now === 1 ? " endorsement." : " endorsements."] };
+    },
+    send: (args: { code: string; selected: boolean; reason: string; close: () => void }) =>
       api.adjustEndorsement(submissionId, {
         line: line.line,
         endorsement_code: args.code,
         selected: args.selected,
         reason: args.reason,
       }),
-    onSuccess: (updated) => {
+    done: (updated, { close }) => {
       queryClient.setQueryData(handoffKey(submissionId), updated);
       void queryClient.invalidateQueries({ queryKey: ["activity", submissionId] });
-      setAdding(false);
-      setCode("");
+      close();
     },
   });
   const selected = line.selections.filter((v) => v.selection.selected).length;
@@ -217,15 +227,15 @@ function LineCard({
               view={view}
               canAdjust={canAdjust}
               pending={change.isPending}
-              onChange={(isSelected, reason) =>
-                change.mutate({ code: view.selection.endorsement.code, selected: isSelected, reason })
+              onChange={(isSelected, reason, close) =>
+                change.mutate({ code: view.selection.endorsement.code, selected: isSelected, reason, close })
               }
             />
           ))}
         </ul>
       )}
       {canAdjust && !adding && addable.length > 0 && (
-        <Button variant="outline" size="sm" className="mt-2" onClick={() => setAdding(true)}>
+        <Button variant="outline" size="sm" className="mt-2" disabled={change.isPending} onClick={() => setAdding(true)}>
           Add an endorsement…
         </Button>
       )}
@@ -235,7 +245,7 @@ function LineCard({
             label={`Add an endorsement on ${line.label.toLowerCase()}`}
             confirm="Add"
             pending={change.isPending}
-            onSubmit={(reason) => code && change.mutate({ code, selected: true, reason })}
+            onSubmit={(reason) => code && change.mutate({ code, selected: true, reason, close: () => { setAdding(false); setCode(""); } })}
             onCancel={() => setAdding(false)}
           >
             <label className="block text-xs">
@@ -257,35 +267,22 @@ function LineCard({
           </ReasonForm>
         </div>
       )}
-      {change.error && (
-        <Notice kind="failed" role="alert" className="mt-2">
-          {change.error.message}
-        </Notice>
-      )}
+      {change.error && <div className="mt-2"><Unsaved error={change.error} /></div>}
+      <WhatChanged file={submissionId} at={at} className="mt-2" />
     </div>
   );
 }
 
-function RerunWords({ rerun }: { rerun: Rerun }) {
-  const parts: [string, string[]][] = [
-    ["Newly recommended", rerun.newly_recommended.map((c) => c.words)],
-    ["No longer recommended", rerun.no_longer_recommended.map((c) => c.words)],
-    ["Your changes, kept", rerun.kept.map((c) => c.words)],
-  ];
-  const any = parts.some(([, items]) => items.length > 0);
-  return (
-    <div className="space-y-1 rounded-lg border p-3 animate-enter" role="status">
-      <p>Ran again under endorsement rules v{rerun.version_number}.</p>
-      {!any && <p className="text-muted-foreground">Nothing differs.</p>}
-      {parts
-        .filter(([, items]) => items.length > 0)
-        .map(([title, items]) => (
-          <p key={title} className="text-muted-foreground">
-            {title}: {items.join("; ")}
-          </p>
-        ))}
-    </div>
-  );
+function recommendations(answer: Rerun | Handoff) {
+  if (!("handoff" in answer)) return "The recommendations were run again.";
+  const { newly_recommended: added, no_longer_recommended: removed, kept } = answer;
+  const words = (name: string, changes: typeof added) => {
+    const text = changes.map((c) => c.words).join("; ");
+    return changes.length ? ` ${name}: ${text}${fullStop(text)}` : "";
+  };
+  const diff = words("Newly recommended", added) + words("No longer recommended", removed);
+  return `Ran again under endorsement rules v${answer.version_number}.`
+    + (diff || " Nothing changed: the same endorsements are recommended.") + words("Your changes, kept", kept);
 }
 
 function HandOff(props: PanelProps & { unavailable: boolean; next: boolean; handoff: Handoff }) {
@@ -356,12 +353,16 @@ function EndorsementsPanel(props: PanelProps) {
       return expecting && Date.now() - openedAt < EXPECT_FOR_MS ? 1500 : false;
     },
   });
-  const [rerun, setRerun] = useState<Rerun | null>(null);
-  const again = useMutation({
-    mutationFn: () => api.runEndorsementsAgain(s.id),
-    onSuccess: (result) => {
-      setRerun(result);
-      queryClient.setQueryData(handoffKey(s.id), result.handoff);
+  const again = useChange<void, Rerun | Handoff>(s.id, {
+    send: () => api.runEndorsementsAgain(s.id), read: () => api.handoff(s.id), entry: /^handoff\.recommended$/,
+    matches: (event) => event.details.trigger === "rescore",
+    shows: (answer) => {
+      const previous = handoff.data?.ran_at;
+      return "ran_at" in answer && !!answer.ran_at && (previous === null || !!previous && Date.parse(answer.ran_at) > Date.parse(previous));
+    },
+    saved: (result) => ({ at: "endorsements/run", did: [recommendations(result)] }),
+    done: (result) => {
+      queryClient.setQueryData(handoffKey(s.id), "handoff" in result ? result.handoff : result);
       void queryClient.invalidateQueries({ queryKey: ["submission", s.id] });
       void queryClient.invalidateQueries({ queryKey: ["activity", s.id] });
     },
@@ -411,12 +412,8 @@ function EndorsementsPanel(props: PanelProps) {
         <NoticeList aria-label="Decisions that may no longer hold" items={h.stale.map((text) => ({ kind: "waiting", text }))} />
       )}
       {again.isPending && <Working>Running the recommendations</Working>}
-      {again.error && (
-        <Notice kind="failed" role="alert">
-          {again.error.message}
-        </Notice>
-      )}
-      {rerun && <RerunWords rerun={rerun} />}
+      <Unsaved error={again.error} />
+      <WhatChanged file={s.id} at="endorsements/run" className="scroll-mb-40" />
       {missing &&
         (expecting ? (
           <p className="text-muted-foreground">
@@ -528,13 +525,34 @@ function RecordOutcome({ submission: s, outcomes, onChanged }: Pick<PanelProps, 
   const [premium, setPremium] = useState("");
   const [byLine, setByLine] = useState<Partial<Record<Line, string>>>({});
   const [note, setNote] = useState("");
-  const record = useMutation({
-    mutationFn: (input: OutcomeInput) => api.recordOutcome(s.id, input),
-    onSuccess: (updated) => {
+  const record = useChange(s.id, {
+    send: (input: OutcomeInput) => api.recordOutcome(s.id, input),
+    read: (file) => file, entry: /^outcome\.recorded$/,
+    consequence: ({ kind }) => (e) => e.action === "submission.stage_changed"
+      && e.details.from_stage === "ready_for_rating" && e.details.to_stage === kind,
+    matches: (e, input) => e.details.kind === input.kind && e.details.occurred_on === input.occurred_on,
+    shows: async (file, input) => {
+      const stage = ["indicated", "quoted"].includes(input.kind) ? "ready_for_rating" : input.kind;
+      if (file.stage !== stage) return false;
+      const fresh = await api.handoff(s.id);
+      return fresh.outcomes.some((o) => o.kind === input.kind && o.occurred_on === input.occurred_on
+        && !outcomes.some((old) => old.id === o.id));
+    },
+    saved: (file, input) => {
+      const premium = input.premium ? ", " + formatAsReported(input.premium) : "";
+      const did: Words = [{ now: `${input.kind} on ${formatDate(input.occurred_on)}${premium}.` }];
+      const moved = file.stage !== s.stage ? stageChange(s, file) : undefined;
+      return { at: "outcomes", version: file.version, did: did.concat(moved?.did ?? []), marks: moved?.marks };
+    },
+    done: async (updated) => {
+      await queryClient.invalidateQueries({ queryKey: handoffKey(s.id) });
+      // A different outcome can arrive on a refusal. Only our own save clears the form.
+      setKind("quoted");
+      setDate(today());
+      setTime("");
       setPremium("");
       setByLine({});
       setNote("");
-      void queryClient.invalidateQueries({ queryKey: handoffKey(s.id) });
       onChanged(updated);
     },
   });
@@ -562,7 +580,7 @@ function RecordOutcome({ submission: s, outcomes, onChanged }: Pick<PanelProps, 
   const needsFigure = chosen === "indicated" && !asTyped(premium);
   return (
     <form onSubmit={submit} className="space-y-2 rounded-lg border p-4" aria-label="Record an outcome">
-      <div className="flex flex-wrap items-end gap-2">
+      <fieldset disabled={record.isPending} className="flex min-w-0 flex-wrap items-end gap-2">
         <label className="block text-xs">
           <span className="mb-1 block text-muted-foreground">Outcome</span>
           <NativeSelect aria-label="Outcome" value={chosen} onChange={(e) => setKind(e.target.value as Outcome["kind"])} className="w-36">
@@ -600,9 +618,9 @@ function RecordOutcome({ submission: s, outcomes, onChanged }: Pick<PanelProps, 
           <span className="mb-1 block text-muted-foreground">Note (optional)</span>
           <Input aria-label="Note" value={note} onChange={(e) => setNote(e.target.value)} maxLength={4000} />
         </label>
-      </div>
+      </fieldset>
       {withLines && lines.length > 0 && (
-        <fieldset className="flex flex-wrap items-end gap-2">
+        <fieldset disabled={record.isPending} className="flex flex-wrap items-end gap-2">
           <legend className="mb-1 text-xs text-muted-foreground">Premium for each line, as reported (optional; a line left empty is unknown)</legend>
           {lines.map((line) => (
             <label key={line} className="block text-xs">
@@ -638,11 +656,7 @@ function RecordOutcome({ submission: s, outcomes, onChanged }: Pick<PanelProps, 
           ? "The figure is kept exactly as entered; no rule or score reads it."
           : "Premiums are kept exactly as entered, and never calculated, summed or split."}
       </p>
-      {record.error && (
-        <Notice kind="failed" role="alert">
-          {record.error.message}
-        </Notice>
-      )}
+      <Unsaved error={record.error} />
     </form>
   );
 }
@@ -729,7 +743,8 @@ function OutcomesPanel({ submission: s, can, onChanged }: PanelProps) {
         </ul>
       )}
       <Snapshot handoff={handoff.data} />
-      {can("record_outcome") && <RecordOutcome key={list.length} submission={s} outcomes={list} onChanged={onChanged} />}
+      {can("record_outcome") && <RecordOutcome submission={s} outcomes={list} onChanged={onChanged} />}
+      <WhatChanged file={s.id} at="outcomes" />
     </div>
   );
 }

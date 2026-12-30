@@ -15,14 +15,16 @@ moves a submission on to review or sends anything: a person does.
 
 from __future__ import annotations
 
+import logging
 import uuid
+from collections.abc import Callable
 from datetime import date
 from typing import Any
 
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
-from app import activity, decisions
+from app import activity, decisions, listeners
 from app.enums import (
     ActorType,
     ConfigKind,
@@ -414,3 +416,40 @@ def on_facts(db: Session, submission: Submission, changes: list[decisions.FactCh
     if up_to_date(db, submission, changes):
         return
     rerun_kept(db, submission)
+
+
+def follow_review(
+    db: Session, submission: Submission, facts: list[Fact], save: Callable[[], None]
+) -> bool:
+    """Keep the review and its queued retry even if scoring fails."""
+    before = [f.value for f in facts]
+    start = len(db.info.get(listeners._PENDING, ()))
+    save()
+    db.flush()
+    changes = [
+        decisions.FactChange(
+            f.subject_type, f.subject_id, f.field, old, f.value, str(f.status), old != f.value
+        )
+        for old, f in zip(before, facts, strict=True)
+    ]
+    try:
+        with db.begin_nested():
+            on_facts(db, submission, changes)
+    except Exception:
+        logging.getLogger(__name__).exception("Scoring after review failed for %s", submission.id)
+        return False
+
+    # A rule result need not record the status of every value. Replaying this exact
+    # batch could then score it twice and lose the previous score from the comparison.
+    pending: list[listeners.Pending] = db.info.get(listeners._PENDING, [])
+    reviewed = {_key(c.subject_type, c.subject_id, c.field): c for c in changes}
+    pending[start:] = [
+        job
+        for job in pending[start:]
+        if job.target != "app.triage.run:on_facts"
+        or job.submission_id != submission.id
+        or not all(
+            reviewed.get(_key(c.subject_type, c.subject_id, c.field)) == c for c in job.payload
+        )
+    ]
+    return True

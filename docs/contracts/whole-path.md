@@ -118,6 +118,8 @@ Stages after the contract: received, extracted, cleared, triaged, in review, rea
 
 Every stage change goes through one function the contract's code adds, `app.workflow.moves.move_stage`, which sets the stage and logs it in the caller's transaction. Once that transaction has committed, each lane listed in `STAGE_LISTENERS` (one line per lane) is run for the submission in its own session, the way intake's background work runs today. A listener must be safe to run again and do only what is missing, like `process_email`; one that fails leaves the submission where it was, with an attention item saying what failed. The seed switches listeners off and runs each stage's own step instead, in a fixed order of `STEPS`: intake, history (the closed history, the contract's own), rules, ingestion, clearance, triage, risk, property, hand-off, portfolio. Each step does all of its stage's work on the seeded book, as its listener would have (the risk step writes summaries, the hand-off step recommends endorsements). That is how one stage starts the next without a lane editing another lane's file.
 
+A person's confirmed or corrected value is scored in the request itself, in a savepoint. A successful score removes that review’s queued scoring work. If scoring fails, the listener tries once more after the commit.
+
 Each row is one action or move, who may do it and the lane that builds it. Actions in the first table appear in a submission's `allowed_actions`. Nothing appears until its lane has merged.
 
 | Action | Label | While | Moves to | Permission | Needs a person | Lane |

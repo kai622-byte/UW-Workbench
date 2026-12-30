@@ -234,6 +234,14 @@ def _set_typed_value(db: Session, fact: Fact, submission: Submission, value: Any
         setattr(record, fact.field, value)
 
 
+def _reviewed_label(fact: Fact) -> str:
+    found = fields.spec_for_fact(fact.subject_type, fact.field)
+    label = _label(fact, found[1] if found else None)
+    if fact.subject_type in ("submission", "insured"):
+        return label
+    return f"{label} ({fact.subject_type.replace('_', ' ')})"
+
+
 def confirm(db: Session, submission: Submission, user: User, facts: list[Fact]) -> None:
     """Accept proposed values as they stand, logged as one event."""
     now = datetime.now(UTC)
@@ -250,7 +258,7 @@ def confirm(db: Session, submission: Submission, user: User, facts: list[Fact]) 
         subject_id=one.id if len(facts) == 1 else submission.id,
         submission_id=submission.id,
         summary=(
-            f"Confirmed {one.subject_type.replace('_', ' ')} {one.field.replace('_', ' ')}"
+            f"Confirmed {_reviewed_label(one)}"
             if len(facts) == 1
             else f"Confirmed {len(facts)} extracted values"
         ),
@@ -308,7 +316,7 @@ def override(
         subject_type="fact",
         subject_id=fact.id,
         submission_id=submission.id,
-        summary=f"Corrected {fact.subject_type.replace('_', ' ')} {fact.field.replace('_', ' ')}",
+        summary=f"Corrected {_reviewed_label(fact)}",
         user=user,
         details={
             "from": before,

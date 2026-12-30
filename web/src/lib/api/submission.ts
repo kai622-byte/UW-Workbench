@@ -404,8 +404,8 @@ export const submissionApi = {
   assign: (id: string, underwriterId: string | null) =>
     post<SubmissionDetail>(`/submissions/${id}/assign`, {
       underwriter_id: underwriterId,
-    }),
-  claim: (id: string) => post<SubmissionDetail>(`/submissions/${id}/claim`),
+    }, undefined, "decision"),
+  claim: (id: string) => post<SubmissionDetail>(`/submissions/${id}/claim`, undefined, undefined, "decision"),
   addNote: (id: string, text: string) =>
     post<ActivityEvent>(`/submissions/${id}/notes`, { text }),
 };

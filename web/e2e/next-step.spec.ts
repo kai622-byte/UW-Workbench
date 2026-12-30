@@ -135,9 +135,6 @@ test("from the queue to the hand-off by doing what each page says", async ({ pag
   await clickScrolled(page, card(page, "Continue review").getByRole("link", { name: "Check the value and its source" }));
   await expect(page.getByRole("button", { name: "Confirm", exact: true })).toBeInViewport({ ratio: 1 });
   await leadsTo(page, "Confirm or correct");
-  await page.getByRole("button", { name: "Confirm", exact: true }).click();
-  await expect(values(page).getByText("Confirmed by you.")).toBeVisible();
-  await leadsTo(page, "Back to the review");
   let release!: () => void;
   const wait = new Promise<void>((resolve) => { release = resolve; });
   const findings = `**/submissions/${id}/findings`;
@@ -145,7 +142,11 @@ test("from the queue to the hand-off by doing what each page says", async ({ pag
     await wait;
     await route.fulfill({ status: 409, json: { detail: "Findings are unavailable" } });
   });
+  // What is still open is read again at once, for the row that says what changed.
   const pending = page.waitForRequest((r) => r.url().endsWith(`/${id}/findings`));
+  await page.getByRole("button", { name: "Confirm", exact: true }).click();
+  await expect(page.locator("[data-changed]")).toContainText("Confirmed by you. SIC code is still 7642. The score is being worked out again.");
+  await leadsTo(page, "Back to the review");
   const first = card(page, "Continue review");
   try {
     await values(page).getByRole("link", { name: "Back to the review" }).click();
@@ -330,7 +331,7 @@ async function deliverWithSource(page: Page) {
   expect(sender.ok(), await sender.text()).toBeTruthy();
   const brokers = await page.request.get("/api/ingestion/brokers", { headers: admin });
   const { email_domain } = (await brokers.json()).find((b: { email_domain: string | null }) => b.email_domain);
-  const document = "application.pdf";
+  const document = "larkmoor_tools_llc_application.pdf";
   const delivery = await page.request.post("/api/ingestion/deliveries", {
     headers: { "X-Workbench-Sender-Key": (await sender.json()).key },
     data: {
@@ -435,13 +436,21 @@ for (const size of [{ width: 768, height: 900 }, { width: 390, height: 844 }]) {
             await expectPageHeld(page, position);
             await clickInView(page, page.getByRole("button", { name: "Save correction" }));
           }
-          await expect(values(page).getByText(action === "Confirm" ? "Confirmed by you." : "Corrected by you.")).toBeVisible();
+          const changed = page.locator("[data-changed]");
+          await expect(changed).toContainText(action === "Confirm" ? "Confirmed by you. SIC code is still 7642." : "SIC code: before 7642, now 7643.");
+          await expect(changed).toBeInViewport({ ratio: 1 });
           await expect(back).toBeFocused();
           await expectPageHeld(page, position);
           release?.();
           await passageInView(page);
           await expectPageHeld(page, position);
           await expect(row).toBeInViewport({ ratio: 1 });
+          // The new score arrives later and makes the row longer: the link below it needs room for that.
+          await expect(changed).toContainText(/score is still|Score: before/);
+          await expect(changed).toBeInViewport({ ratio: 1 });
+          expect(await back.evaluate((link) =>
+            link.closest("section")!.lastElementChild!.getBoundingClientRect().bottom - link.getBoundingClientRect().bottom,
+          )).toBeGreaterThanOrEqual(32);
           await clickInView(page, back);
           await expect(page.getByRole("heading", { name: "Continue review" })).toBeVisible();
         } finally {
@@ -584,6 +593,41 @@ for (const phone of [true, false]) {
     await expect(await next(page)).toHaveAccessibleName(go);
   });
 }
+
+test("the bar goes for good once the decision is in view, also where Triage ends with it", async ({ page }) => {
+  // The page gets shorter when the bar goes, and scrolls back by that much. On a slow phone that scroll is
+  // heard before React has taken its listener away. Here it is heard at once, every time.
+  await page.addInitScript(() => {
+    const Real = window.IntersectionObserver;
+    window.IntersectionObserver = class extends Real {
+      constructor(report: IntersectionObserverCallback, options?: IntersectionObserverInit) {
+        super((entries, me) => { report(entries, me); window.dispatchEvent(new Event("scroll")); }, options);
+      }
+    };
+  });
+  await page.setViewportSize({ width: 390, height: 844 });
+  await signIn(page, "Constance Achterberg");
+  const { id } = await fileToWork(page, "North Hill Weavers", "property");
+  // Without a score Triage has nothing below the decisions.
+  await page.route(`**/api/submissions/${id}/triage`, async (route) => {
+    const response = await route.fetch();
+    await route.fulfill({ response, json: { ...await response.json(), score: null } });
+  });
+  await page.goto(`/submissions/${id}?topic=triage`);
+  const bar = page.locator("#next-bar");
+  const go = bar.getByRole("button", { name: "Go to your decision" });
+  await expect(go).toBeVisible();
+  const long = await page.evaluate(() => document.documentElement.scrollHeight);
+  await go.click();
+  await expect(page.getByRole("button", { name: "Start risk review" })).toBeFocused();
+  await expect(page.locator("[data-settling]")).toHaveCount(0);
+  await expect(bar).toBeEmpty();
+  await expect(page.getByRole("group", { name: "Triage decisions" })).toBeInViewport({ ratio: 1 });
+  // The page stands at its end, and that end has moved up by the bar.
+  const { height, end } = await page.evaluate(() => ({ height: document.documentElement.scrollHeight, end: window.scrollY + window.innerHeight }));
+  expect(height).toBeLessThan(long);
+  expect(end).toBeCloseTo(height, 0);
+});
 
 test("queue names align with brokers without making the marked row taller", async ({ page }) => {
   await signIn(page, "Constance Achterberg");

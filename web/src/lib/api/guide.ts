@@ -214,9 +214,9 @@ export const guideApi = {
   spottedFlags: (submissionId: string) =>
     request<SpottedFlags>(`/submissions/${submissionId}/flags`),
   confirmFlag: (submissionId: string, flagId: string) =>
-    post<SpottedFlags>(`/submissions/${submissionId}/flags/${flagId}/confirm`),
+    post<SpottedFlags>(`/submissions/${submissionId}/flags/${flagId}/confirm`, undefined, undefined, "decision"),
   dismissFlag: (submissionId: string, flagId: string, reason: string) =>
-    post<SpottedFlags>(`/submissions/${submissionId}/flags/${flagId}/dismiss`, { reason }),
+    post<SpottedFlags>(`/submissions/${submissionId}/flags/${flagId}/dismiss`, { reason }, undefined, "decision"),
   readForPlaybook: (submissionId: string) =>
     post<SpottedFlags>(`/submissions/${submissionId}/flags/read`),
 };

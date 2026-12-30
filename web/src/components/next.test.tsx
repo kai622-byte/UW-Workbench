@@ -255,16 +255,29 @@ it("plays again after the switch is turned off and on in the same window", () =>
   expect(moving()).toEqual(["Next", "Hand off"]);
 });
 
-it("turns the arrow when a scroll jumps past the target without crossing an observer threshold", () => {
+it.each(["the window", "a list that scrolls by itself"])("turns the arrow when a scroll of %s jumps past the target without crossing an observer threshold", (what) => {
   render(tree());
   see(0, 5000);
+  const scrolls = what === "the window" ? window : screen.getByRole("main");
   const rect = vi.spyOn(button(), "getBoundingClientRect");
   for (const [top, points] of [[-80, "up"], [5000, "down"]] as const) {
     rect.mockReturnValue(new DOMRect(0, top, 100, 30));
-    fireEvent.scroll(window);
+    fireEvent.scroll(scrolls);
     expect(document.querySelector("#next-bar [data-next-tag]")).toHaveAttribute("data-next-tag", points);
   }
   rect.mockRestore();
+});
+
+it("keeps the bar away when the page scrolls once more just as the thing has come into view", () => {
+  render(tree());
+  see(0, 5000);
+  expect(document.querySelector("#next-bar")).toHaveTextContent("Go to the hand-off");
+  // The bar takes room at the end of the page: without it a short page moves back by that much.
+  act(() => {
+    see(1, 600);
+    fireEvent.scroll(window);
+  });
+  expect(document.querySelector("#next-bar")).toBeEmptyDOMElement();
 });
 
 it("lets a bar link open its page, then blocks clicks there for 600 milliseconds", () => {

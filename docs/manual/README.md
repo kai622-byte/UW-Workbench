@@ -24,6 +24,8 @@ The folders are named by the role's key (`app/enums.py`, `RoleKey`), since a rol
 
 ## How it was made
 
+On 30 December 2026 the file pictures for the underwriter and underwriting assistant, the underwriter’s review and the manager’s assignment and Triage pictures were taken again.
+
 On 29 December 2026 the underwriter’s queue, file, Triage, values, hand-off, drafts, findings and loss runs, the assistant’s queue, file and values, the manager’s queue and Triage and the pricing actuary’s queue were photographed again for “Next”.
 
 On 29 December 2026 the five file overviews, four Triage views, three values pages, two hand-offs and the underwriter’s Outcomes page were photographed again.
@@ -59,7 +61,7 @@ shared/<slide>.html        slides used by several decks: path, readings, words, 
 reports/                   the click-through reports
 ```
 
-A slide file is one `<section>` in the format of the Slides artifact type. In the slide files a picture's address is the published deck's own (`/_blob/<id>`); the picture itself is `screens/<slide>.png` beside it, which is what the `.html` pages show. The screenshots here are 256-colour copies of the uploaded ones, to keep the folder small.
+A slide file is one `<section>` in the format of the Slides artifact type. In the slide files a picture's address is the published deck's own (`/_blob/<id>`); the picture itself is `screens/<slide>.png` beside it, which is what the `.html` pages show. The screenshots here are 256-colour copies of the uploaded ones, to keep the folder small. A plain reduction can merge a colour that fills few pixels: the orange of “Considered” in the tier legend came out in the red of “Undesirable”. Keep the four `--tier-*` colours of `web/src/index.css` as fixed entries of the palette, and compare their pixels in the saved picture with the full one.
 
 ## Changing a deck
 

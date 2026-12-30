@@ -18,6 +18,9 @@ export function NextTag({ points, hidden, moving }: { points: Direction; hidden?
   );
 }
 
+// The topic says whether it is shown, because the observer cannot: hiding something that is
+// already out of the window changes nothing it reports, and a bar would stay behind on the
+// next topic. A stand-in observer in a unit test does not show this.
 const NextVisible = createContext(true);
 
 export function NextScope({ visible, children }: { visible: boolean; children: ReactNode }) {
@@ -136,9 +139,11 @@ export function Next({ on, bar, behind, once, still, reserve, children }: {
   // A single scroll can skip over the target without changing its intersection.
   useEffect(() => {
     if (!away || !target) return;
-    const turn = () => setPlace(target.getBoundingClientRect().top < window.innerHeight / 2 ? "up" : "down");
-    window.addEventListener("scroll", turn);
-    return () => window.removeEventListener("scroll", turn);
+    // Losing the bar shortens the page. Its last scroll can arrive before cleanup,
+    // with no further report from the observer to take the bar away.
+    const turn = () => setPlace((was) => was === "here" ? was : target.getBoundingClientRect().top < window.innerHeight / 2 ? "up" : "down");
+    window.addEventListener("scroll", turn, true);
+    return () => window.removeEventListener("scroll", turn, true);
   }, [away, target]);
   const play = moves && !still && (here ? stopped !== "both" : away && !stopped);
   useEffect(() => {

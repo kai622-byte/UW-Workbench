@@ -1,10 +1,12 @@
 from __future__ import annotations
 
 import uuid
+from collections import Counter
 from collections.abc import Callable
 from typing import Any
 
 import pytest
+from app import clock
 from app.enums import Stage
 from app.models import IngestionDelivery, Organisation, Submission
 from fastapi.testclient import TestClient
@@ -145,14 +147,25 @@ def test_filters(client: TestClient, sign_in: SignIn, dataset: Dataset, db: Sess
     assert all(r["stage"] == "extracted" and "property" in r["lines"] for r in combined["items"])
 
 
-def test_paging(client: TestClient, sign_in: SignIn) -> None:
+def test_paging(client: TestClient, sign_in: SignIn, db: Session, dataset: Dataset) -> None:
     headers = sign_in("priya")
     pages = -(-OPEN_BOOK // 20)
     first = _queue(client, headers, sort="reference", order="asc", page_size=20)
     last = _queue(client, headers, sort="reference", order="asc", page_size=20, page=pages)
     assert [len(first["items"]), len(last["items"])] == [20, OPEN_BOOK - 20 * (pages - 1)]
-    assert first["items"][0]["reference"].endswith("00001")
-    assert last["items"][-1]["reference"].endswith(f"{OPEN_BOOK:05d}")
+    # The deliveries are numbered in the office year they arrived, which can differ
+    # from the year of the generated submissions.
+    expected = [s.reference for s in dataset.submissions]
+    counts = Counter({dataset.as_of.year: len(expected)})
+    office = clock.zone(db, db.scalars(select(Organisation)).one())
+    for received in db.scalars(select(IngestionDelivery.received_at)):
+        year = received.astimezone(office).year
+        counts[year] += 1
+        expected.append(f"SUB-{year}-{counts[year]:05d}")
+    expected.sort()
+    assert len(expected) == OPEN_BOOK
+    assert [item["reference"] for item in first["items"]] == expected[:20]
+    assert [item["reference"] for item in last["items"]] == expected[20 * (pages - 1) :]
 
 
 def test_detail_matches_the_ground_truth(

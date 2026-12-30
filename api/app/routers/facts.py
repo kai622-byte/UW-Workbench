@@ -19,6 +19,7 @@ from app.intake import review
 from app.models import Fact, Submission, User, Vehicle
 from app.routers.common import check_allowed, get_submission_or_404
 from app.schemas import ConfirmFactsRequest, FactList, OverrideRequest
+from app.triage.run import follow_review
 from app.workflow import intake as intake_actions
 from app.workflow import ownership
 
@@ -51,8 +52,16 @@ def confirm_fact(db: DbSession, user: Reviewer, fact_id: uuid.UUID) -> FactList:
     check_allowed(submission, user, intake_actions.REVIEW_FACTS)
     if fact.status != FactStatus.PROPOSED:
         raise HTTPException(status.HTTP_409_CONFLICT, f"This value is already {fact.status.value}")
-    review.confirm(db, submission, user, [fact])
-    return review.fact_list(db, submission)
+    return _confirm(db, submission, user, [fact])
+
+
+def _confirm(db: Session, submission: Submission, user: User, facts: list[Fact]) -> FactList:
+    if not facts:
+        return review.fact_list(db, submission)
+    scored = follow_review(
+        db, submission, facts, lambda: review.confirm(db, submission, user, facts)
+    )
+    return review.fact_list(db, submission).model_copy(update={"score_failed": not scored})
 
 
 @router.post("/submissions/{submission_id}/facts/confirm")
@@ -69,9 +78,7 @@ def confirm_facts(
             Fact.status == FactStatus.PROPOSED,
         )
     ).all()
-    if facts:
-        review.confirm(db, submission, user, list(facts))
-    return review.fact_list(db, submission)
+    return _confirm(db, submission, user, list(facts))
 
 
 def _vehicle_number(db: Session, fact: Fact, given: str) -> str:
@@ -136,6 +143,8 @@ def override_fact(
             status.HTTP_409_CONFLICT, "That is the current value; confirm it instead"
         )
 
-    review.override(db, submission, user, fact, typed, new_value, body.reason, body.estimated)
-    db.flush()
-    return review.fact_list(db, submission)
+    def save() -> None:
+        review.override(db, submission, user, fact, typed, new_value, body.reason, body.estimated)
+
+    scored = follow_review(db, submission, [fact], save)
+    return review.fact_list(db, submission).model_copy(update={"score_failed": not scored})

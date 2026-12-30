@@ -607,6 +607,7 @@ class SlotConfidence(BaseModel):
 
 
 class FactList(BaseModel):
+    score_failed: bool = False
     facts: list[FactOut]
     counts: FactCounts
     confidence: list[SlotConfidence] = []

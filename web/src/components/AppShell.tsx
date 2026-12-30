@@ -3,6 +3,7 @@ import { ChevronDown, Lightbulb, LogOut } from "lucide-react";
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { NavLink, Outlet } from "react-router";
 
+import { SpokenChange } from "@/components/what-changed";
 import { NextBar } from "@/components/next";
 import { SuggestPanel } from "@/components/SuggestPanel";
 import { Button } from "@/components/ui/button";
@@ -15,7 +16,7 @@ import { showNextStep, useKnowsWay } from "@/lib/knows-way";
 import { saveStartPage, startPage, startPages } from "@/lib/start-page";
 import { THEME_CHOICES, useTheme } from "@/lib/theme";
 import { FILE_CHANGED_MESSAGE } from "@/lib/api";
-import { useFileChanged } from "@/lib/open-file";
+import { useFileChanged, useForgetChange } from "@/lib/open-file";
 import { cn } from "@/lib/utils";
 import { ApprovalsNavLabel } from "@/pages/Approvals";
 import { briefWaits, STANDING_SWITCH, useStandingSwitch, useTodaysBrief } from "@/pages/Brief";
@@ -51,6 +52,7 @@ export function AppShell() {
   const theme = useTheme();
   const [suggesting, setSuggesting] = useState(false);
   const fileChanged = useFileChanged();
+  useForgetChange();
   const { justOff } = useKnowsWay(user);
   const readsSubmissions = user?.permissions.includes("submission:read") ?? false;
   // How many emails are waiting for a person, shown beside the intake link.
@@ -152,6 +154,7 @@ export function AppShell() {
           )}
           {suggesting && canSuggest && <SuggestPanel onClose={() => setSuggesting(false)} />}
           <Outlet />
+          <SpokenChange />
           <NextBar />
         </main>
       </div>
