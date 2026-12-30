@@ -589,9 +589,9 @@ export const riskApi = {
   findings: (id: string) => request<Findings>(`${base(id)}/findings`),
   waitingOn: (id: string) => request<WaitingView>(`${base(id)}/waiting-on`),
   setWaitingOn: (id: string, party: string, thing: string, dueOn: string | null) =>
-    post<SubmissionDetail>(`${base(id)}/waiting-on`, { party, thing, due_on: dueOn || null }),
+    post<SubmissionDetail>(`${base(id)}/waiting-on`, { party, thing, due_on: dueOn || null }, undefined, "decision"),
   clearWaitingOn: (id: string, note?: string) =>
-    post<SubmissionDetail>(`${base(id)}/waiting-on/clear`, { note: note || null }),
+    post<SubmissionDetail>(`${base(id)}/waiting-on/clear`, { note: note || null }, undefined, "decision"),
   ask: (id: string) => request<Ask>(`${base(id)}/ask`),
   askReceived: (id: string, itemId: string) => post<Ask>(`${base(id)}/ask/${itemId}/received`),
   drafts: (id: string) => request<Drafts>(`${base(id)}/drafts`),

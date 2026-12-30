@@ -160,12 +160,12 @@ const base = (id: string) => `/submissions/${encodeURIComponent(id)}`;
 export const handoffApi = {
   handoff: (id: string) => request<Handoff>(`${base(id)}/handoff`),
   adjustEndorsement: (id: string, change: EndorsementChange) =>
-    post<Handoff>(`${base(id)}/endorsements`, change),
-  runEndorsementsAgain: (id: string) => post<Rerun>(`${base(id)}/endorsements/run-again`, {}),
+    post<Handoff>(`${base(id)}/endorsements`, change, undefined, "decision"),
+  runEndorsementsAgain: (id: string) => post<Rerun>(`${base(id)}/endorsements/run-again`, {}, undefined, "decision"),
   handOff: (id: string, note: string, version?: number) =>
     post<SubmissionDetail>(`${base(id)}/hand-off`, { note: note || null }, version, "decision"),
   recordOutcome: (id: string, outcome: OutcomeInput) =>
-    post<SubmissionDetail>(`${base(id)}/outcomes`, outcome),
+    post<SubmissionDetail>(`${base(id)}/outcomes`, outcome, undefined, "decision"),
   endorsementCatalogue: () => request<Endorsement[]>("/handoff/endorsements"),
   endorsementGrid: (versionId?: string) =>
     request<EndorsementGrid>(`/handoff/endorsement-rules${queryString({ version_id: versionId })}`),

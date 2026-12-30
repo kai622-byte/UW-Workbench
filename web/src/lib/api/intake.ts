@@ -103,6 +103,7 @@ export interface SlotConfidence {
   low: number;
 }
 export interface FactList {
+  score_failed?: boolean;
   facts: Fact[];
   counts: FactCounts;
   needs_attention: number;
@@ -272,14 +273,15 @@ export const intakeApi = {
 
   facts: (submissionId: string) =>
     request<FactList>(`/submissions/${submissionId}/facts`),
-  confirmFact: (id: string) => post<FactList>(`/facts/${id}/confirm`),
+  confirmFact: (id: string) => post<FactList>(`/facts/${id}/confirm`, undefined, undefined, "decision"),
   confirmFacts: (submissionId: string, factIds: string[]) =>
     post<FactList>(`/submissions/${submissionId}/facts/confirm`, {
       fact_ids: factIds,
-    }),
+    }, undefined, "decision"),
   overrideFact: (id: string, value: FactValue, reason: string, estimated?: boolean) =>
     post<FactList>(
       `/facts/${id}/override`,
       estimated === undefined ? { value, reason } : { value, reason, estimated },
+      undefined, "decision",
     ),
 };

@@ -533,13 +533,13 @@ export const triageApi = {
     post<SubmissionDetail>(`/submissions/${id}/triage/decline`, { reason }, version, "decision"),
   withdraw: (id: string, reason: string, version?: number) =>
     post<SubmissionDetail>(`/submissions/${id}/withdraw`, { reason }, version, "decision"),
-  rescore: (id: string) => post<Triage>(`/submissions/${id}/triage/rescore`),
+  rescore: (id: string) => post<Triage>(`/submissions/${id}/triage/rescore`, undefined, undefined, "decision"),
   enterValue: (id: string, path: string, value: string, estimated?: boolean) =>
-    post<Triage>(`/submissions/${id}/values`, estimated === undefined ? { path, value } : { path, value, estimated }),
+    post<Triage>(`/submissions/${id}/values`, estimated === undefined ? { path, value } : { path, value, estimated }, undefined, "decision"),
   dropLine: (id: string, line: Line, reason: string) =>
-    post<Triage>(`/submissions/${id}/triage/drop-line`, { line, reason }),
+    post<Triage>(`/submissions/${id}/triage/drop-line`, { line, reason }, undefined, "decision"),
   restoreLine: (id: string, line: Line) =>
-    post<Triage>(`/submissions/${id}/triage/restore-line`, { line }),
+    post<Triage>(`/submissions/${id}/triage/restore-line`, { line }, undefined, "decision"),
   hitRatios: (by: GroupRecord["by"]) => request<HitRatios>(`/triage/hit-ratios${queryString({ by })}`),
   likelihoodModels: () => request<LikelihoodModels>("/triage/likelihood-models"),
   loadLikelihoodModel: (file: File) => {
