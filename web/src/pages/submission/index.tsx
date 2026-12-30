@@ -1,6 +1,6 @@
 import { useQueries, useQuery, useQueryClient } from "@tanstack/react-query";
 import { FileText } from "lucide-react";
-import { useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore } from "react";
+import { useCallback, useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore } from "react";
 import { Link, useParams } from "react-router";
 
 import { Failed } from "@/components/ui/states";
@@ -136,9 +136,14 @@ export function SubmissionPage() {
   const topics = TOPICS.filter(available);
   const page = useShownTopic(id, topics, available);
   // Observe the read that can replace the assignment row with an error, without starting it here.
+  const claimRead = page.shown === "triage" ? "triage" : "findings";
   const claimReadFailed = useSyncExternalStore(
-    queryClient.getQueryCache().subscribe,
-    () => queryClient.getQueryState([page.shown === "triage" ? "triage" : "findings", id])?.status === "error",
+    useCallback((notify: () => void) => queryClient.getQueryCache().subscribe(({ type, query }) => {
+      if (type !== "updated" && type !== "removed") return;
+      const [read, file] = query.queryKey;
+      if (read === claimRead && file === id) notify();
+    }), [claimRead, id, queryClient]),
+    () => queryClient.getQueryState([claimRead, id])?.status === "error",
   );
   const { ref: boxesRef, padding: boxesPadding } = useBoxesBesideName(id, page.shown, page.part);
   // A topic is fetched when it is first chosen, but the list says now whether it needs a

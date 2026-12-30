@@ -1351,6 +1351,31 @@ describe("what comes next, on the page", () => {
     expect(screen.getByRole("button", take).closest("header")).not.toBe(title.closest("header"));
   });
 
+  it("recovers a cached score without updating the file header during Triage’s render", async () => {
+    shown = { ...mine, assigned_underwriter: null, allowed_actions: [action("claim")] } as SubmissionDetail;
+    const usual = vi.mocked(fetch).getMockImplementation()!;
+    let fail = true;
+    vi.mocked(fetch).mockImplementation(async (input, init) =>
+      fail && String(input).endsWith("/triage") ? new Response("", { status: 503 }) : usual(input, init),
+    );
+    const client = renderFile("/submissions/s1?topic=triage");
+    client.setQueryData(["triage", "s1"], noTriage, { updatedAt: 1 });
+    const alert = await screen.findByRole("alert");
+    expect(alert).toHaveTextContent("Could not load the score.");
+    expect(screen.getByRole("button", take).closest("header")).toContainElement(screen.getByRole("heading", { level: 1 }));
+    fail = false;
+    const errors = vi.spyOn(console, "error");
+    try {
+      await act(async () => {
+        within(alert).getByRole("button", { name: "Try again" }).click();
+      });
+      await screen.findByText(/Assign (this file|it) to yourself/);
+      expect(errors.mock.calls.flat().join(" ")).not.toMatch(/Cannot update a component .*while rendering a different component/);
+    } finally {
+      errors.mockRestore();
+    }
+  });
+
   it("leaves no empty refusal paragraph in Triage when nobody has the file", async () => {
     shown = { ...mine, assigned_underwriter: null, allowed_actions: [] };
     renderFile("/submissions/s1?topic=triage");
