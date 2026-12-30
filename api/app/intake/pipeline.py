@@ -898,8 +898,12 @@ def stated_facts(
                 fields.to_json(amount),
             )
         )
+    # Earlier decisions recorded the whole entry as the person's.
+    personal = decision.get("by") == "user" and not any(
+        "given" in e for e in decision["submissions"]
+    )
     for subject_type, subject_id, field, value in stated:
-        version = None if field in entry.get("given", []) else version_read
+        version = None if personal or field in entry.get("given", []) else version_read
         result.append(
             Fact(
                 organisation_id=organisation_id,

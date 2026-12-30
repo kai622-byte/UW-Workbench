@@ -21,18 +21,18 @@ from __future__ import annotations
 
 import uuid
 from dataclasses import dataclass, field
+from datetime import date
 from typing import Any
 
 from sqlalchemy import delete, func, or_, select, text, update
 from sqlalchemy.orm import Session
 
-from app import activity, decisions
+from app import activity, decisions, workflow
 from app.agent import forgetting as agent_forgetting
 from app.auth.permissions import Permission, has_permission
-from app.enums import EmailLinkRole, EmailStatus
+from app.enums import EmailLinkRole, EmailStatus, FactSource, FactStatus, Line, Stage
 from app.followups import forgetting
-from app.intake import erasure
-from app.intake.extraction_runs import refresh_submission
+from app.intake import apply, erasure, extraction_runs, pipeline, review
 from app.models import (
     ActivityEvent,
     AgentRun,
@@ -57,8 +57,12 @@ from app.models import (
     UnderlyingPolicy,
     User,
     Vehicle,
+    VehicleGroup,
 )
 from app.storage import email_prefix
+from app.triage import run as triage
+
+DECIDED = (Stage.READY_FOR_RATING, *workflow.ENDED_STAGES)
 
 # A broker value read from a document, and the column its match was kept in.
 _BROKER_IDS = {"broker.office": "office_id", "broker.retailer": "retail_broker_id"}
@@ -75,6 +79,7 @@ _RECORDS: dict[str, type[Any]] = {
     "underlying_policy": UnderlyingPolicy,
     "named_insured": NamedInsured,
     "vehicle": Vehicle,
+    "vehicle_group": VehicleGroup,
     "location": Location,
 }
 
@@ -224,7 +229,8 @@ def delete_email(
     db.expire_all()
 
     for submission in kept:
-        refresh_submission(db, db.get_one(Submission, submission.id))
+        extraction_runs.refresh_submission(db, submission)
+        triage.rerun_kept(db, submission)
     if proof is not None:
         proof.update({erasure.fingerprint(key): value for key, value in keys.items()})
     return list(keys)
@@ -299,6 +305,11 @@ def _log_deletion(
         )
     )
 
+    effect = ""
+    if kept and all(s.stage in DECIDED for s in kept):
+        effect = "; the stage and the score stay as they were decided"
+    elif any(s.stage in triage.SCORED_STAGES for s in kept):
+        effect = "; the score is worked out again without them"
     # The record of the deletion. It names nothing the email said.
     event = activity.record(
         db,
@@ -311,6 +322,7 @@ def _log_deletion(
             "Deleted a received email"
             + (f" and the {len(opened)} submission(s) it opened" if opened else "")
             + (" and the documents it added" if kept else "")
+            + effect
         ),
         user=user,
         details={
@@ -424,48 +436,128 @@ def _delete_rows(
     )
 
 
+_TYPED = (
+    "organisation_id",
+    "submission_id",
+    "subject_type",
+    "subject_id",
+    "field",
+    "value",
+    "reviewed_by_user_id",
+    "reviewed_at",
+    "estimated",
+)
+_LIMIT = "requested_coverage.excess.limit"
+
+
 def _remove_documents(
     db: Session, submission: Submission, documents: set[uuid.UUID], filenames: list[str]
 ) -> None:
-    """Take out of a submission that stays what the deleted documents put into it."""
-    facts = db.scalars(
-        select(Fact).where(Fact.submission_id == submission.id, Fact.document_id.in_(documents))
-    ).all()
-    touched: dict[str, set[uuid.UUID]] = {}
-    for fact in facts:
-        touched.setdefault(fact.subject_type, set()).add(fact.subject_id)
-        if fact.subject_type in ("insured", "submission"):
-            _clear_value(db, submission, fact)
-    # A decision that rested on a value the deleted documents gave may no longer hold.
-    decisions.facts_removed(db, list(facts))
-    db.execute(
-        delete(Fact).where(Fact.submission_id == submission.id, Fact.document_id.in_(documents))
+    scope = (
+        Fact.organisation_id == submission.organisation_id,
+        Fact.submission_id == submission.id,
     )
-    db.flush()
-
-    # A record goes when the deleted documents were all that described it.
-    for subject_type, model in _RECORDS.items():
-        for record_id in touched.get(subject_type, set()):
-            described = db.scalar(
-                select(func.count())
-                .select_from(Fact)
-                .where(Fact.subject_type == subject_type, Fact.subject_id == record_id)
+    removed = list(db.scalars(select(Fact).where(*scope, Fact.document_id.in_(documents))))
+    db.execute(delete(Fact).where(*scope, Fact.document_id.in_(documents)))
+    kept = list(db.scalars(select(Fact).where(*scope)))
+    # A correction alone does not establish that a building belongs on this submission.
+    supported = {f.subject_id for f in kept}
+    for fact in kept:
+        fact.flags = [
+            flag for flag in fact.flags if not any(f"({name}) says " in flag for name in filenames)
+        ]
+    for fact in removed:
+        if fact.status == FactStatus.OVERRIDDEN:
+            db.add(
+                Fact(
+                    **{k: getattr(fact, k) for k in _TYPED},
+                    source_type=FactSource.USER,
+                    source_user_id=fact.reviewed_by_user_id,
+                    status=FactStatus.CONFIRMED,
+                    confidence=1,
+                )
             )
-            if not described:
-                db.execute(delete(model).where(model.id == record_id))
-
-    # Notes on other facts that quote what a deleted document said.
-    if filenames:
-        for fact in db.scalars(select(Fact).where(Fact.submission_id == submission.id)):
-            kept_flags = [f for f in fact.flags if not any(name in f for name in filenames)]
-            if kept_flags != fact.flags:
-                fact.flags = kept_flags
+    lost = {f.field for f in removed}
+    submission.attention = [
+        a
+        for a in submission.attention
+        if not (
+            a["code"] in ("office_not_matched", "retailer_not_matched")
+            and lost.intersection(a["fields"])
+        )
+    ]
+    supported.update(extraction_runs.apply_again(db, submission, documents))
+    dropped = _drop_records(db, submission, removed, supported)
+    # A first named insured now gone may have stood in the way of another.
+    if any(f.subject_type == "named_insured" and f.subject_id in dropped for f in removed):
+        extraction_runs.apply_again(db, submission, documents)
+    current = {(f.subject_id, f.field): f for f in db.scalars(select(Fact).where(*scope))}
+    decision, entry = extraction_runs.opening_email(db, submission)
+    if entry:
+        for fact in pipeline.stated_facts(submission, decision, entry):
+            key = (fact.subject_id, fact.field)
+            if fact.field in lost and key not in current:
+                value = (
+                    date.fromisoformat(fact.value) if fact.field == "effective_date" else fact.value
+                )
+                review.set_typed_value(db, fact, submission, value)
+                db.add(fact)
+                current[key] = fact
+    missing = [f for f in removed if (f.subject_id, f.field) not in current]
+    for fact in missing:
+        if fact.subject_id not in dropped:
+            _clear_value(db, submission, fact)
+    if lost.intersection(("lines", _LIMIT)):
+        _settle_lines(submission, current.get((submission.id, "lines")))
+    decisions.facts_removed(db, missing)
     db.flush()
+
+
+def _drop_records(
+    db: Session, submission: Submission, removed: list[Fact], supported: set[uuid.UUID]
+) -> set[uuid.UUID]:
+    touched: dict[str, set[uuid.UUID]] = {}
+    for fact in removed:
+        touched.setdefault(fact.subject_type, set()).add(fact.subject_id)
+    dropped: set[uuid.UUID] = set()
+    for kind, model in _RECORDS.items():
+        for key in touched.get(kind, set()):
+            row = db.get_one(model, key)
+            if kind == "building":
+                touched.setdefault("location", set()).add(row.location_id)
+            if key in supported or (
+                kind == "location" and any(b.id not in dropped for b in row.buildings)
+            ):
+                continue
+            dropped.add(key)
+            query = delete(model).where(
+                model.organisation_id == submission.organisation_id, model.id == key
+            )
+            if hasattr(model, "removed_at"):
+                query = query.where(model.removed_at.is_not_distinct_from(row.removed_at))
+            db.execute(query)
+    if dropped:
+        db.execute(
+            delete(Fact).where(
+                Fact.organisation_id == submission.organisation_id,
+                Fact.submission_id == submission.id,
+                Fact.subject_id.in_(dropped),
+            )
+        )
+    return dropped
+
+
+def _settle_lines(submission: Submission, lines: Fact | None) -> None:
+    submission.lines = lines.value if lines else [Line.GENERAL_LIABILITY.value]
+    if not lines and not any(a["code"] == "lines_assumed" for a in submission.attention):
+        submission.attention = [*submission.attention, pipeline.LINES_ASSUMED]
+    if lines and (lines.source_type == FactSource.USER or lines.status == FactStatus.OVERRIDDEN):
+        return
+    if submission.requested_coverage.get("excess", {}).get("limit") is not None:
+        apply.add_line(submission, Line.EXCESS)
 
 
 def _clear_value(db: Session, submission: Submission, fact: Fact) -> None:
-    """Blank a value a deleted document set on the insured or the submission, where the
-    record allows it to be empty. Required values (the insured's name, the lines) stay."""
     if fact.subject_type == "submission" and fact.field.startswith("requested_coverage."):
         _, line, name = fact.field.split(".", 2)
         coverage = {k: dict(v) for k, v in (submission.requested_coverage or {}).items()}
@@ -473,10 +565,29 @@ def _clear_value(db: Session, submission: Submission, fact: Fact) -> None:
         submission.requested_coverage = {k: v for k, v in coverage.items() if v}
         return
     if fact.subject_type == "submission" and fact.field in _BROKER_IDS:
-        # The office or retailer matched from the value goes with it.
-        setattr(submission, _BROKER_IDS[fact.field], None)
+        producer = submission.producer
+        default = producer.office_id if producer and fact.field == "broker.office" else None
+        setattr(submission, _BROKER_IDS[fact.field], default)
         return
-    record = submission.insured if fact.subject_type == "insured" else submission
+    if fact.field.startswith("custom."):
+        review.set_typed_value(db, fact, submission, None)
+        return
+    if fact.subject_type == "insured":
+        record: Any = submission.insured
+    elif fact.subject_type == "submission":
+        record = submission
+    else:
+        record = db.get(_RECORDS[fact.subject_type], fact.subject_id)
     column = type(record).__table__.columns.get(fact.field)
-    if column is not None and column.nullable:
-        setattr(record, fact.field, None)
+    if fact.field == "legal_name":
+        record.legal_name = pipeline.UNKNOWN_INSURED
+    elif (
+        column is not None
+        and fact.field != "claim_number"
+        and (column.nullable or isinstance(record, (Insured, Location)))
+    ):
+        setattr(record, fact.field, None if column.nullable else "")
+    if fact.subject_type == "loss" and fact.field == "policy_period_start":
+        record.policy_year = None
+    if fact.field == "model_year":
+        record.model_year_from = None

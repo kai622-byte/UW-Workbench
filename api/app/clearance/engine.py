@@ -244,7 +244,35 @@ def _withdraw(db: Session, submission: Submission, finding: ClearanceFinding, wh
     db.delete(finding)
 
 
+def _undo_match(db: Session, submission: Submission) -> None:
+    insured = submission.insured
+    if insured.same_as_insured_id is None:
+        return
+    matches = [
+        f
+        for f in _findings(db, submission, ClearanceKind.SAME_INSURED)
+        if f.resolution == ClearanceResolution.SAME_INSURED
+    ]
+    if any(f.resolved_by_user_id for f in matches):
+        return
+    for finding in matches:
+        if matching.tax_key(insured.tax_id) == matching.tax_key(finding.basis["this"]["tax_id"]):
+            continue
+        insured.same_as_insured_id = None
+        _log(
+            db,
+            submission,
+            "clearance.flag_withdrawn",
+            "Clearance match withdrawn: the tax ID is no longer the same",
+            None,
+            {"finding_id": str(finding.id)},
+        )
+        db.delete(finding)
+        db.flush()
+
+
 def _match_insured(db: Session, submission: Submission) -> None:
+    _undo_match(db, submission)
     insured = submission.insured
     mine = root_id(insured)
     known = select(Submission.insured_id).where(

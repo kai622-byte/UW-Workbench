@@ -303,7 +303,7 @@ C stays the owner's preferred end state. Its obstacle is the permission to send 
 | | What | Where |
 |---|---|---|
 | R1 | Adding a row of each DP12 kind by hand: a premises, a building, an exposure row, an earlier year, an underlying policy, a vehicle group, a vehicle and a named insured. Each value given is a fact naming the person. A premises' number names the premises (an exposure row's, a building's); a building takes its premises' address; a vehicle's model year is read by code from a well-formed number, and a number that fails its check digit is kept with the check as a flag on its fact; its type places it in its group and is not held. A row the submission already holds is refused, and one that was removed is restored instead. A second first named insured is refused | `app/rows.py`; `app.facts.add_record` takes the new kinds through it |
-| R2 | Removing a row, with a reason, and restoring it. The mark of DP12; the first named insured is the insured and is not removed; a building is not restored while its premises is removed. To the decisions and the lanes' listeners a removal is the row's values going and a restore their coming back (`app.decisions`), so a decision that rested on them is flagged as for any changed value | `app/rows.py` |
+| R2 | Removing a row, with a reason, and restoring it. The mark of DP12; the first named insured is the insured and is not removed; a building is not restored while its premises is removed. A removed row stays removed when a document or a delivery lists it again. Only a person can restore it. To the decisions and the lanes' listeners a removal is the row's values going and a restore their coming back (`app.decisions`), so a decision that rested on them is flagged as for any changed value | `app/rows.py` |
 | R3 | The three actions, offered from extracted to in review under `fact:review`, in one stage file | `app/workflow/rows.py`, a line in `STAGE_FILES` |
 | R4 | One set of routes for every kind: `POST /submissions/{id}/rows/{kind}` (values by field name), `…/{row_id}/remove` (a reason), `…/{row_id}/restore`. Each answers the row's id and removal mark; the lanes read the row back through their own topics | `app/routers/rows.py`; `web/src/lib/api/rows.ts`; `api/tests/access/rows_records.py` |
 
@@ -965,6 +965,8 @@ One table, migration 0036, the only one of this step.
 | `flags_before`, `flags_after` | how many passages with a red and a green flag each of the two scores counted (KTD13); empty for a run from before this release |
 | `gap` | why the score is preliminary, empty when it is not |
 | `seen_version`, `seen_playbook_id` | the file's version and the approved playbook for which `gap` was worked out |
+
+**When an email is deleted and the submission stays.** In triage and in review the check goes and the score is worked out again. On a submission handed off or ended the finished check stays with the score it explains. The page says which results went with the email. A check still at work goes at every stage and can write nothing further.
 
 **On files that are there already.** The migration writes one row for each earlier run of an agent, with the documents that were there and read when it started, and with today's insured and lines, because those of that day were not kept. `gap` is worked out when the file is next shown. A run that was working while the workbench was stopped for the change ends as "failed" the next time it is read, as after every restart. Nothing else is touched. A file without a run gets no row and reads "The AI check has not run yet."
 

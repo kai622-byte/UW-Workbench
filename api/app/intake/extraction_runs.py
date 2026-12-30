@@ -7,6 +7,7 @@ registry, so the pipeline works the same whichever function fills the slot.
 from __future__ import annotations
 
 import logging
+import uuid
 from collections.abc import Iterator
 from datetime import UTC, datetime
 from typing import Any
@@ -14,8 +15,8 @@ from typing import Any
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
-from app import activity, decisions, storage
-from app.enums import ActorType, DocumentType, EmailLinkRole, RunStatus, Stage
+from app import activity, decisions, storage, vin
+from app.enums import ActorType, DocumentType, EmailLinkRole, Line, RunStatus, Stage
 from app.extraction import confidence, fields, registry
 from app.extraction.interface import (
     ExtractionResult,
@@ -142,7 +143,7 @@ def run_extraction(
     return run
 
 
-def _typed_values(run: ExtractionRun, kind: DocumentType) -> dict[str, Any]:
+def typed_values(run: ExtractionRun, kind: DocumentType) -> dict[str, Any]:
     values: dict[str, Any] = {}
     for item in (run.raw_output or {}).get("values", []):
         path = fields.parse_path(str(item.get("field", "")), kind)
@@ -161,21 +162,68 @@ def read_from(submission: Submission) -> Iterator[tuple[Document, ExtractionRun]
             yield document, run
 
 
-def _email_entry(db: Session, submission: Submission) -> dict[str, Any]:
-    link = db.scalar(
-        select(EmailSubmission).where(
-            EmailSubmission.submission_id == submission.id,
-            EmailSubmission.role == EmailLinkRole.ORIGIN,
-        )
-    )
-    return link.inbound_email.reading or {} if link else {}
+def described_by(document: Document, run: ExtractionRun) -> dict[str, tuple[Any, ...]]:
+    """The record each path describes. Premises and buildings can supply each other's address."""
+    values = typed_values(run, document.type)
+    keys = {}
+    for name in values:
+        path = fields.parse_path(name, document.type)
+        assert path is not None
+        group, index = path.group, path.index
+        row = {k: values.get(f"{group.prefix}[{index}].{k}") for k in group.key}
+        key: tuple[Any, ...] = (name,)
+        if group is fields.BUILDINGS:
+            key = ("premises", row["location_number"] or 1)
+        elif group is fields.LOCATIONS:
+            key = ("premises", row["number"] or (index or 0) + 1)
+        elif group is fields.VEHICLE_LIST:
+            key = ("vin", vin.normalise(row["vin"] or ""))
+        elif group is fields.NAMED_INSUREDS:
+            key = ("name", fields.match_key(row["name"] or ""))
+        elif group.repeated:
+            if group is fields.EXPOSURES and not row["line"]:
+                row["line"] = Line.GENERAL_LIABILITY.value
+            key = (group.prefix, *row.values())
+        keys[name] = key
+    return keys
+
+
+def apply_again(db: Session, submission: Submission, removed: set[uuid.UUID]) -> set[uuid.UUID]:
+    """Replay just the affected records. Only the original judge can tell us its doubts."""
+    readings = [(d, r, described_by(d, r)) for d, r in read_from(submission)]
+    touched = {key for d, _, paths in readings if d.id in removed for key in paths.values()}
+    described: set[uuid.UUID] = set()
+    for document, run, paths in readings:
+        if document.id in removed or touched.isdisjoint(paths.values()):
+            continue
+        result = ExtractionResult.model_validate(run.raw_output)
+        checked, _ = checks.check_result(load_stored(document), document.type, result)
+        values = [
+            v
+            for v in checked
+            if paths.get(v.path.text) in touched or v.path.group is fields.LOSS_RUN
+        ]
+        for finding in run.findings:
+            if finding["code"] == "judge_disagrees":
+                for v in values:
+                    if v.path.text in finding["fields"]:
+                        reading.doubt_again(v, finding["message"])
+        apply.apply(db, submission, apply.Source.reading(document, run), values, again=described)
+    return described
 
 
 def opening_email(
     db: Session, submission: Submission
 ) -> tuple[dict[str, Any], dict[str, Any] | None]:
     """What the originating email's reading said about this submission."""
-    decision = _email_entry(db, submission)
+    link = db.scalar(
+        select(EmailSubmission).where(
+            EmailSubmission.organisation_id == submission.organisation_id,
+            EmailSubmission.submission_id == submission.id,
+            EmailSubmission.role == EmailLinkRole.ORIGIN,
+        )
+    )
+    decision = (link.inbound_email.reading or {}) if link else {}
     for entry in decision.get("submissions", []):
         if entry.get("submission_id") == str(submission.id):
             return decision, dict(entry)
@@ -188,7 +236,7 @@ def refresh_submission(db: Session, submission: Submission) -> None:
     db.refresh(submission, ["documents"])
     documents = [
         DocumentValues(
-            document.id, document.filename, document.type, _typed_values(run, document.type)
+            document.id, document.filename, document.type, typed_values(run, document.type)
         )
         for document, run in read_from(submission)
     ]

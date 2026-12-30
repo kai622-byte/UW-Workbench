@@ -1,0 +1,931 @@
+"""A submission that stays after an email was deleted: what only the deleted email said goes,
+what something else says comes back, and what a person decided stays."""
+
+from __future__ import annotations
+
+import json
+import uuid
+from collections.abc import Callable, Iterator
+from datetime import UTC, date, datetime
+from decimal import Decimal
+from io import BytesIO
+from itertools import count
+from typing import Any
+
+import pytest
+from app import decisions, facts, llm, rows
+from app.clearance import engine
+from app.enums import (
+    ClearanceKind,
+    DecisionKind,
+    DraftTemplate,
+    Evidence,
+    FactSource,
+    FactStatus,
+    FindingStatus,
+    RoleKey,
+    SpottedFlagStatus,
+    Stage,
+    WrittenBy,
+)
+from app.guide import playbook
+from app.intake.reading import JUDGED_CONFIDENCE
+from app.models import (
+    AiCheck,
+    Building,
+    ClearanceFinding,
+    Draft,
+    Fact,
+    GuidePassage,
+    InboundEmail,
+    Location,
+    Loss,
+    NamedInsured,
+    Producer,
+    Score,
+    SpottedFlag,
+    Submission,
+    SubmissionSummary,
+    User,
+)
+from app.triage import run as triage
+from app.triage.score import current_score
+from fastapi.testclient import TestClient
+from openpyxl import Workbook
+from sqlalchemy import select
+from sqlalchemy.orm import Session
+from test_sorted_emails import _written
+
+SignIn = Callable[[str], dict[str, str]]
+File = tuple[str, str, bytes]
+XLSX = "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
+ALDER, BIRCH = "Alder Fabrication LLC", "Birch Haulage Inc"
+
+
+class Office:
+    """Made-up files with their readings in place of a model, and what a person does."""
+
+    model = "stand-in"
+
+    def __init__(self, client: TestClient, db: Session, headers: dict[str, str]) -> None:
+        self.client, self.db, self.headers = client, db, headers
+        self.said: dict[str, Any] = {}
+        self.read: dict[str, tuple[str, dict[str, Any]]] = {}
+        self.doubted: set[str] = set()
+        self.numbers = count(1)
+        self.sender = db.scalars(select(Producer).where(Producer.email.is_not(None))).first()
+
+    # -- the model's part
+
+    def structured(self, *, task: str, parts: list[Any], **_: Any) -> llm.Reply:
+        text = "\n".join(p.text for p in parts if p.kind == "text")
+        kind, reading = next(
+            (found for name, found in self.read.items() if f"File name: {name}" in text),
+            ("other", {}),
+        )
+        data: dict[str, Any] = {
+            "email.read": self.said,
+            "document.classify": {"type": kind, "confidence": 0.95, "reason": "Its headings"},
+            "judge.critical": {
+                "verdicts": [
+                    {"field": field, "agrees": False, "reason": "Check the first line"}
+                    for field in self.doubted
+                ]
+            },
+        }.get(task, reading)
+        return llm.Reply(data=json.loads(json.dumps(data)), model=self.model, usage={})
+
+    # -- the files
+
+    def application(self, **said: str) -> File:
+        """An application with these values, each path written with `__` for its dots."""
+        paths = [path.replace("__", ".") for path in said]
+        cells = [
+            {"field": path, "sheet": "Sheet", "cell": f"B{row}"}
+            for row, path in enumerate(paths, 1)
+        ]
+        printed = list(zip(paths, said.values(), strict=True))
+        return self._file("application", printed, {"cells": cells})
+
+    def table(self, kind: str, *records: dict[str, Any]) -> File:
+        """A schedule with a row for each record, one column for each of their fields."""
+        names = list(dict.fromkeys(name for record in records for name in record))
+        columns = [{"column": chr(65 + n), "field": name} for n, name in enumerate(names)]
+        tables = [{"sheet": "Sheet", "header_row": 1, "columns": columns}]
+        printed = [names, *([record.get(name) for name in names] for record in records)]
+        return self._file(kind, printed, {"tables": tables, "cells": []})
+
+    def values(self, *buildings: dict[str, Any]) -> File:
+        first = {"location_number": 1, "building_number": 1}
+        return self.table("statement_of_values", *(first | building for building in buildings))
+
+    def _file(self, kind: str, printed: list[Any], reading: dict[str, Any]) -> File:
+        name = f"{kind}-{next(self.numbers)}.xlsx"
+        self.read[name] = (kind, reading)
+        book = Workbook()
+        assert book.active is not None
+        book.active.title = "Sheet"
+        for row in printed:
+            book.active.append(list(row))
+        data = BytesIO()
+        book.save(data)
+        return (name, XLSX, data.getvalue())
+
+    # -- the emails
+
+    def opens(self, *files: File, name: str = ALDER, lines: tuple[str, ...] = ("property",),
+              effective: str = "2027-02-01", premiums: Any = ()) -> Submission:  # fmt: skip
+        """The submission a broker's email opens."""
+        entry = {
+            "insured_name": name, "lines": list(lines), "effective_date": effective,
+            "attachments": [], "existing_reference": "", "expiring_premiums": list(premiums),
+        }  # fmt: skip
+        email = self._arrives("new_submission", entry, files)
+        return self.db.get_one(Submission, uuid.UUID(email["submissions"][0]["id"]))
+
+    def adds(self, submission: Submission, *files: File) -> uuid.UUID:
+        """An email that follows up on `submission`."""
+        entry = {
+            "insured_name": "", "lines": [], "effective_date": "", "attachments": [],
+            "existing_reference": "", "expiring_premiums": [],
+        }  # fmt: skip
+        unmatched = self._arrives("follow_up", entry, files, uncertain=True)
+        email = self.sort(unmatched, kind="follow_up", submission_id=str(submission.id))
+        assert [s["id"] for s in email["submissions"]] == [str(submission.id)]
+        return uuid.UUID(email["id"])
+
+    def sort(self, email: dict[str, Any], **decision: Any) -> dict[str, Any]:
+        assert not email["submissions"]
+        response = self.client.post(
+            f"/api/intake/emails/{email['id']}/resolve", headers=self.headers, json=decision
+        )
+        assert response.status_code == 200, response.text
+        return self.shown(email["id"])
+
+    def _arrives(
+        self, kind: str, entry: dict[str, Any], files: Any, *, uncertain: bool = False
+    ) -> dict[str, Any]:
+        self.said = {
+            "kind": kind, "confidence": 0.15 if uncertain else 0.95,
+            "reason": "It says so", "submissions": [entry]
+        }  # fmt: skip
+        assert self.sender is not None
+        number = next(self.numbers)
+        raw = _written(str(self.sender.email), f"{kind} {number}", *files)
+        raw = raw.replace(b"10:00:00", f"10:{number:02d}:00".encode())  # one after the other
+        sent = self.client.post(
+            "/api/intake/emails",
+            headers=self.headers,
+            files={"file": ("m.eml", raw, "message/rfc822")},
+        )
+        assert sent.status_code == 201, sent.text
+        return self.shown(sent.json()["id"])
+
+    def shown(self, email: Any) -> dict[str, Any]:
+        self.db.expire_all()
+        found = self.client.get(f"/api/intake/emails/{email}", headers=self.headers)
+        assert found.status_code == 200, found.text
+        return found.json()  # type: ignore[no-any-return]
+
+    def deletes(self, email: uuid.UUID) -> None:
+        self.db.commit()
+        done = self.client.post(
+            f"/api/intake/emails/{email}/delete",
+            headers=self.headers,
+            json={"reason": "It belongs to another client"},
+        )
+        assert done.status_code == 200, done.text
+        self.db.expire_all()
+
+    # -- the person
+
+    def corrects(self, submission: Submission, field: str, value: Any) -> None:
+        done = self.client.post(
+            f"/api/facts/{self.fact(submission, field).id}/override",
+            headers=self.headers,
+            json={"value": value, "reason": "The broker said so"},
+        )
+        assert done.status_code == 200, done.text
+        self.db.expire_all()
+
+    def confirms(self, submission: Submission, field: str) -> None:
+        done = self.client.post(
+            f"/api/facts/{self.fact(submission, field).id}/confirm", headers=self.headers
+        )
+        assert done.status_code == 200, done.text
+        self.db.expire_all()
+
+    # -- what is on the submission
+
+    def page(self, submission: Submission, suffix: str = "") -> dict[str, Any]:
+        response = self.client.get(
+            f"/api/submissions/{submission.id}{suffix}", headers=self.headers
+        )
+        assert response.status_code == 200, response.text
+        return response.json()  # type: ignore[no-any-return]
+
+    def log(self, submission: Submission) -> list[dict[str, Any]]:
+        found = self.client.get(f"/api/submissions/{submission.id}/activity", headers=self.headers)
+        return found.json()  # type: ignore[no-any-return]
+
+    def facts(self, submission: Submission) -> dict[str, Fact]:
+        found = self.db.scalars(select(Fact).where(Fact.submission_id == submission.id))
+        return {f.field: f for f in found}
+
+    def fact(self, submission: Submission, field: str) -> Fact:
+        return self.facts(submission)[field]
+
+    def buildings(self, submission: Submission) -> dict[tuple[int, int], Building]:
+        found = self.db.scalars(
+            select(Building).join(Location).where(Location.submission_id == submission.id)
+        )
+        return {(b.location.number, b.number): b for b in found}
+
+
+@pytest.fixture
+def office(
+    client: TestClient, db: Session, sign_in: SignIn, monkeypatch: pytest.MonkeyPatch
+) -> Iterator[Office]:
+    made = Office(client, db, sign_in("dexter"))
+    monkeypatch.setattr(llm, "get_client", lambda: made)
+    yield made
+
+
+LIMIT = "requested_coverage.excess.limit"
+
+
+# -- the insured and the submission ---------------------------------------------------------
+
+
+def test_what_only_the_deleted_email_said_goes_and_the_first_email_counts_again(
+    office: Office,
+) -> None:
+    premiums = [{"line": "property", "amount": "$48,000"}]
+    submission = office.opens(premiums=premiums)
+    before = {k: (f.value, f.provider) for k, f in office.facts(submission).items()}
+    added = office.adds(
+        submission,
+        office.application(
+            insured__legal_name=BIRCH,
+            insured__tax_id="00-4417302",
+            submission__lines="General Liability",
+            submission__effective_date="2027-05-05",
+            coverage__excess__limit="$5,000,000",
+        ),
+    )
+    submission = office.db.get_one(Submission, submission.id)
+    assert (submission.insured.legal_name, submission.effective_date) == (BIRCH, date(2027, 5, 5))
+    assert submission.lines == ["general_liability", "excess"]
+
+    office.deletes(added)
+    submission = office.db.get_one(Submission, submission.id)
+    page = office.page(submission)
+    assert page["insured"]["legal_name"] == ALDER
+    assert page["insured"]["tax_id"] is None
+    assert page["effective_date"] == "2027-02-01"
+    assert page["lines"] == ["property"]
+    assert (submission.lines, submission.effective_date) == (["property"], date(2027, 2, 1))
+    assert submission.requested_coverage == {"property": {"expiring_premium": "48000"}}
+    assert {k: (f.value, f.provider) for k, f in office.facts(submission).items()} == before
+
+
+def test_with_no_other_name_the_insured_is_unknown_and_a_person_can_name_it(
+    office: Office,
+) -> None:
+    submission = office.opens(name="", lines=())
+    added = office.adds(submission, office.application(insured__legal_name=BIRCH))
+    office.deletes(added)
+
+    submission = office.db.get_one(Submission, submission.id)
+    assert submission.insured.legal_name == engine.INTAKE_PLACEHOLDER_NAME
+    assert engine.missing_minimum(office.db, submission)[0] == "named insured"
+    office.corrects(submission, "legal_name", ALDER)
+    assert office.db.get_one(Submission, submission.id).insured.legal_name == ALDER
+
+
+@pytest.mark.parametrize("limit_only", [False, True])
+def test_lines_only_the_deleted_email_gave_are_assumed_again(
+    office: Office, limit_only: bool
+) -> None:
+    submission = office.opens(lines=())
+    assert "lines_assumed" in str(submission.attention)
+    application = (
+        office.application(coverage__excess__limit="$5,000,000")
+        if limit_only
+        else office.application(submission__lines="Workers Compensation")
+    )
+    added = office.adds(submission, application)
+    assert office.page(submission)["lines"] == (
+        ["general_liability", "excess"] if limit_only else ["workers_compensation"]
+    )
+    office.deletes(added)
+    page = office.page(submission)
+    assert page["lines"] == ["general_liability"]
+    assert [a["code"] for a in page["attention"]].count("lines_assumed") == 1
+    assert "lines" not in office.facts(submission)
+
+
+def test_every_value_a_person_corrected_on_the_insured_or_the_submission_stays(
+    office: Office,
+) -> None:
+    submission = office.opens()
+    added = office.adds(
+        submission,
+        office.application(
+            insured__legal_name=BIRCH,
+            insured__tax_id="00-4417302",
+            submission__lines="General Liability",
+            submission__effective_date="2027-05-05",
+            coverage__excess__limit="$5,000,000",
+        ),
+    )
+    corrected = {
+        "legal_name": "Alder Fabrication of Dover LLC",
+        "tax_id": "00-1234567",
+        "lines": ["workers_compensation", "property"],
+        "effective_date": "2027-06-01",
+        LIMIT: "2000000",
+    }
+    for field, value in corrected.items():
+        office.corrects(submission, field, value)
+    # Corrected and then put back to what the document says: a person typed that too.
+    office.corrects(submission, "tax_id", "00-4417302")
+    who = office.fact(submission, "tax_id").reviewed_by_user_id
+    office.deletes(added)
+
+    submission = office.db.get_one(Submission, submission.id)
+    page = {f["field"]: f for f in office.page(submission, "/facts")["facts"]}
+    assert {k: page[k]["value"] for k in corrected} == corrected | {"tax_id": "00-4417302"}
+    held = office.facts(submission)
+    assert {k: held[k].value for k in corrected} == corrected | {"tax_id": "00-4417302"}
+    for field in corrected:
+        fact = held[field]
+        assert (fact.source_type, fact.source_user_id) == (FactSource.USER, who), field
+        assert (fact.status, fact.document_id) == (FactStatus.CONFIRMED, None)
+        # Nothing of the deleted document stays with it.
+        assert (fact.quote, fact.cell, fact.original_value, fact.source_path) == (None,) * 4
+    assert submission.insured.legal_name == "Alder Fabrication of Dover LLC"
+    assert submission.insured.tax_id == "00-4417302"
+    assert submission.lines == ["workers_compensation", "property"]
+    assert submission.effective_date == date(2027, 6, 1)
+
+
+def test_a_value_a_person_only_confirmed_goes_with_its_document(office: Office) -> None:
+    submission = office.opens()
+    added = office.adds(submission, office.application(insured__tax_id="00-4417302"))
+    office.confirms(submission, "tax_id")
+    office.deletes(added)
+    assert office.db.get_one(Submission, submission.id).insured.tax_id is None
+    assert "tax_id" not in office.facts(submission)
+
+
+# -- the documents that stay ------------------------------------------------------------------
+
+
+def test_two_documents_that_stay_and_differ_are_a_conflict_not_a_choice(office: Office) -> None:
+    submission = office.opens()
+    added = office.adds(submission, office.values({"building_value": 500_000}))
+    office.adds(submission, office.values({"building_value": 700_000}))
+    office.adds(submission, office.values({"building_value": 900_000}))
+    office.deletes(added)
+
+    building = office.buildings(submission)[1, 1]
+    fact = office.fact(submission, "building_value")
+    assert (building.building_value, fact.value) == (Decimal(700_000), "700000")
+    second, third = sorted(
+        (d for d in office.db.get_one(Submission, submission.id).documents),
+        key=lambda d: d.created_at,
+    )
+    assert fact.document_id == second.id
+    assert [f for f in fact.flags if f.endswith("says 900000")]
+    assert third.filename in str(fact.flags)
+
+
+def test_a_value_a_person_typed_or_confirmed_is_not_replaced_by_a_document_that_stays(
+    office: Office,
+) -> None:
+    submission = office.opens()
+    added = office.adds(
+        submission,
+        office.values({"building_value": 500_000, "year_built": 1980, "stories": 2}),
+    )
+    office.adds(
+        submission,
+        office.values({"building_value": 700_000, "year_built": 1990, "contents_value": 40_000}),
+    )
+    office.corrects(submission, "building_value", 650_000)
+    office.confirms(submission, "contents_value")
+    office.deletes(added)
+
+    building = office.buildings(submission)[1, 1]
+    assert building.building_value == Decimal(650_000)
+    typed, confirmed = (office.fact(submission, f) for f in ("building_value", "contents_value"))
+    assert (typed.value, typed.source_type) == ("650000", FactSource.USER)
+    assert [f for f in typed.flags if f.endswith("says 700000")]
+    assert (confirmed.value, confirmed.status) == ("40000", FactStatus.CONFIRMED)
+    # The rest is what the document that stays says, or unknown.
+    assert (building.year_built, building.stories) == (1990, None)
+    assert "stories" not in office.facts(submission)
+
+
+def test_a_building_only_the_deleted_email_listed_goes_with_the_correction_on_it(
+    office: Office,
+) -> None:
+    submission = office.opens(office.values({"building_value": 500_000}))
+    added = office.adds(
+        submission,
+        office.values(
+            {"building_value": 500_000, "stories": 3},
+            {"location_number": 2, "building_value": 1, "year_built": 1980},
+        ),
+    )
+    office.corrects(submission, "year_built", 1995)
+    office.corrects(submission, "stories", 4)
+    office.deletes(added)
+
+    (building,) = office.buildings(submission).values()
+    assert (building.location.number, building.stories) == (1, 4)
+    assert office.fact(submission, "stories").source_type == FactSource.USER
+    assert {f.subject_id for f in _of_buildings(office, submission)} == {building.id}
+
+
+def _of_buildings(office: Office, submission: Submission) -> list[Fact]:
+    return list(
+        office.db.scalars(
+            select(Fact).where(Fact.submission_id == submission.id, Fact.subject_type == "building")
+        )
+    )
+
+
+def test_a_premises_stays_with_a_building_another_document_lists(office: Office) -> None:
+    address = {"street": "1 Lamp St", "city": "Dover", "state": "DE", "postal_code": "19901"}
+    submission = office.opens()
+    added = office.adds(submission, office.values({**address, "building_value": 500_000}))
+    office.adds(submission, office.values({"building_number": 2, "building_value": 40_000}))
+    office.deletes(added)
+
+    (building,) = office.buildings(submission).values()
+    assert len(office.page(submission)["locations"]) == 1
+    assert (building.number, building.building_value) == (2, Decimal(40_000))
+    # Nobody gives the address any more: it is not given, never the deleted one.
+    assert (building.location.street, building.location.state) == ("", "")
+
+
+def test_what_was_worked_out_from_a_value_goes_with_it(office: Office) -> None:
+    claim = {"claim_number": "GL-1", "line": "general_liability"}
+    submission = office.opens(office.table("loss_run", claim))
+    added = office.adds(
+        submission,
+        office.table("loss_run", {**claim, "policy_period_start": "2024-02-01", "paid": 900}),
+    )
+    (loss,) = office.db.scalars(select(Loss).where(Loss.submission_id == submission.id)).all()
+    assert (loss.policy_year, loss.paid) == (2024, Decimal(900))
+    office.deletes(added)
+    (loss,) = office.db.scalars(select(Loss).where(Loss.submission_id == submission.id)).all()
+    assert (loss.policy_period_start, loss.policy_year, loss.paid) == (None, None, None)
+
+
+def test_a_doubt_of_the_second_reading_comes_back_with_the_value(office: Office) -> None:
+    submission = office.opens()
+    added = office.adds(submission, office.application(insured__legal_name=BIRCH))
+    office.doubted.add("insured.legal_name")
+    staying = office.adds(submission, office.application(insured__legal_name=ALDER))
+    findings = office.shown(staying)["documents"][0]["latest_run"]["findings"]
+    (doubt,) = [f["message"] for f in findings if f["code"] == "judge_disagrees"]
+    office.deletes(added)
+    name = office.fact(submission, "legal_name")
+    assert (name.value, name.flags, name.confidence) == (
+        ALDER,
+        [doubt],
+        Decimal(str(JUDGED_CONFIDENCE)),
+    )
+
+
+def test_the_first_named_insured_is_the_one_a_document_that_stays_names(office: Office) -> None:
+    submission = office.opens()
+    added = office.adds(submission, office.application(insured__legal_name=BIRCH))
+    office.adds(submission, office.application(insured__legal_name=ALDER))
+    assert _named(office, submission) == {BIRCH: False}
+    office.deletes(added)
+    assert _named(office, submission) == {ALDER: False}
+
+
+def test_an_added_field_and_the_office_go_with_the_deleted_email(office: Office) -> None:
+    submission = office.opens()
+    own = submission.office_id
+    added = office.adds(submission, office.application(insured__tax_id="00-4417302"))
+    submission = office.db.get_one(Submission, submission.id)
+    given = office.fact(submission, "tax_id")
+    submission.office_id = None
+    facts.set_custom_value(submission, "custom.forklifts", 4)
+    for field, value in (("custom.forklifts", 4), ("broker.office", "Wilmington")):
+        read = {c.key: getattr(given, c.key) for c in Fact.__table__.columns}
+        about = {"id": uuid.uuid4(), "subject_type": "submission", "subject_id": submission.id}
+        office.db.add(Fact(**read | about | {"field": field, "value": value}))
+    office.deletes(added)
+    submission = office.db.get_one(Submission, submission.id)
+    assert (submission.custom_values["forklifts"], submission.office_id) == (None, own)
+
+
+# -- a row a person removed --------------------------------------------------------------------
+
+
+def _named(office: Office, submission: Submission) -> dict[str, bool]:
+    """The named insureds, and whether a person removed each."""
+    found = office.db.scalars(
+        select(NamedInsured).where(NamedInsured.submission_id == submission.id)
+    )
+    return {n.name: n.removed for n in found}
+
+
+SUBSIDIARY = {"name": "Depth Subsidiary Co.", "relation": "subsidiary", "state": "DE"}
+
+
+@pytest.fixture
+def with_a_removed_name(office: Office, person: Callable[..., User]) -> Submission:
+    """A submission whose schedule named a company that a person has removed since."""
+    schedule = office.table("named_insured_schedule", SUBSIDIARY)
+    submission = office.opens(schedule)
+    row = office.db.scalars(
+        select(NamedInsured).where(NamedInsured.submission_id == submission.id)
+    ).one()
+    user = person(RoleKey.UNDERWRITER)
+    rows.remove(office.db, submission, "named_insureds", row, user, "Sold in 2025")
+    office.db.commit()
+    return submission
+
+
+def test_a_named_insured_a_person_removed_stays_removed_when_listed_again(
+    office: Office, with_a_removed_name: Submission
+) -> None:
+    submission = with_a_removed_name
+    other = {"name": "New Leaf LLC", "relation": "subsidiary", "state": "PA"}
+    added = office.adds(submission, office.table("named_insured_schedule", SUBSIDIARY, other))
+    assert _named(office, submission) == {"Depth Subsidiary Co.": True, "New Leaf LLC": False}
+    (document,) = office.shown(added)["documents"]
+    (told,) = [
+        f for f in document["latest_run"]["findings"] if f["code"] == "removed_named_insured"
+    ]
+    assert told["message"] == (
+        "Depth Subsidiary Co. is listed, but a person removed it from this submission: it stays "
+        'removed unless somebody restores it under "Named insureds"'
+    )
+    office.deletes(added)
+    assert _named(office, submission) == {"Depth Subsidiary Co.": True}
+
+
+def test_a_removed_row_stays_removed_when_the_first_document_that_listed_it_goes(
+    office: Office, person: Callable[..., User]
+) -> None:
+    submission = office.opens()
+    added = office.adds(submission, office.values({"building_value": 500_000}))
+    office.adds(submission, office.values({"building_value": 500_000}))
+    building = office.buildings(submission)[1, 1]
+    user = person(RoleKey.UNDERWRITER)
+    rows.remove(office.db, submission, "buildings", building, user, "Torn down")
+    office.deletes(added)
+    (left,) = office.buildings(submission).values()
+    assert (left.id, left.removed) == (building.id, True)
+    assert left.building_value == Decimal(500_000)
+
+
+# -- clearance, the decisions and the score --------------------------------------------------
+
+
+def _with_the_same_tax_id(office: Office) -> tuple[Submission, uuid.UUID]:
+    """A submission, matched to another client by an email that brought that client's
+    application; returns it with that email."""
+    office.opens(office.application(insured__legal_name=BIRCH, insured__tax_id="00-4417302"))
+    submission = office.opens()
+    added = office.adds(
+        submission,
+        office.application(insured__legal_name=BIRCH, insured__tax_id="00-4417302"),
+    )
+    submission = office.db.get_one(Submission, submission.id)
+    engine.run(office.db, submission)
+    assert submission.insured.same_as_insured_id is not None
+    return submission, added
+
+
+def _matches(office: Office, submission: Submission) -> list[ClearanceFinding]:
+    return list(
+        office.db.scalars(
+            select(ClearanceFinding).where(
+                ClearanceFinding.submission_id == submission.id,
+                ClearanceFinding.kind == ClearanceKind.SAME_INSURED,
+            )
+        )
+    )
+
+
+def test_a_match_that_rested_on_the_deleted_tax_id_is_undone(office: Office) -> None:
+    submission, added = _with_the_same_tax_id(office)
+    office.deletes(added)
+    submission = office.db.get_one(Submission, submission.id)
+    engine.run(office.db, submission)
+    assert submission.insured.same_as_insured_id is None
+    assert _matches(office, submission) == []
+    assert engine.same_insured_all(office.db, submission) == []
+    log = office.log(submission)
+    assert "Clearance match withdrawn: the tax ID is no longer the same" in [
+        entry["summary"] for entry in log
+    ]
+
+
+def test_a_match_a_person_made_stays(office: Office) -> None:
+    submission, added = _with_the_same_tax_id(office)
+    (finding,) = _matches(office, submission)
+    finding.resolved_by_user_id = office.db.scalars(select(User.id)).first()
+    office.deletes(added)
+    submission = office.db.get_one(Submission, submission.id)
+    engine.run(office.db, submission)
+    assert submission.insured.same_as_insured_id is not None
+    assert [f.status for f in _matches(office, submission)] == [FindingStatus.RESOLVED]
+
+
+def test_a_corrected_tax_id_undoes_the_match_too(office: Office) -> None:
+    submission, _ = _with_the_same_tax_id(office)
+    office.corrects(submission, "tax_id", "00-7654321")
+    submission = office.db.get_one(Submission, submission.id)
+    engine.run(office.db, submission)
+    assert submission.insured.same_as_insured_id is None
+    # The same name and another tax ID: a person is asked, nothing is matched by itself.
+    assert [f.resolution for f in _matches(office, submission)] == [None]
+
+
+def test_a_decision_is_no_longer_in_doubt_once_its_value_is_back(office: Office) -> None:
+    submission = office.opens()
+    reads = [
+        ("insured", submission.insured_id, "legal_name"),
+        ("insured", submission.insured_id, "tax_id"),
+        ("submission", submission.id, "effective_date"),
+    ]
+    decisions.record_basis(office.db, submission, DecisionKind.CLEARANCE, reads)
+    added = office.adds(
+        submission, office.application(insured__legal_name=BIRCH, insured__tax_id="00-4417302")
+    )
+
+    def in_doubt() -> list[str]:
+        noted = office.db.get_one(Submission, submission.id).attention
+        return [a["fields"][0] for a in noted if a["code"] == "decision_may_not_hold"]
+
+    assert sorted(in_doubt()) == ["legal_name", "tax_id"]
+    office.deletes(added)
+    assert in_doubt() == []
+
+
+Flagged = Callable[[], tuple[Submission, uuid.UUID]]
+
+
+@pytest.fixture
+def flagged(office: Office) -> Flagged:
+    """A scored submission, one of whose red flags was spotted in a report of a later email."""
+
+    def make() -> tuple[Submission, uuid.UUID]:
+        db = office.db
+        submission = office.opens(office.values({"building_value": 500_000}))
+        submission.stage = Stage.CLEARED
+        triage.triage(db, submission)
+        before = _red(db, submission)
+        added = office.adds(submission, office.table("other", {"note": "Frayed wiring"}))
+        submission = db.get_one(Submission, submission.id)
+        report = next(d for d in submission.documents if d.filename.startswith("other"))
+        version = playbook.current(db, submission.organisation_id)
+        assert version is not None
+        for passage in db.scalars(
+            select(GuidePassage).where(GuidePassage.version_id == version.id)
+        ).all():
+            flag = SpottedFlag(
+                organisation_id=submission.organisation_id, submission_id=submission.id,
+                version_id=version.id, passage_id=passage.id, document_id=report.id, page=1,
+                quote="Frayed wiring", evidence=Evidence.VERIFIED, statement="Old wiring",
+                model="stand-in", prompt_version="playbook-spot-1", is_current=True,
+                status=SpottedFlagStatus.RECORDED,
+            )  # fmt: skip
+            db.add(flag)
+            db.flush()
+            triage.rerun_kept(db, submission)
+            if _red(db, submission) > before:
+                return submission, added
+            db.delete(flag)
+        raise AssertionError("No passage of the playbook gives a red flag")
+
+    return make
+
+
+def _red(db: Session, submission: Submission) -> int:
+    score = current_score(db, submission)
+    assert score is not None
+    return int(score.factors["flags"]["red"])
+
+
+def _deleted(office: Office, submission: Submission) -> str:
+    (entry,) = [e for e in office.log(submission) if e["action"] == "email.deleted"]
+    return str(entry["summary"])
+
+
+SAID = "Deleted a received email and the documents it added; "
+
+
+def test_a_flag_found_in_the_deleted_document_no_longer_counts(
+    office: Office, flagged: Flagged
+) -> None:
+    submission, added = flagged()
+    before = _red(office.db, submission)
+    office.deletes(added)
+    submission = office.db.get_one(Submission, submission.id)
+    assert _red(office.db, submission) == before - 1
+    assert "triage.scored" in [entry["action"] for entry in office.log(submission)[:3]]
+    assert _deleted(office, submission) == SAID + "the score is worked out again without them"
+
+
+@pytest.fixture
+def written(office: Office, person: Callable[..., User]) -> Callable[..., AiCheck]:
+    """What the workbench wrote about a submission, with an AI check, finished or at work."""
+
+    def make(submission: Submission, *, finished: bool = True) -> AiCheck:
+        about = {"organisation_id": submission.organisation_id, "submission_id": submission.id}
+        now = datetime.now(UTC)
+        check = AiCheck(
+            **about, started_by_user_id=person(RoleKey.UNDERWRITER).id, started_at=now,
+            finished_at=now if finished else None, inputs={}, seen_version=submission.version,
+            parts={"property": {"run_id": str(uuid.uuid4())}, "summary": {"state": "done"}},
+            flags_before={"red": 0}, flags_after={"red": 1},
+        )  # fmt: skip
+        words = {"opening": [{"text": f"{BIRCH} hauls freight.", "cites": []}]}
+        office.db.add_all(
+            [
+                check,
+                SubmissionSummary(**about, sections=words, model="stand-in", prompt_version="1"),
+                Draft(
+                    **about, template=DraftTemplate.MISSING_INFORMATION, body=f"To {BIRCH}",
+                    written_by=WrittenBy.CODE,
+                ),
+            ]
+        )  # fmt: skip
+        office.db.commit()
+        return check
+
+    return make
+
+
+@pytest.mark.parametrize("ended", [Stage.READY_FOR_RATING, Stage.DECLINED, Stage.WITHDRAWN])
+def test_a_decided_submission_keeps_its_stage_and_score(
+    office: Office, flagged: Flagged, written: Callable[..., AiCheck], ended: Stage
+) -> None:
+    submission, added = flagged()
+    office.adds(submission, office.application(insured__legal_name=ALDER))
+    submission = office.db.get_one(Submission, submission.id)
+    written(submission)
+    submission = office.db.get_one(Submission, submission.id)
+    submission.stage = ended
+    scores = select(Score.id).where(Score.submission_id == submission.id)
+    before, red = set(office.db.scalars(scores)), _red(office.db, submission)
+    office.deletes(added)
+    submission = office.db.get_one(Submission, submission.id)
+    assert (submission.stage, submission.insured.legal_name) == (ended, ALDER)
+    assert set(office.db.scalars(scores)) == before
+    assert _red(office.db, submission) == red
+    assert (
+        _deleted(office, submission) == SAID + "the stage and the score stay as they were decided"
+    )
+
+
+@pytest.mark.parametrize("stage", [Stage.IN_REVIEW, Stage.READY_FOR_RATING])
+def test_a_check_still_at_work_goes_so_that_it_writes_nothing_afterwards(
+    office: Office, flagged: Flagged, written: Callable[..., AiCheck], stage: Stage
+) -> None:
+    submission, added = flagged()
+    submission.stage = stage
+    key = written(submission, finished=False).id
+    office.deletes(added)
+    assert office.db.get(AiCheck, key) is None
+
+
+def test_a_note_on_an_office_only_the_deleted_email_named_goes_with_it(office: Office) -> None:
+    submission = office.opens()
+    added = office.adds(
+        submission, office.application(broker__office="Depthville", broker__retailer="Nobody")
+    )
+    notes = {a["message"] for a in office.page(submission)["attention"]}
+    assert "The broker's office is given as Depthville, which matches none of its offices" in notes
+    assert "The retail broker is given as Nobody, which matches no single known broker" in notes
+    office.deletes(added)
+    kept = office.page(submission)["attention"]
+    assert not any(a["code"] in {"office_not_matched", "retailer_not_matched"} for a in kept)
+
+
+@pytest.mark.parametrize("legacy", [False, True])
+def test_a_name_a_person_typed_when_sorting_the_email_comes_back_as_theirs(
+    office: Office, legacy: bool
+) -> None:
+    entry = {
+        "insured_name": "Alder",
+        "lines": ["property"],
+        "effective_date": "2027-02-01",
+        "attachments": [],
+        "existing_reference": "",
+        "expiring_premiums": [],
+    }
+    email = office._arrives("new_submission", entry, [], uncertain=True)
+    sorted_email = office.sort(email, kind="new_submission", insured_name=ALDER)
+    submission = office.db.get_one(Submission, uuid.UUID(sorted_email["submissions"][0]["id"]))
+    original = office.db.get_one(InboundEmail, uuid.UUID(email["id"]))
+    if legacy:
+        assert original.reading
+        earlier = dict(original.reading["submissions"][0])
+        del earlier["given"]
+        original.reading = {**original.reading, "submissions": [earlier]}
+        office.db.commit()
+    added = office.adds(
+        submission,
+        office.application(
+            insured__legal_name=BIRCH,
+            submission__lines="General Liability",
+            submission__effective_date="2027-03-04",
+        ),
+    )
+    assert office.page(submission)["insured"]["legal_name"] == BIRCH
+    office.deletes(added)
+    restored = {f["field"]: f for f in office.page(submission, "/facts")["facts"]}
+    assert restored["legal_name"]["value"] == ALDER
+    assert office.fact(submission, "legal_name").source_user_id == original.uploaded_by_user_id
+    for field in ("lines", "effective_date"):
+        assert restored[field]["source_type"] == ("user" if legacy else "provider")
+
+
+def test_deleting_two_emails_in_turn_leaves_only_the_papers_that_stay(office: Office) -> None:
+    submission = office.opens()
+    first = office.adds(submission, office.application(insured__legal_name=BIRCH))
+    second = office.adds(submission, office.application(insured__legal_name="Elm Inc"))
+    office.deletes(first)
+    assert office.page(submission)["insured"]["legal_name"] == "Elm Inc"
+    office.deletes(second)
+    assert office.page(submission)["insured"]["legal_name"] == ALDER
+
+
+def test_an_odd_cell_does_not_prevent_the_other_values_coming_back(office: Office) -> None:
+    submission = office.opens()
+    added = office.adds(
+        submission, office.values({"building_value": 300, "sprinklered": "Yes", "year_built": 1990})
+    )
+    office.adds(
+        submission, office.values({"building_value": 600, "sprinklered": "-", "year_built": "?"})
+    )
+    office.deletes(added)
+    (location,) = office.page(submission)["locations"]
+    (building,) = location["buildings"]
+    assert Decimal(building["building_value"]) == Decimal(600)
+    assert (building["sprinklered"], building["year_built"]) == (None, None)
+
+
+def test_a_limit_that_stays_still_adds_excess_to_the_lines(office: Office) -> None:
+    submission = office.opens(office.application(coverage__excess__limit="$2,000,000"))
+    added = office.adds(submission, office.application(submission__lines="General Liability"))
+    office.deletes(added)
+    assert set(office.page(submission)["lines"]) == {"property", "excess"}
+
+
+def test_a_surviving_application_keeps_its_own_note_on_the_broker(office: Office) -> None:
+    submission = office.opens()
+    added = office.adds(submission, office.application(broker__office="Deptford"))
+    office.adds(submission, office.application(broker__office="Depthville"))
+    office.deletes(added)
+    notes = [
+        a["message"]
+        for a in office.page(submission)["attention"]
+        if a["code"] == "office_not_matched"
+    ]
+    assert notes == [
+        "The broker's office is given as Depthville, which matches none of its offices"
+    ]
+
+
+def test_the_same_vehicle_no_longer_has_a_year_nobody_gives(office: Office) -> None:
+    vehicle = {"vin": "VAN1", "make": "Ford"}
+    submission = office.opens()
+    added = office.adds(
+        submission, office.table("vehicle_schedule", {**vehicle, "model_year": 2020})
+    )
+    office.adds(submission, office.table("vehicle_schedule", {"vin": "VAN-1", "model": "Transit"}))
+    (before,) = office.page(submission)["vehicles"]
+    assert before["model_year"] == 2020
+    office.deletes(added)
+    (after,) = office.page(submission)["vehicles"]
+    assert (after["vin"], after["model"], after["make"]) == ("VAN1", "Transit", None)
+    assert (after["model_year"], after["model_year_from"]) == (None, None)
+
+
+def test_only_the_claim_listed_again_gets_its_other_amount(office: Office) -> None:
+    submission = office.opens()
+    claim = {"claim_number": "A-1", "line": "property", "paid": 10}
+    added = office.adds(submission, office.table("loss_run", claim))
+    office.adds(
+        submission,
+        office.table("loss_run", {**claim, "paid": 20}, {"claim_number": "A-2", "paid": 30}),
+    )
+    other = next(c.id for c in submission.losses if c.claim_number == "A-2")
+    office.deletes(added)
+    kept = {c["claim_number"]: c for c in office.page(submission)["losses"]}
+    assert Decimal(kept["A-1"]["paid"]) == 20
+    assert kept["A-2"]["id"] == str(other)

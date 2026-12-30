@@ -213,7 +213,18 @@ def _flag_decisions(submission: Submission, bases: list[DecisionBasis], facts: l
                 ),
                 None,
             )
-            if read is None or read["value"] == fact.value:
+            if read is None:
+                continue
+            if read["value"] == fact.value:
+                items = [
+                    i
+                    for i in items
+                    if not (
+                        i.get("code") == "decision_may_not_hold"
+                        and i.get("decision") == basis.decision
+                        and i.get("fields") == [fact.field]
+                    )
+                ]
                 continue
             label = DECISION_LABELS[DecisionKind(basis.decision)]
             message = (
