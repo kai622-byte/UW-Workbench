@@ -7,8 +7,12 @@ it was read from, and one part that cannot be read does not take the others with
 from __future__ import annotations
 
 import io
+import json
+import re
 import uuid
 from datetime import date
+from decimal import Decimal
+from pathlib import Path
 from typing import Any
 
 import pytest
@@ -20,6 +24,7 @@ from app.extraction.interface import ExtractedValue, ExtractionResult, PageText,
 from app.intake import checks
 from openpyxl import Workbook
 
+ROOT = Path(__file__).resolve().parents[2]
 FIELDS = {
     "yes or no": fields.BUILDINGS.field("sprinklered"),
     "number": fields.BUILDINGS.field("building_value"),
@@ -341,3 +346,86 @@ def test_a_loss_run_s_line_is_read_with_an_apostrophe(printed: str) -> None:
     spec = fields.CLAIMS.field("line") or fields.LOSS_PERIODS.field("line")
     assert spec is not None
     assert fields.coerce(spec, printed) == WC
+
+
+# -- a number and the text it was read from ----------------------------------------
+
+
+@pytest.mark.parametrize(
+    ("quote", "value"),
+    [
+        ("12,000sf", "12000"),
+        ("12,000 sf", "12000"),
+        ("4,500lbs", "4500"),
+        ("$1,250,000.00USD", "1250000"),
+        ("12,000m2", "12000"),
+        ("$1.2B", "1200000000"),
+        ("$1.2 billion", "1200000000"),
+        ("$1.2bn", "1200000000"),
+        ("2.5M", "2500000"),
+        ("2.5 MM", "2500000"),
+        ("$5mil", "5000000"),
+        ("$5mill", "5000000"),
+        ("$1M/$2M", "2000000"),
+        ("250k", "250000"),
+        ("15%", "0.15"),
+    ],
+)
+def test_a_number_is_shown_by_its_own_text_whatever_is_printed_against_it(
+    quote: str, value: str
+) -> None:
+    assert checks._quote_shows("money", Decimal(value), quote) is True
+
+
+@pytest.mark.parametrize(
+    ("quote", "wrong"),
+    [
+        ("12,000sf", "1200"),
+        ("4,500lbs", "450"),
+        ("$1.2B", "1.2"),
+        ("$1.2B", "1200000"),
+        ("2.5M", "2.5"),
+        ("$5mil", "5"),
+        ("$5mill", "5"),
+        ("Building 2 B", "2000000000"),
+        ("12,000m2", "12000000000"),
+    ],
+)
+def test_a_number_of_the_wrong_size_is_still_doubted(quote: str, wrong: str) -> None:
+    assert checks._quote_shows("money", Decimal(wrong), quote) is False
+
+
+def _wrong(value: Decimal) -> list[Decimal]:
+    """The slips of size the check is there for: a factor, a lost digit, two swapped."""
+    slips = [value * f for f in (10, 1000, 10**6)] + [value / f for f in (10, 1000, 10**6)]
+    digits = str(int(value))
+    if value == value.to_integral_value() and value >= 10:
+        slips.append(value // 10)
+    if len(digits) > 2:
+        slips.append(Decimal(digits[1] + digits[0] + digits[2:]))
+    return [slip for slip in slips if slip and slip != value]
+
+
+@pytest.mark.parametrize("unit", ["", "sf", "lbs", "USD"])
+def test_every_recorded_number_passes_and_each_slip_of_size_is_caught(unit: str) -> None:
+    """Every number of the recorded readings, as recorded and with a unit printed against
+    it: the right value is shown by its quote, and no wrong one is."""
+    seen = wrong = 0
+    for path in sorted((ROOT / "evals" / "recordings").glob("extract.*/*.json")):
+        recording = json.loads(path.read_text())
+        for item in (recording.get("data") or {}).get("values", []):
+            found = fields.parse_path(str(item.get("field", "")))
+            quote = re.sub(r"(\d)(?!.*\d)", rf"\g<1>{unit}", item.get("quote") or "")
+            if found is None or found.spec.type not in ("money", "number", "integer"):
+                continue
+            try:
+                value = abs(Decimal(fields.coerce(found.spec, item["value"])))
+            except ValueError:  # one recorded answer holds no number at all
+                continue
+            shown = {abs(n) for n in checks._numbers_in(quote)}
+            assert value in shown, (path.name, item["field"], quote)
+            slips = _wrong(value)
+            wrong += len(slips)
+            assert shown.isdisjoint(slips), (path.name, item["field"], quote)
+            seen += 1
+    assert seen >= 1881 and wrong >= 13529

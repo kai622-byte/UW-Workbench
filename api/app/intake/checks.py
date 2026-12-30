@@ -100,11 +100,18 @@ class _Evidence:
 
 
 # A number as a document prints it: "$1,250,000.00", "(5,000)", "15%", "2.5M".
+# A suffix like "sf" must never make the match give back a digit. A single B
+# means billions only against the number ("Building 2 B" names a building).
 _NUMBER = re.compile(
-    r"(?P<number>\d[\d,]*(?:\.\d+)?)\s*(?P<unit>%|k|mm|m|million|thousand)?(?![a-z])",
+    r"(?P<number>\d[\d,]*+(?:\.\d++)?)"
+    r"(?P<unit>b\b|\s*(?:%|(?:k|thousand|mm?|mil|mill|million|bn|billion)\b))?",
     re.IGNORECASE,
 )
-_SCALE = {"k": 1000, "thousand": 1000, "m": 10**6, "mm": 10**6, "million": 10**6}
+_SCALE = {
+    "k": 1000, "thousand": 1000,
+    "m": 10**6, "mm": 10**6, "mil": 10**6, "mill": 10**6, "million": 10**6,
+    "b": 10**9, "bn": 10**9, "billion": 10**9,
+}  # fmt: skip
 
 # A date as a document prints it: 2026-03-01, 3/1/2026, 3/1/26, 03-01-2026, 1-Mar-2026,
 # March 1, 2026 and 1 March 2026.
@@ -125,7 +132,7 @@ def _numbers_in(quote: str) -> set[Decimal]:
     found: set[Decimal] = set()
     for match in _NUMBER.finditer(quote):
         number = Decimal(match["number"].replace(",", ""))
-        unit = (match["unit"] or "").lower()
+        unit = (match["unit"] or "").strip().lower()
         if unit in _SCALE:
             # "2.5M" shows 2,500,000 only: 2.5 would be the magnitude error to catch.
             found.add(number * _SCALE[unit])
