@@ -105,6 +105,7 @@ async function exercise(line,name,kind){
     move?{note:null}:{reason:"Review the application."},200,reviewer);
   assert.equal(file.stage,"in_review");
   await page.reload();
+  await signIn();
   const runPath=path+"/ai-check";
   let seen=null;
   const scope=await api(path+"/agent/review-scope");
@@ -155,11 +156,15 @@ async function exercise(line,name,kind){
   return {origin:id,document:doc.id,submission:file.id,run:run.id};
 }
 
-try {
-  await page.goto(base);
+async function signIn(){
   const login=page.waitForResponse(r=>r.url().endsWith("/api/auth/session"));
   await button("Continue").click();
   owner={"X-Workbench-Session":(await (await login).json()).access_token};
+}
+
+try {
+  await page.goto(base);
+  await signIn();
   const property=await exercise("property","Elm Harbour Glass","property");
   const auto=await exercise("commercial_auto","Lake Iris Transit","casualty");
   assert.deepEqual(failures,[]);
