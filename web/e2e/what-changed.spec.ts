@@ -25,7 +25,7 @@ async function press(page: Page, target: Locator) {
   await page.mouse.click(box.x + box.width / 2, box.y + box.height / 2);
 }
 
-/** Every movement that starts from now on, by its name: heard, not waited for. */
+/** The browser reports animationstart on a paint after the change reaches the page. */
 async function movements(page: Page) {
   await page.evaluate(() => {
     const started: string[] = ((window as unknown as { started: string[] }).started = []);
@@ -52,7 +52,7 @@ test("each click of a review says what it changed, to this person in this window
   await expect(header(page).locator("del")).toHaveText("Triaged");
   await expect(topic(page, "Endorsements")).toContainText("New");
   await expect(said(page)).toHaveText(/^You started the review\. Stage: before Triaged, now In review\./);
-  expect(await moved()).toEqual(["appear", "cross-out"]);
+  await expect.poll(moved).toEqual(["appear", "cross-out"]);
   // One second later than on a page where nothing has changed: a delay for each of its two movements.
   await expect(page.locator("[data-moving]").first()).toHaveCSS("animation-delay", "1.5s, 9s");
   await expect(page.getByRole("heading", { name: "Earlier work (0)" })).toBeVisible();
@@ -193,6 +193,10 @@ test("on a phone: a change is claimed only when it was saved, and the keyboard k
   await expect(row(page).getByText("What changed", { exact: true })).toBeFocused();
   await expect(row(page)).toBeInViewport();
   await expect(said(page)).toHaveText("You declined this file. Stage: before Triaged, now Declined. In the work queue it is now under Closed, in “History and all files”.");
-  expect(await moved()).toEqual([]);
+  // Give even the last change two paints to report an unwanted animation.
+  await page.evaluate(() => new Promise<void>((resolve) => {
+    requestAnimationFrame(() => requestAnimationFrame(() => resolve()));
+  }));
+  await expect.poll(moved).toEqual([]);
   expect(await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth)).toBeLessThanOrEqual(0);
 });
