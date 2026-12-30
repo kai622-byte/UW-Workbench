@@ -92,7 +92,7 @@ function Row({ change, here, children, className }: { change: Change; here: bool
     return () => { clearTimeout(timer); cancelAnimationFrame(frame); };
   }, [here, moving]);
   return (
-    <div data-changed={moving ? "moving" : ""} className={`type-body w-full min-w-0 scroll-mb-40 border-l-[3px] border-link py-1 pl-3 wrap-anywhere ${className ?? ""}`}>
+    <div data-changed={moving ? "moving" : ""} className={`type-body w-full min-w-0 border-l-[3px] border-link py-1 pl-3 wrap-anywhere ${className ?? ""}`}>
       <h3 className="type-subheading" ref={heading} tabIndex={-1}>What changed</h3>
       <Say file={change.file} words={change.did} />
       {Array.isArray(followed) ? <Say file={change.file} words={followed} /> : messages[followed]}

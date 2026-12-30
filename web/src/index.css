@@ -548,6 +548,10 @@
 [data-changed="moving"] ins { animation: appear 700ms ease-out; }
 main:has([data-changed]) [data-moving] { animation-delay: 1.5s, 9s; }
 
+/* Leave room for the bar and a wrapping line as the saved list arrives.
+   Without the bar, extra scroll would move the controls above the answer. */
+main:has(#next-bar:not(:empty)) [data-changed] { scroll-margin-bottom: 10rem; }
+
 body[data-settling],
 main:has([data-settling]) #next-bar {
   pointer-events: none;
