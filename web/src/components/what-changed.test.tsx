@@ -184,3 +184,66 @@ describe("nothing saved", () => {
     expect(again).toHaveBeenCalledTimes(1);
   });
 });
+
+it("keeps the tier mark itself both while crossed out and after the next change", () => {
+  lastChange.set(change());
+  render(wrap(<Marks file="s1" of="score" now="35"><span data-testid="number">35</span></Marks>));
+  expect(screen.getByTestId("number").closest("ins")).not.toBeNull();
+  act(() => lastChange.set(null));
+  expect(screen.getByTestId("number").closest("ins")).toBeNull();
+});
+
+it("says the action when the person takes the file, even when the name is marked too", () => {
+  lastChange.set(change({ did: ["This file is assigned to you now."], marks: { assigned: { now: "Priya" } }, followed: [] }));
+  render(wrap(<SpokenChange />));
+  expect(screen.getByRole("status")).toHaveTextContent(/^This file is assigned to you now\.$/);
+});
+
+it("moves once for exactly 700 ms, never on a later visit", () => {
+  vi.useFakeTimers();
+  try {
+    const time = Date.now();
+    lastChange.set(change({ time }));
+    const draw = () => render(wrap(<WhatChanged file="s1" at="triage/lines" />));
+    const row = () => document.querySelector("[data-changed]");
+    const first = draw();
+    act(() => vi.advanceTimersByTime(699));
+    expect(row()).toHaveAttribute("data-changed", "moving");
+    first.unmount();
+    const second = draw();
+    expect(row()).toHaveAttribute("data-changed", "moving");
+    second.unmount();
+    act(() => vi.advanceTimersByTime(1));
+    draw();
+    expect(row()).toHaveAttribute("data-changed", "");
+    act(() => lastChange.set(change()));
+    act(() => vi.advanceTimersByTime(700));
+    expect(row()).toHaveAttribute("data-changed", "");
+  } finally { vi.useRealTimers(); }
+});
+
+it.each(["hidden", "another topic"])("leaves focus alone in %s", async (where) => {
+  lastChange.set(change());
+  render(wrap(<div hidden={where === "hidden"}><details><WhatChanged file="s1" {...(where === "hidden" ? { at: "triage/lines" } : { page: "overview" })} /></details></div>));
+  await act(() => new Promise((resolve) => setTimeout(resolve, 50)));
+  expect(document.body).toHaveFocus();
+  expect(document.querySelector("details")).not.toHaveAttribute("open");
+});
+
+it("opens a closed part and takes the keyboard to its refusal only when one arrives", () => {
+  const view = (error: NotSaved | null) => wrap(<details><summary>Part</summary><Unsaved error={error} /></details>);
+  const { rerender } = render(view(null));
+  expect(document.querySelector("details")).not.toHaveAttribute("open");
+  rerender(view(new NotSaved("Nothing changed.")));
+  expect(document.querySelector("details")).toHaveAttribute("open");
+  expect(screen.getByRole("alert")).toHaveFocus();
+});
+
+it("announces each result of the start once even when the summary arrives last", () => {
+  lastChange.set(change({ started: true, did: ["You started the review."], followed: [], results: { checks: [" Documents checked."] } }));
+  render(wrap(<SpokenChange />));
+  const check = screen.getByText("Documents checked.");
+  act(() => lastChange.add(lastChange.get()!, { results: { summary: [" ", { now: "a summary." }], checks: [" Documents checked."] } }));
+  expect(screen.getByRole("status")).toHaveTextContent("You started the review. New: a summary. Documents checked.");
+  expect(screen.getByText("Documents checked.")).toBe(check);
+});

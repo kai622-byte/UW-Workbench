@@ -485,6 +485,7 @@ describe("ReviewPage", () => {
         { path: "/submissions/s1/values", body: { path: "coverage.excess.expiring_premium", value: "4000", estimated: true } },
       ]),
     );
+    await waitFor(() => expect(changes()[0]).toContain("Excess: expiring premium: ~~unknown~~ **4000, estimated**."));
     // The value given joins the list; the entry, no longer offered, goes.
     await waitFor(() => expect(row(/Excess: expiring premium/)).toHaveTextContent("estimated"));
     expect(within(values()).queryByRole("region", { name: "Expiring premiums not given" })).not.toBeInTheDocument();
@@ -712,6 +713,8 @@ describe("ReviewPage", () => {
       const usual = vi.mocked(fetch).getMockImplementation()!;
       let version = 2;
       let saved = false;
+      // The previous confirmation is someone else's value, outside this batch.
+      if (name.startsWith("Confirm 4")) facts.push(fact({ id: "earlier", status: "confirmed" }));
       vi.mocked(fetch).mockImplementation(async (input, init) => {
         const path = String(input);
         if (init?.method === "POST" && path.includes("/facts/")) {

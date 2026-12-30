@@ -309,3 +309,25 @@ it("an item can arrive after the click and before the answer without becoming th
   await act(async () => finish("Saved."));
   await waitFor(() => expect(lastChange.get()?.marks.open).toEqual({ was: "5", now: "4" }));
 });
+
+it("waits for the new list before marking the saved version", async () => {
+  let finish!: () => void;
+  done.mockImplementationOnce(() => new Promise<void>((resolve) => { finish = resolve; }));
+  const action = change();
+  act(() => action.current.mutate());
+  await waitFor(() => expect(done).toHaveBeenCalled());
+  expect(lastChange.get()).toBeNull();
+  openFile.saw("s1", 8);
+  await act(async () => finish());
+  await waitFor(() => expect(lastChange.get()?.version).toBe(8));
+  expect(lastChange.get()?.followed).toEqual([]);
+});
+
+it("an ordinary refusal leaves the readings alone", async () => {
+  send.mockRejectedValueOnce(new ApiError(409, "Not now"));
+  const reload = vi.spyOn(client, "invalidateQueries");
+  const action = change();
+  act(() => action.current.mutate());
+  await waitFor(() => expect(action.current.error?.message).toBe("Nothing changed. Not now."));
+  expect(reload).not.toHaveBeenCalled();
+});

@@ -1472,6 +1472,7 @@ describe("what comes next, on the page", () => {
     const header = screen.getByRole("heading", { level: 1 }).closest("header")!;
     expect(header).toContainElement(button);
     await userEvent.click(button);
+    await waitFor(() => expect(vi.mocked(fetch).mock.calls.some(([url]) => String(url).endsWith("/claim"))).toBe(true));
     await waitFor(() => expect(changes()).toEqual([`This file is assigned to you now${owner ? ", no longer to Halima Osei" : ""}. In the work queue it is under “Assigned to me”.`]));
     expect(header.querySelector("[data-changed]")).not.toBeNull();
     expect(marked(header)).toContain(`Assigned to ~~${owner?.name ?? "nobody"}~~ **Priya Venkataraman**`);

@@ -83,3 +83,14 @@ describe("where the file is in the work queue", () => {
     expect(movedInQueue(file("triaged"), file("triaged"))).toBe("");
   });
 });
+
+it("names no movement or new suggestion without both readings", () => {
+  const a = score("a", "50");
+  const before = triage(a, [], [{ line: "excess", decline_suggested: false }]);
+  expect(newlyDeclined(before, before)).toEqual([]);
+  expect(figures({ triage: before }, { triage: triage(score("b", "45")) })[0]).toEqual({});
+  expect(figures({ triage: before }, { triage: { ...before, score: null, earlier: [a] } as unknown as Triage })[0]).toEqual({});
+  expect(figures({ open: 3, endorsements: 1 }, { triage: before })[0]).toEqual({});
+  expect(figures({}, { triage: before, endorsements: 2 })[0]).toEqual({});
+  expect(said(followed(...figures({ open: 2 }, { triage: before, open: 2 })))).toBe("2 items are still open.");
+});

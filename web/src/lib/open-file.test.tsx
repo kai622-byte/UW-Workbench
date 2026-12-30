@@ -74,3 +74,12 @@ it("a change to nobody stands while nobody has the file", () => {
   act(() => lastChange.check({ ...saved, version: 3, assigned_underwriter: null }));
   expect(lastChange.get()).not.toBeNull();
 });
+
+it("another submission cannot undo this one's change even at a later version", () => {
+  const mine = { ...change, marks: { stage: { was: "Triaged", now: "In review" } } };
+  lastChange.set(mine);
+  lastChange.check({ id: "s2", version: 8, stage_label: "Triaged" } as SubmissionDetail);
+  expect(lastChange.get()).toBe(mine);
+  lastChange.check({ id: "s1", version: 8, stage_label: "Triaged" } as SubmissionDetail);
+  expect(lastChange.get()).toBeNull();
+});

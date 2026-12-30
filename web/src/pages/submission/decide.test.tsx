@@ -304,10 +304,21 @@ it("a start remembers the summary it showed and drops even a reading still under
     client.setQueryData([key, "s1"], { summary: { id: "old" }, lines: [], missing: [] });
     void client.fetchQuery({ queryKey: [key, "s1"], queryFn: () => new Promise(() => {}), staleTime: 0 }).catch(() => {});
   }
+  client.setQueryData(["findings", "s2"], { needs_attention: 3 });
   await run("start");
+  expect(client.getQueryState(["findings", "s2"])?.isInvalidated).toBe(false);
+  expect(client.getQueryState(["submission", "s1"])?.isInvalidated).toBe(false);
   expect(lastChange.get()?.seen.summary).toBe("old");
   for (const key of keys) {
     expect(client.getQueryState([key, "s1"])?.fetchStatus).toBe("idle");
     expect(client.getQueryState([key, "s1"])?.isInvalidated).toBe(true);
   }
+});
+
+it("a decline leaves the review readings alone", async () => {
+  answers = { [PATH.decline]: json(file("declined", 8)) };
+  const { run, client } = mount();
+  client.setQueryData(["findings", "s1"], { needs_attention: 4 });
+  await run("decline");
+  expect(client.getQueryState(["findings", "s1"])?.isInvalidated).toBe(false);
 });

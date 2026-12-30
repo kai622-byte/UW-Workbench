@@ -52,6 +52,28 @@ beforeEach(() => {
 afterEach(() => { act(() => lastChange.set(null)); vi.restoreAllMocks(); });
 
 describe("what the start of the review has brought", () => {
+  it("never announces an earlier reading as a result while the new one is on its way", async () => {
+    const pending = new Promise<never>(() => {});
+    vi.mocked(api.handoff).mockReturnValue(pending);
+    vi.mocked(api.summary).mockReturnValue(pending);
+    vi.mocked(api.triage).mockReturnValue(pending);
+    started();
+    const old = { updatedAt: Date.now() - 1_000 };
+    act(() => {
+      client.setQueryData(["handoff", "s1"], handoff(7), old);
+      client.setQueryData(["summary", "s1"], { model_configured: true, summary: { id: "old" } }, old);
+      client.setQueryData(["triage", "s1"], triage("2026-12-29T14:00:01Z", [flag("green")]), old);
+      client.setQueryData(["findings", "s1"], { needs_attention: 1 });
+    });
+    await row(" 1 item is still open.");
+  });
+
+  it("does not name a score that is missing after document checks", async () => {
+    vi.mocked(api.triage).mockResolvedValue({ ...triage("2026-12-29T15:00:05Z", [flag("green"), flag("green")], score("b", "60"), [score("a", "50")]), score: null });
+    started();
+    await row(" New: **9 endorsements recommended.** New: **a summary.** Documents checked against the playbook: 2 green flags counted.");
+  });
+
   it("names each result, the score the flags moved, and what is still open", async () => {
     vi.mocked(api.findings).mockResolvedValue({ needs_attention: 4 } as never);
     started();
@@ -100,6 +122,8 @@ describe("what the start of the review has brought", () => {
     vi.mocked(api.triage).mockResolvedValue(triage(null));
     started();
     await waitFor(() => expect(api.handoff).toHaveBeenCalled());
+    await waitFor(() => expect(client.getQueryData(["handoff", "s1"])).toBeDefined());
+    await waitFor(() => expect(lastChange.get()?.results).toEqual({}));
     await row("");
   });
 
