@@ -84,6 +84,15 @@ beforeEach(() => {
 afterEach(() => { act(() => lastChange.set(null)); vi.restoreAllMocks(); });
 
 describe("Triage", () => {
+  it.each([true, false])("shows the calculated tier when present, otherwise the score’s tier (%s)", async (hasTier) => {
+    const tier = hasTier ? { tier: "preferred", word: "Preferred", left_out: [], weighted: false } : null;
+    before = triage(score("a", "50", "considered"), { tier });
+    then(before);
+    show(TriagePanel);
+    const box = (await screen.findByText("Appetite tier")).nextElementSibling! as HTMLElement;
+    expect(within(box).getByText(hasTier ? "Preferred" : "Considered", { selector: "[data-tier]" })).toBeVisible();
+  });
+
   it("scored again: what moved, the guide's version, and nothing twice", async () => {
     const now = triage(score("b", "45"), { earlier: [score("a", "50")], appetite_version: 4 });
     vi.spyOn(api, "rescore").mockResolvedValue(now);
@@ -331,6 +340,16 @@ describe("the endorsements and the outcome", () => {
 });
 
 describe("a wait", () => {
+  it("names the default broker while the list of parties is still on its way", async () => {
+    vi.spyOn(api, "waitingOn").mockReturnValue(new Promise(() => {}));
+    vi.spyOn(api, "setWaitingOn").mockResolvedValue(file());
+    show(WaitingControl, file(), ["set_waiting_on"], "findings");
+    await userEvent.click(await screen.findByRole("button", { name: "Record who you’re waiting for" }));
+    await userEvent.type(screen.getByLabelText("What do you need? (required)"), "photos");
+    await userEvent.click(screen.getByRole("button", { name: "Save" }));
+    await row("New: **the file waits on the broker for photos.**");
+  });
+
   it("waits for the save, then names the chosen party and leaves out the date when none was given", async () => {
     const parties = [{ value: "broker", label: "the broker" }, { value: "insured", label: "the insured" }];
     vi.spyOn(api, "waitingOn").mockResolvedValue({ current: null, parties } as never);

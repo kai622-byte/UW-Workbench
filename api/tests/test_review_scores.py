@@ -110,6 +110,12 @@ def test_several_values_confirmed_at_once_are_scored_once(
     assert _scorings(db, scored) == scorings + 1
     assert answer.json()["score_failed"] is False
 
+    # Another window can still show the set the person just confirmed.
+    again = client.post(url, headers=sign_in("priya"), json=body)
+    assert again.status_code == 200, again.text
+    assert again.json()["score_failed"] is False
+    assert _scorings(db, scored) == scorings + 1
+
 
 @pytest.mark.parametrize("all_values", [False, True])
 @pytest.mark.parametrize("failed", [False, True])
@@ -151,6 +157,17 @@ def test_only_this_reviews_scoring_is_consumed_on_success_and_retried_once_on_fa
     monkeypatch.setattr(listeners, "mode", "inline")
     monkeypatch.setattr(listeners, "run", queued.append)
     listeners.queue(db, earlier)
+    during: list[listeners.Pending] = []
+    on_facts = run.on_facts
+
+    def score(db: Session, submission: Submission, changes: list[decisions.FactChange]) -> None:
+        # Even work queued during the save can belong to another file or another field.
+        during.extend(
+            [listeners.Pending(target, other.id, other.organisation_id, changes), earlier[0]]
+        )
+        listeners.queue(db, during)
+        on_facts(db, submission, changes)
+
     with monkeypatch.context() as m:
         if failed:
 
@@ -158,6 +175,8 @@ def test_only_this_reviews_scoring_is_consumed_on_success_and_retried_once_on_fa
                 raise ValueError("cannot score now")
 
             m.setattr(run, "rerun_kept", fail)
+        else:
+            m.setattr(run, "on_facts", score)
         answer = client.post(
             f"/api/submissions/{scored.id}/facts/confirm",
             headers=headers,
@@ -171,9 +190,11 @@ def test_only_this_reviews_scoring_is_consumed_on_success_and_retried_once_on_fa
         target
     }
     retry = [q for q in queued[2:] if q.target == target]
-    assert len(retry) == int(failed)
-    for item in retry:
-        run.on_facts(db, scored, item.payload)
+    if failed:
+        assert len(retry) == 1
+        run.on_facts(db, scored, retry[0].payload)
+    else:
+        assert retry == during
     assert _scorings(db, scored) == count + 1
     result = client.get(f"/api/submissions/{scored.id}/triage", headers=headers).json()
     assert result["earlier"][0]["id"] == str(before.id)
