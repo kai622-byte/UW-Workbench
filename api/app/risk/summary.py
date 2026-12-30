@@ -21,6 +21,7 @@ from __future__ import annotations
 import json
 import uuid
 from collections import defaultdict
+from collections.abc import Callable
 from datetime import UTC, date, datetime
 from decimal import Decimal, InvalidOperation
 from pathlib import Path
@@ -523,6 +524,8 @@ def write(
     user: User | None = None,
     client: llm.ModelClient | None = None,
     requested_by: str = "seed",
+    *,
+    before_store: Callable[[], None] | None = None,
 ) -> SubmissionSummary:
     """Ask the model for the summary, keep what passes the checks, and store it as the
     current summary. Raises `llm.ModelUnavailable` with no model, `llm.ModelError` when
@@ -537,6 +540,8 @@ def write(
         schema=SCHEMA,
         max_tokens=16000,
     )
+    if before_store:
+        before_store()
     checked = check(reply.data, submission, sources)
     if not checked.sections["opening"]:
         raise NothingKept(

@@ -1104,3 +1104,255 @@ def test_the_limit_is_in_the_log_in_the_workbenchs_name(
         )
     ).one()
     assert ended.actor_type == ActorType.SYSTEM and ended.actor_label == "workbench"
+
+
+@pytest.mark.parametrize("stage", [Stage.READY_FOR_RATING, Stage.DECLINED, Stage.WITHDRAWN])
+@pytest.mark.parametrize("part", ["playbook", "summary"])
+@pytest.mark.parametrize("listener_first", [True, False])
+def test_only_the_evidence_present_at_the_decision_stands(
+    db: Session,
+    ai: Model,
+    page: Page,
+    file: Submission,
+    monkeypatch: pytest.MonkeyPatch,
+    stage: Stage,
+    part: str,
+    listener_first: bool,
+) -> None:
+    from app.models import SpottedFlag, SubmissionSummary
+
+    # Preserve an earlier summary even if this click meant to replace it.
+    earlier = summaries.write(db, file)
+    db.flush()
+    original = ai.structured
+    before = []
+    move = moves.Move(Stage.IN_REVIEW, stage)
+
+    def evidence() -> tuple[Any, ...]:
+        return (
+            _score(db, file),
+            set(
+                db.execute(
+                    select(SpottedFlag.id, SpottedFlag.is_current).where(
+                        SpottedFlag.submission_id == file.id
+                    )
+                )
+            ),
+            set(
+                db.execute(
+                    select(SubmissionSummary.id, SubmissionSummary.is_current).where(
+                        SubmissionSummary.submission_id == file.id
+                    )
+                )
+            ),
+            set(
+                db.scalars(
+                    select(ActivityEvent.id).where(
+                        ActivityEvent.submission_id == file.id,
+                        ActivityEvent.action.in_(
+                            [spotting.READ, spotting.SPOTTED, "summary.written"]
+                        ),
+                    )
+                )
+            ),
+        )
+
+    def decide(*, task: str, **request: Any) -> llm.Reply:
+        if task == (SUMMARY_TASK if part == "summary" else PLAYBOOK_TASK):
+            before.append(evidence())
+            file.stage = stage
+            db.flush()
+            if listener_first:
+                coverage.on_stage(db, file, move)
+        return original(task=task, **request)
+
+    monkeypatch.setattr(ai, "structured", decide)
+    # A completed check supplies the agents and playbook reading for the summary repeat.
+    assert page.press().status_code == 202
+    if part == "summary" and not before:
+        assert page.press(["summary"], again=True).status_code == 202
+    if not listener_first:
+        coverage.on_stage(db, file, move)
+    db.flush()
+    assert before == [evidence()]
+    assert summaries.current(db, file) is earlier
+    assert bool(spotting.last_reading(db, file)) == (part == "summary")
+    assert page.label() == ("preliminary" if part == "playbook" else "recalculated")
+    row = coverage.checks_of(db, file)[0]
+    assert row.finished_at and row.parts[part] == {"state": "failed", "reason": check.STOPPED}
+
+
+def test_a_decision_in_another_session_while_the_answer_is_outstanding(
+    engine: Any, restore_seeded_book: Callable[[], None], ai: Model, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    from sqlalchemy import text
+
+    try:
+        with Session(engine) as db:
+            file = db.scalars(
+                select(Submission)
+                .join(Loss, Loss.submission_id == Submission.id)
+                .where(Loss.description.ilike("%assault%"))
+            ).first()
+            assert file is not None
+            file.stage = Stage.IN_REVIEW
+            user = next(u for u in db.scalars(select(User)) if RoleKey.UNDERWRITER in u.role_keys)
+            db.flush()
+            row, _ = check.start(
+                db,
+                file,
+                user,
+                check.Start.model_validate({"parts": ["playbook"], "again": True, "seen": None}),
+            )
+            case, key = file.id, row.id
+            db.commit()
+        answer = ai.structured
+        decided = []
+
+        def hand_off(**request: Any) -> llm.Reply:
+            try:
+                return decide(**request)
+            except Exception as exc:
+                pytest.fail(str(exc))
+
+        def decide(**request: Any) -> llm.Reply:
+            with Session(engine) as other:
+                other.execute(text("SET LOCAL lock_timeout = '1s'"))
+                current = other.get_one(Submission, case, with_for_update={"of": Submission})
+                current.stage = Stage.READY_FOR_RATING
+                other.commit()
+                decided.append(True)
+            return answer(**request)
+
+        monkeypatch.setattr(ai, "structured", hand_off)
+        check.finish(key)
+        with Session(engine) as db:
+            assert decided == [True], db.get_one(AiCheck, key).parts
+            assert db.get_one(Submission, case).stage == Stage.READY_FOR_RATING
+            assert db.get_one(AiCheck, key).parts["playbook"]["reason"] == check.STOPPED
+    finally:
+        restore_seeded_book()
+
+
+def test_failed_reading_stays_in_activity(
+    db: Session, ai: Model, page: Page, file: Submission
+) -> None:
+    ai.fails = {PLAYBOOK_TASK}
+    assert page.press().status_code == 202
+    assert page.states()["playbook"] == "failed" and spotting.last_reading(db, file) is None
+    event = db.scalars(
+        select(ActivityEvent).where(
+            ActivityEvent.submission_id == file.id, ActivityEvent.action == spotting.READ_FAILED
+        )
+    ).one()
+    assert (
+        event.summary == "The documents could not be read for the playbook: the answer was cut off"
+    )
+
+
+def test_a_large_reading_remains_active_between_answers(
+    db: Session, ai: Model, page: Page, file: Submission, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    document = next(d for d in spotting.documents(db, file) if d.pages)
+    for n in range(len(document.pages) + 1, 301):
+        db.add(
+            DocumentPage(
+                organisation_id=file.organisation_id,
+                document_id=document.id,
+                page_number=n,
+                text="Line of text. " * 280,
+            )
+        )
+    document.page_count = 300
+    db.flush()
+    db.expire(document, ["pages"])
+    original = ai.structured
+    times = []
+
+    def observe(*, task: str, **request: Any) -> llm.Reply:
+        if task == PLAYBOOK_TASK:
+            row = coverage.checks_of(db, file)[0]
+            if not times:
+                row.updated_at = datetime.now(UTC) - timedelta(minutes=9)
+                db.flush()
+            times.append(row.updated_at)
+        return original(task=task, **request)
+
+    monkeypatch.setattr(ai, "structured", observe)
+    assert page.press().status_code == 202
+    assert len(times) > 1 and times[1] > times[0]
+    assert page.states()["playbook"] == "done"
+
+
+@pytest.mark.parametrize("part", ["playbook", "summary"])
+def test_an_answer_to_a_closed_check_cannot_replace_a_newer_one(
+    db: Session, page: Page, ai: Model, file: Submission, monkeypatch: pytest.MonkeyPatch, part: str
+) -> None:
+    original = ai.structured
+
+    def close(**request: Any) -> llm.Reply:
+        row = coverage.checks_of(db, file)[0]
+        check._end(db, row, file, check.LEFT)
+        return original(**request)
+
+    monkeypatch.setattr(ai, "structured", close)
+    assert page.press([part], again=True).status_code == 202
+    assert ai.asked == [PLAYBOOK_TASK if part == "playbook" else SUMMARY_TASK]
+    assert not spotting.last_reading(db, file) and not summaries.current(db, file)
+    assert coverage.checks_of(db, file)[0].parts[part]["reason"] == check.LEFT
+
+
+@pytest.mark.parametrize("when", ["follow_up", "first", "during"])
+def test_deleting_an_email_during_a_check(
+    db: Session,
+    upload: Any,
+    inbox: Any,
+    model: Any,
+    person: Person,
+    when: str,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    from app.intake import deletion
+    from app.models import InboundEmail
+
+    first, follow = inbox.late_pair
+    opened = upload(first, who="dexter")
+    late = upload(follow, who="dexter")
+    case = uuid.UUID(opened["submissions"][0]["id"])
+    file = db.get_one(Submission, case)
+    file.stage = Stage.IN_REVIEW
+    db.flush()
+    ai = Model()
+    monkeypatch.setattr(llm, "get_client", lambda: ai)
+    monkeypatch.setattr(llm, "status", lambda: "configured")
+    row, _ = check.start(
+        db,
+        file,
+        person(RoleKey.UNDERWRITER),
+        check.Start.model_validate({"parts": ["playbook", "summary"], "again": True, "seen": None}),
+    )
+    key = row.id
+    db.commit()
+
+    def remove() -> None:
+        email = db.get_one(InboundEmail, uuid.UUID((opened if when == "first" else late)["id"]))
+        assert email.uploaded_by
+        deletion.delete_email(db, email, email.uploaded_by, "Testing")
+        db.commit()
+
+    answer = ai.structured
+
+    def removing(**request: Any) -> llm.Reply:
+        remove()
+        return answer(**request)
+
+    if when == "during":
+        monkeypatch.setattr(ai, "structured", removing)
+    else:
+        remove()
+        db.expire_all()
+    check.finish(key, _sessions(db))
+    assert ai.asked == ([PLAYBOOK_TASK] if when == "during" else [])
+    assert db.get(AiCheck, key, populate_existing=True) is None
+    if when != "first":
+        assert not spotting.last_reading(db, file) and not summaries.current(db, file)

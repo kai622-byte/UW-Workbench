@@ -141,5 +141,10 @@ def labels(
 
 
 def on_stage(db: Session, submission: Submission, move: Move) -> None:
-    if move.moved_from == Stage.IN_REVIEW and (checks := checks_of(db, submission)):
+    if move.moved_from != Stage.IN_REVIEW:
+        return
+    db.flush()
+    db.refresh(submission, ["stage", "version"], with_for_update=True)
+    if checks := checks_of(db, submission):
+        db.refresh(checks[0], with_for_update=True)
         settle(db, submission, checks, leaving=True)

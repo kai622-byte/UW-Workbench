@@ -332,41 +332,83 @@ def _follows(db: Session, file: Submission, row: AiCheck, name: str) -> bool:
     return any(f.result_id in results for f in spotting.findings(db, file))
 
 
+def _locked(db: Session, check_id: uuid.UUID) -> tuple[Submission, AiCheck] | None:
+    current = db.get(AiCheck, check_id)
+    if not current:
+        return None
+    file = db.get(
+        Submission,
+        current.submission_id,
+        with_for_update={"of": Submission},
+        populate_existing=True,
+    )
+    row = db.get(AiCheck, check_id, with_for_update=True, populate_existing=True)
+    if not file or not row or row.finished_at:
+        return None
+    return file, row
+
+
+class _Stopped(Exception):
+    pass
+
+
+def _run(db: Session, file: Submission, row: AiCheck, name: str) -> None:
+    key = row.id
+
+    def after_answer(more: bool = False) -> None:
+        # No lock across a model call. A decision, deletion or timeout can win the race.
+        pair = _locked(db, key)
+        if not pair or pair[0].stage != Stage.IN_REVIEW:
+            raise _Stopped
+        if more:
+            row.updated_at = datetime.now(UTC)
+            db.commit()
+
+    try:
+        if name == "playbook":
+            reading = spotting.read(db, file, after_answer=after_answer)
+            if reading and reading.changed:
+                spotting.rescore(db, file)
+        else:
+            summary.write(
+                db, file, db.get_one(User, row.started_by_user_id), before_store=after_answer
+            )
+        _save(row, name, "done")
+    except spotting.NotRead as exc:
+        # read has already logged the unsuccessful reading under the same lock.
+        _save(row, name, "failed", str(exc))
+    except _Stopped:
+        raise
+    except Exception as exc:
+        db.rollback()
+        after_answer()
+        known = isinstance(exc, (llm.ModelError, llm.ModelUnavailable, summary.NothingKept))
+        _save(row, name, "failed", str(exc) if known else "It stopped unexpectedly")
+
+
 def finish(check_id: uuid.UUID, sessions: work.Sessions = work.new_session) -> None:
     for name in ("playbook", "summary"):
         with sessions() as db:
-            row = db.get_one(AiCheck, check_id)
-            file = db.get_one(Submission, row.submission_id)
-            if row.finished_at or file.stage != Stage.IN_REVIEW:
+            pair = _locked(db, check_id)
+            if not pair or pair[0].stage != Stage.IN_REVIEW:
                 break
+            file, row = pair
             if name not in row.parts and not _follows(db, file, row, name):
                 continue
             _save(row, name, "working")
             db.commit()
-            db.refresh(file)
+            if not db.get(AiCheck, check_id, populate_existing=True) or row.finished_at:
+                return
+            db.refresh(file, ["stage"])
             if file.stage != Stage.IN_REVIEW:
                 break
             try:
-                with db.begin_nested():
-                    if name == "playbook":
-                        reading = spotting.read(db, file)
-                        if reading and reading.changed:
-                            spotting.rescore(db, file)
-                    else:
-                        summary.write(db, file, db.get_one(User, row.started_by_user_id))
-                _save(row, name, "done")
-            except (
-                spotting.NotRead,
-                llm.ModelError,
-                llm.ModelUnavailable,
-                summary.NothingKept,
-            ) as exc:
-                _save(row, name, "failed", str(exc))
-            except Exception:
-                _save(row, name, "failed", "It stopped unexpectedly")
+                _run(db, file, row, name)
+            except _Stopped:
+                db.commit()
+                break
             db.commit()
     with sessions() as db:
-        row = db.get_one(AiCheck, check_id, with_for_update=True)
-        if not row.finished_at:
-            _end(db, row, db.get_one(Submission, row.submission_id), STOPPED)
+        if pair := _locked(db, check_id):
+            _end(db, pair[1], pair[0], STOPPED)
             db.commit()

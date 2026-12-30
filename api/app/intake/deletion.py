@@ -36,6 +36,7 @@ from app.intake.extraction_runs import refresh_submission
 from app.models import (
     ActivityEvent,
     AgentRun,
+    AiCheck,
     Building,
     Document,
     Draft,
@@ -369,7 +370,7 @@ def _forget_work(
             OutsideDataResult.id.in_(web_ids),
         )
     )
-    for model in (AgentRun, Draft, SubmissionSummary):
+    for model in (AiCheck, AgentRun, Draft, SubmissionSummary):
         db.execute(
             delete(model).where(model.organisation_id == org, model.submission_id.in_(retained))
         )

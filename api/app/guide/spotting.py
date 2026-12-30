@@ -19,6 +19,7 @@ from __future__ import annotations
 
 import re
 import uuid
+from collections.abc import Callable
 from dataclasses import dataclass, field
 from datetime import UTC, datetime
 
@@ -264,6 +265,7 @@ def read(
     version: ConfigVersion | None = None,
     *,
     client: llm.ModelClient | None = None,
+    after_answer: Callable[[bool], None] | None = None,
 ) -> Reading | None:
     """Read a submission for the "look for" passages of `version` (the current playbook
     when none is given) and store what is found. Returns None when there is nothing to
@@ -271,12 +273,16 @@ def read(
     error, records the failure and raises NotRead. Commits nothing."""
     version = version or playbook.current(db, submission.organisation_id)
     if version is None:
+        if after_answer:
+            after_answer(False)
         return None
     wanted = playbook.for_submission(db, submission, version)
     held = [d for d in documents(db, submission) if d.pages]
     outside = findings(db, submission)
     if not wanted or not (held or outside):
         # Nothing to read, but what no longer applies stops counting.
+        if after_answer:
+            after_answer(False)
         retired = _reconcile(db, submission, version, wanted, held, outside)
         return Reading(version, retired=retired) if retired else None
 
@@ -319,7 +325,11 @@ def read(
                     schema=prompts.SPOT_SCHEMA,
                 )
             )
+            if after_answer:
+                after_answer(number + 1 < len(batches))
     except llm.ModelError as exc:
+        if after_answer:
+            after_answer(False)
         activity.record(
             db,
             organisation_id=submission.organisation_id,
