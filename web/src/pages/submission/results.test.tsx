@@ -99,7 +99,11 @@ describe("what the start of the review has brought", () => {
       vi.mocked(api.summary).mockResolvedValueOnce({ model_configured: true, summary: null } as never);
       started();
       await row(" New: **9 endorsements recommended.** Documents checked against the playbook: 1 red flag counted. Score: ~~50~~ **35**. A summary has been started.");
-      await act(() => vi.advanceTimersByTimeAsync(20_000));
+      const deadline = lastChange.get()!.time + 20_000;
+      act(() => vi.advanceTimersByTime(deadline - Date.now() - 1));
+      expect(changes()[0]).toContain("A summary has been started.");
+      act(() => vi.advanceTimersByTime(1));
+      expect(changes()[0]).toContain("Not there yet: a summary. Refresh");
       await row(" New: **9 endorsements recommended.** Documents checked against the playbook: 1 red flag counted. Score: ~~50~~ **35**. Not there yet: a summary. Refresh");
     } finally {
       vi.useRealTimers();

@@ -94,3 +94,11 @@ it("names no movement or new suggestion without both readings", () => {
   expect(figures({}, { triage: before, endorsements: 2 })[0]).toEqual({});
   expect(said(followed(...figures({ open: 2 }, { triage: before, open: 2 })))).toBe("2 items are still open.");
 });
+
+it("names movements, then what stayed the same, before a new suggestion", () => {
+  const values = { score: { was: "50", now: "35" }, open: { was: "4", now: "4" } };
+  const suggestion = { now: "the guide suggests declining XS.", why: "excess" };
+  expect(followed(values, [" ", suggestion])).toEqual([
+    " Score: ", values.score, ".", " 4 items are still open.", " ", suggestion,
+  ]);
+});
