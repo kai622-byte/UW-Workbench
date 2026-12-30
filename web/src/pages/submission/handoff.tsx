@@ -296,7 +296,8 @@ function HandOff(props: PanelProps & { unavailable: boolean }) {
   const handOff = useDecision({
     ...props,
     onChanged: (updated) => {
-      void client.invalidateQueries({ queryKey: handoffKey(s.id) });
+      for (const queryKey of [handoffKey(s.id), ["findings", s.id], ["waiting", s.id]])
+        void client.invalidateQueries({ queryKey });
       onChanged(updated);
     },
   });

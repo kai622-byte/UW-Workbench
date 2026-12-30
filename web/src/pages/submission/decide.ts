@@ -48,7 +48,10 @@ export function useDecision({ submission: s, onChanged, onDecided }: PanelProps)
     const changed = () => new Refused(`${refused} ${FILE_CHANGED_MESSAGE}`, true);
     const version = uncertain.current;
     uncertain.current = null;
-    if (version !== null && version !== s.version) throw changed();
+    if (version !== null && version !== s.version) {
+      onChanged(s);
+      throw changed();
+    }
 
     let file: SubmissionDetail;
     let already = false;
@@ -64,7 +67,12 @@ export function useDecision({ submission: s, onChanged, onDecided }: PanelProps)
         const retry = input.what === "start" ? "You can try again: a review starts only once." : "You can try again.";
         throw new Refused(`Could not confirm that ${result}. ${failureWords(readError)} ${retry}`);
       }
-      if (file.stage !== target && !["ready_for_rating", "bound", "lost"].includes(file.stage)) {
+      const handedOff = ["ready_for_rating", "bound", "lost"].includes(file.stage);
+      if (handedOff && (input.what === "decline" || input.what === "withdraw")) {
+        onChanged(file);
+        throw new Refused(`${refused} This file was handed off meanwhile.`);
+      }
+      if (file.stage !== target && !handedOff) {
         onChanged(file);
         if (file.stage === "declined" || file.stage === "withdrawn")
           throw new Refused(`${refused} This file was ${file.stage} meanwhile.`);

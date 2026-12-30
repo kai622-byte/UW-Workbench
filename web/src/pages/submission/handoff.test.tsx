@@ -71,6 +71,8 @@ describe("the hand-off", () => {
     vi.spyOn(api, "submission").mockResolvedValue(file("in_review", 8));
     const { onDecided } = show();
     await userEvent.type(await screen.findByLabelText("Note for the log (optional)"), "Ready");
+    expect(await screen.findByText("2 items are still open. You can hand off anyway.")).toBeVisible();
+    open(9);
     await userEvent.click(screen.getByRole("button", { name: "Hand off ready for rating" }));
     expect(await screen.findByRole("alert")).toHaveTextContent(
       "Not handed off. This file has changed since you opened it. It has been reloaded: check it and try again. Activity",
@@ -78,6 +80,7 @@ describe("the hand-off", () => {
     expect(screen.getAllByText(/has changed since you opened it/)).toHaveLength(1);
     expect(screen.getByRole("link", { name: "Activity" })).toHaveAttribute("href", "/submissions/s1?topic=activity");
     expect(screen.getByLabelText("Note for the log (optional)")).toHaveValue("Ready");
+    expect(await screen.findByText("9 items are still open. You can hand off anyway.")).toBeVisible();
     expect(onDecided).not.toHaveBeenCalled();
   });
 

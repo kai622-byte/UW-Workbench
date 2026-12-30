@@ -174,12 +174,13 @@ describe("every other decision", () => {
 
   it("after a lost answer says that a newer version has come by itself before deciding on it", async () => {
     answers = { [PATH.withdraw]: lost, s1: lost };
-    const { run, drawn } = mount();
+    const { run, drawn, onChanged } = mount();
     await run("withdraw");
     drawn(9);
     answers = { [PATH.withdraw]: json(file("withdrawn", 10)), s1: json(file("triaged", 9)) };
     expect((await run("withdraw")).error?.message).toMatch(/^Not withdrawn\. This file has changed since you opened it\./);
     expect(posts()).toHaveLength(1);
+    expect(onChanged).toHaveBeenCalledExactlyOnceWith(file("triaged", 9));
     // Told, the person decides on what is on the screen now.
     expect((await run("withdraw")).error).toBeNull();
     expect(posts().map((r) => r.version)).toEqual(["7", "9"]);

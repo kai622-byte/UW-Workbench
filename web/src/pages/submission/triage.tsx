@@ -310,13 +310,13 @@ function ReasonForm({
   label: string;
   confirm: string;
   pending: boolean;
-  onSubmit: (reason: string) => void;
+  onSubmit?: (reason: string) => void;
   onCancel: () => void;
 }) {
   const [reason, setReason] = useState("");
   function submit(event: FormEvent) {
     event.preventDefault();
-    if (reason.trim() && !pending) onSubmit(reason.trim());
+    if (reason.trim() && !pending) onSubmit?.(reason.trim());
   }
   return (
     <form onSubmit={submit} className="flex flex-wrap items-end gap-2 animate-enter" aria-label={label}>
@@ -331,9 +331,9 @@ function ReasonForm({
           maxLength={4000}
         />
       </label>
-      <Button type="submit" variant="outline" disabled={!reason.trim() || pending}>
+      {onSubmit && <Button type="submit" variant="outline" disabled={!reason.trim() || pending}>
         {confirm}
-      </Button>
+      </Button>}
       <Button type="button" variant="ghost" onClick={onCancel}>
         Cancel
       </Button>
@@ -397,7 +397,7 @@ function Decisions(props: PanelProps & { failure?: ReactNode }) {
   const client = useQueryClient();
   const [open, setOpen] = useState<Form | null>(null);
   function refresh(updated?: SubmissionDetail) {
-    for (const key of ["triage", "findings", "ask"]) void client.invalidateQueries({ queryKey: [key, s.id] });
+    for (const key of ["triage", "findings", "ask", "waiting"]) void client.invalidateQueries({ queryKey: [key, s.id] });
     if (!updated) void client.invalidateQueries({ queryKey: ["submission", s.id] });
     onChanged(updated);
   }
@@ -438,13 +438,13 @@ function Decisions(props: PanelProps & { failure?: ReactNode }) {
             : can("decline") && <p>Decline and Withdraw ask for a reason first.</p>}
         </div>
       )}
-      {open && forms.includes(open) && (
+      {open && (forms.includes(open) || act.isPending || act.isError) && (
         <ReasonForm
           key={open}
           label={FORMS[open].label}
           confirm={FORMS[open].confirm}
           pending={pending || !!props.failure}
-          onSubmit={(words) => act.mutate({ what: open, words })}
+          onSubmit={forms.includes(open) ? (words) => act.mutate({ what: open, words }) : undefined}
           onCancel={() => setOpen(null)}
         >
           {open === "send_on" && <p className="w-full type-meta">Sending on {STARTS} Cannot be undone.</p>}

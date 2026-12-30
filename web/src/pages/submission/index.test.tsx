@@ -1093,7 +1093,7 @@ describe("what comes next, on the page", () => {
 
   it("opens the wait on Findings once, without losing the other open files", async () => {
     installed = true;
-    shown = started;
+    shown = { ...started, allowed_actions: [...started.allowed_actions, action("set_waiting_on")] } as SubmissionDetail;
     const usual = vi.mocked(fetch).getMockImplementation()!;
     vi.mocked(fetch).mockImplementation(async (input, init) =>
       String(input).endsWith("/s2") ? Response.json({ insured: { legal_name: "Westmere" } }) : usual(input, init));
@@ -1243,6 +1243,53 @@ describe("what comes next, on the page", () => {
     shown = { ...started, version: 3 };
     await client.invalidateQueries({ queryKey: ["submission", "s1"] });
     expect(link).toHaveFocus();
+  });
+
+  it("reloads a changed wait in Triage and the file header after a refusal", async () => {
+    shown = mine;
+    const usual = vi.mocked(fetch).getMockImplementation()!;
+    vi.mocked(fetch).mockImplementation((input, init) => {
+      if (String(input).endsWith("/move-to-review")) {
+        shown = { ...mine, version: 2, waiting_on_broker_since: null, waiting_reason: null };
+        return Promise.resolve(Response.json({ code: "file_changed", submission_id: "s1" }, { status: 409 }));
+      }
+      if (shown.version === 2 && String(input).endsWith("/waiting-on"))
+        return Promise.resolve(Response.json({ current: { party: "other", party_words: "the adjuster", thing: "a report", since: "2026-12-10" }, parties: [] }));
+      return usual(input, init);
+    });
+    renderFile("/submissions/s1?topic=triage");
+    await screen.findByText(/Waiting on the broker for Asked for loss runs/);
+    await userEvent.click(await screen.findByRole("button", { name: "Start risk review" }));
+    expect(await screen.findByRole("alert")).toHaveTextContent("It has been reloaded");
+    expect(await screen.findByText("This file waits on the adjuster. You can decide now anyway.")).toBeVisible();
+    expect(screen.getByText("Waiting on the adjuster for a report").closest("header")).toContainElement(screen.getByRole("heading", { level: 1 }));
+    expect(screen.queryByText(/This file waits on the broker|Waiting on the broker/)).toBeNull();
+  });
+
+  it.each([["Decline", "Not declined."], ["Withdraw", "Not withdrawn."]])("keeps the reason when %s meets a hand-off", async (label, refused) => {
+    shown = started;
+    const post = vi.fn(async () => {
+      shown = { ...started, version: 3, stage: "ready_for_rating", stage_label: "Ready for rating", allowed_actions: [] };
+      return Response.json({ code: "file_changed", submission_id: "s1" }, { status: 409 });
+    });
+    const usual = vi.mocked(fetch).getMockImplementation()!;
+    vi.mocked(fetch).mockImplementation((input, init) =>
+      init?.method === "POST" && String(input).endsWith("/" + label.toLowerCase()) ? post() : usual(input, init));
+    renderFile("/submissions/s1?topic=triage");
+    await userEvent.click(await screen.findByRole("button", { name: label + "…" }));
+    const why = "Outside the appetite";
+    await userEvent.type(screen.getByPlaceholderText("Why, for the log"), why);
+    await userEvent.click(screen.getByRole("button", { name: label }));
+    expect(await screen.findByRole("alert")).toHaveTextContent(refused + " This file was handed off meanwhile.");
+    expect(topicInAddress()).toBe("triage");
+    expect(screen.getByText("Ready for rating")).toBeVisible();
+    expect(screen.queryByRole("button", { name: label })).toBeNull();
+    const reason = screen.getByDisplayValue(why);
+    expect(reason).toBeVisible();
+    await userEvent.type(reason, "{Enter}");
+    expect(post).toHaveBeenCalledTimes(1);
+    await userEvent.click(screen.getByRole("button", { name: "Cancel" }));
+    expect(screen.queryByDisplayValue(why)).toBeNull();
   });
 
   it("stays in Triage after a decline, with the reason", async () => {
