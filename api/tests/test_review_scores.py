@@ -233,3 +233,44 @@ def test_a_value_reviewed_on_an_older_reading_of_the_file_changes_nothing(
     db.expire_all()
     assert _sic(db, scored).status == FactStatus.CONFIRMED
     assert current_score(db, scored).id == after.id  # type: ignore[union-attr]
+
+
+def test_the_activity_names_a_reviewed_value_as_the_screen_does(
+    client: TestClient, sign_in: SignIn, db: Session, scored: Submission
+) -> None:
+    headers = sign_in("priya")
+    building = db.scalars(
+        select(Fact)
+        .join(Submission, Submission.id == Fact.submission_id)
+        .where(Fact.subject_type == "building", Fact.field == "construction_type")
+        .where(Fact.status == FactStatus.PROPOSED, Submission.stage == Stage.TRIAGED)
+        .order_by(Submission.reference, Fact.id)
+        .limit(1)
+    ).one()
+    said = {}
+    for fact in (_sic(db, scored), building):
+        assert _review(client, headers, fact, None).status_code == 200
+        said[fact.field] = db.scalars(
+            select(ActivityEvent.summary).where(
+                ActivityEvent.action == "fact.confirmed", ActivityEvent.subject_id == fact.id
+            )
+        ).one()
+    assert said == {
+        "sic_code": "Confirmed SIC code",
+        "construction_type": "Confirmed Construction (building)",
+    }
+
+
+def test_the_activity_names_a_corrected_value(
+    client: TestClient, sign_in: SignIn, db: Session, scored: Submission
+) -> None:
+    fact = _sic(db, scored)
+    assert _review(client, sign_in("priya"), fact, _other_code(db, fact)).status_code == 200
+    assert (
+        db.scalars(
+            select(ActivityEvent.summary).where(
+                ActivityEvent.action == "fact.overridden", ActivityEvent.subject_id == fact.id
+            )
+        ).one()
+        == "Corrected SIC code"
+    )

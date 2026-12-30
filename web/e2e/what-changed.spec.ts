@@ -39,7 +39,7 @@ test("each click of a review says what it changed, to this person in this window
 
   // The start: the stage, and the results as they come.
   await expect.poll(() => read(page)).toEqual([expect.stringMatching(
-    /^What changed ?You started the review\. Stage: ~~Triaged~~ \*\*In review\*\*\. In the work queue it is now under In review\.$/)]);
+    /^What changed ?You started the review\. Stage: ~~Triaged~~ \*\*In review\*\*\. In the work queue it is now under In review\. New: \*\*\d+ endorsements? recommended\.\*\*/)]);
   await expect(page.getByRole("heading", { name: "Continue review" })).toBeFocused();
   await expect(header(page).locator("del")).toHaveText("Triaged");
   await expect(topic(page, "Endorsements")).toContainText("New");
@@ -47,6 +47,7 @@ test("each click of a review says what it changed, to this person in this window
   expect(await moved()).toEqual(["appear", "cross-out"]);
   // One second later than on a page where nothing has changed: a delay for each of its two movements.
   await expect(page.locator("[data-moving]").first()).toHaveCSS("animation-delay", "1.5s, 9s");
+  await expect(page.getByRole("heading", { name: "Earlier work (0)" })).toBeVisible();
   await expect(page.locator("[data-settling]")).toHaveCount(0);
   const withNew = await topics(page);
   expect(withNew.find((one) => one.startsWith("endorsements"))).toMatch(/ 36$/);
@@ -60,6 +61,7 @@ test("each click of a review says what it changed, to this person in this window
   await expect.poll(() => read(page)).toEqual([expect.stringMatching(
     /^What changed ?~~Unconfirmed~~ \*\*Confirmed by you\*\*\. SIC code is still 7642\..*(the score is still|Score: )/)]);
   await page.getByRole("link", { name: "Back to the review" }).click();
+  await expect(page.getByRole("heading", { name: "Earlier work (1)" })).toBeVisible();
   await expect(row(page)).toContainText("Confirmed by you");
   await expect(header(page).locator("del")).toHaveCount(0);
   await expect(topic(page, "Findings").locator("del")).toBeVisible();
@@ -68,12 +70,11 @@ test("each click of a review says what it changed, to this person in this window
   // Somebody else sees the new state and who did it, and no mark; nor does this window after a reload.
   const other = await asPerson(browser, "Constance Achterberg");
   await other.goto(`/submissions/${id}`);
-  await openTopic(other, "Activity");
-  await expect(other.getByText("Confirmed insured sic code")).toBeVisible();
+  await expect(other.getByText("Confirmed SIC code")).toBeVisible();
   await expect(other.locator("[data-changed], main del")).toHaveCount(0);
   await other.context().close();
   await page.reload();
-  await expect(page.getByRole("heading", { name: "Continue review" })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Earlier work (1)" })).toBeVisible();
   await expect(page.locator("[data-changed], main del")).toHaveCount(0);
   const plain = await topics(page);
   expect([withNew, withNumber]).toEqual([plain, plain]);
