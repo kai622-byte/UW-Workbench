@@ -13,12 +13,48 @@ function decisions(page: Page) {
   });
   return sent;
 }
+/** The one thing on the page that carries "Next", itself or in the bar, in the window without scrolling. */
+async function next(page: Page) {
+  await expect(page.locator("[data-next-tag]:not(.invisible)").filter({ visible: true })).toHaveCount(1);
+  const thing = page.locator("[aria-describedby=next-step]").filter({ visible: true });
+  await expect(thing).toHaveCount(1);
+  await expect(thing).toBeInViewport({ ratio: 0.9 });
+  return thing;
+}
+/** On a usual laptop's window the page leads to this, and to nothing else. */
+async function leadsTo(page: Page, name: string) {
+  const before = page.viewportSize()!;
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await expect(await next(page)).toHaveAccessibleName(name);
+  await page.setViewportSize(before);
+}
+/** What plays on the page now of the ring and the label's step: read from the browser, not waited for. */
+const movement = (page: Page) =>
+  page.evaluate(() => [...new Set(document.getAnimations().map((a) => (a as CSSAnimation).animationName).filter((name) => name?.startsWith("next-")))].sort());
+const NARROW = [{ width: 768, height: 900 }, { width: 390, height: 844 }];
 /** On half a small laptop's screen, then on a phone. */
 async function noSidewaysScroll(page: Page) {
-  for (const size of [{ width: 768, height: 900 }, { width: 390, height: 844 }]) {
+  for (const size of NARROW) {
     await page.setViewportSize(size);
     expect(await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth), `at ${size.width}`).toBeLessThanOrEqual(0);
   }
+}
+
+/** "Next" stands beside the frame it points at, at the same height, however the buttons wrap. */
+async function labelBesideFrame(page: Page) {
+  for (const size of NARROW) {
+    await page.setViewportSize(size);
+    const label = (await page.locator("[data-next-tag=right]").boundingBox())!;
+    const frame = (await page.getByRole("group", { name: "Triage decisions" }).boundingBox())!;
+    expect(label.x + label.width, `at ${size.width}`).toBeLessThan(frame.x);
+    expect(Math.abs(label.y + label.height / 2 - (frame.y + frame.height / 2)), `at ${size.width}`).toBeLessThan(1);
+  }
+}
+
+/** A real click where the thing stands: the locator's own might scroll the page first. */
+async function press(page: Page, thing: Locator) {
+  const { x, y, width, height } = (await thing.boundingBox())!;
+  await page.mouse.click(x + width / 2, y + height / 2);
 }
 
 async function besideItsText(page: Page, link: Locator) {
@@ -71,11 +107,15 @@ test("from the queue to the hand-off by doing what each page says", async ({ pag
   const { insured } = (await (await page.request.get(`/api/submissions/${id}`, { headers: await sessionOf(page, "Priya Venkataraman") })).json()) as { insured: { legal_name: string } };
   const sent = decisions(page);
   await page.goto(`/queue?q=${encodeURIComponent(insured.legal_name)}`);
+  // Every click from here to the queue is on what carries "Next", and on nothing else.
+  await leadsTo(page, insured.legal_name);
   await page.getByRole("link", { name: insured.legal_name }).click();
 
   // The second click of a double click starts nothing and opens nothing.
+  await leadsTo(page, "Go to Triage");
   await besideItsText(page, card(page, "Start here").getByRole("link", { name: "Go to Triage" }));
   await card(page, "Start here").getByRole("link", { name: "Go to Triage" }).click();
+  await leadsTo(page, "Triage decisions");
   await clickScrolled(page, page.getByRole("button", { name: "Start risk review" }), true);
   const review = page.getByRole("heading", { name: "Continue review" });
   await expect(review).toBeFocused();
@@ -88,10 +128,13 @@ test("from the queue to the hand-off by doing what each page says", async ({ pag
   await expect(page.locator("[data-settling]")).toHaveCount(0);
 
   // A value to check comes first, and its row stands open with its source.
+  await leadsTo(page, "Check the value and its source");
   await clickScrolled(page, card(page, "Continue review").getByRole("link", { name: "Check the value and its source" }));
   await expect(page.getByRole("button", { name: "Confirm", exact: true })).toBeInViewport({ ratio: 1 });
+  await leadsTo(page, "Confirm or correct");
   await page.getByRole("button", { name: "Confirm", exact: true }).click();
   await expect(page.getByText("Confirmed by you.")).toBeVisible();
+  await leadsTo(page, "Back to the review");
   let release!: () => void;
   const wait = new Promise<void>((resolve) => { release = resolve; });
   const findings = `**/submissions/${id}/findings`;
@@ -118,10 +161,18 @@ test("from the queue to the hand-off by doing what each page says", async ({ pag
   // The recommendations come by themselves, and the row leads to them.
   await expect(card(page, "Continue review")).toContainText(/Look through the \d+ recommended endorsements?, then hand the file off\./);
   const endorsements = card(page, "Continue review").getByRole("link", { name: "Endorsements and hand-off" });
+  await leadsTo(page, "Endorsements and hand-off");
   await besideItsText(page, endorsements);
   await clickScrolled(page, endorsements);
   await expect(page.getByRole("heading", { name: "Endorsements and hand-off" })).toBeVisible();
   expect(await page.evaluate(() => window.scrollY)).toBe(0);
+  // Another topic only points back at the way; the hand-off is where it was.
+  await page.getByRole("navigation", { name: "Topics" }).getByRole("button", { name: /^Coverages/ }).click();
+  await leadsTo(page, "Overview");
+  await press(page, await next(page));
+  await leadsTo(page, "Endorsements and hand-off");
+  await press(page, endorsements);
+  await leadsTo(page, "Hand off ready for rating");
   await clickScrolled(page, page.getByRole("button", { name: "Hand off ready for rating" }), true);
   const done = page.getByRole("heading", { name: "Ready for rating" });
   await expect(done).toBeFocused();
@@ -130,8 +181,70 @@ test("from the queue to the hand-off by doing what each page says", async ({ pag
   await expect(fileStage(page, "Ready for rating")).toBeVisible();
   await expect(card(page, "Ready for rating")).toContainText("This file is done for now. The next one is in your work queue.");
   expect(sent).toEqual(["move-to-review", "hand-off"]);
+  await leadsTo(page, "Back to the work queue");
   await page.getByRole("link", { name: "Back to the work queue" }).click();
   await expect(page).toHaveURL(/\/queue$/);
+});
+
+test("the label moves until somebody does something, and goes for who knows the way", async ({ page, browser }) => {
+  await signIn(page, "Priya Venkataraman");
+  const { id } = await fileToWork(page, "Larkmoor Pantry", "property");
+  await assignTo(page, id, "Priya Venkataraman");
+  await page.goto(`/submissions/${id}`);
+  await expect(await next(page)).toHaveAccessibleName("Go to Triage");
+  expect(await movement(page)).toEqual(["next-ring", "next-step"]);
+  await page.keyboard.press("Shift");
+  await expect.poll(() => movement(page)).toEqual([]);
+  // With motion switched off on the device the label is there and nothing plays.
+  await page.emulateMedia({ reducedMotion: "reduce" });
+  await page.reload();
+  await expect(await next(page)).toHaveAttribute("data-moving", "true");
+  expect(await movement(page)).toEqual([]);
+  await page.emulateMedia({ reducedMotion: "no-preference" });
+
+  // Two files are decided: this one is the third, and nothing moves from then on.
+  const { id: person, organisation } = (await (await page.request.get("/api/me", { headers: await sessionOf(page, "Priya Venkataraman") })).json()) as { id: string; organisation: { id: string } };
+  const key = `uw.next.${organisation.id}.${person}`;
+  const known = (files: number) =>
+    page.evaluate(([k, value]) => localStorage.setItem(k!, value!), [key, Array.from({ length: files }, (_, n) => `file-${n}`).join(",")]);
+  await known(2);
+  await page.goto(`/submissions/${id}?topic=triage`);
+  await expect(await next(page)).toHaveAttribute("data-moving", "true");
+  await page.getByRole("button", { name: "Start risk review" }).click();
+  await expect(await next(page)).toHaveAccessibleName("Check the value and its source");
+  await expect(page.locator("[data-moving]")).toHaveCount(0);
+
+  // The tenth takes the labels with it, says so until the next click, and it stays so.
+  await known(9);
+  await page.goto(`/submissions/${id}?topic=endorsements`);
+  await page.getByRole("button", { name: "Hand off ready for rating" }).click();
+  const gone = page.getByText("You know the way now, so the “Next” labels are off. You can switch them on again in your menu.");
+  await expect(gone).toBeVisible();
+  await expect(page.getByRole("link", { name: "Back to the work queue" })).toBeVisible();
+  await expect(page.locator("[data-next-tag]")).toHaveCount(0);
+  await page.getByRole("button", { name: /^Account settings/ }).click();
+  await expect(gone).toHaveCount(0);
+  await page.reload();
+  await expect(page.getByRole("link", { name: "Back to the work queue" })).toBeVisible();
+  await expect(page.locator("[data-next-tag]")).toHaveCount(0);
+
+  // The switch brings everything back, for this person in this browser.
+  await page.getByRole("button", { name: /^Account settings/ }).click();
+  await page.getByRole("switch", { name: "Show the next step on this browser" }).click();
+  await page.keyboard.press("Escape");
+  await page.reload();
+  await expect(await next(page)).toHaveAccessibleName("Back to the work queue");
+  expect(await movement(page)).toEqual(["next-ring", "next-step"]);
+
+  // A manager's buttons work on somebody else's file, and nothing points at them.
+  const other = await browser.newPage();
+  await signIn(other, "Constance Achterberg", { signOutFirst: true });
+  const { id: theirs } = await fileToWork(other, "Larkmoor Dairy", "property");
+  await assignTo(other, theirs, "Priya Venkataraman");
+  await other.goto(`/submissions/${theirs}?topic=triage`);
+  await expect(other.getByRole("button", { name: "Start risk review" })).toBeEnabled();
+  await expect(other.locator("[data-next-tag]")).toHaveCount(0);
+  await other.close();
 });
 
 test("on a phone: a decision refused, already made or without an answer is said once, where the file stands", async ({ page }) => {
@@ -144,12 +257,22 @@ test("on a phone: a decision refused, already made or without an answer is said 
   const start = page.getByRole("button", { name: "Start risk review" });
   await expect(start).toBeVisible();
   await noSidewaysScroll(page);
+  // The buttons are below the window: the bar leads to them and decides nothing.
+  await expect(await next(page)).toHaveAccessibleName("Go to your decision");
+  const from = await page.evaluate(() => window.scrollY);
+  await press(page, await next(page));
+  await expect(start).toBeFocused();
+  await expect(await next(page)).toHaveAccessibleName("Triage decisions");
+  expect(await page.evaluate(() => window.scrollY)).toBeGreaterThan(from);
+  expect(sent).toEqual([]);
+  await labelBesideFrame(page);
 
   // The request never arrives.
   await page.route("**/move-to-review", (route) => route.abort());
   await start.click();
   await expect(page.getByText("Review was not started. The workbench did not answer.", { exact: true })).toBeVisible();
   await expect(start).toBeEnabled();
+  await expect(page.locator("[data-moving]")).toHaveCount(0);
   expect(sent).toHaveLength(1);
   await page.unroute("**/move-to-review");
 

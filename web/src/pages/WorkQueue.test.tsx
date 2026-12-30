@@ -1,8 +1,8 @@
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { MemoryRouter, useLocation } from "react-router";
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import type {
   Me,
@@ -14,6 +14,7 @@ import type {
 } from "@/lib/api";
 import { AuthProvider } from "@/lib/auth";
 import { session } from "@/lib/api";
+import { nexts } from "@/test/next";
 import { WorkQueuePage } from "@/pages/WorkQueue";
 import { linesExportText, scoreExportText } from "@/pages/queue-score";
 
@@ -130,6 +131,7 @@ const rows = [
 const TAB_ROWS: Record<string, (r: SubmissionListItem) => boolean> = {
   arriving: (r) => r.stage === "received",
   to_work: (r) => r.stage === "triaged",
+  in_review: (r) => r.stage === "in_review",
   waiting: (r) => r.waiting_on_broker_since !== null,
 };
 let tabs: QueueTabCount[] = [
@@ -594,6 +596,260 @@ describe("WorkQueuePage", () => {
     } finally {
       tabs = before;
     }
+  });
+
+  describe("the way on", () => {
+    const count = (counts: Partial<Record<string, number>>, others = 0) =>
+      tabs.map((t) => ({ ...t, count: counts[t.key] ?? others }));
+    const manager = { ...me, permissions: ["submission:read", "submission:assign", "triage:decide"] };
+    beforeEach(() => {
+      currentMe = { ...me, permissions: ["submission:read", "triage:decide", "handoff:decide"] };
+    });
+    const before = { tabs, rows: [...rows] };
+    afterEach(() => {
+      tabs = before.tabs;
+      rows.splice(0, rows.length, ...before.rows);
+    });
+    const choose = "Choose a file: click the insured\u2019s name.";
+
+    it("points behind the name of the first file that is the reader's, and says what to click", async () => {
+      tabs = count({ to_work: 4, in_review: 3 });
+      renderQueue();
+      expect(await screen.findByText(choose)).toBeVisible();
+      expect(nexts()).toEqual(["Insured 1 LLC"]);
+      expect(screen.getByRole("link", { name: "Insured 1 LLC" }).lastElementChild).toHaveAttribute("data-next-tag", "left");
+    });
+
+    it("waits 150 milliseconds for a mouse anywhere in the row and cancels on leaving or closing", async () => {
+      rows.push(row(6, { assigned_underwriter: rows[0]!.assigned_underwriter }));
+      renderQueue();
+      const row6 = (await screen.findByText("Insured 6 LLC")).closest("tr")!;
+      const cell = within(row6).getByText("Aldergate Risk Partners");
+      vi.useFakeTimers();
+      try {
+        fireEvent.pointerOver(cell, { pointerType: "mouse" });
+        await act(() => vi.advanceTimersByTimeAsync(149));
+        expect(nexts()).toEqual(["Insured 1 LLC"]);
+        await act(() => vi.advanceTimersByTimeAsync(1));
+        expect(nexts()).toEqual(["Insured 6 LLC"]);
+        const outside = screen.getByRole("table").closest(".overflow-hidden")!.parentElement!;
+        fireEvent.pointerLeave(outside);
+        fireEvent.pointerOver(cell, { pointerType: "mouse" });
+        fireEvent.pointerLeave(outside);
+        await act(() => vi.advanceTimersByTimeAsync(150));
+        expect(nexts()).toEqual(["Insured 1 LLC"]);
+        const begin = vi.spyOn(window, "setTimeout");
+        const end = vi.spyOn(window, "clearTimeout");
+        fireEvent.pointerOver(cell, { pointerType: "mouse" });
+        const pending = begin.mock.results.at(-1)!.value;
+        end.mockClear();
+        cleanup();
+        expect(end).toHaveBeenCalledWith(pending);
+      } finally {
+        vi.restoreAllMocks();
+        vi.useRealTimers();
+      }
+    });
+
+    it("keeps a reader who cannot decide off the path even on a file still assigned to them", async () => {
+      currentMe = me;
+      renderQueue();
+      await screen.findByText(choose);
+      expect(nexts()).toEqual([]);
+    });
+
+    it("has the way to In review without a label for everyone’s files", async () => {
+      tabs = count({ in_review: 2 });
+      rows.length = 0;
+      currentMe = { ...manager, id: "u8" };
+      renderQueue("/queue?tab=to_work");
+      expect(await screen.findByText("No files to decide right now. 2 files are in review.")).toBeVisible();
+      expect(screen.getByRole("button", { name: "Open In review" })).toBeVisible();
+      expect(nexts()).toEqual([]);
+    });
+
+    it("does the same in review", async () => {
+      tabs = count({ in_review: 1 });
+      rows.splice(0, rows.length, row(7, { stage: "in_review", assigned_underwriter: { id: "u1", name: "Priya Venkataraman", title: null } }));
+      renderQueue("/queue?tab=in_review");
+      expect(await screen.findByText(choose)).toBeVisible();
+      expect(nexts()).toEqual(["Insured 7 LLC"]);
+    });
+
+    it("goes along with the pointer to the reader's other files only, and back without moving", async () => {
+      rows.push(row(6, { assigned_underwriter: rows[0]!.assigned_underwriter }));
+      renderQueue();
+      const link = (n: number) => screen.getByRole("link", { name: `Insured ${n} LLC` });
+      await screen.findByText(choose);
+      fireEvent.pointerOver(link(2), { pointerType: "mouse" });
+      fireEvent.pointerOver(link(6), { pointerType: "touch" });
+      expect(nexts()).toEqual(["Insured 1 LLC"]);
+      fireEvent.pointerOver(link(6), { pointerType: "mouse" });
+      await waitFor(() => expect(nexts()).toEqual(["Insured 6 LLC"]));
+      expect(link(6)).toHaveAttribute("data-moving", "once");
+      vi.useFakeTimers({ shouldAdvanceTime: true });
+      try {
+        fireEvent.pointerOver(link(2), { pointerType: "mouse" });
+        await act(() => vi.advanceTimersByTimeAsync(300));
+      } finally {
+        vi.useRealTimers();
+      }
+      expect(nexts()).toEqual(["Insured 6 LLC"]);
+      fireEvent.pointerLeave(screen.getByRole("table").closest(".overflow-hidden")!.parentElement!);
+      expect(nexts()).toEqual(["Insured 1 LLC"]);
+      expect(document.querySelectorAll("[data-moving]")).toHaveLength(0);
+    });
+
+    it("goes along with the keyboard, and stays in the first row for a finger", async () => {
+      rows.push(row(6, { assigned_underwriter: rows[0]!.assigned_underwriter }));
+      renderQueue();
+      await screen.findByText(choose);
+      const link = screen.getByRole("link", { name: "Insured 6 LLC" });
+      vi.useFakeTimers({ shouldAdvanceTime: true });
+      const later = () => act(() => vi.advanceTimersByTimeAsync(300));
+      try {
+        fireEvent.pointerOver(link, { pointerType: "touch" });
+        await later();
+        expect(nexts()).toEqual(["Insured 1 LLC"]);
+        act(() => link.focus());
+        await later();
+        expect(nexts()).toEqual(["Insured 6 LLC"]);
+        // Another place in the table is not the way out of it.
+        act(() => screen.getByRole("button", { name: "Insured" }).focus());
+        await later();
+        expect(nexts()).toEqual(["Insured 6 LLC"]);
+        act(() => screen.getByRole("textbox", { name: /Search/ }).focus());
+        expect(nexts()).toEqual(["Insured 1 LLC"]);
+      } finally {
+        vi.useRealTimers();
+      }
+    });
+
+    it("is back in the first row when the one that was pointed at is no longer there", async () => {
+      rows.push(row(6, { assigned_underwriter: rows[0]!.assigned_underwriter }));
+      renderQueue();
+      await screen.findByText(choose);
+      fireEvent.pointerOver(screen.getByRole("link", { name: "Insured 6 LLC" }), { pointerType: "mouse" });
+      await waitFor(() => expect(nexts()).toEqual(["Insured 6 LLC"]));
+      rows.pop();
+      fireEvent.click(screen.getByRole("button", { name: "Insured" }));
+      await waitFor(() => expect(screen.queryByRole("link", { name: "Insured 6 LLC" })).toBeNull());
+      expect(nexts()).toEqual(["Insured 1 LLC"]);
+    });
+
+    it("offers a manager without a file of their own the first that nobody has, and somebody who decides on none nothing", async () => {
+      rows[0] = { ...rows[0]!, assigned_underwriter: { id: "u9", name: "Halima Osei", title: null } };
+      currentMe = manager;
+      renderQueue();
+      await screen.findByText(choose);
+      expect(nexts()).toEqual(["Insured 2 LLC"]);
+      cleanup();
+      currentMe = { ...manager, permissions: ["submission:read", "submission:assign"] };
+      renderQueue();
+      await screen.findByText(choose);
+      expect(nexts()).toEqual([]);
+    });
+
+    it("leads a manager to their own file first, and an underwriter without one to nobody's", async () => {
+      rows.splice(0, rows.length, row(2), row(6, { assigned_underwriter: { id: "u1", name: "Priya Venkataraman", title: null } }));
+      currentMe = manager;
+      renderQueue();
+      await screen.findByText(choose);
+      expect(nexts()).toEqual(["Insured 6 LLC"]);
+      cleanup();
+      rows.pop();
+      currentMe = { ...me, permissions: ["submission:read", "triage:decide"] };
+      renderQueue();
+      await screen.findByText(choose);
+      expect(nexts()).toEqual([]);
+    });
+
+    it("says nothing, and points at nothing, when the queue cannot be read", async () => {
+      renderQueue("/queue?tab=to_work");
+      await screen.findByText(choose);
+      await userEvent.click(screen.getByRole("button", { name: "Arriving 1" }));
+      await screen.findByText("Insured 3 LLC");
+      const usual = vi.mocked(fetch).getMockImplementation()!;
+      vi.mocked(fetch).mockImplementation(async (input, init) =>
+        String(input).includes("/submissions/queue") ? new Response(JSON.stringify({ detail: "The queue is down" }), { status: 500 }) : usual(input, init));
+      // Its rows from before are still in memory.
+      await userEvent.click(screen.getByRole("button", { name: "To work 2" }));
+      expect(await screen.findByRole("alert")).toHaveTextContent("Could not load the queue: The queue is down");
+      expect(screen.queryByText(choose)).toBeNull();
+      expect(nexts()).toEqual([]);
+    });
+
+    it("on every other tab says nothing", async () => {
+      rows.push(row(7, { stage: "received", assigned_underwriter: rows[0]!.assigned_underwriter }));
+      renderQueue("/queue?tab=arriving");
+      await screen.findByText("Insured 3 LLC");
+      expect(screen.queryByText(choose)).toBeNull();
+      expect(nexts()).toEqual([]);
+    });
+
+    it("leads to In review when nothing is left to decide", async () => {
+      tabs = count({ in_review: 3 });
+      rows.length = 0;
+      renderQueue("/queue?tab=to_work");
+      expect(await screen.findByText("No files to decide right now. 3 files are in review.")).toBeVisible();
+      expect(nexts()).toEqual(["Open In review"]);
+      expect(screen.queryByText(/^Nothing/)).toBeNull();
+      await userEvent.click(screen.getByRole("button", { name: "Open In review" }));
+      expect(address().get("tab")).toBe("in_review");
+    });
+
+    it("says that nothing waits for a decision, whatever tab opens", async () => {
+      tabs = count({ arriving: 1 });
+      rows.splice(0, 2);
+      renderQueue();
+      expect(await screen.findByText("Nothing waits for your decision right now.")).toBeVisible();
+      expect(nexts()).toEqual([]);
+      cleanup();
+      rows.length = 0;
+      renderQueue("/queue?tab=to_work");
+      expect(await screen.findByText("Nothing waits for your decision right now.")).toBeVisible();
+      expect(screen.queryByText(/^Nothing in/)).toBeNull();
+      cleanup();
+      tabs = count({ in_review: 1 });
+      renderQueue("/queue?tab=waiting");
+      expect(await screen.findByText("Nothing in waiting on broker right now.")).toBeVisible();
+      expect(nexts()).toEqual([]);
+      cleanup();
+      renderQueue("/queue?tab=to_work");
+      expect(await screen.findByText("No files to decide right now. 1 file is in review.")).toBeVisible();
+    });
+
+    it("tells somebody without any file how one comes to them", async () => {
+      tabs = count({});
+      rows.length = 0;
+      renderQueue("/queue?tab=to_work");
+      expect(await screen.findByText(/^No files are assigned to you yet\. A file comes to you when somebody assigns it to you/)).toBeVisible();
+      expect(screen.queryByText("Nothing waits for your decision right now.")).toBeNull();
+      expect(screen.queryByText(/^No files to decide/)).toBeNull();
+      await userEvent.click(screen.getByRole("button", { name: "Show everyone\u2019s files" }));
+      expect(address().get("underwriter")).toBe("anyone");
+    });
+
+    it("tells somebody who sees everybody's files, and there are none, nothing of files of their own", async () => {
+      tabs = count({});
+      rows.length = 0;
+      currentMe = { ...manager, id: "u8" };
+      renderQueue();
+      expect(await screen.findByText("Nothing waits for your decision right now.")).toBeVisible();
+      expect(screen.queryByText(/^No files are assigned to you yet/)).toBeNull();
+    });
+
+    it("keeps today's words for filters without a match", async () => {
+      for (const counts of [{}, { waiting: 2 }, { in_review: 2 }]) {
+        tabs = count(counts);
+        renderQueue("/queue?tab=to_work&line=excess&broker=none");
+        expect(await screen.findByText("0 submissions match")).toBeVisible();
+        expect(screen.getByText("No submissions match these filters.")).toBeVisible();
+        expect(screen.queryByText(/^(Nothing|No files)/)).toBeNull();
+        expect(nexts()).toEqual([]);
+        cleanup();
+      }
+    });
   });
 
   it("moves between tabs through the API", async () => {

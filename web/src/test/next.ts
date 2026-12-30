@@ -5,7 +5,7 @@
  */
 export function nexts(): string[] {
   const seen = (element: Element) => !element.closest("[hidden], .invisible");
-  const labels = [...document.querySelectorAll("[data-next-tag]")].filter(seen);
+  const labels = [...document.querySelectorAll('[aria-hidden="true"]')].filter((e) => seen(e) && e.textContent === "Next");
   const things = [...document.querySelectorAll<HTMLElement>("[aria-describedby=next-step]")].filter(seen);
   if (labels.length !== things.length) throw new Error(`${labels.length} labels for ${things.length} things`);
   return things.map((thing) => {
