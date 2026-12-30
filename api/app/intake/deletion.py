@@ -27,7 +27,7 @@ from typing import Any, Literal
 from sqlalchemy import delete, func, or_, select, text, update
 from sqlalchemy.orm import Session
 
-from app import activity, decisions, workflow
+from app import activity, decisions, listeners, workflow
 from app.agent import forgetting as agent_forgetting
 from app.auth.permissions import Permission, has_permission
 from app.enums import EmailLinkRole, EmailStatus, FactSource, FactStatus, Line, Stage
@@ -98,6 +98,11 @@ class Plan:
     other_documents: list[Document] = field(default_factory=list)
 
     linked: set[uuid.UUID] = field(default_factory=set)
+
+    @property
+    def changed(self) -> list[Submission]:
+        owners = {d.submission_id for d in self.documents}
+        return [s for s in self.followed_up if s.id in owners]
 
     @property
     def other_email_ids(self) -> set[uuid.UUID]:
@@ -217,7 +222,7 @@ def name_after(
 ) -> str | None:
     if not any(f.field == "legal_name" and f.status != FactStatus.OVERRIDDEN for f in gone):
         return None
-    for document, run in extraction_runs.read_from(submission):
+    for document, run in extraction_runs.read_from(db, submission):
         if document.id in removed:
             continue
         if name := extraction_runs.typed_values(run, document.type).get("insured.legal_name"):
@@ -257,7 +262,7 @@ def delete_email(
     before the first write, and the log before anything goes. The written work is cleared
     under locks of its own and adds files, so they are listed after it. The caller commits."""
     removal = _locked_plan(db, email, user)
-    org, kept = email.organisation_id, removal.followed_up
+    org, kept = email.organisation_id, removal.changed
     opened = {s.id for s in removal.opened}
     affected = opened | {s.id for s in kept}
     own_documents = {d.id for d in removal.documents}
@@ -265,6 +270,8 @@ def delete_email(
     keys.update({d.storage_key: d.sha256 for d in [*removal.documents, *removal.other_documents]})
 
     _log_deletion(db, email, user, reason, removal, opened=opened, affected=affected)
+    pending: list[listeners.Pending] = db.info.setdefault(listeners._PENDING, [])
+    start = len(pending)
     filenames = [d.filename for d in removal.documents]
     for submission in kept:
         _remove_documents(db, submission, own_documents, filenames)
@@ -279,7 +286,14 @@ def delete_email(
 
     for submission in kept:
         extraction_runs.refresh_submission(db, submission)
-        triage.rerun_kept(db, submission)
+        if triage.rerun_kept(db, submission):
+            # The synchronous scoring already includes these changes, even removed rows
+            # which can no longer appear in the new decision's basis.
+            pending[start:] = [
+                job
+                for job in pending[start:]
+                if job.target != "app.triage.run:on_facts" or job.submission_id != submission.id
+            ]
     if proof is not None:
         proof.update({erasure.fingerprint(key): value for key, value in keys.items()})
     return list(keys)
@@ -354,41 +368,44 @@ def _log_deletion(
         )
     )
 
-    effect = ""
-    if kept and all(score_effect(s) == "stays" for s in kept):
-        effect = "; the stage and the score stay as they were decided"
-    elif any(score_effect(s) == "again" for s in kept):
-        effect = "; the score is worked out again without them"
-    # The record of the deletion. It names nothing the email said.
-    event = activity.record(
-        db,
-        organisation_id=email.organisation_id,
-        action="email.deleted",
-        subject_type="inbound_email",
-        subject_id=email.id,
-        submission_id=kept[0].id if len(kept) == 1 else None,
-        summary=(
-            "Deleted a received email"
-            + (f" and the {len(opened)} submission(s) it opened" if opened else "")
-            + (" and the documents it added" if kept else "")
-            + effect
-        ),
-        user=user,
-        details={
-            "reason": reason,
-            "submissions_deleted": [s.reference for s in removal.opened],
-            "submissions_changed": [s.reference for s in kept],
-            "documents_deleted": len(all_documents),
-            "facts_deleted": len(removed_facts),
-        },
-    )
+    deletions = []
+    for submission in kept or (None,):
+        changed = submission is not None and submission.id in affected
+        effect = score_effect(submission) if submission and changed else None
+        words = "Deleted a received email"
+        if opened:
+            words += f" and the {len(opened)} submission(s) it opened"
+        if changed:
+            words += " and the documents it added"
+        if effect == "stays":
+            words += "; the stage and the score stay as they were decided"
+        elif effect == "again":
+            words += "; the score is worked out again without them"
+        event = activity.record(
+            db,
+            organisation_id=org,
+            action="email.deleted",
+            subject_type="inbound_email",
+            subject_id=email.id,
+            submission_id=submission.id if submission else None,
+            summary=words,
+            user=user,
+            details={
+                "reason": reason,
+                "submissions_deleted": [s.reference for s in removal.opened],
+                "submissions_changed": [submission.reference] if submission and changed else [],
+                "documents_deleted": len(all_documents),
+                "facts_deleted": len(removed_facts),
+            },
+        )
+        deletions.append(event.id)
     db.flush()
 
     # What the log already says about them is redacted; the events themselves stay.
     events = db.scalars(
         select(ActivityEvent).where(
             ActivityEvent.organisation_id == email.organisation_id,
-            ActivityEvent.id != event.id,
+            ActivityEvent.id.not_in(deletions),
             or_(
                 (ActivityEvent.subject_type == "inbound_email")
                 & (ActivityEvent.subject_id == email.id),
@@ -402,7 +419,7 @@ def _log_deletion(
             ),
         )
     ).all()
-    activity.redact(db, list(events), deletion_event_id=event.id, clear_submission=opened)
+    activity.redact(db, list(events), deletion_event_id=deletions[0], clear_submission=opened)
 
 
 def _forget_words(db: Session, submission: Submission, documents: set[str]) -> None:

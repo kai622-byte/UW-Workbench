@@ -129,11 +129,12 @@ def email_deletion(db: Session, user: User, email: InboundEmail) -> EmailDeletio
             query = select(model.id).where(
                 model.organisation_id == s.organisation_id, model.submission_id == s.id
             )
+            if model is AiCheck and effect == "stays":
+                query = query.where(AiCheck.finished_at.is_(None))
             return bool(db.scalar(select(query.exists())))
 
         written = [("summary", SubmissionSummary), ("all drafts", Draft)]
-        if effect != "stays":
-            written.append(("AI check", AiCheck))
+        written.append(("AI check", AiCheck))
         written.append(("agent findings", AgentFinding))
         documents = {d.id for d in removal.documents}
         gone, kept = deletion.affected_facts(db, s, documents)
@@ -152,7 +153,7 @@ def email_deletion(db: Session, user: User, email: InboundEmail) -> EmailDeletio
         allowed=reason is None,
         reason=reason,
         submissions_deleted=refs(removal.opened),
-        submissions_changed=[changed(s) for s in removal.followed_up],
+        submissions_changed=[changed(s) for s in removal.changed],
         documents=len(removal.documents) + len(removal.other_documents),
         other_emails=len(removal.other_email_ids),
     )
@@ -162,7 +163,7 @@ def email_deleted(removal: deletion.Plan) -> EmailDeleted:
     """What deleting an email took with it, from the plan made before deleting."""
     return EmailDeleted(
         submissions_deleted=[s.reference for s in removal.opened],
-        submissions_changed=[s.reference for s in removal.followed_up],
+        submissions_changed=[s.reference for s in removal.changed],
         documents_deleted=len(removal.documents) + len(removal.other_documents),
     )
 

@@ -168,11 +168,16 @@ class Office:
         return self.shown(email["id"])
 
     def _arrives(
-        self, kind: str, entry: dict[str, Any], files: Any, *, uncertain: bool = False
+        self,
+        kind: str,
+        entry: dict[str, Any] | list[dict[str, Any]],
+        files: Any,
+        *,
+        uncertain: bool = False,
     ) -> dict[str, Any]:
         self.said = {
             "kind": kind, "confidence": 0.15 if uncertain else 0.95,
-            "reason": "It says so", "submissions": [entry]
+            "reason": "It says so", "submissions": entry if isinstance(entry, list) else [entry]
         }  # fmt: skip
         assert self.sender is not None
         number = next(self.numbers)
@@ -1082,3 +1087,99 @@ def test_the_handed_off_check_covers_only_documents_it_read(
     assert after["red"] == 1 and after["undecided"] == 0
     assert after["before_first"] == before["before_first"] and after["after"] == before["after"]
     assert page.states()["playbook"] == ("missing" if late else "done")
+
+
+def test_reply_without_attachments_keeps_the_whole_file(
+    office: Office, flagged: Flagged, written: Callable[..., AiCheck]
+) -> None:
+    submission, _ = flagged()
+    reply = office.adds(submission)
+    check = written(submission).id
+    before = office.page(submission, "/facts")
+    score = current_score(office.db, submission)
+    assert score is not None
+    key = score.id
+    preview = office.shown(reply)["deletion"]
+    office.deletes(reply)
+    assert office.db.get(AiCheck, check) is not None
+    for model in (SubmissionSummary, Draft):
+        assert office.db.scalar(select(model.id).where(model.submission_id == submission.id))
+    kept = current_score(office.db, submission)
+    assert kept is not None and kept.id == key
+    assert office.page(submission, "/facts") == before
+    assert preview["submissions_changed"] == []
+    assert _deleted(office, submission) == "Deleted a received email"
+
+
+def test_working_check_is_named_before_deleting_its_documents(
+    office: Office, flagged: Flagged, written: Callable[..., AiCheck]
+) -> None:
+    submission, added = flagged()
+    submission.stage = Stage.READY_FOR_RATING
+    written(submission, finished=False)
+    assert "AI check" in office.told(added)["written"]
+    office.deletes(added)
+
+
+def test_one_reply_on_several_files_records_each_decision(office: Office) -> None:
+    first = office.opens(office.values({"year_built": 1994}))
+    second = office.opens(office.values({"year_built": 1980}), name=BIRCH)
+    files = [office.values({"stories": n}) for n in (1, 2)]
+    entries = [
+        {
+            "insured_name": s.insured.legal_name,
+            "lines": [],
+            "effective_date": "",
+            "existing_reference": s.reference,
+            "attachments": [f[0]],
+            "expiring_premiums": [],
+        }
+        for s, f in zip((first, second), files, strict=True)
+    ]
+    email = office._arrives("follow_up", entries, files)
+    assert len(email["submissions"]) == 2
+    first.stage, second.stage = Stage.IN_REVIEW, Stage.READY_FOR_RATING
+    office.db.commit()
+    versions = [s.version for s in (first, second)]
+    office.deletes(uuid.UUID(email["id"]))
+    assert _deleted(office, first) == SAID + "the score is worked out again without them"
+    assert _deleted(office, second) == SAID + "the stage and the score stay as they were decided"
+    assert all(s.version > old for s, old in zip((first, second), versions, strict=True))
+
+
+def test_scoring_follows_once_when_a_building_goes(
+    office: Office, flagged: Flagged, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    from app import listeners
+
+    submission, _ = flagged()
+    added = office.adds(submission, office.values({"location_number": 2, "year_built": 1999}))
+    pending: list[listeners.Pending] = []
+    monkeypatch.setattr(listeners, "mode", "inline")
+    monkeypatch.setattr(listeners, "run", pending.append)
+    before = sum(e["action"] == "triage.scored" for e in office.log(submission))
+    office.deletes(added)
+    for job in pending:
+        if job.target == "app.triage.run:on_facts":
+            listeners.resolve(job.target)(office.db, submission, job.payload)
+    assert sum(e["action"] == "triage.scored" for e in office.log(submission)) == before + 1
+
+
+def test_the_confirmation_gets_the_readings_together(office: Office) -> None:
+    from sqlalchemy import event
+    from sqlalchemy.engine import Engine
+
+    submission = office.opens(*(office.application(insured__city=f"City {n}") for n in range(5)))
+    added = office.adds(submission, office.application(insured__legal_name=BIRCH))
+    statements = []
+
+    def capture(conn: Any, cursor: Any, sql: str, *args: Any) -> None:
+        if "FROM extraction_run" in sql:
+            statements.append(sql)
+
+    event.listen(Engine, "before_cursor_execute", capture)
+    try:
+        assert office.told(added)["name_after"] == ALDER
+    finally:
+        event.remove(Engine, "before_cursor_execute", capture)
+    assert len(statements) <= 2, statements

@@ -13,7 +13,7 @@ from datetime import UTC, datetime
 from typing import Any
 
 from sqlalchemy import select
-from sqlalchemy.orm import Session
+from sqlalchemy.orm import Session, selectinload
 
 from app import activity, decisions, storage, vin
 from app.enums import ActorType, DocumentType, EmailLinkRole, Line, RunStatus, Stage
@@ -156,8 +156,16 @@ def typed_values(run: ExtractionRun, kind: DocumentType) -> dict[str, Any]:
     return values
 
 
-def read_from(submission: Submission) -> Iterator[tuple[Document, ExtractionRun]]:
-    for document in submission.documents:
+def read_from(db: Session, submission: Submission) -> Iterator[tuple[Document, ExtractionRun]]:
+    for document in db.scalars(
+        select(Document)
+        .where(
+            Document.organisation_id == submission.organisation_id,
+            Document.submission_id == submission.id,
+        )
+        .options(selectinload(Document.runs))
+        .order_by(Document.created_at, Document.filename)
+    ):
         if run := latest_run(document, RunStatus.SUCCEEDED):
             yield document, run
 
@@ -190,7 +198,7 @@ def described_by(document: Document, run: ExtractionRun) -> dict[str, tuple[Any,
 
 def apply_again(db: Session, submission: Submission, removed: set[uuid.UUID]) -> set[uuid.UUID]:
     """Replay just the affected records. Only the original judge can tell us its doubts."""
-    readings = [(d, r, described_by(d, r)) for d, r in read_from(submission)]
+    readings = [(d, r, described_by(d, r)) for d, r in read_from(db, submission)]
     touched = {key for d, _, paths in readings if d.id in removed for key in paths.values()}
     described: set[uuid.UUID] = set()
     for document, run, paths in readings:
@@ -238,7 +246,7 @@ def refresh_submission(db: Session, submission: Submission) -> None:
         DocumentValues(
             document.id, document.filename, document.type, typed_values(run, document.type)
         )
-        for document, run in read_from(submission)
+        for document, run in read_from(db, submission)
     ]
     _, entry = opening_email(db, submission)
     findings = checks.cross_document(documents, entry)
