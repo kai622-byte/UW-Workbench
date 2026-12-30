@@ -6,10 +6,11 @@ import { firstLower, label, lineCode } from "@/lib/format";
 export type Mark = { was?: string; now: string; why?: string };
 export type Words = (string | Mark)[];
 export type MarksByName = Record<string, Mark>;
-export type Seen = { triage?: Triage; open?: number; endorsements?: number };
+export type Seen = { triage?: Triage; open?: number; endorsements?: number; summary?: string };
 export type Change = {
   file: string; version?: number; time: number; at: string; did: Words; seen: Seen;
   marks: MarksByName; followed: Words | "waiting" | "failed" | "unscored"; entry?: RegExp; by?: string;
+  started?: boolean; results?: { endorsements?: Words; summary?: Words; checks?: Words; open?: Words; pending?: Words };
 };
 
 let current: Change | null = null;

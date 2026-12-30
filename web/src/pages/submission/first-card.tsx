@@ -18,6 +18,7 @@ import { useTopicLink } from "@/lib/url-state";
 import { cn } from "@/lib/utils";
 
 import { stageChange } from "./decide";
+import { Arrived, EarlierWork, ResultsSoFar } from "./results";
 import { reviewItems } from "./overview-attention";
 import { loadFindings } from "./risk/pieces";
 import { waitingQuery } from "./risk/waiting";
@@ -162,7 +163,6 @@ function Next({ submission: s, claim, can, decided }: PanelProps) {
       {waiting.isError && <Failed verb="check" what="whether this file waits on somebody" error={waiting.error} retry={waiting.refetch} />}
       {review && (
         <>
-          {handoff.isError && <Failed what="the endorsements" error={handoff.error} retry={handoff.refetch} />}
           {findings.data && !findings.isError && (
             <OpenItems findings={findings.data} omit={value && step?.sentence === value.label ? value : null} ask={can("copy_draft")} />
           )}
@@ -185,6 +185,8 @@ function Next({ submission: s, claim, can, decided }: PanelProps) {
             </div>
           )}
           {handoffStatus(s).clear && <p className="type-meta">Open items do not stop the hand-off.</p>}
+          <ResultsSoFar submission={s} />
+          <EarlierWork submission={s} since={stageChange(activity.data, s.stage)} />
         </>
       )}
     </>
@@ -234,7 +236,9 @@ export function FirstCard(props: PanelProps) {
   const heading = stage === "blocked" ? "Blocked at clearance" : stage_label;
   return (
     <Card aria-label="Next step" className="space-y-3 wrap-anywhere p-4">
-      <WhatChanged file={props.submission.id} page="overview" at="overview" />
+      <WhatChanged file={props.submission.id} page="overview" at="overview">
+        <Arrived submission={props.submission} />
+      </WhatChanged>
       {stage === "triaged" || stage === "in_review" ? <Next {...props} /> : (
         <>
           <h2 tabIndex={-1} className="type-section-header">{heading}</h2>

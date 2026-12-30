@@ -35,7 +35,7 @@ const findings = {
 } as unknown as Findings;
 const recommended = (n: number) => ({
   ran_at: AT, version_number: 1, waiting: null,
-  lines: [{ line: "excess", selections: Array.from({ length: n + 2 }, (_, i) => ({ selection: { recommended: i < n } })) }],
+  lines: [{ line: "excess", label: "Excess", could_not_evaluate: [], selections: Array.from({ length: n + 2 }, (_, i) => ({ selection: { recommended: i < n } })) }],
 }) as unknown as Handoff;
 
 function file(stage: string, more: object = {}) {
@@ -95,7 +95,8 @@ describe("Continue review", () => {
     ]);
     // Once: it is the next step, not one of what else is open.
     expect(within(card).getAllByText("SIC code is unconfirmed")).toHaveLength(1);
-    expect(card).toHaveTextContent(/Open items do not stop the hand-off\.$/);
+    expect(card).toHaveTextContent("Open items do not stop the hand-off.");
+    expect(card).toHaveTextContent(/Open items do not stop the hand-off\.Results so far9 endorsements recommended on 1 line\. RefreshEarlier work \(0\)Nothing recorded yet/);
     // A link inside the file keeps what the other topics hold in the address.
     await userEvent.click(within(card).getByRole("link", { name: "Review broker requests" }));
     expect(screen.getByTestId("address")).toHaveTextContent("/submissions/s1?loss_runs.page=2&topic=drafts");
@@ -321,6 +322,7 @@ describe("Continue review", () => {
     expect(links(card)).toEqual([]);
     expect(card).not.toHaveTextContent(/Still open|No open findings/);
     expect(card).toHaveTextContent("Open items do not stop the hand-off.");
+    expect(card).toHaveTextContent(/Open items do not stop the hand-off\.Results so far9 endorsements recommended on 1 line\. RefreshEarlier work \(0\)Nothing recorded yet/);
     await userEvent.click(within(card).getByRole("button", { name: "Try again" }));
     expect(await within(card).findByRole("link", { name: "Check the value and its source" })).toBeVisible();
   });

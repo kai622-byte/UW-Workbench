@@ -1,11 +1,11 @@
 import { useMutation, useQueryClient, type QueryClient } from "@tanstack/react-query";
 
-import { api, ApiError, failureWords, FILE_CHANGED, FILE_CHANGED_MESSAGE, openFile, type ActivityEvent, type Findings, type Handoff, type Triage } from "@/lib/api";
+import { api, ApiError, failureWords, FILE_CHANGED, FILE_CHANGED_MESSAGE, openFile, type ActivityEvent, type Findings, type Handoff, type SummaryView, type Triage } from "@/lib/api";
 import { useAuth } from "@/lib/auth";
 import { changed, figures, followed, lastChange, type Change, type Seen } from "@/lib/what-changed";
 import { loadFindings } from "@/pages/submission/risk/pieces";
 
-type Saved = Pick<Change, "at" | "did"> & Partial<Pick<Change, "marks" | "by" | "entry" | "version">> & { follows?: boolean | "unscored" };
+type Saved = Pick<Change, "at" | "did"> & Partial<Pick<Change, "marks" | "started" | "by" | "entry" | "version">> & { follows?: boolean | "unscored" };
 
 function count(h?: Handoff) {
   return h?.lines.flatMap((l) => l.selections).filter((s) => s.selection.selected).length;
@@ -18,6 +18,7 @@ export function seen(client: QueryClient, file: string): Seen {
   }
   return {
     triage: read<Triage>("triage"),
+    summary: read<SummaryView>("summary")?.summary?.id,
     open: read<Findings>("findings")?.needs_attention,
     endorsements: count(read<Handoff>("handoff")),
   };

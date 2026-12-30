@@ -6,7 +6,7 @@ import { Notice } from "@/components/ui/marks";
 import { follow, type NotSaved } from "@/lib/use-change";
 import { useLastChange, type Change, type Mark, type Words } from "@/lib/what-changed";
 
-function Value({ mark: { was, now }, children }: { mark: Mark; children?: ReactNode }) {
+export function Value({ mark: { was, now }, children }: { mark: Mark; children?: ReactNode }) {
   return <>
     {was === undefined ? "New: " : <>
       <span className="sr-only">before </span><del className="text-muted-foreground">{was}</del>
@@ -40,6 +40,12 @@ function Say({ words, file }: { words: Words; file?: string }) {
   ));
 }
 
+function Results({ change }: { change: Change }) {
+  // Stable keys let the live region insert a late result without repeating the others.
+  return Object.entries(change.results ?? {}).map(([name, words]) =>
+    <span key={name}><Say words={words} /></span>);
+}
+
 export function SpokenChange() {
   const file = useLocation().pathname.match(/^\/submissions\/([^/]+)/)?.[1];
   const change = useLastChange(file);
@@ -49,6 +55,7 @@ export function SpokenChange() {
   return (
     <div role="status" aria-atomic="false" className="sr-only">
       {change && <p key={change.time}><Say words={change.did.length || !assigned ? change.did : ["Underwriter: ", assigned, "."]} /></p>}
+      {change?.results && <Results change={change} />}
       {after && after !== "waiting" && <p>{Array.isArray(after) ? <Say words={after} /> : messages[after]}</p>}
     </div>
   );
@@ -59,7 +66,7 @@ export function WhatChanged({ file, page, at, children }: {
 }) {
   const change = useLastChange(file);
   if (!change?.did.length) return null;
-  const inPlace = at === change.at;
+  const inPlace = (at ?? page) === change.at;
   if (!inPlace && (!page || change.at === "header" || page === change.at.split("/")[0])) return null;
   return <Row key={change.time} change={change} here={inPlace}>{children}</Row>;
 }
@@ -88,6 +95,7 @@ function Row({ change, here, children }: { change: Change; here: boolean; childr
       {Array.isArray(followed) ? <Say file={change.file} words={followed} /> : messages[followed]}
       {(followed === "failed" || followed === "unscored") &&
         <> <button type="button" className="link" onClick={() => void follow(client, change, true)}>Refresh</button></>}
+      <Results change={change} />
       {children}
     </div>
   );

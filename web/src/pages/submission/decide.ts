@@ -107,7 +107,16 @@ export function useDecision({ submission: s, onChanged, onDecided }: PanelProps)
       const extra = !open ? "" : open === 1 ? " The open item stays listed in Findings."
         : ` The ${open} open items stay listed in Findings.`;
       const { did, marks } = stageWords(s, file, extra);
+      const started = target === "in_review";
+      if (started) {
+        // The review's panels share these queries. No read begun before the save can report its results.
+        const results = { predicate: ({ queryKey: [name, id] }: { queryKey: readonly unknown[] }) =>
+          id === s.id && ["triage", "findings", "summary", "handoff"].includes(String(name)) };
+        await client.cancelQueries(results);
+        void client.invalidateQueries({ ...results, refetchType: "none" });
+      }
       showChange(client, s.id, before, {
+        started,
         version: file.version, at: ["declined", "withdrawn"].includes(target) ? "triage/decisions" : "overview",
         did: [words[input.what], ...did], marks,
       });

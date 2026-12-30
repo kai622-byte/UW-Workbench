@@ -209,12 +209,13 @@ describe("every other decision", () => {
     const { run, client } = mount();
     client.setQueryData(["findings", "s1"], { needs_attention: open });
     await run(what);
-    const { did, marks, at } = lastChange.get()!;
+    const { did, marks, at, started } = lastChange.get()!;
     const said = did.map((w) => (typeof w === "string" ? w : `~~${w.was}~~ **${w.now}**`)).join("");
     expect(said.startsWith(words)).toBe(true);
     expect(said.includes("listed in Findings")).toBe(what === "hand_off" && open > 0);
     expect(Object.keys(marks)).toEqual(marked);
     expect(at).toBe(what === "decline" ? "triage/decisions" : "overview");
+    expect(!!started).toBe(stage === "in_review");
   });
 
   it.each([
@@ -293,4 +294,20 @@ it("does not count a change by the system even when the name matches", async () 
   ]) };
   await mount().run("hand_off");
   expect(counted()).toEqual([]);
+});
+
+it("a start remembers the summary it showed and drops even a reading still under way before the save", async () => {
+  answers = { [PATH.start]: json(file("in_review", 8)) };
+  const { run, client } = mount();
+  const keys = ["triage", "summary", "findings", "handoff"];
+  for (const key of keys) {
+    client.setQueryData([key, "s1"], { summary: { id: "old" }, lines: [], missing: [] });
+    void client.fetchQuery({ queryKey: [key, "s1"], queryFn: () => new Promise(() => {}), staleTime: 0 }).catch(() => {});
+  }
+  await run("start");
+  expect(lastChange.get()?.seen.summary).toBe("old");
+  for (const key of keys) {
+    expect(client.getQueryState([key, "s1"])?.fetchStatus).toBe("idle");
+    expect(client.getQueryState([key, "s1"])?.isInvalidated).toBe(true);
+  }
 });
