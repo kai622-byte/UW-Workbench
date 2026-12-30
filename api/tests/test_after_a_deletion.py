@@ -6,7 +6,7 @@ from __future__ import annotations
 import json
 import uuid
 from collections.abc import Callable, Iterator
-from datetime import UTC, date, datetime
+from datetime import UTC, date, datetime, timedelta
 from decimal import Decimal
 from io import BytesIO
 from itertools import count
@@ -1406,6 +1406,7 @@ def test_a_flag_still_supported_on_a_decided_file_keeps_its_words(
                 quote="An overloaded circuit",
                 evidence=Evidence.VERIFIED,
                 statement="Circuit load",
+                created_at=flag.created_at + timedelta(seconds=1),
                 model="stand-in",
                 prompt_version=flag.prompt_version,
                 is_current=True,
