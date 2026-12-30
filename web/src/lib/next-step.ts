@@ -46,15 +46,20 @@ export function menuLabel(
 ) {
   const who = whose(s, me);
   if (topic === "overview" || !(goesOn(who) || who === "take")) return null;
-  if (s.stage === "triaged" && topic !== "triage") {
-    if (who === "take" || waiting?.isError) return "triage";
+  if (s.stage === "triaged") {
+    const back = topic === "triage" ? null : "triage";
+    if (who === "take" || waiting?.isError) return back;
     if (waiting?.isPending) return null;
-    const { link } = beforeReview(s, me, { wait: waitsOnOthers(waiting?.data), value: null, missing: "" });
-    if (link === QUEUE) return "overview";
-    if (link === BROKER_REQUESTS && topic === BROKER_REQUESTS.topic) return null;
-    return "triage";
+    const { link } = beforeReview(s, me, { wait: null, value: null, missing: "" });
+    const request = link === BROKER_REQUESTS;
+    if (waitsOnOthers(waiting?.data)) return back || request ? "overview" : null;
+    if (request && (topic === BROKER_REQUESTS.topic || (topic === "findings" && !waiting?.data?.current))) return null;
+    return back;
   }
-  if (s.stage === "in_review" && topic !== "endorsements") return "overview";
+  if (s.stage === "in_review" && topic !== "endorsements") {
+    if (topic === "clearance" && handoffStatus(s).reason) return null;
+    return "overview";
+  }
   return null;
 }
 

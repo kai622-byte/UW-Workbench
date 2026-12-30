@@ -9,7 +9,7 @@
 
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { ChevronRight } from "lucide-react";
-import { Fragment, useEffect, useRef, useState, type FormEvent, type ReactNode } from "react";
+import { Fragment, useEffect, useLayoutEffect, useRef, useState, type FormEvent, type ReactNode } from "react";
 import { Link, useLocation } from "react-router";
 
 import { Next } from "@/components/next";
@@ -395,9 +395,9 @@ function DecisionWords(props: PanelProps & { ask: boolean; still: boolean }) {
       {who === "take" && claim?.(words!)}
       {!words && can("move_to_review") && <p className="type-value">Your decision: review this file, decline it or withdraw it.</p>}
       {can("decline") && !can("move_to_review") && !can("send_on_to_review") && (
-        <p>
-          Ask the broker for it, or enter it below if you know it. A person who can send files on can do so without it.{" "}
-          <Way link={BROKER_REQUESTS} sentence={props.ask ? "Ask the broker for it." : undefined} still={props.still} />
+        <p className="flex flex-wrap items-center gap-x-4 gap-y-2">
+          Ask the broker for it, or enter it below if you know it. A person who can send files on can do so without it.
+          <Way link={BROKER_REQUESTS} sentence={props.ask && !wait && !waiting.isPending ? "Ask the broker for it." : undefined} still={props.still} />
         </p>
       )}
     </>
@@ -424,6 +424,12 @@ function Decisions(props: PanelProps & { failure?: ReactNode }) {
   const mine = s.stage === "triaged" && goesOn(whose(s, user?.id));
   const frame = mine && (start || send);
   const inForm = !!open && forms.includes(open);
+  const { onTriageForm } = props;
+  useLayoutEffect(() => {
+    if (!inForm || !onTriageForm) return;
+    onTriageForm(true);
+    return () => onTriageForm(false);
+  }, [inForm, onTriageForm]);
   const point = !pending && !inForm;
   return (
     <div className="space-y-2">

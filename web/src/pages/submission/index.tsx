@@ -183,6 +183,7 @@ export function SubmissionPage() {
   const [landing, setLanding] = useState<Decided & { id: string }>();
   const decided = landing?.id === id ? landing : null;
   const focused = useRef<Decided | null>(null);
+  const [triageForm, setTriageForm] = useState(false);
   const [pause, setPause] = useState<{ id: string }>();
   const settle = () => setPause({ id });
   useEffect(() => {
@@ -236,6 +237,7 @@ export function SubmissionPage() {
   );
   const panel: PanelProps = {
     claim: inTopic ? claim : undefined,
+    onTriageForm: setTriageForm,
     decided,
     onDecided: (result) => {
       setLanding({ ...result, id, at: Date.now() });
@@ -316,7 +318,8 @@ export function SubmissionPage() {
         <TopicList
           key={id}
           stage={s.stage}
-          next={labels && !error ? menuLabel(s, user?.id, page.shown, waiting) : null}
+          next={labels && !error && !(page.shown === "triage" && triageForm)
+            ? menuLabel(s, user?.id, page.shown, waiting) : null}
           topics={TOPICS}
           available={available}
           attention={attention}

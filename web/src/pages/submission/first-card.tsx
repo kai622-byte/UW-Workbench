@@ -222,7 +222,7 @@ export function Ended({ submission: s, can, triage }: PanelProps & { triage?: bo
     <>
       <p>{triage ? s.stage_label + who : `${name ? "By " + name + " on" : "On"} ${when}.`}</p>
       {typeof event.details.reason === "string" && <Reason text={event.details.reason} />}
-      {triage && mine && <Way link={QUEUE} sentence={s.stage_label + "."} />}
+      {triage && (mine || (!s.assigned_underwriter && name === user?.name)) && <Way link={QUEUE} sentence={s.stage_label + "."} />}
     </>
   );
 }

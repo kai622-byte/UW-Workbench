@@ -1316,6 +1316,22 @@ describe("what comes next, on the page", () => {
     expect(document.querySelector("[data-settling]")).toBeNull();
   });
 
+  it.each(["declined", "withdrawn"] as const)("leads back only for the person who closed the unassigned file (%s)", async (stage) => {
+    shown = { ...mine, stage, stage_label: stage, assigned_underwriter: null, allowed_actions: [] };
+    const usual = vi.mocked(fetch).getMockImplementation()!;
+    let name = "Halima Osei";
+    vi.mocked(fetch).mockImplementation((input, init) => String(input).endsWith("/activity")
+      ? Promise.resolve(Response.json([{ action: "submission.stage_changed", actor_type: "user", actor_name: name,
+          occurred_at: "2026-12-28T11:23:00Z", details: { to_stage: stage } }])) : usual(input, init));
+    const client = renderFile("/submissions/s1?topic=triage");
+    await screen.findByText(/by Halima Osei on/);
+    expect(nexts()).toEqual([]);
+    name = me.name;
+    await act(() => client.refetchQueries({ queryKey: ["activity", "s1"] }));
+    await screen.findByText(/by Priya Venkataraman on/);
+    expect(nexts()).toEqual(["Back to the work queue"]);
+  });
+
   it("leads nobody from a colleague's declined file", async () => {
     shown = { ...mine, stage: "declined", stage_label: "Declined", assigned_underwriter: { id: "u2", name: "Halima Osei" }, allowed_actions: [] } as unknown as SubmissionDetail;
     renderFile("/submissions/s1?topic=triage");
@@ -1465,6 +1481,20 @@ describe("the way through the file", () => {
     act(() => showNextStep(me as unknown as Me, true));
   });
 
+  it("takes the label off the open topic until the file has been read again", async () => {
+    shown = mine;
+    const client = renderFile();
+    const link = await screen.findByRole("link", { name: "Check the value and its source" });
+    expect(nexts()).toEqual(["Check the value and its source"]);
+    vi.mocked(fetch).mockRejectedValueOnce(new TypeError("Failed to fetch"));
+    const refetch = () => act(() => client.refetchQueries({ queryKey: ["submission", "s1"] }));
+    await refetch();
+    await waitFor(() => expect(nexts()).toEqual([]));
+    expect(link).toBeVisible();
+    await refetch();
+    await waitFor(() => expect(nexts()).toEqual(["Check the value and its source"]));
+  });
+
   it("no longer points along the topic list when the file itself fails to reload", async () => {
     shown = mine;
     installed = true;
@@ -1587,8 +1617,10 @@ describe("the way through the file", () => {
     // Nowhere while it is on its way.
     await userEvent.click(within(list).getByRole("button", { name: /^Overview/ }));
     vi.mocked(fetch).mockReturnValue(new Promise(() => {}));
-    await userEvent.click(screen.getByRole("button", { name: "Assign to me" }));
+    const button = screen.getByRole("button", { name: "Assign to me" });
+    await userEvent.click(button);
     expect(nexts()).toEqual([]);
+    expect(button.previousElementSibling).toHaveClass("invisible");
   });
 });
 
@@ -1673,6 +1705,58 @@ describe("the way back from another topic before review", () => {
     await userEvent.click(screen.getByRole("button", { name: /^Triage/ }));
     await waitFor(() => expect(nexts()).toEqual(["Review broker requests"]));
     await follow();
+  });
+
+  it("stays in Findings to record a wait, then follows it until it becomes overdue", async () => {
+    shown = { ...missing, allowed_actions: [...missing.allowed_actions, action("set_waiting_on")] } as SubmissionDetail;
+    let current: typeof broker | null = null;
+    const client = open("overview", async () => Response.json(waits(current)));
+    const choose = async (name: RegExp) => {
+      const nav = await screen.findByRole("navigation", { name: "Topics" });
+      await userEvent.click(within(nav).getByRole("button", { name }));
+    };
+    const ask = async () => {
+      await waitFor(() => expect(nexts()).toEqual(["Review broker requests"]));
+      await userEvent.click(screen.getByRole("link", { name: "Review broker requests" }));
+      await screen.findByText("No draft written yet.");
+      expect(topicInAddress()).toBe("drafts");
+      expect(nexts()).toEqual([]);
+    };
+    await ask();
+    await choose(/^Findings/);
+    const record = await screen.findByRole("button", { name: "Record who you’re waiting for" });
+    expect(nexts()).toEqual([]);
+    await userEvent.click(record);
+    await userEvent.type(screen.getByPlaceholderText(/For example: loss runs/), "Loss runs");
+    current = broker;
+    await userEvent.click(screen.getByRole("button", { name: "Save" }));
+    await waitFor(() => expect(nexts()).toEqual(["Overview"]));
+    await choose(/^Triage/);
+    const link = await screen.findByRole("link", { name: "Review broker requests" });
+    expect(nexts()).toEqual(["Overview"]);
+    await userEvent.click(screen.getByRole("button", { name: "Decline…" }));
+    expect(nexts()).toEqual(["(box)"]);
+    await userEvent.click(screen.getByRole("button", { name: "Cancel" }));
+    expect(nexts()).toEqual(["Overview"]);
+    await userEvent.click(link);
+    expect(nexts()).toEqual(["Overview"]);
+    await choose(/^Overview/);
+    await waitFor(() => expect(nexts()).toEqual(["Back to the work queue"]));
+    await choose(/^Triage/);
+    current = { ...broker, overdue: true };
+    await act(() => client.refetchQueries({ queryKey: ["waiting", "s1"] }));
+    await ask();
+    await choose(/^Findings/);
+    expect(nexts()).toEqual(["TriageNeeds information"]);
+    await choose(/^Triage/);
+    await ask();
+  });
+
+  it("leaves the broker link alone while waiting on someone else in Triage", async () => {
+    shown = missing;
+    open("triage", async () => Response.json(waits(broker)));
+    await screen.findByRole("link", { name: "Review broker requests" });
+    await waitFor(() => expect(nexts()).toEqual(["Overview"]));
   });
 
   it.each([

@@ -254,3 +254,25 @@ it("says beside the hand-off how much is still open, and nothing when nothing is
   expect(stillOpen(0)).toBeNull();
   expect(stillOpen(undefined)).toBeNull();
 });
+
+it("does not point back from Clearance while the hand-off is on hold", () => {
+  const held = file("yours", "in_review", { held: "A sanctions match is open" });
+  expect(menuLabel(held, "priya", "clearance")).toBeNull();
+  expect(menuLabel(held, "priya", "findings")).toBe("overview");
+  expect(menuLabel(file("yours", "in_review"), "priya", "clearance")).toBe("overview");
+});
+
+it("returns to Overview from Triage only when the broker request is already waiting", () => {
+  const read = { isError: false, isPending: false, data: wait({}) };
+  const missing = { score_state: "needs_information" as const };
+  const ask = file("yours", "triaged", missing);
+  const send = file("open", "triaged", { ...missing, sendOn: true });
+  expect(menuLabel(ask, "priya", "triage", read)).toBe("overview");
+  expect(menuLabel(ask, "priya", "triage", { ...read, data: wait({ overdue: true }) })).toBeNull();
+  expect(menuLabel(ask, "priya", "triage", { ...read, data: wait({ party: "underwriter" }) })).toBeNull();
+  expect(menuLabel(send, "manager", "triage", read)).toBeNull();
+  expect(menuLabel(send, "manager", "findings")).toBe("triage");
+  expect(menuLabel(ask, "priya", "findings")).toBeNull();
+  expect(menuLabel(file("yours", "triaged"), "priya", "triage", read)).toBeNull();
+  expect(menuLabel(file("take", "triaged", missing), "priya", "triage", read)).toBeNull();
+});
