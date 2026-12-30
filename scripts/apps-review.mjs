@@ -42,7 +42,7 @@ await page.route("**/*",async route=>{
   if(route.request().method()==="GET") return route.continue();
   const headers={...route.request().headers(),origin};
   if(pathname==="/api/intake/emails") headers["x-workbench-clearance"]=read(subject+".ticket");
-  if(pathname.endsWith("/agent/runs")) headers["x-workbench-review"]=ticket;
+  if(pathname.endsWith("/ai-check")) headers["x-workbench-review"]=ticket;
   // A Playwright transport exception includes all signed headers in its call log.
   let response;
   try {
@@ -93,11 +93,17 @@ async function exercise(line,name,kind){
     file=await response.json();
   }
   assert(file.assigned_underwriter);
-  const runPath=path+"/agent/runs";
+  const move=file.allowed_actions.some(a=>a.name==="move_to_review"&&a.allowed);
+  file=await api(path+"/triage/"+(move?"move-to-review":"send-on"),
+    move?{note:null}:{reason:"Review the application."},200,{"X-Submission-Version":String(file.version)});
+  assert.equal(file.stage,"in_review");
+  await page.reload();
+  const runPath=path+"/ai-check";
+  let seen=null;
   const scope=await api(path+"/agent/review-scope");
   assert.equal(scope.agent,kind);
   const guard={"X-Submission-Version":String(file.version)};
-  const start=(proof)=>api(runPath,{agent:kind},409,{...guard,...(proof?{"X-Workbench-Review":proof}:{})});
+  const start=(proof)=>api(runPath,{parts:[kind],seen,again:seen!==null},409,{...guard,...(proof?{"X-Workbench-Review":proof}:{})});
   for(const proof of [undefined, authorize(scope,-1), authorize({...scope,attest:[]}), authorize({...scope,input:"0".repeat(64)})]){
     const denied=await start(proof);
     assert.match(denied.detail,/approvals/);
@@ -106,11 +112,14 @@ async function exercise(line,name,kind){
   ticket=authorize(scope);
   const nav=page.getByRole("navigation",{name:"Topics"});
   await nav.waitFor();
-  const topic=nav.getByRole("button",{name:"Underwriter agent"});
+  const topic=nav.getByRole("button",{name:"AI check",exact:true});
   if(!await topic.isVisible()) await nav.getByRole("button",{name:/^More topics/}).click();
   await topic.click();
-  const started=page.waitForResponse(r=>r.url().endsWith("/agent/runs"));
-  await button("Run the "+kind+" agent").click();
+  const started=page.waitForResponse(r=>r.url().endsWith("/ai-check")&&r.request().method()==="POST");
+  const pay=button("Run the AI check (paid)");
+  await pay.waitFor();
+  await page.waitForTimeout(700);
+  await pay.click();
   assert.equal((await started).status(),202);
   await expect.poll(async()=>(await api(path+"/agent")).agents[0].runs[0].status,{timeout:28000}).toBe("finished");
   const pending=await api(path+"/agent");
@@ -131,7 +140,8 @@ async function exercise(line,name,kind){
   const current=await api(path+"/agent");
   assert.equal(current.agents[0].runs.filter(r=>r.is_current).length,1);
   assert.equal(current.agents[0].runs[0].needs_review,false);
-  assert.equal((await api(path)).stage,"triaged");
+  assert.equal((await api(path)).stage,"in_review");
+  seen=(await api(runPath)).id;
   guard["X-Submission-Version"]=String((await api(path)).version);
   assert.match((await start(ticket)).detail,/already used/);
   console.log(line,"fresh intake, assignment, clearance, triage, signed dispatch and first acceptance passed");

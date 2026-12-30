@@ -134,6 +134,9 @@ def exercise(state, python, request, session, admin, *, gateway=False):
         before = turns()
         actor = session("456")
         path = "/api/submissions/" + case["submission"]
+        check_path = path + "/ai-check"
+        wait(lambda: not get(check_path, actor)["running"])
+        previous = get(check_path, actor)["id"]
         scope = get(path + "/agent/review-scope", actor)
         actor["X-Submission-Version"] = str(get(path, actor)["version"])
         # Allow the installed parser and four turns to finish even on slower hosts.
@@ -143,12 +146,13 @@ def exercise(state, python, request, session, admin, *, gateway=False):
         if boundary == "omission":
             (state / "omit").touch()
         code, body = request(
-            path + "/agent/runs",
+            check_path,
             {**actor, "X-Workbench-Review": json.dumps(proof)},
-            json.dumps({"agent": scope["agent"]}),
+            json.dumps({"parts": [scope["agent"]], "seen": previous, "again": True}),
         )
         assert code == 202, (code, body[:240])
-        latest = json.loads(body)["agents"][0]["runs"][0]
+        assert json.loads(body)["running"]
+        latest = get(path + "/agent", actor)["agents"][0]["runs"][0]
         run = str(uuid.UUID(latest["id"]))
         assert run != case["run"] and latest["status"] == "working"
 
@@ -158,6 +162,7 @@ def exercise(state, python, request, session, admin, *, gateway=False):
 
         if boundary == "acceptance":
             assert wait(ended) == "finished"
+            wait(lambda: not get(check_path, actor)["running"])
             agent = get(path + "/agent", actor)
             assert agent["agents"][0]["runs"][0]["needs_review"]
             actor["X-Submission-Version"] = str(agent["submission_version"])
