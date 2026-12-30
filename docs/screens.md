@@ -348,7 +348,7 @@ The same words stand on every page. No row for notes, thumbs, copying a draft, h
 | Results so far | "[9] endorsements recommended on [3] lines." "No endorsement recommended." "Endorsements: not run yet." The API's reason to wait. If a rule lacks a value: "…; incomplete for [Property]: [industry type] missing." "Could not load endorsements. [Reason]." Always "Refresh". After the sentence, show each warning in `stale` exactly as it stands on Endorsements, including when the run is incomplete or has not yet taken place. An empty list adds nothing. |
 | Earlier work ([n]) | Each entry as Activity words it, then the name and the time. The entry of this person's last click has "New:" and the new value's look. None: "Nothing recorded yet. What you confirm, request or decide is kept here." |
 
-**E. Marks at the values themselves:** stage and underwriter in the header; tier and score in Triage, in the box and in the part on the score; "~~0~~ **1** confirmed by a person" on the values page; "~~5~~ **4 items to review**" at Findings in the topic list; "New" there at Endorsements after a start and at Outcomes after a hand-off, small, in the room between two names; where a topic already gives a reason to look, the reason alone.
+**E. Marks at the values themselves:** stage and underwriter in the header; tier and score in the box at the top of Triage; "~~0~~ **1** confirmed by a person" on the values page; "~~5~~ **4 items to review**" at Findings in the topic list; "New" there at Endorsements after a start and at Outcomes after a hand-off, small, in the room between two names; where a topic already gives a reason to look, the reason alone.
 
 ## 4. Triage topic (m2c)
 
