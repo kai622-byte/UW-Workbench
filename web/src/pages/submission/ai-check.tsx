@@ -97,7 +97,7 @@ function PaidButton({ parts, again, disabled, start, words, cost }: { cost: stri
 function Offer({ check: c, score, start, disabled }: { check: AiCheck; score: string | null; start: Start; disabled: boolean }) {
   const id = useId();
   const todo = unfinished(c).map(p => p.part);
-  const done = c.parts.filter(p => p.state === "done" || p.state === "review").map(p => p.part);
+  const done = c.parts.filter(p => !p.unavailable && (p.state === "done" || p.state === "review")).map(p => p.part);
   const { lead, steps } = startWords(c, score);
   const price = (parts: CheckPart[], again: boolean) => <ul id={id + (again ? "-again" : "-cost")} className="space-y-1 text-sm text-muted-foreground">
     {costs(c, parts, again).map(line => <li key={line}>{line}</li>)}

@@ -168,6 +168,7 @@ export interface AiCheckPart {
   part: CheckPart;
   state: "working" | "waiting" | "failed" | "review" | "limit" | "done" | "missing" | "unavailable" | "empty";
   reason: string | null;
+  unavailable: string | null;
   latest: boolean;
   stands: boolean;
   findings: number | null;

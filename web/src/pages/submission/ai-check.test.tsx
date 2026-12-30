@@ -335,6 +335,31 @@ describe("the one button that costs money", () => {
     expect(screen.queryByText(stays)).toBeNull();
   });
 
+  it.each(["done", "review"] as const)("keeps an unavailable agent’s result (%s) outside the paid controls", async state => {
+    vi.mocked(api.aiCheck).mockResolvedValue(doneCheck({ parts: [
+      part("casualty", state, { unavailable: "the instructions for the agents are not approved", findings: 2 }),
+      part("playbook", "done"), part("summary", "done"),
+    ] }));
+    show(page(file("in_review", 2)));
+    const again = (await screen.findByText("Run a part again")).closest("details")!;
+    expect(screen.getByText(state === "done" ? /2 findings/ : /waits below/)).toBeVisible();
+    expect(again).not.toHaveTextContent(/agent/i);
+    expect(within(again).getAllByRole("button", { hidden: true })).toHaveLength(2);
+  });
+
+  it.each([true, false])("keeps old reading and summary links when only agents can run (%s)", async agents => {
+    const unavailable = "not available here";
+    vi.mocked(api.aiCheck).mockResolvedValue(doneCheck({ ai_on: agents, parts: [
+      part("casualty", "done", { unavailable: agents ? null : unavailable }), part("playbook", "done", { unavailable }), part("summary", "done", { unavailable }),
+    ] }));
+    show(page(file("in_review", 2)));
+    expect(await screen.findByRole("link", { name: "Read it on the Overview" })).toBeVisible();
+    expect(screen.getByRole("link", { name: "See it in Triage" })).toBeVisible();
+    expect(screen.queryAllByRole("button", { name: /paid/, hidden: true })).toHaveLength(agents ? 1 : 0);
+    if (agents) expect(screen.getByText("Run a part again").closest("details")).not.toHaveTextContent(/playbook|summary/i);
+    else expect(screen.queryByText("Run a part again")).toBeNull();
+  });
+
   it("names the second reading after what it reads", async () => {
     vi.mocked(api.aiCheck).mockResolvedValue(doneCheck({ gap: "incomplete", unchecked: "no_documents" }));
     show(page(file("in_review", 2)));

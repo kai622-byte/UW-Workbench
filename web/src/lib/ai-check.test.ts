@@ -17,6 +17,33 @@ const said = (words: Words) => words.map((w) => (typeof w === "string" ? w : w.w
 const failed = (over = {}) => doneCheck({ gap: "incomplete", gap_words: "The AI check is not complete.",
   parts: [part("casualty", "done", { findings: 1 }), part("property", "failed", { reason: "The model is overloaded" }), part("playbook", "done"), part("summary", "done")], ...over });
 
+describe("what can follow an agent", () => {
+  it.each(["missing", "waiting", "working", "failed", "limit", "done", "review", "empty", "unavailable"] as const)("charges only available parts in state %s", state => {
+    for (const read of [true, false]) for (const write of [true, false]) for (const again of [true, false]) {
+      const c = aiCheck({ parts: [part("casualty", again ? "done" : "missing"),
+        part("playbook", state, { unavailable: read ? null : "not available here" }),
+        part("summary", state, { unavailable: write ? null : "not available here" })] });
+      const lines = costs(c, ["casualty"], again).join(" ");
+      expect(lines.includes("playbook")).toBe(read && (state === "done" || state === "empty"));
+      expect(lines.includes("summary")).toBe(write && state === "done");
+    }
+  });
+});
+
+describe("a later check", () => {
+  it("does not date a failed repeat by a different part’s finish", () => {
+    const c = doneCheck({ undecided: 0, parts: [part("casualty", "failed", { stands: true, latest: false }), part("summary", "done")] });
+    expect(rowWords(c, "35", {}, true)).toBe(`Done on ${DONE}: 1 red flag counted.`);
+  });
+
+  it("gives the reason when a second document arrives during the new reading", () => {
+    const late = { gap: "documents", before: "35", red_moved: 0 };
+    const before = doneCheck({ ...late, running: true });
+    const after = doneCheck({ ...late, parts: [part("playbook", "missing", { latest: true })] });
+    expect(said(checkChanged(before, after).did)).toBe("The AI check is done. Still 35, and preliminary, because something changed while it ran.");
+  });
+});
+
 describe("beside and below the score", () => {
   it.each([
     ["not run", aiCheck(), "50", false, "The AI check has not run yet."],

@@ -1451,3 +1451,76 @@ def test_a_file_still_in_triage_keeps_up_with_the_next_document(
     file.version += 1
     db.flush()
     assert page.label() == "preliminary" and page.view()["gap"] == "documents"
+
+
+@pytest.mark.parametrize("agents", [True, False])
+def test_unavailable_reading_and_summary_stand_but_cannot_cost_anything(
+    db: Session,
+    file: Submission,
+    page: Page,
+    ai: Model,
+    monkeypatch: pytest.MonkeyPatch,
+    agents: bool,
+) -> None:
+    assert page.press().status_code == 202
+    saved = summaries.current(db, file)
+    reading = spotting.last_reading(db, file)
+    assert saved and reading
+    ai.asked.clear()
+    monkeypatch.setattr(llm, "status", lambda: "not_configured")
+    if not agents:
+
+        def off() -> None:
+            raise llm.ModelUnavailable("not configured")
+
+        monkeypatch.setattr(work, "get_runner", off)
+    assert page.view()["ai_on"] is agents
+    assert set(page.states().values()) == {"done"}
+    for name in ["playbook", "summary"]:
+        refused = page.press([name], again=True)
+        assert refused.status_code == 409
+        assert refused.json()["detail"] == f"{check.WORDS[name].capitalize()}: {check.HERE}"
+    assert all(
+        p["unavailable"] == check.HERE for p in page.view()["parts"] if p["part"] != "casualty"
+    )
+    if agents:
+        assert page.press(["casualty"], again=True).status_code == 202
+        assert not coverage.checks_of(db, file)[0].inputs["follow"]
+    assert summaries.current(db, file) is saved and spotting.last_reading(db, file) is reading
+    assert ai.asked == []
+
+
+@pytest.mark.parametrize("skills", [True, False])
+@pytest.mark.parametrize("waiting", [True, False])
+def test_a_run_stays_readable_without_an_agent_to_run_it_again(
+    db: Session,
+    file: Submission,
+    page: Page,
+    ai: Model,
+    monkeypatch: pytest.MonkeyPatch,
+    skills: bool,
+    waiting: bool,
+) -> None:
+    assert page.press().status_code == 202
+    (run,) = _runs(db, file)
+    if waiting:
+        run.input_digest = "1" * 64
+    if skills:
+
+        def off() -> None:
+            raise llm.ModelUnavailable("not configured")
+
+        monkeypatch.setattr(work, "get_runner", off)
+    else:
+        for v in db.scalars(
+            select(ConfigVersion).where(ConfigVersion.kind == ConfigKind.SKILL_FILES)
+        ):
+            v.status = VersionStatus.SUPERSEDED
+    db.flush()
+    agent = next(p for p in page.view()["parts"] if p["part"] == "casualty")
+    assert agent["state"] == ("review" if waiting else "done") and agent["findings"]
+    refused = page.press(["casualty"], again=True)
+    assert refused.status_code == 409
+    why = check.HERE if skills else work.NO_SKILLS_WORDS
+    assert why in refused.json()["detail"] and agent["unavailable"] == why
+    assert _runs(db, file) == [run]

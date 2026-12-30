@@ -61,6 +61,7 @@ class Part(BaseModel):
     part: AiCheckPart
     state: str
     reason: str | None = None
+    unavailable: str | None
     latest: bool
     stands: bool
     findings: int | None = None
@@ -141,6 +142,7 @@ def _part(
         part=AiCheckPart(name),
         state=state,
         reason=reason,
+        unavailable=None if state == "empty" else unavailable,
         findings=count,
         stands=stands,
         latest=last is not None and last is checks[0],
@@ -235,8 +237,8 @@ def start(
     ):
         raise work.Refused(CHANGED)
     for p in shown.parts:
-        if p.part in asked and p.state in ("empty", "unavailable"):
-            raise work.Refused(f"{WORDS[p.part].capitalize()}: {p.reason}")
+        if p.part in asked and (p.unavailable or p.state == "empty"):
+            raise work.Refused(f"{WORDS[p.part].capitalize()}: {p.unavailable or p.reason}")
     missing = {p.part for p in shown.parts if p.state in ("missing", "failed", "limit")}
     if body.again:
         if not asked <= missing | {p.part for p in shown.parts if p.state in ("done", "review")}:
@@ -246,7 +248,12 @@ def start(
     before, flags = _score(db, file)
     inputs = coverage.inputs(db, file)
     inputs["follow"] = [
-        p.part for p in shown.parts if p.state in ("done", "empty") and p.part not in asked
+        p.part
+        for p in shown.parts
+        if p.part in ("playbook", "summary")
+        and not p.unavailable
+        and p.state in ("done", "empty")
+        and p.part not in asked
     ]
     inputs["left"] = sorted(missing - asked)
     agents = [a for a in AgentKind if a.value in asked]

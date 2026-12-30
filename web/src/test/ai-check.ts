@@ -4,7 +4,7 @@ type Part = AiCheck["parts"][number];
 
 /** One part of an AI check, "missing" unless said otherwise. */
 export const part = (name: Part["part"], state: Part["state"] = "missing", more: Partial<Part> = {}): Part => ({
-  part: name, state, reason: null, latest: state !== "missing", stands: state === "done", findings: null, ...more,
+  part: name, state, reason: null, unavailable: null, latest: state !== "missing", stands: state === "done", findings: null, ...more,
 });
 
 /** The AI check of a file nobody has run it on; `over` says what is different. */

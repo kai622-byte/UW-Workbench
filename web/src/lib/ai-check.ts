@@ -18,7 +18,7 @@ const names = { casualty: "the casualty agent", property: "the property agent", 
 export const partName = (p: Part) => names[p.part];
 const agent = (name: CheckPart) => name === "casualty" || name === "property";
 const failed = (p: Part) => p.state === "failed" || p.state === "limit";
-export const unfinished = (c: AiCheck) => c.parts.filter(p => failed(p) || p.state === "missing");
+export const unfinished = (c: AiCheck) => c.parts.filter(p => !p.unavailable && (failed(p) || p.state === "missing"));
 const outside = (c: AiCheck) => c.unchecked === "no_documents";
 const changedSince = (c: AiCheck) => c.gap && !["incomplete", "not_run"].includes(c.gap);
 const amount = (n: string | null) => n == null ? null : String(Math.round(Number(n)));
@@ -129,7 +129,7 @@ export function rowWords(c: AiCheck, score: string | null, none: NoScore, may: b
   }
   if (c.gap) return (c.parts.every(failed) ? "The AI check failed." : "Not complete" + incomplete(c)) + stays;
   const date = c.finished_at ? " on " + formatDateTime(c.finished_at) : "";
-  const again = c.parts.find(p => failed(p) && p.stands);
+  const again = c.parts.find(p => failed(p) && p.stands && p.latest);
   let result = "Done" + (again ? "" : date);
   if (none.declines) result += ". The guide still suggests declining this submission.";
   else if (none.missing) result += `. There is still no score: ${none.missing} is missing.`;
@@ -153,9 +153,9 @@ export function startWords(c: AiCheck, score: string | null) {
 
 export function costs(c: AiCheck, todo: CheckPart[], again = false) {
   const n = todo.filter(agent).length, read = todo.includes("playbook"), write = todo.includes("summary");
-  const playbook = c.parts.find(p => p.part === "playbook")?.state;
+  const playbook = c.parts.find(p => p.part === "playbook" && !p.unavailable)?.state;
   const following = (agents: number, check: boolean) => {
-    const summary = (agents || check) && c.parts.some(p => p.part === "summary" && p.state === "done");
+    const summary = (agents || check) && c.parts.some(p => p.part === "summary" && !p.unavailable && p.state === "done");
     if (agents && !check && (playbook === "done" || playbook === "empty")) {
       const run = playbook === "done" ? "run again too" : "run too";
       const when = agents === 1 ? "the agent finds" : "the agents find";
@@ -216,7 +216,7 @@ export function checkChanged(was: AiCheck, c: AiCheck) {
     if (different && before && reason) did.push(", because " + reason);
     if (c.gap) {
       did.push(", and preliminary");
-      if (!partial && was.gap !== c.gap) did.push(", because something changed while it ran");
+      if (!partial && (was.gap !== c.gap || c.parts.some(p => p.latest && p.state === "missing"))) did.push(", because something changed while it ran");
     } else if (!different) did.push(": " + (flags(c.red, c.green) || "no flag") + " counted");
     did.push(".");
     if (different && before && !reason) did.push(" No new flag moved it: something else has changed since the score was last worked out.");
