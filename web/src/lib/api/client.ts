@@ -260,21 +260,13 @@ export function logout(): Promise<void> {
   return request("/auth/logout", { method: "POST", keepalive: true });
 }
 
-export function post<T>(path: string, body?: unknown, version?: number): Promise<T> {
+/** A decision reports its own refusal and uses the version the person saw at the click. */
+export function post<T>(path: string, body?: unknown, version?: number, kind?: "decision"): Promise<T> {
   return request<T>(path, {
     method: "POST",
     headers: version === undefined ? undefined : { [VERSION_HEADER]: String(version) },
     body: body === undefined ? undefined : JSON.stringify(body),
-  });
-}
-
-/** A decision reports its own refusal and uses the version the person saw at the click. */
-export function decide<T>(path: string, body: object, version?: number) {
-  return request<T>(path, {
-    method: "POST",
-    headers: version === undefined ? undefined : { [VERSION_HEADER]: String(version) },
-    body: JSON.stringify(body),
-  }, true);
+  }, kind === "decision");
 }
 
 export function queryString(params: object): string {

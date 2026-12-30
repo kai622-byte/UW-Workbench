@@ -8,7 +8,7 @@
  * configuration calls in `./config.ts` with the kind `endorsement_rules`.
  */
 
-import { decide, post, queryString, request } from "./client";
+import { post, queryString, request } from "./client";
 import type { UserSummary } from "./account";
 import type { Endorsement, EndorsementSelection, Outcome } from "./contract";
 import type { Line, SubmissionDetail } from "./submission";
@@ -163,7 +163,7 @@ export const handoffApi = {
     post<Handoff>(`${base(id)}/endorsements`, change),
   runEndorsementsAgain: (id: string) => post<Rerun>(`${base(id)}/endorsements/run-again`, {}),
   handOff: (id: string, note: string, version?: number) =>
-    decide<SubmissionDetail>(`${base(id)}/hand-off`, { note: note || null }, version),
+    post<SubmissionDetail>(`${base(id)}/hand-off`, { note: note || null }, version, "decision"),
   recordOutcome: (id: string, outcome: OutcomeInput) =>
     post<SubmissionDetail>(`${base(id)}/outcomes`, outcome),
   endorsementCatalogue: () => request<Endorsement[]>("/handoff/endorsements"),
