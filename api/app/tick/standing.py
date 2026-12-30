@@ -2,7 +2,7 @@
 
 For each active person with a brief that day, `brief.standing.files`: one entry for each
 open submission assigned to them, from extracted to ready for rating, with the stage and
-its working days, the open wait, the effective date and the days to it, the ask items
+its calendar days, the open wait, the effective date and the days to it, the ask items
 still open, the follow-up step, the attention items, its marks and its group (F3). For a
 person who holds `submission:assign`, `brief.standing.team`: the counts of F4 for each
 underwriter with open files, and the triaged submissions assigned to nobody.
@@ -31,7 +31,6 @@ from sqlalchemy.orm import Session
 
 from app import clock, workflow
 from app.auth.permissions import Permission, has_permission
-from app.clearance import business_days
 from app.enums import EventActor, EventKind, RoleKey, Stage, WaitingParty
 from app.followups import contact as contacts
 from app.followups import numbers, records, steps, switch
@@ -189,8 +188,9 @@ def file_entry(
     as_of, settings, zone = context.as_of, context.settings, context.zone
     unknown: list[str] = []
     marks: list[dict[str, str]] = []
-    stage_days = business_days.between(submission.stage_entered_at.astimezone(zone).date(), as_of)
-    parts = [f"{workflow.STAGE_LABELS[submission.stage]}, {_days(stage_days, 'working day')}"]
+    entered_on = submission.stage_entered_at.astimezone(zone).date()
+    stage_days = max((as_of - entered_on).days, 0)
+    parts = [f"{workflow.STAGE_LABELS[submission.stage]}, {_days(stage_days, 'calendar day')}"]
 
     wait = submission.waiting
     wait_out: dict[str, Any] | None = None
@@ -227,13 +227,13 @@ def file_entry(
     # Nothing has moved (F5): before ready for rating, with no wait, or a wait with no
     # date on someone other than the broker.
     moved_on = moved_at.astimezone(zone).date()
-    quiet = business_days.between(moved_on, as_of)
+    quiet = max((as_of - moved_on).days, 0)
     quiet_applies = submission.stage in QUIET_STAGES and (
         wait is None or (wait.due_on is None and wait.party != WaitingParty.BROKER)
     )
     nothing_moved = quiet_applies and quiet >= settings.quiet_days
     if nothing_moved:
-        words = f"nothing has moved for {_days(quiet, 'working day')}"
+        words = f"nothing has moved for {_days(quiet, 'calendar day')}"
         marks.append({"kind": "nothing_moved", "text": words})
 
     detail: list[str] = []
@@ -479,8 +479,6 @@ def standing_job(db: Session, organisation: Organisation, as_of: date) -> dict[s
     then what is new about it, said once. The picture is gathered first; it is written
     under the follow-up lock, with the switch read again there, so a change of the switch
     is never half seen (depth contract 18, S5 and S6) and copies wait only for the write."""
-    if as_of.weekday() >= 5:
-        return {"pictures": 0, "not_a_working_day": 1}
     if (
         db.scalar(
             select(Brief.id)

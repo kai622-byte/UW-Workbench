@@ -457,8 +457,6 @@ def test_the_tick_lists_a_quote_with_no_outcome_once_and_ends_nothing(
 ) -> None:
     ready.assigned_underwriter_id = underwriter.id
     as_of = _today(db, ready)
-    while as_of.weekday() >= 5:  # a brief is written on a working day
-        as_of += timedelta(days=1)
     outcomes.record(
         db, ready, underwriter, kind=OutcomeKind.QUOTED, occurred_on=as_of - timedelta(days=91),
         today=as_of,

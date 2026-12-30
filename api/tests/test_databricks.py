@@ -1,6 +1,6 @@
 """The Apps boundary, without a workspace or a live credential."""
 
-from datetime import date, datetime
+from datetime import UTC, date, datetime, time, timedelta
 from uuid import uuid4
 from zoneinfo import ZoneInfo
 
@@ -51,6 +51,69 @@ def test_local_receipt_across_clock_changes(capsys: pytest.CaptureFixture[str]) 
     assert not due(autumn.replace(fold=1), 1, autumn.date())
     with pytest.raises(Refused, match="clock"):
         due(spring, 1, autumn.date())
+
+
+@pytest.mark.parametrize("offset", [4, 5, 6], ids=["friday", "saturday", "sunday"])
+def test_brief_job_checks_daily_recipients_and_replays(
+    db: Session, monkeypatch: pytest.MonkeyPatch, monday: date, offset: int
+) -> None:
+    from contextlib import nullcontext
+    from unittest.mock import Mock
+
+    from app.databricks import custody, job
+    from app.enums import TickStatus
+    from app.models import Brief, Organisation, TickRun, TickSettings
+
+    org = db.scalars(select(Organisation)).one()
+    principal = uuid4()
+    profile = target().model_copy(update={"organisation": org.id, "job": principal})
+    ws = Workspace(profile, principal, "fake", httpx.MockTransport(lambda _: pytest.fail()))
+    settings = db.scalars(select(TickSettings).where(TickSettings.organisation_id == org.id)).one()
+    settings.standing_and_follow_ups = False
+    # An older Sunday run wrote no briefs. A consistent receipt remains final.
+    day = monday - timedelta(days=1)
+    db.add(
+        TickRun(
+            organisation_id=org.id,
+            as_of=day,
+            status=TickStatus.DONE,
+            jobs={"write_briefs": {"briefs": 0, "items": 0, "not_a_working_day": 1}},
+        )
+    )
+    db.flush()
+
+    # Use the test transaction for the dedicated job connection and stand in for
+    # the installation and custody services. The locks and receipts are real.
+    local = Mock()
+    local.begin.return_value = nullcontext(db.connection())
+    monkeypatch.setattr(job, "engine", lambda *args, **kwargs: local)
+    monkeypatch.setattr(job, "installed", Mock())
+    monkeypatch.setattr(custody, "check", Mock())
+    now = Mock()
+    now.now.side_effect = lambda zone: datetime.combine(day, time(12), UTC).astimezone(zone)
+    monkeypatch.setattr(job, "datetime", now)
+    assert job.run(ws) == "No brief due."
+    assert db.scalar(select(Brief).where(Brief.for_date == day)) is None
+
+    day = monday + timedelta(days=offset)
+    with monkeypatch.context() as patch:
+        patch.setattr(job, "write_briefs", Mock(return_value={"briefs": 0, "items": 0}))
+        with pytest.raises(Refused, match="recipient count changed"):
+            job.run(ws)
+        assert db.scalar(select(TickRun).where(TickRun.as_of == day)) is None
+
+    assert job.run(ws) == "Brief job recorded."
+    assert job.run(ws) == "No brief due."
+    receipt = db.scalars(select(TickRun).where(TickRun.as_of == day)).one()
+    people = set(db.scalars(select(User.id).where(User.is_active)))
+    written = db.scalars(select(Brief).where(Brief.for_date == day)).all()
+    assert {b.user_id for b in written} == people
+    assert all(not b.standing for b in written)
+    assert receipt.jobs["write_briefs"]["briefs"] == len(people)
+    receipt.jobs = {"write_briefs": {"briefs": len(people) - 1}}
+    db.flush()
+    with pytest.raises(Refused, match="inconsistent scheduled receipts"):
+        job.run(ws)
 
 
 def test_bindings() -> None:

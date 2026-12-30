@@ -41,7 +41,7 @@ class BriefOut(BaseModel):
     for_date: date
     # Empty until the tick has written it; an empty list is a brief with nothing in it.
     written: bool
-    # Briefs are written Monday to Friday (DP16); on a weekend there is none to wait for.
+    # Kept for earlier clients. Every day is eligible for a brief (DP16).
     working_day: bool
     items: list[BriefItemOut]
     written_at: datetime | None

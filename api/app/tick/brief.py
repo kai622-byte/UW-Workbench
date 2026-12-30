@@ -175,11 +175,7 @@ def write_brief(db: Session, organisation: Organisation, user: User, as_of: date
 
 
 def write_briefs(db: Session, organisation: Organisation, as_of: date) -> dict[str, int]:
-    """The tick's job: a brief for every active person, on a working day (DP16: Monday to
-    Friday, no holiday calendar). A Saturday or Sunday writes none; Monday's brief takes
-    in what happened since Friday's."""
-    if as_of.weekday() >= 5:
-        return {"briefs": 0, "items": 0, "not_a_working_day": 1}
+    """Write a brief for every active person each day in the organisation's time zone (DP16)."""
     people = db.scalars(
         select(User).where(User.organisation_id == organisation.id, User.is_active)
     ).all()

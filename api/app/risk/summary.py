@@ -704,7 +704,7 @@ def rewrite_stale(db: Session, organisation: Any, as_of: Any) -> dict[str, int]:
     nothing is written and the summary stays marked."""
     client = llm.get_client()
     rewritten = failed = 0
-    # A rewrite on a day with no brief (a weekend) is told in the next brief there is.
+    # A rewrite on a day with no brief is told in the next brief there is.
     for submission in db.scalars(
         select(Submission).where(
             Submission.organisation_id == organisation.id, Submission.stage == Stage.IN_REVIEW
@@ -745,7 +745,7 @@ def _tell_rewritten(
     db: Session, submission: Submission, as_of: Any, summary: SubmissionSummary
 ) -> None:
     """A line in the assignee's brief: the file's summary was written again. Once per
-    summary, in the first brief there is (a weekend has none)."""
+    summary, in the first available brief."""
     from app.models import Brief
 
     user_id = submission.assigned_underwriter_id

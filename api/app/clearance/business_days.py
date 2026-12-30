@@ -1,6 +1,4 @@
-"""Business days: Monday to Friday, with no holiday calendar (whole-path 10.1, A-P6). The
-one module working days are counted by: a broker of record
-letter's rescission window, and how long a file has stood (depth contract 15)."""
+"""Broker of record rescission uses Monday to Friday, with no holiday calendar (A-P6)."""
 
 from __future__ import annotations
 

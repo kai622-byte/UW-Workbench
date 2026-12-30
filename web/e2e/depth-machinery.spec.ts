@@ -24,10 +24,8 @@ test("the brief is written for the day after today moves forward", async ({ brow
   // Only a review link switches ALLOW_SET_DATE on (deploy-review.sh); a local stack has
   // no form to move today forward.
   test.skip(!can_set, "ALLOW_SET_DATE is off here: only a review link can move today forward");
-  // The next working day: briefs are written Monday to Friday.
   const next = new Date(`${today}T12:00:00Z`);
-  do next.setUTCDate(next.getUTCDate() + 1);
-  while (next.getUTCDay() === 0 || next.getUTCDay() === 6);
+  next.setUTCDate(next.getUTCDate() + 1);
   const form = admin.getByRole("region", { name: "Move today forward" });
   await form.getByLabel("New today").fill(next.toISOString().slice(0, 10));
   await form.getByRole("button", { name: "Move today forward" }).click();

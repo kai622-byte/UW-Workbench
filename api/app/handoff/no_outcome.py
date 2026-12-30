@@ -52,7 +52,7 @@ def overdue(
 
 def no_outcome_job(db: Session, organisation: Organisation, as_of: date) -> dict[str, int]:
     """List each overdue quote in its underwriter's brief for `as_of`, once: a brief that
-    already listed it, on any day, is enough. A day with no brief (a weekend) lists it in
+    already listed it, on any day, is enough. If no brief was written, it waits for
     the next one. Ends nothing."""
     days = _days(db, organisation)
     found = overdue(db, organisation, as_of)

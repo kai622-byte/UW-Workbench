@@ -67,14 +67,10 @@ def run(ws: Workspace) -> str:
                 return "No brief due."
             if not scheduled:
                 return "No brief due."
-            expected = (
-                db.scalar(
-                    select(func.count())
-                    .select_from(User)
-                    .where(User.organisation_id == org.id, User.is_active)
-                )
-                if local.weekday() < 5
-                else 0
+            expected = db.scalar(
+                select(func.count())
+                .select_from(User)
+                .where(User.organisation_id == org.id, User.is_active)
             )
             counts = write_briefs(db, org, local.date())
             if (

@@ -92,7 +92,7 @@ def brief_out(db: Session, user: User, for_date: date, brief: Brief | None) -> B
     return BriefOut(
         for_date=for_date,
         written=brief is not None,
-        working_day=for_date.weekday() < 5,
+        working_day=True,
         items=[BriefItemOut.model_validate(i) for i in items],
         written_at=brief.written_at if brief else None,
         opened_at=brief.opened_at if brief else None,
