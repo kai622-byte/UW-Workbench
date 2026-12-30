@@ -118,6 +118,8 @@ Later: a business description written by a model; text for the broker drafted he
 
 Square brackets mark what comes from the file. A link is **bold**. The link or button follows its text closely and wraps below when space runs out. When naming what is missing in a sentence, keep an abbreviation in capitals (SIC code, ZIP code) and start an ordinary name in lower case (industry type).
 
+When the server allows "Assign to me", it appears once on the page. On an unassigned file it follows the assignment instruction in Overview or Triage. Otherwise it stands in the file header, including on a colleague's file and when a failed read replaces that instruction. While the row loads, the button waits with it.
+
 **A. The Overview's first box while the file is triaged.** The first line that fits counts.
 
 | State | Heading | Sentence | Link or button |
@@ -152,7 +154,8 @@ For a role that does not decide, on an assigned file: nothing muted. [industry t
 | Needs information | "Ranking is on hold: [industry type] is missing." "Your decision: …" does not stand there then. Who may decide but not send on, further: "Ask the broker for it, or enter it below if you know it. A person who can send files on can do so without it." and **Review broker requests** |
 | Below the buttons, small | "Start risk review records your decision to continue. It starts document checks, a summary and endorsement recommendations where available. Open items stay open. Cannot be undone." Then "Decline and Withdraw ask for a reason first."; who may send on: "All three ask for a reason first."; who may only send on, as today: "Send on asks for a reason first." |
 | In the form "Send on to review…" | "Sending on starts document checks, a summary and endorsement recommendations where available. Cannot be undone." |
-| Declined or withdrawn | "Declined by [name] on [date and time]." and "Reason: [reason]", two lines, then "Show all". One's own file: **Back to the work queue** |
+| In review | "In review since [date and time]" and any current wait |
+| Declined or withdrawn | "Declined by [name] on [date and time]." and "Reason: [reason]", two lines, then "Show all". One's own file: **Back to the work queue**. Without a recorded change of stage, only "On [date and time]." |
 
 The buttons are "Start risk review", "Send on to review…", "Decline…", "Withdraw…", in this order. "Re-score" stands 24 pixels apart from them.
 
@@ -171,20 +174,27 @@ The buttons are "Start risk review", "Send on to review…", "Decline…", "With
 | The hand-off is held | On hold | "This file cannot be handed off yet. [The API's reason]." | **Clearance** |
 | Otherwise | Next step | "Look through the [9] recommended endorsements, then hand the file off." One: "Look through the recommended endorsement, then hand the file off." None: "No endorsement is recommended. Look at the list, then hand the file off." Not there yet: without the number | **Endorsements and hand-off** |
 
-   Somebody else's file: "Next step for [name]", the same sentence, no link; muted the API's reason, or "You can do this too, because you can assign files."
-3. "Still open (n)": what the findings list, without the value above; four, then "Show n more"; **Review broker requests** when something is missing. Or "Nothing else is open.", or "No open findings."
-4. "Waiting on [the broker]": "[loss runs] · Since [date] · Due [date] (overdue)" and **Manage wait**.
+   On an assigned file every reader sees the same value to check. A person who checks values without deciding gets the link. A person whose role permits neither sees the finding without a link or a refusal.
+
+   On somebody else's file, "Next step for [name]" gives the sentence without a link. For someone whose role decides, the next line gives the assignment reason or "You can do this too, because you can assign files." A second underwriter sees the same clearance hold as the first, above the assignment reason. For a role that cannot hand off, the server gives only "Your role does not allow this" and no clearance status. The endorsement sentence ends at "Look through the [9] recommended endorsements." or "No endorsement is recommended. Look at the list."
+
+3. "Still open (n)" counts the listed findings. Leave a value out only when the row above names it. Show four items, then "Show n more", with **Review broker requests** when something is missing. If the row names the only finding, say "Nothing else is open." If there are none, say "No open findings."
+4. "Waiting on [the broker]" gives "[loss runs] · Since [date] · Due [date] (overdue)". Only a person who can set a wait sees **Manage wait**.
 5. "Guide suggestion": "The guide suggests declining [XS]." and **Review XS in Triage**.
-6. Muted, not while the hand-off is held: "Open items do not stop the hand-off."
+6. "Open items do not stop the hand-off." appears in muted text only when the server's answer shows that clearance allows the hand-off.
+
+After a start here, the Overview checks for the summary when a model is configured and for the playbook reading when there is a playbook. Each check stops when its own answer arrives or after 20 seconds.
 
 | Stage | First card |
 |---|---|
 | Ready for rating | "Handed off ready for rating by [name] on [date and time]." Who has the file or handed it off, further: "Next step", "This file is done for now. The next one is in your work queue.", **Back to the work queue**. Last line: "When you have the outcome, record it under **Outcomes**."; who may not record one: "The outcome is recorded under Outcomes." |
 | Bound, lost, withdrawn after the hand-off | "Recorded by [name] on [date and time]." and **Outcomes** |
-| Declined, withdrawn before it | "By [name] on [date and time]." and "Reason: [reason]" |
+| Declined, withdrawn before it | "By [name] on [date and time]." and "Reason: [reason]". Without a recorded stage change, "On [date and time]." gives the time the file entered this stage. |
 | Blocked at clearance | "On [date and time]." and **Clearance** |
 
 **The hand-off:** above the note: "4 items are still open. You can hand off anyway.", "1 item is still open. You can hand off anyway.", or nothing. **The values page:** "Confirmed by you." or "Corrected by you.", then **Back to the review**, before the start **Back to the file**.
+
+Following a link to a value keeps its row and Confirm in view, even if the PDF or workbook arrives later. The document scrolls within its pane to the passage or cell. Selecting a row by hand still scrolls the page to the source.
 
 **D. After a refusal or without an answer**
 
@@ -192,13 +202,14 @@ The buttons are "Start risk review", "Send on to review…", "Decline…", "With
 |---|---|
 | In the stage that was asked for, by this person | The normal result, no message |
 | In that stage, a start by somebody else | The normal result and "This review had already been started." |
-| Beyond that stage | The Overview, no message |
+| Handed off while someone was declining or withdrawing | "Not declined. This file was handed off meanwhile." or "Not withdrawn. This file was handed off meanwhile." Triage keeps the typed reason with Cancel, without a submit button. |
+| Beyond the requested stage on the same path | The Overview, no message |
 | Declined or withdrawn meanwhile | "Review was not started. This file was declined meanwhile." (or "withdrawn"), and Triage's words for that stage |
 | Still where it was | "Review was not started. [The API's reason]". No answer: "Review was not started. The workbench did not answer." |
 | Still there, but changed | "Review was not started. This file has changed since you opened it. It has been reloaded: check it and try again." |
 | It cannot be read either | "Could not confirm that the review started. [Reason] You can try again: a review starts only once." |
 
-The others begin "Not sent on.", "Not declined.", "Not withdrawn.", "Not handed off."; when the file cannot be read either, "Could not confirm that the file was sent on.", "… declined.", "… withdrawn.", "… handed off.", then the reason and "You can try again." At the hand-off a changed file reads "Not handed off. This file has changed since you opened it. It has been reloaded: check it and try again." with the link **Activity**. The message stands at the button and nowhere else.
+The others begin "Not sent on.", "Not declined.", "Not withdrawn.", "Not handed off."; when the file cannot be read either, "Could not confirm that the file was sent on.", "… declined.", "… withdrawn.", "… handed off.", then the reason and "You can try again." At the hand-off a changed file reads "Not handed off. This file has changed since you opened it. It has been reloaded: check it and try again." with the link **Activity**. The message appears once, beside the decision. A changed file also refreshes the wait in the header and Triage and the open items at hand-off. This applies even when a newer version reaches the screen before the person tries again and no decision is sent.
 
 **E. What cannot be read:** "Could not load the score.", "… findings.", "… the endorsements.", "… the values.", "Could not find out who did this.", "Could not check whether this file waits on somebody.", then the reason and the link-like button "Try again". The values page has **Back to the file** below it. The file itself: today's message and "Try again". When the score cannot be read, Triage has no decision buttons. When the endorsements cannot be read, that page has no hand-off button. When only the score or the wait cannot be read, the Overview's row stays.
 
@@ -230,7 +241,7 @@ Each result stands once in the box, with its explanation in one part below. When
 
 #### Above and below the buttons
 
-The words asking for a decision apply while the file is triaged. Once the review starts, the box says “In review since [date and time]” and shows any current wait on somebody else. On an unassigned file in review, “Assign to me” appears in the header on Triage and in the first box on Overview when the person may take the file.
+The words asking for a decision apply while the file is triaged. Once the review starts, the box says “In review since [date and time]” and shows any current wait on somebody else. On an unassigned file in review, a person who may take it sees “Assign to me” in the header on Triage and in the first box on Overview. If the findings cannot be read, the header on Overview takes its place.
 
 | State | Words |
 |---|---|
@@ -243,7 +254,8 @@ The words asking for a decision apply while the file is triaged. Once the review
 | Needs information | "Ranking is on hold: [industry type] is missing." "Your decision: …" does not stand there then. Who may decide but not send on, further: "Ask the broker for it, or enter it below if you know it. A person who can send files on can do so without it." and **Review broker requests** |
 | Below the buttons, small | "Start risk review records your decision to continue. It starts document checks, a summary and endorsement recommendations where available. Open items stay open. Cannot be undone." Then "Decline and Withdraw ask for a reason first."; who may send on: "All three ask for a reason first."; who may only send on, as today: "Send on asks for a reason first." |
 | In the form "Send on to review…" | "Sending on starts document checks, a summary and endorsement recommendations where available. Cannot be undone." |
-| Declined or withdrawn | "Declined by [name] on [date and time]." and "Reason: [reason]", two lines, then "Show all". One's own file: **Back to the work queue** |
+| In review | "In review since [date and time]" and any current wait |
+| Declined or withdrawn | "Declined by [name] on [date and time]." and "Reason: [reason]", two lines, then "Show all". One's own file: **Back to the work queue**. Without a recorded change of stage, only "On [date and time]." |
 
 The buttons are "Start risk review", "Send on to review…", "Decline…", "Withdraw…", in this order. "Re-score" stands 24 pixels apart from them.
 
