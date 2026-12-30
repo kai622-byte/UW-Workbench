@@ -1,5 +1,5 @@
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { act, cleanup, render, screen, waitFor, within } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { StrictMode } from "react";
 import { MemoryRouter, Route, Routes, useLocation } from "react-router";
@@ -1150,6 +1150,21 @@ describe("what comes next, on the page", () => {
     expect(await screen.findByRole("link", { name: "Go to Triage" })).toBeVisible();
   });
 
+  it("blocks only repeating Enter and Space on a button and leaves typing alone", async () => {
+    shown = mine;
+    renderFile("/submissions/s1?topic=triage");
+    await userEvent.click(await screen.findByRole("button", { name: "Decline…" }));
+    const input = screen.getByPlaceholderText("Why, for the log");
+    await userEvent.type(input, "Outside");
+    const button = screen.getByRole("button", { name: "Decline" });
+    for (const key of ["Enter", " "]) {
+      expect(fireEvent.keyDown(button, { key })).toBe(true);
+      expect(fireEvent.keyDown(button, { key, repeat: true })).toBe(false);
+      expect(fireEvent.keyDown(input, { key, repeat: true })).toBe(true);
+    }
+    expect(fireEvent.keyDown(button, { key: "Tab", repeat: true })).toBe(true);
+  });
+
   it("keeps the reason and offers another try after a later failure to read the score", async () => {
     shown = mine;
     const client = renderFile("/submissions/s1?topic=triage");
@@ -1163,6 +1178,7 @@ describe("what comes next, on the page", () => {
     expect(nexts()).toEqual([]);
     expect(screen.getByRole("button", { name: "Cancel" })).toBeEnabled();
     expect(screen.queryByText("Saving")).toBeNull();
+    expect(screen.queryByRole("button", { name: "Decline" })).toBeNull();
     await userEvent.clear(screen.getByPlaceholderText("Why, for the log"));
     expect(nexts()).toEqual([]);
     await userEvent.type(screen.getByPlaceholderText("Why, for the log"), "Outside");

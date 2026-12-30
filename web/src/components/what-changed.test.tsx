@@ -125,11 +125,18 @@ describe("the row “What changed”", () => {
     await waitFor(() => expect(state === "hidden" ? screen.getByRole("heading") : button).toHaveFocus());
   });
 
+  it.each(["present", "gone"])("repeats a run with zero selections only from the original button (%s)", async (state) => {
+    render(wrap(<><button>Run again</button><WhatChanged file="s1" at="endorsements/run" /></>));
+    const button = state === "gone" ? document.createElement("button") : screen.getByRole<HTMLButtonElement>("button");
+    act(() => lastChange.set(change({ at: "endorsements/run", seen: { endorsements: 0 }, trigger: new WeakRef(button) })));
+    await waitFor(() => expect(state === "gone" ? screen.getByRole("heading") : button).toHaveFocus());
+  });
+
   it.each(["outcomes", "triage/lines", "endorsements/excess", "endorsements/run"])("leaves a reused button for the heading after %s", async (at) => {
     render(wrap(<><button>Save</button><WhatChanged file="s1" at={at} /></>));
     const button = screen.getByRole<HTMLButtonElement>("button");
     button.focus();
-    act(() => lastChange.set(change({ at, trigger: new WeakRef(button) })));
+    act(() => lastChange.set(change({ at, seen: { endorsements: at === "endorsements/run" ? null : 2 }, trigger: new WeakRef(button) })));
     await waitFor(() => expect(screen.getByRole("heading")).toHaveFocus());
   });
 
