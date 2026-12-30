@@ -236,7 +236,7 @@ recorded_in = "As `guide.draft`."
 
 [[tasks]]
 task = "playbook.spot"
-purpose = "Reads a submission's documents for what the approved playbook says to look for, and reports what it found with the page and the words. Runs when a submission enters review, and again from the scheduled work when its documents changed (`api/app/tick/__init__.py`, `read_changed`)."
+purpose = "Reads a submission's documents for what the approved playbook says to look for, and reports what it found with the page and the words. Runs in the AI check a person starts in review, after the agents."
 version_from = "app.guide.prompts:SPOT_VERSION"
 prompt = "`api/app/guide/prompts.py` (`spot_system`)"
 called_from = "`api/app/guide/spotting.py` (`read`)"
@@ -256,7 +256,7 @@ recorded_in = "The reply is a message of the thread with the model that answered
 
 [[tasks]]
 task = "submission-summary"
-purpose = "Writes the summary of a submission when it enters review, again when a person asks, and from the scheduled work when a value it cited changed (`api/app/tick/__init__.py`, `rewrite_stale`): an opening, then exposure, financials, claims and flags for each line."
+purpose = "Writes the summary at the end of the AI check a person starts in review: an opening, then exposure, financials, claims and flags for each line."
 version_from = "app.risk.prompts:PROMPT_VERSION"
 prompt = "`api/app/risk/prompts.py` (`SYSTEM`)"
 called_from = "`api/app/risk/summary.py` (`write`)"

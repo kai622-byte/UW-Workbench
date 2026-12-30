@@ -42,7 +42,6 @@ class Permission(StrEnum):
     TRIAGE_RESCORE = "triage:rescore"  # re-score one or all open submissions
     TRIAGE_SEND_ON = "triage:send_on"  # send on a submission that needs information
     OUTSIDE_DATA_REQUEST = "outside_data:request"  # ask a source; refresh; hide a finding
-    SUMMARY_WRITE = "summary:write"  # have the summary written again
     FEEDBACK_GIVE = "feedback:give"  # thumbs up or down on a score, summary or finding
     HANDOFF_DECIDE = "handoff:decide"  # adjust endorsements; hand off ready for rating
     OUTCOME_RECORD = "outcome:record"  # record quoted, bound, lost or withdrawn
@@ -81,7 +80,6 @@ GRANTS: dict[Permission, frozenset[RoleKey]] = {
     Permission.TRIAGE_RESCORE: frozenset({_MGR, _CUO}),
     Permission.TRIAGE_SEND_ON: frozenset({_MGR, _CUO}),
     Permission.OUTSIDE_DATA_REQUEST: frozenset({_UW, _UA, _MGR}),
-    Permission.SUMMARY_WRITE: frozenset({_UW, _UA, _MGR}),
     Permission.FEEDBACK_GIVE: frozenset({_UW, _UA, _MGR, _CUO}),
     Permission.HANDOFF_DECIDE: frozenset({_UW, _MGR}),
     Permission.OUTCOME_RECORD: frozenset({_UW, _UA, _MGR}),

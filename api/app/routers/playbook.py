@@ -1,9 +1,4 @@
-"""Routes on the flags a model spotted for the playbook: read them,
-confirm one, dismiss one with a reason, and ask for the submission to be read again
-under the current playbook.
-
-Reading needs `submission:read`; deciding and reading again need `fact:review`.
-"""
+"""Read the playbook flags, confirm one or dismiss it with a reason."""
 
 from __future__ import annotations
 
@@ -14,10 +9,9 @@ from fastapi import APIRouter, Depends, HTTPException, status
 from pydantic import BaseModel, Field
 from sqlalchemy import select
 
-from app import llm
 from app.auth.deps import DbSession, require
 from app.auth.permissions import Permission
-from app.guide import flags, playbook, spotting
+from app.guide import flags, spotting
 from app.models import SpottedFlag, User
 from app.routers.common import check_allowed, get_submission_or_404, no_store
 from app.workflow import playbook as actions
@@ -81,27 +75,5 @@ def dismiss_flag(
         )
     except spotting.NotDecidable as exc:
         raise HTTPException(status.HTTP_409_CONFLICT, str(exc)) from None
-    db.commit()
-    return flags.flags_out(db, user, submission)
-
-
-@router.post(FLAGS + "/read")
-def read_again(db: DbSession, user: Reviewer, submission_id: uuid.UUID) -> flags.FlagsOut:
-    """Read the submission again, under the current playbook. The flags of an earlier
-    version stay with it."""
-    submission = get_submission_or_404(db, user, submission_id)
-    current = playbook.current(db, submission.organisation_id)
-    if current is None:
-        raise HTTPException(status.HTTP_409_CONFLICT, "There is no approved playbook yet")
-    if submission.stage not in spotting.READ_STAGES:
-        raise HTTPException(
-            status.HTTP_409_CONFLICT, "Only a submission triaged or in review is read"
-        )
-    try:
-        reading = spotting.read(db, submission, current, user=user)
-    except llm.ModelUnavailable as exc:
-        raise HTTPException(status.HTTP_503_SERVICE_UNAVAILABLE, str(exc)) from None
-    if reading is not None and reading.changed:
-        spotting.rescore(db, submission, user)
     db.commit()
     return flags.flags_out(db, user, submission)

@@ -617,17 +617,17 @@ def test_a_spotted_flag_takes_its_passages_colour_never_the_models(db: Session) 
     assert "colour" not in str(prompts.SPOT_SCHEMA)
 
 
-def test_the_queue_says_when_a_file_has_not_been_read_for_the_playbook(
-    client: TestClient, sign_in: SignIn
-) -> None:
+def test_the_queue_says_which_scores_are_preliminary(client: TestClient, sign_in: SignIn) -> None:
     rows = client.get(
         "/api/submissions", headers=sign_in("priya"), params={"tab": "to_work", "page_size": 200}
     ).json()["items"]
     scored = [r for r in rows if r["structure"] == 2]
     assert scored
-    # The seed approves a playbook, so every scored row says whether it was read.
-    assert {r["flags_read"] for r in scored} <= {True, False}
-    assert any(r["flags_read"] is False for r in scored)
+    # No AI check has run on the seeded book, so every score in it is preliminary; a file
+    # suggested for a decline shows no score to call so.
+    for row in scored:
+        expected = "preliminary" if row["score_state"] == "scored" else None
+        assert row["score_label"] == expected
     suggested = [r for r in scored if r["score_state"] == "decline_suggested"]
     assert suggested
     for row in suggested:

@@ -11,25 +11,22 @@ kept, marked "source not found", and counts for nothing. Each is stored as a
 The model returns no points, no tier and no advice; anything else in its answer is not
 read.
 
-Flags are tied to the version they were read under. Reading again because a document or
-finding arrived keeps the version of the last reading; only a person's request, or a
-re-score against current versions, reads under the current version (`read`'s `version`).
+A person starts the reading in the AI check. The reading identifies the version,
+sources and passages it covered so the next check can leave it alone.
 """
 
 from __future__ import annotations
 
-import logging
 import re
 import uuid
 from dataclasses import dataclass, field
 from datetime import UTC, datetime
-from typing import TYPE_CHECKING, Any
 
 from sqlalchemy import and_, or_, select
 from sqlalchemy.orm import Session
 
-from app import activity, decisions, llm
-from app.enums import ActorType, Evidence, FlagColour, OutsideSource, SpottedFlagStatus, Stage
+from app import activity, llm
+from app.enums import ActorType, Evidence, FlagColour, OutsideSource, SpottedFlagStatus
 from app.extraction.interface import ExtractedValue
 from app.guide import playbook, prompts
 from app.intake import checks
@@ -45,15 +42,9 @@ from app.models import (
     User,
 )
 
-if TYPE_CHECKING:
-    from app.workflow import moves
-
-log = logging.getLogger(__name__)
-
 ACTOR = "playbook reading"
 READ, READ_FAILED, SPOTTED = "playbook.read", "playbook.read_failed", "flag.spotted"
 RETIRED = "flag.retired"
-READ_STAGES = (Stage.TRIAGED, Stage.IN_REVIEW)
 
 # What the model is shown of a page, and of a submission, at most.
 MAX_PAGE_CHARS = 8000
@@ -179,60 +170,49 @@ def last_reading(
     return found
 
 
-def version_to_read_again(db: Session, submission: Submission) -> ConfigVersion | None:
-    """The version to read the submission under again because its documents or findings
-    changed: the version of its last reading, or the current one if never read. None when
-    nothing has changed since, or there is no playbook."""
+def unchecked(db: Session, submission: Submission) -> str | None:
+    if playbook.current(db, submission.organisation_id) is None:
+        return "no_playbook"
+    return None if any(d.pages for d in documents(db, submission)) else "no_documents"
+
+
+def nothing(db: Session, submission: Submission) -> str | None:
+    version = playbook.current(db, submission.organisation_id)
+    if not version:
+        return "no playbook is approved yet"
+    if not _scope(db, submission, version):
+        return "the playbook looks for nothing in a file like this"
+    if not any(_sources(db, submission).values()):
+        return "this file has no documents"
+    return None
+
+
+def gap(db: Session, submission: Submission) -> str | None:
+    """A source or passage no longer needed cannot leave part of the file unread."""
+    version = playbook.current(db, submission.organisation_id)
+    if not version:
+        return "incomplete"
+    wanted = _scope(db, submission, version)
+    if not wanted:
+        return None
     last = last_reading(db, submission)
-    now = _sources(db, submission)
-    failed = _last_failure(db, submission)
-    # A reading that failed on these same sources is not tried again by itself: a person
-    # asks, or a document or finding arrives.
-    if (
-        failed is not None
-        and (failed.details or {}).get("sources") == now
-        and (last is None or failed.occurred_at > last.occurred_at)
-    ):
-        return None
-    if last is None:
-        return playbook.current(db, submission.organisation_id)
-    details = last.details or {}
-    version_id = details.get("version_id")
-    if not version_id:
-        return None
-    found: ConfigVersion | None = db.scalar(
-        select(ConfigVersion).where(
-            ConfigVersion.id == uuid.UUID(version_id),
-            ConfigVersion.organisation_id == submission.organisation_id,
-        )
-    )
-    if found is None:
-        return None
-    # The same sources, read for the same passages (its industry type and lines as they
-    # were): nothing to read again.
-    same_sources = {k: details.get(k) for k in ("documents", "findings")} == now
-    if same_sources and details.get("look_fors") == _scope(db, submission, found):
-        return None
-    return found
+    if not last:
+        return "incomplete"
+    details, now = last.details or {}, _sources(db, submission)
+    if now["documents"] != details.get("documents"):
+        return "documents"
+    if details.get("version_id") != str(version.id):
+        return "playbook"
+    if set(now["findings"]).difference(details.get("findings", [])):
+        return "findings"
+    if set(wanted).difference(details.get("look_fors", [])):
+        return "passages"
+    return None
 
 
 def _scope(db: Session, submission: Submission, version: ConfigVersion) -> list[str]:
     """The "look for" passages a submission is read for under a version, as ids."""
     return sorted(str(x.note.id) for x in playbook.for_submission(db, submission, version))
-
-
-def _last_failure(db: Session, submission: Submission) -> ActivityEvent | None:
-    found: ActivityEvent | None = db.scalar(
-        select(ActivityEvent)
-        .where(
-            ActivityEvent.organisation_id == submission.organisation_id,
-            ActivityEvent.submission_id == submission.id,
-            ActivityEvent.action == READ_FAILED,
-        )
-        .order_by(ActivityEvent.occurred_at.desc())
-        .limit(1)
-    )
-    return found
 
 
 def _verified(found: OutsideFinding, quote: str) -> Evidence:
@@ -283,13 +263,12 @@ def read(
     submission: Submission,
     version: ConfigVersion | None = None,
     *,
-    user: User | None = None,
     client: llm.ModelClient | None = None,
 ) -> Reading | None:
     """Read a submission for the "look for" passages of `version` (the current playbook
     when none is given) and store what is found. Returns None when there is nothing to
     read for or nothing to read. Raises `llm.ModelUnavailable` with no model; on a model
-    error, records the failure and returns None. Commits nothing."""
+    error, records the failure and raises NotRead. Commits nothing."""
     version = version or playbook.current(db, submission.organisation_id)
     if version is None:
         return None
@@ -357,7 +336,7 @@ def read(
                 "sources": _sources(db, submission),
             },
         )
-        return None
+        raise NotRead(str(exc)) from exc
     usage: dict[str, int] = {}
     for one in replies:
         for key, value in one.usage.items():
@@ -367,7 +346,7 @@ def read(
         model=replies[-1].model,
         usage={**usage, "requests": len(replies)},
     )
-    return store(db, submission, version, reply, look_refs, doc_refs, finding_refs, user=user)
+    return store(db, submission, version, reply, look_refs, doc_refs, finding_refs)
 
 
 def store(
@@ -378,7 +357,6 @@ def store(
     look_refs: dict[str, playbook.LookFor],
     doc_refs: dict[str, Document],
     finding_refs: dict[str, OutsideFinding],
-    user: User | None = None,
 ) -> Reading:
     """Check the model's answer and store each thing found as a `spotted_flag`."""
     reading = Reading(version, look_fors=len(look_refs), completed=True)
@@ -520,9 +498,8 @@ def store(
             f"{reading.kept} found on their page"
             + (f", {reading.not_found} whose words were not found" if reading.not_found else "")
         ),
-        user=user,
-        actor_type=None if user else ActorType.MODEL,
-        actor_label=None if user else reply.model[:100],
+        actor_type=ActorType.MODEL,
+        actor_label=reply.model[:100],
         details={
             "version_id": str(version.id),
             **sources,
@@ -684,68 +661,3 @@ def decide(
     )
     rescore(db, submission, user)
     return flag
-
-
-# -- when it is read ---------------------------------------------------------------------------
-
-
-def on_stage(db: Session, submission: Submission, move: moves.Move) -> None:
-    """Listener (`STAGE_LISTENERS`): read on entering review, under the current playbook.
-    With no model configured, nothing is read; the tick tries again."""
-    if move.moved_to != Stage.IN_REVIEW or last_reading(db, submission) is not None:
-        return
-    _read_and_score(db, submission, playbook.current(db, submission.organisation_id))
-
-
-def on_facts(db: Session, submission: Submission, changes: list[decisions.FactChange]) -> None:
-    """Listener (`FACT_LISTENERS`): a document was read on a submission in review (its
-    values arrived); read it again if its documents or findings changed since."""
-    if submission.stage != Stage.IN_REVIEW:
-        return
-    version = version_to_read_again(db, submission)
-    if version is not None:
-        _read_and_score(db, submission, version)
-
-
-def _read_and_score(db: Session, submission: Submission, version: ConfigVersion | None) -> None:
-    if version is None:
-        return
-    try:
-        reading = read(db, submission, version)
-    except llm.ModelUnavailable:
-        return
-    if reading is not None and reading.changed:
-        rescore(db, submission)
-
-
-def read_changed(db: Session, organisation: Any, as_of: Any) -> dict[str, Any]:
-    """Tick job: read again the submissions in review whose documents or findings changed
-    since their last reading (or that were never read), each under the version of its
-    last reading. Safe to run again: one with nothing new is left alone."""
-    counts = {"read": 0, "flags": 0, "unavailable": 0}
-    for submission in db.scalars(
-        select(Submission)
-        .where(Submission.organisation_id == organisation.id, Submission.stage == Stage.IN_REVIEW)
-        .order_by(Submission.reference)
-    ):
-        version = version_to_read_again(db, submission)
-        if version is None:
-            continue
-        # Each submission on its own: one that fails leaves the others' readings kept.
-        try:
-            with db.begin_nested():
-                reading = read(db, submission, version)
-                if reading is not None and reading.changed:
-                    rescore(db, submission)
-        except llm.ModelUnavailable:
-            counts["unavailable"] += 1
-            continue
-        except Exception:
-            log.exception("reading for the playbook failed for %s", submission.id)
-            counts["failed"] = counts.get("failed", 0) + 1
-            continue
-        if reading is None:
-            continue
-        counts["read"] += 1
-        counts["flags"] += reading.kept + reading.not_found
-    return counts

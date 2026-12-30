@@ -40,6 +40,7 @@ from app.models import (
 )
 from app.rules.loader import current_version
 from app.triage import replay, run, tiers
+from app.triage.score import current_score
 
 log = logging.getLogger(__name__)
 
@@ -83,6 +84,15 @@ def _tell_the_configuration_owners(
 
 def _stale(db: Session, submission: Submission) -> bool:
     """Whether a value the current score rested on has changed since."""
+    score = current_score(db, submission)
+    if score:
+        kept = (
+            run._version(db, submission.organisation_id, score.playbook_version_id)
+            if score.playbook_version_id
+            else None
+        )
+        if run.read_since(db, submission, kept):
+            return True
     basis = db.scalar(
         select(DecisionBasis).where(
             DecisionBasis.organisation_id == submission.organisation_id,

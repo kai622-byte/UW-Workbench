@@ -76,7 +76,5 @@ def steps(
                 "web": counts.get("web", 0),
                 "source_not_found": counts.get("source_not_found", 0),
             }
-        if number == 4:
-            step["counts"] = {"flags_spotted": counts.get("flags_spotted", 0)}
         out[str(number)] = step
     return out

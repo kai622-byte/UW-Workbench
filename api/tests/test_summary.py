@@ -14,14 +14,13 @@ from pathlib import Path
 from typing import Any
 
 import pytest
-from app import decisions, llm
+from app import decisions, llm, tick
 from app.config import get_settings
 from app.decisions import FactChange
-from app.enums import ActorType, RoleKey, Stage
+from app.enums import ActorType, Stage
 from app.models import ActivityEvent, Fact, Score, Submission, SubmissionSummary, User
 from app.risk import summary
 from app.risk.prompts import PROMPT_VERSION
-from app.workflow.moves import Move
 from fastapi.testclient import TestClient
 from sqlalchemy import select
 from sqlalchemy.orm import Session
@@ -337,47 +336,7 @@ def test_excluding_a_claim_marks_a_summary_citing_it_stale(
     assert body.json()["summary"]["stale_since"] is not None
 
 
-def test_an_unusable_answer_on_entering_review_is_logged_not_raised(
-    db: Session, monkeypatch: pytest.MonkeyPatch
-) -> None:
-    submission, _, _ = _with_claim(db)
-    for found in db.scalars(
-        select(SubmissionSummary).where(SubmissionSummary.submission_id == submission.id)
-    ):
-        found.is_current = False
-    db.flush()
-    monkeypatch.setattr(
-        llm, "get_client", lambda: Constructed(_answer({"text": "Unfounded.", "cites": ["X1"]}))
-    )
-    summary.on_stage(db, submission, Move(Stage.TRIAGED, Stage.IN_REVIEW))
-    assert summary.current(db, submission) is None
-    assert db.scalars(
-        select(ActivityEvent).where(
-            ActivityEvent.submission_id == submission.id,
-            ActivityEvent.action == "summary.not_written",
-        )
-    ).one()
-
-
-def test_entering_review_writes_it_once(db: Session, monkeypatch: pytest.MonkeyPatch) -> None:
-    submission, _, claim = _with_claim(db)
-    for found in db.scalars(
-        select(SubmissionSummary).where(SubmissionSummary.submission_id == submission.id)
-    ):
-        found.is_current = False
-    db.flush()
-    model = Constructed(_answer({"text": "A claim.", "cites": [claim.id]}))
-    monkeypatch.setattr(llm, "get_client", lambda: model)
-    move = Move(Stage.TRIAGED, Stage.IN_REVIEW)
-    summary.on_stage(db, submission, move)
-    summary.on_stage(db, submission, move)
-    assert len(model.asked) == 1
-    assert summary.current(db, submission) is not None
-    summary.on_stage(db, submission, Move(Stage.CLEARED, Stage.TRIAGED))
-    assert len(model.asked) == 1
-
-
-def test_no_model_configured_gives_no_summary_and_no_error(
+def test_without_a_model_the_page_says_so_and_holds_no_summary(
     client: TestClient, sign_in: SignIn, db: Session, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     submission = _in_review(db)
@@ -386,9 +345,6 @@ def test_no_model_configured_gives_no_summary_and_no_error(
     ):
         found.is_current = False
     db.flush()
-    monkeypatch.setattr(llm, "get_client", lambda: llm.NoModelClient("none"))
-    summary.on_stage(db, submission, Move(Stage.TRIAGED, Stage.IN_REVIEW))
-    assert summary.current(db, submission) is None
     headers = sign_in("priya")
     body = client.get(f"/api/submissions/{submission.id}/summary", headers=headers).json()
     assert body == {
@@ -398,32 +354,6 @@ def test_no_model_configured_gives_no_summary_and_no_error(
         "my_feedback": None,
         "earlier": 0,
     }
-    asked = client.post(f"/api/submissions/{submission.id}/summary", headers=headers)
-    assert asked.status_code == 409
-    assert "No language model is configured" in asked.json()["detail"]
-
-
-def test_a_person_has_it_written_again(
-    client: TestClient, sign_in: SignIn, db: Session, monkeypatch: pytest.MonkeyPatch
-) -> None:
-    submission, _, claim = _with_claim(db)
-    model = Constructed(_answer({"text": "A claim.", "cites": [claim.id]}))
-    monkeypatch.setattr(llm, "get_client", lambda: model)
-    monkeypatch.setattr(llm, "status", lambda: "configured")
-    response = client.post(f"/api/submissions/{submission.id}/summary", headers=sign_in("dexter"))
-    assert response.status_code == 200, response.text
-    body = response.json()
-    assert body["model_configured"] is True
-    dexter = next(
-        u for u in db.scalars(select(User)) if RoleKey.UNDERWRITING_ASSISTANT in u.role_keys
-    )
-    assert body["requested_by"] == dexter.name
-    assert body["summary"]["sections"]["opening"][0]["cites"] == [claim.id]
-    assert (
-        body["summary"]["sections"]["sources"][claim.id]["ref"]["loss_id"] == claim.ref["loss_id"]
-    )
-    refused = client.post(f"/api/submissions/{submission.id}/summary", headers=sign_in("ignatius"))
-    assert refused.status_code == 403
 
 
 # -- a recorded response ---------------------------------------------------------------------
@@ -837,7 +767,7 @@ def test_the_recorded_example_says_less(db: Session, insured: str, dataset: Data
 
 
 def test_a_summary_kept_under_summary_3_stays_until_a_person_writes_it_again(
-    db: Session, client: TestClient, sign_in: SignIn, monkeypatch: pytest.MonkeyPatch
+    db: Session, client: TestClient, sign_in: SignIn, monkeypatch: pytest.MonkeyPatch, monday: date
 ) -> None:
     submission, _, claim = _with_claim(db)
     found = re.search(r"paid (\$[\d,]*\d)", claim.text)
@@ -849,8 +779,8 @@ def test_a_summary_kept_under_summary_3_stays_until_a_person_writes_it_again(
     )
     earlier.prompt_version = "summary-3"
     db.flush()
-    # Reading it, and the scheduled work's pass over stale summaries, leave it as it is:
-    # nothing rewrites the book unseen (K12).
+    # Reading it and the scheduled work leave it as it is: nothing rewrites the book unseen
+    # (K12).
     response = client.get(f"/api/submissions/{submission.id}/summary", headers=sign_in("priya"))
     assert response.json()["summary"]["prompt_version"] == "summary-3"
     assert summary.mark_if_changed(db, submission) is False
@@ -859,7 +789,7 @@ def test_a_summary_kept_under_summary_3_stays_until_a_person_writes_it_again(
     from app.models import Organisation
 
     organisation = db.get_one(Organisation, submission.organisation_id)
-    summary.rewrite_stale(db, organisation, date.today())
+    tick.run(db, organisation, monday)
     assert model.asked == []
     assert summary.current(db, submission) is earlier
     assert earlier.prompt_version == "summary-3"

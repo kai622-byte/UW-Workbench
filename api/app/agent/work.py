@@ -28,9 +28,8 @@ from contextlib import AbstractContextManager, contextmanager
 from dataclasses import dataclass, field
 from datetime import UTC, datetime, timedelta
 from decimal import Decimal
-from typing import Annotated, Any
+from typing import Any
 
-from fastapi import BackgroundTasks, Depends
 from sqlalchemy import func, select, text, update
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
@@ -58,7 +57,6 @@ from app.agent.runner import (
 )
 from app.agent.tools.base import Refused as ToolRefused
 from app.agent.tools.base import ToolContext
-from app.background import after_response_each
 from app.config import get_settings
 from app.db import get_sessionmaker
 from app.enums import (
@@ -99,6 +97,7 @@ LEFT_WORKING = "The workbench stopped while this run was working. Run it again."
 CLOSE_FAILED = "The run could not be closed; its steps and record of events may be lost"
 RECORD_NOT_STORED = "Its record of events could not be stored."
 LEFT_STAGES = "The submission left triage and review while the run worked"
+NO_SKILLS_WORDS = "the instructions for the agents are not approved"
 NO_SKILLS = "No version of the skill files is approved yet"
 ALREADY = "{agent} is already working on this submission"
 NO_LINE = "The submission has no line {agent} works on"
@@ -147,23 +146,41 @@ def approved_skills(db: Session, organisation_id: uuid.UUID) -> ConfigVersion | 
     return found
 
 
+class Refused(ValueError):
+    """A run that cannot start, in words."""
+
+
+class NotConfigured(Refused):
+    pass
+
+
+def unavailable(db: Session, submission: Submission) -> str | None:
+    try:
+        _eligible(db, submission, None)
+    except NotConfigured:
+        return "not available here"
+    except Refused as exc:
+        return NO_SKILLS_WORDS if str(exc) == NO_SKILLS else str(exc).lower()
+    return None
+
+
 def _eligible(
-    db: Session, submission: Submission, agent: AgentKind | None
+    db: Session, submission: Submission, agents: list[AgentKind] | None
 ) -> tuple[ConfigVersion, Runner, list[AgentKind], Decimal]:
-    version = approved_skills(db, submission.organisation_id)
-    if version is None:
-        raise Refused(NO_SKILLS)
     try:
         runner = get_runner()
     except llm.ModelUnavailable as exc:
-        raise Refused(str(exc)) from None
+        raise NotConfigured(str(exc)) from None
+    version = approved_skills(db, submission.organisation_id)
+    if version is None:
+        raise Refused(NO_SKILLS)
     if (
         isinstance(runner, foundry.FoundryRunner)
         and runner.file_only
         and (len(submission.lines) != 1 or submission.dropped)
     ):
         raise Refused("File reviews require a single requested line and no dropped lines")
-    wanted = [agent] if agent is not None else kinds.agents_for(submission.lines)
+    wanted = agents if agents is not None else kinds.agents_for(submission.lines)
     if not wanted:
         raise Refused("The submission has no line an agent works on")
     settings = agent_settings.read(db, submission.organisation_id)
@@ -216,12 +233,12 @@ def requested_scope(db: Session, submission: Submission, user: User) -> dict[str
 
 
 def start(
-    db: Session, submission: Submission, user: User, agent: AgentKind | None = None
+    db: Session, submission: Submission, user: User, agents: list[AgentKind] | None = None
 ) -> Started:
     """Start each agent the lines call for that is not working (or the one named). Whole
     refusals raise `Refused`; where some can start, the rest are listed with why."""
     reap(db, submission.organisation_id)
-    version, runner, wanted, cap = _eligible(db, submission, agent)
+    version, runner, wanted, cap = _eligible(db, submission, agents)
     if get_settings().installed_org:
         try:
             review.reserve(db, submission.organisation_id, cap * len(wanted))
@@ -279,10 +296,6 @@ def start(
     if not started.runs:
         raise Refused("; ".join(words for _, words in started.refused))
     return started
-
-
-class Refused(ValueError):
-    """A run that cannot start, in words."""
 
 
 def working(db: Session, submission_id: uuid.UUID, agent: AgentKind) -> AgentRun | None:
@@ -861,7 +874,6 @@ def _counts(db: Session, run: AgentRun, ledger: Ledger) -> dict[str, int]:
         "web": len(web_rows),
         "source_not_found": sum(c for e, c in found.items() if e != Evidence.VERIFIED)
         + sum(1 for d in web_rows if d.get("evidence") != Evidence.VERIFIED),
-        "flags_spotted": ledger.flags_spotted,
     }
 
 
@@ -1127,25 +1139,3 @@ def _log_end(
             "list_cost": None if run.list_cost is None else str(run.list_cost),
         },
     )
-
-
-# -- scheduling --------------------------------------------------------------------------------
-
-
-class Scheduler:
-    """Runs an agent after the response, on a thread of the kind `agent`. Tests replace it."""
-
-    def __init__(self, background: BackgroundTasks) -> None:
-        self._background = background
-
-    def run(self, run_ids: list[uuid.UUID]) -> None:
-        """Each run at the same time, on threads of the kind `agent`: both agents on one
-        file work side by side, not one after the other."""
-        after_response_each(self._background, run_in_new_session, run_ids, kind="agent")
-
-
-def get_scheduler(background: BackgroundTasks) -> Scheduler:
-    return Scheduler(background)
-
-
-AgentScheduler = Annotated[Scheduler, Depends(get_scheduler)]

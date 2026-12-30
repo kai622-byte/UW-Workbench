@@ -444,7 +444,6 @@ def test_a_delay_hides_no_direction_and_a_type_is_no_dependency() -> None:
 # The brief's jobs come after the ones whose work it tells, and where the files stand is
 # read last.
 JOB_ORDER = (
-    "app.guide.spotting:read_changed",
     "app.clearance.window:open_windows",
     "app.clearance.window:lapse_clearances",
     "app.clearance.letters:make_effective",
@@ -455,7 +454,6 @@ JOB_ORDER = (
     "app.triage.memo:refresh_stale",
     "app.triage.memo:weekly_job",
     "app.followups.job:follow_up_job",
-    "app.risk.summary:rewrite_stale",
     "app.handoff.no_outcome:no_outcome_job",
     "app.tick.standing:standing_job",
 )
@@ -526,7 +524,7 @@ def test_a_listener_for_the_other_event_is_reported(
     source: Modules, event: str, other: str
 ) -> None:
     callbacks = defined(source, event)
-    right, wrong = f"app.guide.spotting:{event}", f"app.guide.spotting:{other}"
+    right, wrong = f"app.triage.run:{event}", f"app.triage.run:{other}"
     names = [*(callbacks - {right}), wrong]
     assert not unusable(names, listeners.resolve, 3)  # both events pass three
     assert set(misnamed(event, names, callbacks).splitlines()) == {

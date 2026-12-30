@@ -1,8 +1,4 @@
-"""The underwriter agents' actions (depth contract 17, section 3): run
-an agent, and hide or show one of its findings, while the submission is triaged or in
-review. Neither is a deciding action (section 11): running an agent decides nothing, like
-asking an outside source, so no refusal is added to `app/workflow/ownership.py`.
-"""
+"""Only in review may a person start the AI check. A finding may be hidden earlier."""
 
 from __future__ import annotations
 
@@ -13,7 +9,7 @@ from app.workflow.core import Action
 
 RUN_AGENT = Action(
     "run_agent",
-    "Run the underwriter agent (casualty, property, or both as the lines decide)",
+    "Run the AI check",
     Permission.AGENT_RUN,
     needs_person=True,
 )
@@ -24,10 +20,10 @@ HIDE_AGENT_FINDING = Action(
     needs_person=True,
 )
 
-STAGES = (Stage.TRIAGED, Stage.IN_REVIEW)
+STAGES = (Stage.IN_REVIEW,)
 
 
 def actions(submission: Submission) -> list[Action]:
     if submission.stage in STAGES:
         return [RUN_AGENT, HIDE_AGENT_FINDING]
-    return []
+    return [HIDE_AGENT_FINDING] if submission.stage == Stage.TRIAGED else []

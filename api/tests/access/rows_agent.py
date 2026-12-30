@@ -1,8 +1,8 @@
 """Who may do what: the underwriter agents' skill files and settings (depth contract
 section 17). Read under `config:read`; a draft uploaded and the settings
 changed under `config:edit`. Submitting, approving and returning a version are the rows
-of `rows_config.py`. Reading the runs is every reader's;
-starting a run and hiding or showing a finding of the agent's is `agent:run`, granted to
+of `rows_config.py`. Reading the AI check and the runs is every reader's;
+starting the AI check and hiding or showing a finding of an agent's is `agent:run`, granted to
 the underwriter, the underwriting assistant and the manager."""
 
 from app.auth.permissions import Permission as P
@@ -18,6 +18,7 @@ EDITORS = {R.CONFIGURATION_OWNER}
 EVERYONE = set(R) - {R.TECHNICAL_LEAD}
 RUNNERS = {R.UNDERWRITER, R.UNDERWRITING_ASSISTANT, R.UNDERWRITING_MANAGER}
 AGENT = "/api/submissions/{submission_id}/agent"
+AI_CHECK = "/api/submissions/{submission_id}/ai-check"
 
 # method, path, permission (or "public", "signed in"), roles, (action, needs a person)
 ROWS = [
@@ -29,7 +30,8 @@ ROWS = [
     ("GET", AGENT, P.SUBMISSION_READ, EVERYONE),
     ("GET", f"{AGENT}/review-scope", P.AGENT_RUN, RUNNERS, ("run_agent", True)),
     ("POST", f"{AGENT}/runs/{{run_id}}/review", P.AGENT_RUN, RUNNERS, ("run_agent", True)),
-    ("POST", f"{AGENT}/runs", P.AGENT_RUN, RUNNERS, ("run_agent", True)),
+    ("GET", AI_CHECK, P.SUBMISSION_READ, EVERYONE),
+    ("POST", AI_CHECK, P.AGENT_RUN, RUNNERS, ("run_agent", True)),
     (
         "POST",
         f"{AGENT}/findings/{{finding_id}}/hide",

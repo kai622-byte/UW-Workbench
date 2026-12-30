@@ -1,0 +1,937 @@
+"""The AI check (depth contract section 24): what one click starts, what a second does, why
+a score is preliminary, and that nothing else in the review calls a model.
+
+The agents run on a recording, the check against the playbook and the summary on stand-ins.
+No test reaches a model.
+"""
+
+from __future__ import annotations
+
+import uuid
+from collections.abc import Callable
+from datetime import UTC, date, datetime, timedelta
+from decimal import Decimal
+from typing import Any
+
+import pytest
+from app import approval, decisions, listeners, llm, tick, workflow
+from app.agent import work
+from app.ai_check import check, coverage
+from app.enums import (
+    ActorType,
+    AgentRunStatus,
+    ConfigKind,
+    Decision,
+    OutsideSource,
+    RoleKey,
+    Stage,
+    VersionStatus,
+)
+from app.guide import playbook, spotting, upload
+from app.models import (
+    ActivityEvent,
+    AgentRun,
+    AiCheck,
+    ConfigVersion,
+    Document,
+    DocumentPage,
+    Insured,
+    Loss,
+    Organisation,
+    OutsideDataResult,
+    OutsideFinding,
+    Submission,
+    User,
+)
+from app.risk import prompts
+from app.risk import summary as summaries
+from app.rules import versions
+from app.triage import memo
+from app.triage import run as triage
+from app.triage import score as scoring
+from app.workflow import moves
+from fastapi.testclient import TestClient
+from sqlalchemy import delete, select
+from sqlalchemy.orm import Session
+from uw_evals.agent_replay import skill_files
+from uw_evals.playbook import PlaybookAnswerKey
+from uw_synth.inputs import PLAYBOOK, PLAYBOOK_FLAGS
+
+SignIn = Callable[[str], dict[str, str]]
+Person = Callable[[RoleKey], User]
+PLAYBOOK_TASK, SUMMARY_TASK = "playbook.spot", prompts.TASK
+
+
+class Model:
+    """Spots the planted claim, and writes a summary of one sentence. `fails` names the
+    tasks it answers with an error."""
+
+    model = "stand-in"
+
+    def __init__(self) -> None:
+        self.asked: list[str] = []
+        self.fails: set[str] = set()
+        self.cites = ""  # what the line has in it that the summary cites
+        self.spots: dict[str, Any] | None = None  # in place of what the answer key spots
+        self._spots = PlaybookAnswerKey(lambda _, spotted: self.spots or spotted)
+
+    def structured(self, *, task: str, **request: Any) -> llm.Reply:
+        self.asked.append(task)
+        if task in self.fails:
+            raise llm.ModelError("the answer was cut off")
+        if task == PLAYBOOK_TASK:
+            return self._spots.structured(task=task, **request)
+        assert task == SUMMARY_TASK, f"the AI check asked for {task}"
+        lines = request["parts"][0].text.splitlines()
+        first = next(x for x in lines if x.startswith("[") and self.cites in x)
+        cite = first[1 : first.index("]")]
+        data = {"opening": [{"text": "A file.", "cites": [cite]}], "lines": [], "missing": []}
+        return llm.Reply(data=data, model=self.model)
+
+
+@pytest.fixture
+def ai(monkeypatch: pytest.MonkeyPatch) -> Model:
+    model = Model()
+    monkeypatch.setattr(llm, "get_client", lambda: model)
+    monkeypatch.setattr(llm, "status", lambda: "configured")
+    return model
+
+
+@pytest.fixture
+def file(db: Session, agent_replay: Callable[..., Any]) -> Submission:
+    """The seeded file whose loss run tells of an assault, in review and never checked."""
+    found = db.scalars(
+        select(Submission)
+        .join(Loss, Loss.submission_id == Submission.id)
+        .where(Loss.description.ilike("%assault%"))
+    ).first()
+    assert found is not None
+    found.stage = Stage.IN_REVIEW
+    skill_files(db)
+    agent_replay("main.json")
+    db.flush()
+    assert spotting.last_reading(db, found) is None and summaries.current(db, found) is None
+    return found
+
+
+class Page:
+    """The page "AI check" of one file, as one person's browser asks for it."""
+
+    def __init__(self, client: TestClient, headers: dict[str, str], file: Submission) -> None:
+        self.client, self.headers, self.file = client, headers, file
+        self.url = f"/api/submissions/{file.id}/ai-check"
+
+    def view(self) -> dict[str, Any]:
+        response = self.client.get(self.url, headers=self.headers)
+        assert response.status_code == 200, response.text
+        shown: dict[str, Any] = response.json()
+        return shown
+
+    def missing(self) -> list[str]:
+        return [p["part"] for p in self.view()["parts"] if p["state"] in ("missing", "failed")]
+
+    def press(self, parts: list[str] | None = None, again: bool = False, **shown: Any) -> Any:
+        """`shown`: `seen`, where the page still shows an earlier check than the latest."""
+        body = {"parts": self.missing() if parts is None else parts, "again": again}
+        body["seen"] = shown.get("seen", self.view()["id"])
+        return self.client.post(self.url, headers=self.headers, json=body)
+
+    def states(self) -> dict[str, str]:
+        return {p["part"]: p["state"] for p in self.view()["parts"]}
+
+    def label(self) -> str | None:
+        shown = self.client.get(f"/api/submissions/{self.file.id}", headers=self.headers).json()
+        label: str | None = shown["score_label"]
+        return label
+
+
+@pytest.fixture
+def page(client: TestClient, sign_in: SignIn, file: Submission) -> Page:
+    return Page(client, sign_in("priya"), file)
+
+
+def _score(db: Session, file: Submission) -> Decimal:
+    score = scoring.current_score(db, file)
+    assert score is not None and score.value is not None
+    return score.value
+
+
+def _scorings(db: Session, file: Submission) -> int:
+    asked = select(ActivityEvent.id).where(
+        ActivityEvent.submission_id == file.id, ActivityEvent.action == "triage.scored"
+    )
+    return len(db.scalars(asked).all())
+
+
+def _runs(db: Session, file: Submission) -> list[AgentRun]:
+    return list(db.scalars(select(AgentRun).where(AgentRun.submission_id == file.id)))
+
+
+# -- one click ---------------------------------------------------------------------------------
+
+
+def test_one_click_starts_every_part_once_and_the_score_follows(
+    db: Session, ai: Model, page: Page, file: Submission
+) -> None:
+    before = page.view()
+    assert before["gap"] == "not_run" and before["gap_words"] is None and before["ai_on"]
+    assert before["id"] is None and set(page.states().values()) == {"missing"}
+    assert page.label() == "preliminary"
+    old, version, parts = _score(db, file), file.version, page.missing()
+    scorings = _scorings(db, file)
+
+    pressed = page.press()
+    assert pressed.status_code == 202, pressed.text
+    assert pressed.json()["running"] and pressed.json()["started_by"]["name"]
+    # The documents once and after the agents, then the summary; each agent once.
+    assert ai.asked == [PLAYBOOK_TASK, SUMMARY_TASK]
+    assert sorted(run.agent for run in _runs(db, file)) == [
+        p for p in parts if p in ("casualty", "property")
+    ]
+    after = page.view()
+    assert not after["running"] and after["gap"] is None
+    found = {p["part"]: p["findings"] for p in after["parts"]}
+    assert found["casualty"] and found["playbook"] is None
+    assert set(page.states().values()) == {"done"}
+    assert (after["red"], after["undecided"]) == (1, 1)
+    assert (after["red_moved"], after["green_moved"], before["red_moved"]) == (1, 0, 0)
+    assert Decimal(after["before"]) == Decimal(after["before_first"]) == old
+    assert Decimal(after["after"]) == _score(db, file) < old
+    assert _scorings(db, file) == scorings + 1  # once, for all the parts together
+    assert page.label() == "recalculated"
+    # A decision drawn from the score before is drawn from another version of the file.
+    assert after["version"] == file.version > version
+
+    # Nothing is left to do, and pressing an old page starts nothing.
+    asked = list(ai.asked)
+    assert page.missing() == []
+    for stale in ([], parts):
+        refused = page.press(stale)
+        assert refused.status_code == 409 and refused.json()["detail"] == check.CHANGED
+    assert ai.asked == asked and len(_runs(db, file)) == len(parts) - 2
+
+
+def test_only_the_click_is_logged_in_the_name_of_the_person(
+    db: Session, ai: Model, page: Page, file: Submission
+) -> None:
+    """In the minutes a check works the same person goes on. Whether another click of theirs
+    was saved is read from the last entry in their name, so the check writes none."""
+    entries = select(ActivityEvent).where(ActivityEvent.submission_id == file.id)
+    before = {entry.id for entry in db.scalars(entries)}
+    page.press()
+    log = [e for e in db.scalars(entries.order_by(ActivityEvent.occurred_at)) if e.id not in before]
+    assert [e.action for e in log if e.actor_type == ActorType.USER] == [
+        *["agent.run_started"] * len(_runs(db, file)),
+        "ai_check.started",
+    ]
+    # Two evaluations before a score: the appetite guide's rules and the playbook's.
+    assert [e.action for e in log if e.actor_type != ActorType.USER][-7:] == [
+        "flag.spotted",
+        "playbook.read",
+        "rules.evaluated",
+        "rules.evaluated",
+        "triage.scored",
+        "summary.written",
+        "ai_check.finished",
+    ]
+
+
+def test_a_click_sent_a_second_time_starts_nothing(
+    db: Session, ai: Model, page: Page, file: Submission
+) -> None:
+    """Its answer was lost, the check has ended since, and the page still shows the one before."""
+    parts = page.missing()
+    assert page.press(parts, seen=None).status_code == 202
+    runs, first = len(_runs(db, file)), page.view()["id"]
+    assert ai.asked == [PLAYBOOK_TASK, SUMMARY_TASK]
+    assert page.press(["playbook"], again=True).status_code == 202
+    assert ai.asked == [PLAYBOOK_TASK, SUMMARY_TASK, PLAYBOOK_TASK]
+    latest = page.view()
+    # The flag counted already: this one moved nothing.
+    assert (latest["red"], latest["red_moved"]) == (1, 0)
+    for part in ("playbook", "summary", "casualty"):
+        for seen in (first, None, str(uuid.uuid4())):
+            refused = page.press([part], again=True, seen=seen)
+            assert refused.status_code == 409 and refused.json()["detail"] == check.CHANGED
+    assert len(ai.asked) == 3 and len(_runs(db, file)) == runs
+    assert page.view()["id"] == latest["id"] != first
+
+
+def test_starting_the_review_new_facts_and_the_night_call_no_model(
+    db: Session, ai: Model, file: Submission, monday: date
+) -> None:
+    skill_files(db)
+    move = moves.Move(Stage.TRIAGED, Stage.IN_REVIEW)
+    for target in workflow.STAGE_LISTENERS:
+        listeners.resolve(target)(db, file, move)
+    changed = decisions.FactChange("submission", file.id, "effective_date", 1, 2, "confirmed", True)
+    for target in decisions.FACT_LISTENERS:
+        listeners.resolve(target)(db, file, [changed])
+    organisation = db.get_one(Organisation, file.organisation_id)
+    for target in tick.JOBS:
+        tick._job(target)(db, organisation, monday)
+    assert ai.asked == [] and _runs(db, file) == []
+    assert not db.scalars(select(AiCheck).where(AiCheck.submission_id == file.id)).all()
+
+
+# -- a part that fails, and a part once more -----------------------------------------------------
+
+
+@pytest.mark.parametrize(
+    ("fails", "label", "words"),
+    [
+        (SUMMARY_TASK, "recalculated", "The AI check is not complete: the summary did not finish"),
+        (
+            PLAYBOOK_TASK,
+            "preliminary",
+            "The AI check is not complete: the check against the playbook did not finish",
+        ),
+    ],
+)
+def test_a_part_that_fails_leaves_the_others_and_the_next_click_does_only_that(
+    db: Session, ai: Model, page: Page, file: Submission, fails: str, label: str, words: str
+) -> None:
+    part = "summary" if fails == SUMMARY_TASK else "playbook"
+    ai.fails = {fails}
+    assert page.press().status_code == 202
+    failed = next(p for p in page.view()["parts"] if p["part"] == part)
+    assert (failed["state"], failed["reason"]) == ("failed", "the answer was cut off")
+    assert not failed["stands"]
+    assert page.missing() == [part] and page.label() == label
+    assert words in set(
+        db.scalars(select(ActivityEvent.summary).where(ActivityEvent.submission_id == file.id))
+    )
+    runs, ai.asked, ai.fails = len(_runs(db, file)), [], set()
+    assert page.press().status_code == 202
+    # A summary written of the score as it was is written again: its citations no longer hold.
+    assert ai.asked[0] == fails and set(ai.asked) <= {fails, SUMMARY_TASK}
+    assert len(_runs(db, file)) == runs
+    assert page.missing() == [] and page.label() == "recalculated"
+    # The score before the first of the two checks is still told.
+    assert page.view()["before_first"] is not None
+
+
+def test_a_part_that_breaks_undoes_its_own_work_and_leaves_the_others(
+    db: Session, ai: Model, page: Page, file: Submission, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    def broken(*_: Any) -> None:
+        raise RuntimeError("no such score")
+
+    with monkeypatch.context() as patch:
+        patch.setattr(spotting, "rescore", broken)
+        assert page.press().status_code == 202
+    parts = {p["part"]: p for p in page.view()["parts"]}
+    assert parts["playbook"]["state"] == "failed"
+    assert parts["playbook"]["reason"] == "It stopped unexpectedly"
+    assert page.missing() == ["playbook"] and parts["summary"]["state"] == "done"
+    assert not page.view()["running"] and page.view()["red"] == 0
+    assert spotting.last_reading(db, file) is None
+    page.press()
+    assert page.view()["red"] == 1 and page.label() == "recalculated"
+
+
+def test_a_summary_of_the_score_as_it_was_is_written_again(ai: Model, page: Page) -> None:
+    ai.cites, ai.fails = "score 50", {PLAYBOOK_TASK}
+    page.press()
+    assert page.missing() == ["playbook"] and page.states()["summary"] == "done"
+    ai.cites, ai.fails, ai.asked = "score 35", set(), []
+    assert page.press().status_code == 202
+    assert ai.asked == [PLAYBOOK_TASK, SUMMARY_TASK] and page.missing() == []
+    # The documents once more bring nothing new, so the summary stands.
+    ai.asked = []
+    page.press(["playbook"], again=True)
+    assert ai.asked == [PLAYBOOK_TASK]
+
+
+def test_the_label_changes_once_when_the_whole_check_has_ended(
+    ai: Model, page: Page, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    read, write, seen = spotting.read, summaries.write, []
+    versions_seen = []
+
+    def reading(*given: Any, **more: Any) -> Any:
+        versions_seen.append(page.view()["version"])
+        return read(*given, **more)
+
+    def watched(*given: Any, **more: Any) -> Any:
+        shown = page.view()
+        seen.append((page.label(), shown["gap"], shown["running"], shown["red"]))
+        versions_seen.append(shown["version"])
+        return write(*given, **more)
+
+    monkeypatch.setattr(spotting, "read", reading)
+    monkeypatch.setattr(summaries, "write", watched)
+    page.press()
+    # The agents are done and the flag counts already; the last part still works.
+    assert seen == [("preliminary", "incomplete", True, 1)]
+    # A decision drawn from the score before is refused from this moment on, not from the end.
+    assert versions_seen[1] > versions_seen[0]
+    assert page.label() == "recalculated"
+
+
+def test_an_agent_at_its_limit_keeps_the_score_preliminary(
+    db: Session, ai: Model, page: Page, file: Submission, agent_replay: Callable[..., Any]
+) -> None:
+    agent_replay("cap.json")
+    page.press()
+    states = page.states()
+    agents = [p for p in states if p in ("casualty", "property")]
+    assert {states[a] for a in agents} == {"limit"} and states["playbook"] == "done"
+    assert page.label() == "preliminary" and page.view()["gap"] == "incomplete"
+
+
+def test_one_part_once_more_only_when_asked_for_again(
+    db: Session, ai: Model, page: Page, file: Submission, agent_replay: Callable[..., Any]
+) -> None:
+    page.press()
+    ai.asked = []
+    assert page.press(["summary"]).status_code == 409
+    assert page.press(["summary"], again=True).status_code == 202
+    assert ai.asked == [SUMMARY_TASK] and page.missing() == []
+    written = page.client.get(f"/api/submissions/{file.id}/summary", headers=page.headers).json()
+    assert written["earlier"] == 1 and written["requested_by"] == page.view()["started_by"]["name"]
+    # An agent once more: what follows runs only where the agent left something new.
+    ai.asked, runs = [], len(_runs(db, file))
+    assert page.press(["casualty"], again=True).status_code == 202
+    assert len(_runs(db, file)) == runs + 1
+    assert page.missing() == [] and page.label() == "recalculated"
+    agent_replay("limited.json")  # finds nothing on the web
+    ai.asked = []
+    assert page.press(["casualty"], again=True).status_code == 202
+    assert PLAYBOOK_TASK not in ai.asked and page.missing() == []
+
+
+@pytest.mark.parametrize("part", ["casualty", "playbook", "summary"])
+def test_a_part_that_failed_when_run_again_leaves_the_score_and_the_next_click_can_start_it(
+    ai: Model, page: Page, agent_replay: Callable[..., Any], part: str
+) -> None:
+    page.press()
+    ai.fails = {PLAYBOOK_TASK, SUMMARY_TASK}
+    agent_replay("cap.json")
+    assert page.press([part], again=True).status_code == 202
+    failed = next(p for p in page.view()["parts"] if p["part"] == part)
+    assert failed["state"] in ("failed", "limit") and failed["stands"]
+    assert page.label() == "recalculated"
+    ai.fails = set()
+    agent_replay("main.json")
+    assert page.press([part]).status_code == 202
+    assert page.states()[part] == "done" and page.label() == "recalculated"
+
+
+# -- two people, a stopped workbench, a review that ends -----------------------------------------
+
+
+class Later:
+    """Schedules nothing: the check stays as the click left it."""
+
+    def run(self, check_id: uuid.UUID, run_ids: list[uuid.UUID]) -> None:
+        self.check_id = check_id
+
+
+@pytest.fixture
+def later(client: TestClient, file: Submission) -> Later:
+    from app.main import app
+
+    kept = Later()
+    app.dependency_overrides[check.get_scheduler] = lambda: kept
+    return kept
+
+
+def test_a_second_person_starts_nothing_while_it_runs(
+    db: Session,
+    ai: Model,
+    page: Page,
+    file: Submission,
+    later: Later,
+    client: TestClient,
+    sign_in: SignIn,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    parts = page.missing()
+    page.press()
+    other = Page(client, sign_in("dexter"), file)
+    assert other.view()["running"] and set(other.states().values()) == {"working", "waiting"}
+    refused = other.press(parts)
+    assert refused.status_code == 409 and refused.json()["detail"] == check.ALREADY
+    # At the same moment: neither has seen the other's, and the database lets one in.
+    monkeypatch.setattr(check, "reap", lambda db, submission: [])
+    monkeypatch.setattr(coverage, "checks_of", lambda db, submission: [])
+    refused = other.press(parts)
+    assert refused.status_code == 409 and refused.json()["detail"] == check.ALREADY
+    assert len(_runs(db, file)) == len(parts) - 2 and ai.asked == []
+
+
+def test_a_check_a_stopped_workbench_left_is_closed_in_words(
+    db: Session, ai: Model, page: Page, file: Submission, later: Later
+) -> None:
+    page.press()
+    for run in _runs(db, file):
+        run.status, run.finished_at = AgentRunStatus.FAILED, datetime.now(UTC)
+        run.failure = work.LEFT_WORKING
+    row = db.get_one(AiCheck, later.check_id)
+    db.flush()
+    assert page.view()["running"]  # the agents have only just ended
+    long_ago = datetime.now(UTC) - check.LEFT_AFTER - timedelta(minutes=1)
+    for run in _runs(db, file):
+        run.finished_at = long_ago
+    row.updated_at = long_ago
+    db.flush()
+    shown = page.view()
+    assert not shown["running"]
+    assert {p["reason"] for p in shown["parts"]} == {work.LEFT_WORKING, check.LEFT}
+    assert set(page.states().values()) == {"failed"} and page.label() == "preliminary"
+
+
+def test_a_review_that_ends_ends_the_check_and_the_label_stays(
+    db: Session, ai: Model, page: Page, file: Submission, later: Later
+) -> None:
+    page.press()
+    file.stage = Stage.READY_FOR_RATING
+    coverage.on_stage(db, file, moves.Move(Stage.IN_REVIEW, Stage.READY_FOR_RATING))
+    check.finish(later.check_id, _sessions(db))
+    assert ai.asked == []
+    shown = page.view()
+    assert not shown["running"] and page.label() == "preliminary"
+    assert {p["reason"] for p in shown["parts"] if p["part"] in ("playbook", "summary")} == {
+        check.STOPPED
+    }
+    assert page.press(["playbook"]).status_code == 409
+
+
+def _sessions(db: Session) -> Any:
+    from uw_evals.agent_replay import Sessions
+
+    return Sessions(db)
+
+
+# -- why a score is preliminary again ------------------------------------------------------------
+
+
+def _new_insured(db: Session, file: Submission, person: Person) -> None:
+    file.insured = Insured(
+        organisation_id=file.organisation_id,
+        legal_name="Another Name LLC",
+        state="TX",
+        sic_code=file.insured.sic_code,
+    )
+
+
+def _new_document(db: Session, file: Submission, person: Any) -> None:
+    document = Document(
+        organisation_id=file.organisation_id,
+        submission_id=file.id,
+        type="loss_run",
+        filename="late.pdf",
+        content_type="application/pdf",
+        storage_key=f"test/{uuid.uuid4()}",
+        size_bytes=1,
+        sha256=uuid.uuid4().hex * 2,
+        page_count=1,
+    )
+    db.add(document)
+    db.flush()
+    db.add(
+        DocumentPage(
+            organisation_id=file.organisation_id,
+            document_id=document.id,
+            page_number=1,
+            text="Nothing.",
+        )
+    )
+
+
+def _new_line(db: Session, file: Submission, person: Person) -> None:
+    line = next(x for x in ("commercial_auto", "property") if x not in file.lines)
+    file.lines = [*file.lines, line]
+
+
+def _new_playbook(db: Session, file: Submission, person: Person) -> ConfigVersion:
+    owner, approver = person(RoleKey.CONFIGURATION_OWNER), person(RoleKey.CONFIGURATION_APPROVER)
+    version = upload.upload(
+        db, owner, PLAYBOOK.name, None, PLAYBOOK.read_bytes(), ConfigKind.PLAYBOOK
+    )
+    playbook.load_expected(db, owner, version, PLAYBOOK_FLAGS.read_bytes(), PLAYBOOK_FLAGS.name)
+    versions.decide_all(db, owner, version, Decision.CONFIRMED)
+    submitted = approval.submit(db, owner, version)
+    approval.approve(db, approver, version, expected_round=submitted.round)
+    db.flush()
+    return version
+
+
+def _new_finding(db: Session, file: Submission, person: Any, said: str = "An inspection") -> None:
+    result = OutsideDataResult(
+        organisation_id=file.organisation_id,
+        submission_id=file.id,
+        insured_id=file.insured_id,
+        source=OutsideSource.WORKPLACE_SAFETY,
+        connector="workplace-safety-stand-in",
+        status="returned",
+        payload={},
+        synthetic=True,
+    )
+    db.add(result)
+    db.flush()
+    db.add(
+        OutsideFinding(
+            organisation_id=file.organisation_id,
+            result_id=result.id,
+            kind="inspection",
+            summary=said,
+            details={},
+        )
+    )
+
+
+@pytest.mark.parametrize(
+    ("change", "gap", "missing"),
+    [
+        (_new_insured, "insured", {"agents"}),
+        (_new_document, "documents", {"agents", "playbook"}),
+        (_new_line, "lines", {"agents", "playbook"}),
+        (_new_playbook, "playbook", {"playbook"}),
+        (_new_finding, "findings", {"playbook"}),
+    ],
+)
+def test_what_changes_after_the_check_makes_the_score_preliminary_again(
+    db: Session,
+    ai: Model,
+    page: Page,
+    file: Submission,
+    person: Person,
+    change: Callable[..., Any],
+    gap: str,
+    missing: set[str],
+) -> None:
+    page.press()
+    assert page.label() == "recalculated"
+    ai.asked = []
+    change(db, file, person)
+    if change is not _new_playbook:
+        file.version += 1  # every change a person or a source makes to the file raises it
+    db.flush()
+    # The queue and the file's header first: they work it out without the page being opened.
+    assert page.label() == "preliminary"
+    shown = page.view()
+    assert (shown["gap"], shown["gap_words"]) == (gap, coverage.GAPS[gap])
+    found = {"agents" if p in ("casualty", "property") else p for p in page.missing()}
+    assert found == missing
+    # Nothing was read by itself, and one click makes good what is missing and no more.
+    assert ai.asked == []
+    runs = len(_runs(db, file))
+    assert page.press().status_code == 202
+    assert ("agents" in missing) == (len(_runs(db, file)) > runs)
+    assert page.view()["gap"] is None and page.label() == "recalculated"
+
+
+def test_what_is_taken_away_leaves_the_score_recalculated(
+    db: Session, ai: Model, page: Page, file: Submission, person: Person
+) -> None:
+    """A dropped line and a finding that has gone leave nothing the check has not seen."""
+    _new_line(db, file, person)
+    _new_finding(db, file, person)
+    db.flush()
+    page.press()
+    assert page.label() == "recalculated"
+    dropped = {"line": file.lines[-1], "reason": "Not ours", "at": file.created_at.isoformat()}
+    file.dropped_lines = [dropped]
+    mine = select(OutsideDataResult.id).where(OutsideDataResult.submission_id == file.id)
+    for finding in db.scalars(select(OutsideFinding).where(OutsideFinding.result_id.in_(mine))):
+        db.delete(finding)
+    file.version += 1
+    db.flush()
+    assert page.label() == "recalculated" and page.view()["gap"] is None
+
+
+def test_a_review_that_ends_unread_since_a_change_ends_preliminary(
+    db: Session, ai: Model, page: Page, file: Submission, person: Person
+) -> None:
+    page.press()
+    assert page.label() == "recalculated"
+    _new_document(db, file, person)
+    file.version += 1
+    file.stage = Stage.READY_FOR_RATING
+    # The whole list, as the change of the stage calls it.
+    for target in workflow.STAGE_LISTENERS:
+        moved = moves.Move(Stage.IN_REVIEW, Stage.READY_FOR_RATING)
+        listeners.resolve(target)(db, file, moved)
+    db.flush()
+    assert page.label() == "preliminary" and page.view()["gap"] == "documents"
+
+
+def test_after_the_review_nothing_makes_it_preliminary_again(
+    db: Session, ai: Model, page: Page, file: Submission, person: Person
+) -> None:
+    page.press()
+    file.stage = Stage.READY_FOR_RATING
+    coverage.on_stage(db, file, moves.Move(Stage.IN_REVIEW, Stage.READY_FOR_RATING))
+    _new_playbook(db, file, person)
+    file.version += 1
+    db.flush()
+    assert page.label() == "recalculated" and page.view()["gap"] is None
+
+
+# -- what cannot run -----------------------------------------------------------------------------
+
+
+def test_with_ai_off_nothing_can_be_started_and_nothing_is_said_to_be_found(
+    db: Session, page: Page, file: Submission, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    def off() -> None:
+        raise llm.ModelUnavailable("no key")
+
+    monkeypatch.setattr(work, "get_runner", off)
+    shown = page.view()
+    assert shown["ai_on"] is False and set(page.states().values()) == {"unavailable"}
+    refused = page.press(["playbook"])
+    assert refused.status_code == 409
+    assert refused.json()["detail"] == "The check against the playbook: not available here"
+
+
+def test_without_approved_instructions_the_rest_runs(
+    db: Session, ai: Model, page: Page, file: Submission
+) -> None:
+    for version in db.scalars(
+        select(ConfigVersion).where(ConfigVersion.kind == ConfigKind.SKILL_FILES)
+    ):
+        version.status = VersionStatus.SUPERSEDED
+    db.flush()
+    parts = {p["part"]: p for p in page.view()["parts"]}
+    assert parts["casualty"]["state"] == "unavailable"
+    assert parts["casualty"]["reason"] == work.NO_SKILLS_WORDS
+    assert page.missing() == ["playbook", "summary"]
+    assert page.press().status_code == 202
+    assert ai.asked == [PLAYBOOK_TASK, SUMMARY_TASK] and _runs(db, file) == []
+    assert page.label() == "preliminary"
+
+
+def test_a_start_the_agents_refuse_leaves_nothing_running(
+    db: Session, page: Page, ai: Model, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    def refuse(*_: Any) -> None:
+        raise work.Refused("The signed approvals are missing")
+
+    with monkeypatch.context() as closed:
+        closed.setattr(work, "start", refuse)
+        response = page.press()
+    assert response.status_code == 409
+    assert response.json()["detail"] == "The signed approvals are missing"
+    assert (page.view()["running"], page.view()["id"], ai.asked) == (False, None, [])
+    assert db.scalars(select(AiCheck)).all() == []
+    assert page.press().status_code == 202
+
+
+def test_an_installation_with_agents_alone_offers_the_agents_and_stays_preliminary(
+    db: Session, page: Page, file: Submission, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """A private installation has the agents over its original files, and no other model."""
+    monkeypatch.setattr(llm, "status", lambda: "not_configured")
+    shown = page.view()
+    assert shown["ai_on"]
+    closed = {"playbook": "unavailable", "summary": "unavailable"}
+    assert page.states() == {"casualty": "missing", **closed}
+    assert page.press().status_code == 202
+    assert page.states() == {"casualty": "done", **closed}
+    assert (page.view()["gap"], page.label()) == ("incomplete", "preliminary")
+    # What the agent found on the web is not tried on a model that is not there.
+    assert _logged(db, file) == "The AI check is not complete"
+
+
+def _empty(db: Session, file: Submission) -> None:
+    """A file the playbook check has nothing to look at in: no document, nothing from outside."""
+    db.execute(delete(Document).where(Document.submission_id == file.id))
+    db.execute(delete(OutsideDataResult).where(OutsideDataResult.submission_id == file.id))
+    db.expire_all()
+
+
+def _logged(db: Session, file: Submission) -> str:
+    return db.scalars(
+        select(ActivityEvent.summary).where(
+            ActivityEvent.submission_id == file.id, ActivityEvent.action == "ai_check.finished"
+        )
+    ).one()
+
+
+def test_without_a_document_the_score_stays_preliminary_and_the_first_one_is_offered(
+    db: Session, ai: Model, page: Page, file: Submission, agent_replay: Callable[..., Any]
+) -> None:
+    _empty(db, file)
+    agent_replay("limited.json")
+    shown = page.view()
+    assert (shown["unchecked"], page.missing()) == ("no_documents", ["casualty", "summary"])
+    assert page.states()["playbook"] == "empty"
+    assert page.press().status_code == 202
+    assert ai.asked == [SUMMARY_TASK] and page.missing() == []
+    assert page.states()["playbook"] == "empty" and page.view()["gap"] == "incomplete"
+    assert page.label() == "preliminary" and _logged(db, file) == "The AI check is not complete"
+    # The first document is the ordinary case: nothing starts by itself, the button offers it.
+    _new_document(db, file, None)
+    file.version += 1
+    db.flush()
+    assert page.label() == "preliminary" and ai.asked == [SUMMARY_TASK]
+    shown = page.view()
+    assert (shown["gap"], shown["unchecked"]) == ("documents", None)
+    assert page.missing() == ["casualty", "playbook"]
+    assert page.press().status_code == 202
+    assert PLAYBOOK_TASK in ai.asked and page.label() == "recalculated"
+
+
+def test_what_was_found_outside_moves_the_score_of_a_file_without_a_document(
+    db: Session, ai: Model, page: Page, file: Submission, agent_replay: Callable[..., Any]
+) -> None:
+    _empty(db, file)
+    agent_replay("limited.json")
+    _new_finding(db, file, None, "An assault in the car park")
+    spot = {"look_for": "L1", "source": "F1", "page": 0, "statement": "An assault."}
+    ai.spots = {"found": [{**spot, "quote": "An assault in the car park"}]}
+    file.version += 1
+    db.flush()
+    assert page.view()["unchecked"] == "no_documents"
+    assert page.missing() == ["casualty", "playbook", "summary"]
+    before = _score(db, file)
+    assert page.press().status_code == 202
+    shown = page.view()
+    assert (shown["red"], shown["red_moved"]) == (1, 1) and _score(db, file) < before
+    assert (Decimal(shown["before"]), Decimal(shown["after"])) == (before, _score(db, file))
+    # Everything there is has been looked at, and still nobody has seen a document.
+    assert page.missing() == [] and page.states()["playbook"] == "done"
+    assert (shown["gap"], page.label()) == ("incomplete", "preliminary")
+
+
+def test_what_an_agent_finds_is_checked_where_there_was_nothing_to_check(
+    db: Session, ai: Model, page: Page, file: Submission
+) -> None:
+    _empty(db, file)
+    assert page.states()["playbook"] == "empty"
+    assert page.press(["casualty", "summary"]).status_code == 202
+    assert ai.asked == [PLAYBOOK_TASK, SUMMARY_TASK]
+    assert page.states()["playbook"] == "done" and page.missing() == []
+    assert (page.view()["unchecked"], page.label()) == ("no_documents", "preliminary")
+
+
+def test_without_an_approved_playbook_the_score_stays_preliminary(
+    db: Session, ai: Model, page: Page, file: Submission
+) -> None:
+    for version in db.scalars(select(ConfigVersion).where(ConfigVersion.kind == "playbook")):
+        version.status = VersionStatus.SUPERSEDED
+    db.flush()
+    assert (page.view()["unchecked"], page.missing()) == ("no_playbook", ["casualty", "summary"])
+    assert page.press().status_code == 202
+    # What the agent found on the web is not checked either: there is nothing to check it for.
+    assert ai.asked == [SUMMARY_TASK] and page.states()["playbook"] == "unavailable"
+    assert (page.view()["gap"], page.label()) == ("incomplete", "preliminary")
+
+
+def test_only_what_the_page_named_follows_a_part_run_again(
+    db: Session, ai: Model, page: Page, file: Submission
+) -> None:
+    """The documents' check failed, and the person asks for the agent alone once more. Its
+    new findings do not start what they were shown as missing and did not ask for."""
+    ai.fails = {PLAYBOOK_TASK}
+    page.press()
+    assert page.missing() == ["playbook"]
+    ai.asked, ai.fails = [], set()
+    assert page.press(["casualty"], again=True).status_code == 202
+    assert ai.asked == [] and page.missing() == ["playbook"]
+    assert page.label() == "preliminary"
+
+
+def test_what_comes_in_while_the_summary_is_written_again_is_not_checked_unasked(
+    db: Session, ai: Model, page: Page, file: Submission, person: Person, later: Later
+) -> None:
+    """Only an agent of the same click leaves something behind that the click had named."""
+    page.press()
+    check.finish(later.check_id, _sessions(db))
+    ai.asked = []
+    page.press(["summary"], again=True)
+    _new_finding(db, file, person)
+    check.finish(later.check_id, _sessions(db))
+    assert ai.asked == [SUMMARY_TASK] and page.states()["playbook"] == "missing"
+
+
+# -- item 128 --------------------------------------------------------------------------------------
+
+
+def test_a_flag_read_under_a_newer_playbook_counts_at_once(
+    db: Session, ai: Model, page: Page, file: Submission, person: Person
+) -> None:
+    """The score stood on the playbook before, the documents are read under the new one: the
+    score that follows reads the new one too, and says so."""
+    old = _score(db, file)
+    newer = _new_playbook(db, file, person)
+    page.press()
+    score = scoring.current_score(db, file)
+    assert score is not None and score.playbook_version_id == newer.id
+    assert score.value is not None and score.value < old
+    assert page.view()["red"] == 1
+
+
+def test_the_night_makes_good_a_score_that_missed_the_newer_playbook(
+    db: Session, ai: Model, file: Submission, person: Person, monday: date
+) -> None:
+    old = _score(db, file)
+    newer = _new_playbook(db, file, person)
+    spotting.read(db, file)  # as before section 24: read, and scored under the one before
+    db.flush()
+    organisation = db.get_one(Organisation, file.organisation_id)
+    assert _score(db, file) == old
+    memo.refresh_stale(db, organisation, monday)
+    score = scoring.current_score(db, file)
+    assert score is not None and score.playbook_version_id == newer.id and score.value is not None
+    assert score.value < old
+    assert triage.read_since(db, file, newer) is None
+
+
+@pytest.mark.parametrize("part", ["summary", "again", "playbook"])
+def test_the_score_and_label_stop_at_handoff(
+    db: Session, ai: Model, page: Page, file: Submission, monkeypatch: pytest.MonkeyPatch, part: str
+) -> None:
+    if part == "again":
+        assert page.press().status_code == 202
+        assert page.label() == "recalculated"
+        ai.asked.clear()
+    before = _score(db, file)
+    at_handoff = []
+    original = ai.structured
+
+    def hand_off(*, task: str, **request: Any) -> llm.Reply:
+        if task == (SUMMARY_TASK if part == "summary" else PLAYBOOK_TASK):
+            at_handoff.append(_score(db, file))
+            file.stage = Stage.READY_FOR_RATING
+            coverage.on_stage(db, file, moves.Move(Stage.IN_REVIEW, Stage.READY_FOR_RATING))
+            db.flush()
+        return original(task=task, **request)
+
+    monkeypatch.setattr(ai, "structured", hand_off)
+    answer = page.press(["playbook"], again=True) if part == "again" else page.press()
+    assert answer.status_code == 202
+    assert not page.view()["running"]
+    if part == "summary":
+        assert ai.asked == [PLAYBOOK_TASK, SUMMARY_TASK]
+        assert _score(db, file) < before
+    else:
+        assert ai.asked == [PLAYBOOK_TASK] and _score(db, file) == before
+    assert at_handoff == [_score(db, file)]
+    assert page.label() == ("preliminary" if part == "playbook" else "recalculated")
+
+
+def test_a_flag_decision_catches_up_but_does_not_go_back_to_an_older_playbook(
+    db: Session, ai: Model, file: Submission, person: Person
+) -> None:
+    from app.models import SpottedFlag
+
+    previous = playbook.current(db, file.organisation_id)
+    assert previous is not None
+    old = _score(db, file)
+    newer = _new_playbook(db, file, person)
+    spotting.read(db, file)
+    flag = db.scalars(
+        select(SpottedFlag).where(
+            SpottedFlag.submission_id == file.id, SpottedFlag.version_id == newer.id
+        )
+    ).one()
+    spotting.decide(db, person(RoleKey.UNDERWRITER), flag, confirm=True)
+    assert _score(db, file) < old
+    newest = _new_playbook(db, file, person)
+    assert triage.read_since(db, file, newest) is None
+    assert triage.read_since(db, file, previous) == newer
+    assert ai.asked == [PLAYBOOK_TASK]

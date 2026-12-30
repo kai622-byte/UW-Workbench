@@ -12,7 +12,6 @@ from pydantic import BaseModel
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
-from app.auth.permissions import Permission, has_permission
 from app.enums import Decision, Evidence, FlagColour, GuideNoteKind, SpottedFlagStatus
 from app.guide import playbook, spotting
 from app.models import (
@@ -79,8 +78,6 @@ class FlagsOut(BaseModel):
     last_reading: ReadingOut | None
     # The approved playbook's number, if there is one.
     current_version_number: int | None
-    # This person may ask for it to be read again now, under the current playbook.
-    can_read_again: bool
 
 
 def counts(flag: SpottedFlag) -> bool:
@@ -213,7 +210,4 @@ def flags_out(db: Session, user: User, submission: Submission) -> FlagsOut:
         if last
         else None,
         current_version_number=current.number if current else None,
-        can_read_again=current is not None
-        and submission.stage in spotting.READ_STAGES
-        and has_permission(user.role_keys, Permission.FACT_REVIEW),
     )

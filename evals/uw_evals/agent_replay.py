@@ -253,7 +253,7 @@ def replay_submission(
     db: Session,
     *,
     lines: tuple[str, ...] = ("general_liability", "commercial_auto"),
-    stage: Stage = Stage.TRIAGED,
+    stage: Stage = Stage.IN_REVIEW,
 ) -> Submission:
     """The two-page submission the recordings are written for: D1 the application (14
     power units), D2 the vehicle schedule (19)."""
@@ -335,14 +335,16 @@ class Sessions:
         assert self.open == 0, "a database session is open while the platform is awaited"
 
 
-class InlineAgents:
+class InlineCheck:
     """Runs an agent at once, on the test's session, instead of after the response."""
 
     def __init__(self, sessions: Sessions) -> None:
         self.sessions = sessions
 
-    def run(self, run_ids: list[uuid.UUID]) -> None:
+    def run(self, check_id: uuid.UUID, run_ids: list[uuid.UUID]) -> None:
         from app.agent import work
+        from app.ai_check import check
 
         for run_id in run_ids:
             work.execute(run_id, work.get_runner(), self.sessions)
+        check.finish(check_id, self.sessions)

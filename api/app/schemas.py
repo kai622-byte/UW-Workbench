@@ -249,12 +249,10 @@ class SubmissionListItem(Out):
     reasons: list[ReasonOut] = []
     # 2 for the three readings (depth contract section 20), 1 for a score kept from before.
     structure: int | None = None
-    # Each requested line with its tier (T21), the likelihood to bind level, and whether the
-    # file has been read for the playbook in force (T20).
     line_tiers: list[LineTierOut] = []
     likelihood_to_bind: str | None = None
     likelihood_to_bind_words: str | None = None
-    flags_read: bool | None = None
+    score_label: str | None = None
 
 
 class SubmissionPage(BaseModel):

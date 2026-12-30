@@ -10,9 +10,9 @@ from fastapi import APIRouter, Depends, HTTPException, status
 from pydantic import BaseModel
 
 from app.agent import findings, shapes, work
+from app.ai_check import check
 from app.auth.deps import DbSession, require
 from app.auth.permissions import Permission
-from app.enums import AgentKind
 from app.models import User
 from app.risk.schemas import HideIn
 from app.routers.common import conflict, get_submission_or_404, submission_for
@@ -24,10 +24,6 @@ SUBMISSION = "/submissions/{submission_id}"
 
 Reader = Annotated[User, Depends(require(Permission.SUBMISSION_READ))]
 Runner = Annotated[User, Depends(require(Permission.AGENT_RUN))]
-
-
-class RunIn(BaseModel):
-    agent: AgentKind | None = None  # None: every agent the lines call for
 
 
 @router.get(f"{SUBMISSION}/agent")
@@ -50,28 +46,27 @@ def review_scope(db: DbSession, user: Runner, submission_id: uuid.UUID) -> dict[
         raise conflict(exc) from None
 
 
-@router.post(f"{SUBMISSION}/agent/runs", status_code=status.HTTP_202_ACCEPTED)
-def run_agent(
+@router.get(f"{SUBMISSION}/ai-check")
+def ai_check(db: DbSession, user: Reader, submission_id: uuid.UUID) -> check.AiCheckOut:
+    return check.view(db, get_submission_or_404(db, user, submission_id))
+
+
+@router.post(f"{SUBMISSION}/ai-check", status_code=status.HTTP_202_ACCEPTED)
+def start_check(
     db: DbSession,
     user: Runner,
     submission_id: uuid.UUID,
-    body: RunIn,
-    scheduler: work.AgentScheduler,
-) -> shapes.AgentViewOut:
-    """Start each agent the lines call for that is not already working, or the one named.
-    The runs are committed, then worked after the response."""
+    body: check.Start,
+    scheduler: Annotated[check.Scheduler, Depends(check.get_scheduler)],
+) -> check.AiCheckOut:
     submission = submission_for(db, user, submission_id, actions.RUN_AGENT)
     try:
-        started = work.start(db, submission, user, body.agent)
+        row, runs = check.start(db, submission, user, body)
     except work.Refused as exc:
-        db.commit()  # a run left working that was failed on the way stays failed
         raise conflict(exc) from None
+    shown = check.view(db, submission)
     db.commit()
-    # The answer is made before the work is scheduled: work scheduled for a response that
-    # then fails is never run, and its runs would wait for the reaper.
-    shown = shapes.view(db, user, submission)
-    shown.not_started = [{"agent": str(kind), "reason": words} for kind, words in started.refused]
-    scheduler.run([run.id for run in started.runs])
+    scheduler.run(row.id, runs)
     return shown
 
 
