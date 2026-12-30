@@ -604,3 +604,31 @@ test("queue names align with brokers without making the marked row taller", asyn
     expect(Math.max(...rows.map((r) => Math.abs(r.offset)))).toBeLessThan(1);
   }
 });
+
+test("the hand-off stays beside the note while the answer is on its way", async ({ page }) => {
+  await page.setViewportSize({ width: 1200, height: 720 });
+  await signIn(page, "Constance Achterberg");
+  const id = await fileInReview(page, "property");
+  await page.goto(`/submissions/${id}?topic=endorsements`);
+  const handOff = page.getByRole("button", { name: "Hand off ready for rating" });
+  await expect(handOff).toBeEnabled();
+  await page.keyboard.press("End");
+  await expect(handOff).toBeInViewport({ ratio: 1 });
+  await expect(await next(page)).toHaveAccessibleName("Hand off ready for rating");
+  const before = (await handOff.boundingBox())!;
+  let release!: () => void;
+  const wait = new Promise<void>((resolve) => { release = resolve; });
+  await page.route("**/hand-off", async (route) => {
+    await wait;
+    await route.continue();
+  });
+  try {
+    await press(page, handOff);
+    await expect(page.getByText("Handing off", { exact: true })).toBeVisible();
+    await expect(handOff).toBeDisabled();
+    expect((await handOff.boundingBox())!.x).toBe(before.x);
+  } finally {
+    release();
+  }
+  await expect(fileStage(page, "Ready for rating")).toBeVisible();
+});

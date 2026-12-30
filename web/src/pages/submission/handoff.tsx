@@ -325,7 +325,7 @@ function HandOff(props: PanelProps & { unavailable: boolean; next: boolean; hand
           )}
         </Next>
       )}
-      {handOff.isPending && <Working>Handing off</Working>}
+      {handOff.isPending && <Working className="w-full">Handing off</Working>}
       {handOff.error && (
         <Notice kind="failed" role="alert" className="w-full">
           {handOff.error.message}
