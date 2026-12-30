@@ -124,6 +124,20 @@ describe("Triage", () => {
     else expect((await screen.findByText(/^Nothing changed\. This file has changed/)).closest("[role=alert]")).not.toBeNull();
   });
 
+  it.each(["absent", "out of date"])("Re-score recovers a first score only after seeing none (%s)", async (previous) => {
+    if (previous === "absent") before = triage(null);
+    vi.spyOn(api, "rescore").mockRejectedValue(new TypeError("Failed to fetch"));
+    vi.spyOn(api, "submission").mockResolvedValue(file({ version: 8 }));
+    vi.mocked(api.activity).mockResolvedValue(scoring("rescore"));
+    then(triage(score("b", "50")));
+    show(TriagePanel, file(), ["rescore"]);
+    const button = await screen.findByRole("button", { name: "Re-score" });
+    if (previous === "out of date") await client.invalidateQueries({ queryKey: ["triage"], refetchType: "none" });
+    await userEvent.click(button);
+    if (previous === "absent") await waitFor(() => expect(changes()[0]).toContain("The file was scored again."));
+    else expect(await screen.findByRole("alert")).toHaveTextContent("Nothing changed.");
+  });
+
   it.each(["unchanged", "missing", "older"])("a previous Re-score is not this click when the score is %s", async (state) => {
     vi.spyOn(api, "rescore").mockRejectedValue(new TypeError("Failed to fetch"));
     vi.spyOn(api, "submission").mockResolvedValue(file({ version: 8 }));
@@ -463,6 +477,19 @@ describe("the endorsements and the outcome", () => {
     expect(changes()).toEqual([]);
   });
 
+  it.each([true, false])("a first recommendation run needs a date after a lost reply (saved %s)", async (saved) => {
+    const result = handoff(pick("1", true));
+    const empty = { ...result, ran_at: null, version_number: null, lines: [] };
+    vi.spyOn(api, "handoff").mockResolvedValueOnce(empty).mockResolvedValue(saved ? result : empty);
+    vi.spyOn(api, "runEndorsementsAgain").mockRejectedValue(new TypeError("Failed to fetch"));
+    vi.spyOn(api, "submission").mockResolvedValue(file({ version: 8 }));
+    vi.mocked(api.activity).mockResolvedValue([system, logged("handoff.recommended", { trigger: "rescore" })]);
+    show(ENDORSEMENTS!, review, ["adjust_endorsements"], "endorsements");
+    await userEvent.click(await screen.findByRole("button", { name: "Run the recommendations" }));
+    if (saved) await row("The recommendations were run again.");
+    else expect(await screen.findByRole("alert")).toHaveTextContent("Nothing changed.");
+  });
+
   it("run again: refused says why, and without an answer, but saved, says only that", async () => {
     vi.spyOn(api, "handoff").mockResolvedValue(handoff(pick("1", true)));
     vi.spyOn(api, "runEndorsementsAgain").mockRejectedValueOnce(new ApiError(409, "The rules are being replaced"))
@@ -517,13 +544,24 @@ describe("the endorsements and the outcome", () => {
     expect(api.recordOutcome).toHaveBeenCalledTimes(1);
   });
 
+  it("shows the outcomes alone without permission to record one", async () => {
+    vi.spyOn(api, "handoff").mockResolvedValue(handoff(pick("1", true)));
+    show(OUTCOMES!, file({ stage: "ready_for_rating" }), [], "outcomes");
+    expect(await screen.findByText("No outcome recorded yet.")).toBeVisible();
+    expect(screen.queryByRole("button", { name: "Record quoted" })).toBeNull();
+  });
+
   it.each(["missing", "kind", "date", "stage", "saved"])("claims a quoted outcome only with a matching new record (%s)", async (state) => {
     const ready = file({ stage: "ready_for_rating", stage_label: "Ready for rating" });
-    vi.spyOn(api, "handoff").mockResolvedValue(handoff(pick("1", true)));
+    const prior: Handoff["outcomes"] = state === "saved" ? [{
+      id: "i1", kind: "indicated", occurred_on: "2026-01-05", premium: "12400.25", line_premiums: [],
+      occurred_at: null, source: "person", recorded_by: { ...PRIYA, title: "" }, note: null, import_id: null, lines_unknown: 2,
+    }] : [];
+    vi.spyOn(api, "handoff").mockResolvedValue({ ...handoff(pick("1", true)), outcomes: prior });
     vi.spyOn(api, "submission").mockResolvedValue({ ...ready, version: 8, stage: state === "stage" ? "bound" : ready.stage });
     vi.spyOn(api, "recordOutcome").mockImplementation(async (_, input) => {
       const day = state === "date" ? "2026-01-02" : input.occurred_on;
-      if (state !== "missing") vi.mocked(api.handoff).mockResolvedValue({ ...handoff(pick("1", true)), outcomes: [{
+      if (state !== "missing") vi.mocked(api.handoff).mockResolvedValue({ ...handoff(pick("1", true)), outcomes: [...prior, {
         id: "q1", kind: state === "kind" ? "indicated" : "quoted", occurred_on: day,
         premium: input.premium, line_premiums: [], occurred_at: null, source: "person", recorded_by: { ...PRIYA, title: "" },
         note: null, import_id: null, lines_unknown: 2,

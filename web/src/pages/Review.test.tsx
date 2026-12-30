@@ -412,6 +412,14 @@ describe("ReviewPage", () => {
     expect(screen.getByText(/Misread; see page 1/)).toBeInTheDocument();
   });
 
+  it.each(["", null])("leaves a missing money value without a dollar sign (%s)", async (value) => {
+    facts.find((f) => f.id === "f-revenue")!.value = value;
+    renderReview();
+    const amount = await screen.findByRole("button", { name: /Annual revenue/ });
+    expect(amount).toHaveTextContent("-");
+    expect(amount).not.toHaveTextContent("$");
+  });
+
   it.each(["Annual revenue", "Excess: expiring premium"])("keeps cents on both sides of a correction to %s", async (label) => {
     facts.push(fact({ id: "money", subject_type: "submission", field: "requested_coverage.excess.expiring_premium",
       label: "Excess: expiring premium", value: "12000.25", value_type: "money", may_be_estimated: true }));

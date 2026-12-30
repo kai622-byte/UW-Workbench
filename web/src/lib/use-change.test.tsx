@@ -60,6 +60,8 @@ describe("an action that shows what it changed", () => {
     expect(lastChange.get()).toBeNull();
     await act(async () => answer("Saved."));
     await waitFor(() => expect(lastChange.get()).toMatchObject({ file: "s1", at: "triage/lines", did: ["Saved."], followed: "waiting" }));
+    expect(api.activity).not.toHaveBeenCalled();
+    expect(lastChange.get()?.trigger).toBeUndefined();
     await act(async () => triage(after as never));
     await waitFor(() => expect(lastChange.get()?.marks).toEqual({ score: { was: "50", now: "35" }, open: { was: "5", now: "4" } }));
   });
@@ -183,7 +185,7 @@ describe("an action that shows what it changed", () => {
     expect(lastChange.get()?.followed).toBe("unscored");
     expect(lastChange.get()?.marks).toEqual({});
     vi.mocked(api.activity).mockResolvedValue([entry("triage.scored", "Triage", "system"), event]);
-    vi.mocked(api.triage).mockResolvedValue({ ...after, score: { ...after.score, computed_at: "2026-12-29T15:00:02Z" } } as never);
+    vi.mocked(api.triage).mockResolvedValue({ ...after, score: { ...after.score, computed_at: noBefore ? "2026-12-29T15:00:02Z" : event.occurred_at } } as never);
     await act(() => follow(client, lastChange.get()!, true));
     expect(Array.isArray(lastChange.get()?.followed)).toBe(true);
     expect(lastChange.get()?.marks.score).toEqual(noBefore ? undefined : { was: "50", now: "35" });
