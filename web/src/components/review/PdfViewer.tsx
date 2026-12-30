@@ -5,6 +5,8 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { Marked, Notice, Working } from "@/components/ui/marks";
 import { locate, type Box, type TextRun } from "@/lib/locate";
 
+import { scrollToSource } from "./scrollToSource";
+
 GlobalWorkerOptions.workerSrc = workerUrl;
 
 /** What to point at in a document: a page and quote, with the record's other quotes. */
@@ -135,17 +137,7 @@ function PdfPage(props: { pdf: PDFDocumentProxy; number: number; highlight: PdfH
   useEffect(() => {
     if (!highlight) return;
     const target = boxes.length > 0 ? mark.current : frame.current;
-    if (!target) return;
-    // When a link opened the row, a late PDF must scroll only its own pane.
-    const pane = target.closest<HTMLElement>("[data-linked-source]");
-    if (pane) {
-      const box = target.getBoundingClientRect();
-      const view = pane.getBoundingClientRect();
-      pane.scrollBy({
-        top: box.top - view.top + (box.height - view.height) / 2,
-        left: box.left - view.left + (box.width - view.width) / 2,
-      });
-    } else target.scrollIntoView({ block: "center", behavior: "smooth" });
+    if (target) scrollToSource(target);
   }, [boxes, highlight]);
 
   return (

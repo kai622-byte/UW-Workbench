@@ -550,6 +550,35 @@ describe("ReviewPage", () => {
     const halima = { ...priya, id: "u2", name: "Halima Osei" };
     const link = "/submissions/s1/review?field=annual_revenue";
 
+    it("scrolls only the workbook and its pane for a linked cell, then follows a manual selection", async () => {
+      const intoView = vi.spyOn(Element.prototype, "scrollIntoView");
+      const rect = vi.spyOn(Element.prototype, "getBoundingClientRect").mockImplementation(function (this: Element) {
+        return this.tagName === "TD" ? new DOMRect(200, 800, 20, 20) : new DOMRect(0, 0, 100, 100);
+      });
+      const scrollBy = vi.fn();
+      const original = Element.prototype.scrollBy;
+      Element.prototype.scrollBy = scrollBy;
+      try {
+        renderReview("/submissions/s1/review?field=paid");
+        const cell = await screen.findByTestId("source-highlight");
+        expect(cell).toHaveTextContent("4600");
+        expect(intoView.mock.contexts).not.toContain(cell);
+        const pane = cell.closest("[data-linked-source]");
+        const grid = cell.closest("table")!.parentElement;
+        expect(scrollBy.mock.calls[scrollBy.mock.contexts.indexOf(pane)]?.[0]).toMatchObject({ top: 760 });
+        expect(scrollBy.mock.calls[scrollBy.mock.contexts.indexOf(grid)]?.[0]).toMatchObject({ left: 160 });
+        await userEvent.click(screen.getByRole("button", { name: /^Status/ }));
+        const next = await screen.findByTestId("source-highlight");
+        expect(next).toHaveTextContent("Closed");
+        expect(intoView.mock.contexts).toContain(next);
+        expect(intoView).toHaveBeenLastCalledWith({ block: "center", inline: "center", behavior: "smooth" });
+      } finally {
+        intoView.mockRestore();
+        rect.mockRestore();
+        Element.prototype.scrollBy = original;
+      }
+    });
+
     it("stands open with its source, and can be closed", async () => {
       renderReview(link);
       const revenue = await screen.findByRole("button", { name: /Annual revenue/, expanded: true });
