@@ -33,7 +33,7 @@ export function NextBar() {
     const inBar = (e: Event) => e.target instanceof Element && !!e.target.closest("#next-bar a, #next-bar button");
     function enter(e: KeyboardEvent) {
       if (e.key !== "Enter") return;
-      if (!e.repeat) holding = inBar(e);
+      if (!e.repeat) holding = timer !== undefined || inBar(e);
       else if (holding) e.preventDefault();
     }
     function resume() {

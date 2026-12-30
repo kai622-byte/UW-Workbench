@@ -522,15 +522,15 @@ test("pressing Enter twice or holding it on the bar cannot start a review", asyn
   const { id } = await fileToWork(page, "North Hill Dairy", "property");
   const sent = decisions(page);
   const start = page.getByRole("button", { name: "Start risk review" });
-  for (const hold of [false, true]) {
+  for (const hold of ["neither", "first", "second"]) {
     await page.goto(`/submissions/${id}?topic=triage`);
     await page.getByRole("button", { name: "Go to your decision" }).focus();
     await page.keyboard.down("Enter");
-    if (!hold) await page.keyboard.up("Enter");
+    if (hold !== "first") await page.keyboard.up("Enter");
     await expect(start).toBeFocused();
     await page.keyboard.down("Enter");
     await expect(page.locator("[data-settling]")).toHaveCount(0);
-    if (hold) await page.keyboard.down("Enter");
+    if (hold !== "neither") await page.keyboard.down("Enter");
     await page.keyboard.up("Enter");
     await expect(start).toBeFocused();
     expect(sent).toEqual([]);
