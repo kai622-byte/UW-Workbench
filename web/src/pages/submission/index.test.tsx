@@ -1503,6 +1503,31 @@ describe("what comes next, on the page", () => {
     expect(document.querySelector("[aria-label='Next step']")).toBeNull();
   });
 
+  it.each(["claim", "assign", "unassign"])("an earlier assignment does not prove the new %s was saved", async (which) => {
+    const priya = { id: "u1", name: "Priya Venkataraman" };
+    const colleague = { id: "u2", name: "Halima Osei" };
+    const claim = which === "claim";
+    shown = { ...mine, version: 1, assigned_underwriter: claim ? colleague : priya, allowed_actions: [action(claim ? "claim" : "assign")] } as SubmissionDetail;
+    answering(async () => {
+      shown = { ...shown, version: 2 } as SubmissionDetail;
+      throw new TypeError("Failed to fetch");
+    });
+    const usual = vi.mocked(fetch).getMockImplementation()!;
+    vi.mocked(fetch).mockImplementation((input, init) => String(input).endsWith("/submissions/filters")
+      ? Promise.resolve(Response.json({ underwriters: [priya, colleague] }))
+      : String(input).endsWith("/s1/activity") ? Promise.resolve(Response.json([
+          { action: "submission.document_added", actor_type: "system", actor_name: "Intake", details: {} },
+          { action: which === "unassign" ? "submission.unassigned" : "submission.assigned", actor_type: "user", actor_name: priya.name,
+            details: { to_user_id: which === "unassign" ? null : claim ? priya.id : colleague.id } },
+        ])) : usual(input, init));
+    const client = renderFile("/submissions/s1?topic=coverages");
+    client.setQueryData(["queue-filters"], { underwriters: [priya, colleague] });
+    if (claim) await userEvent.click(await screen.findByRole("button", { name: "Assign to me" }));
+    else await userEvent.selectOptions(await screen.findByRole("combobox", { name: "Assign underwriter" }), which === "assign" ? colleague.name : "");
+    expect(await screen.findByRole("alert")).toHaveTextContent("Nothing changed.");
+    expect(lastChange.get()).toBeNull();
+  });
+
   it.each(["claim", "assign"])("uses the assignment entry when the %s reply was lost", async (actionName) => {
     const priya = { id: "u1", name: "Priya Venkataraman" };
     const colleague = { id: "u2", name: "Halima Osei" };
@@ -1514,7 +1539,7 @@ describe("what comes next, on the page", () => {
     });
     const usual = vi.mocked(fetch).getMockImplementation()!;
     vi.mocked(fetch).mockImplementation((input, init) => String(input).endsWith("/s1/activity")
-      ? Promise.resolve(Response.json([{ action: "submission.assigned", actor_type: "user", actor_name: priya.name, details: {} }]))
+      ? Promise.resolve(Response.json([{ action: "submission.assigned", actor_type: "user", actor_name: priya.name, details: { to_user_id: claim ? priya.id : colleague.id } }]))
       : usual(input, init));
     const client = renderFile("/submissions/s1?topic=coverages");
     client.setQueryData(["queue-filters"], { underwriters: [priya, colleague] });

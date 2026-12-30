@@ -58,7 +58,13 @@ export function WaitingControl({ submission: s, can, onChanged }: PanelProps) {
   const w = view.data?.current ?? null;
   const wait = useChange(s.id, {
     send: (end: boolean) => end ? api.clearWaitingOn(s.id) : api.setWaitingOn(s.id, party, thing.trim(), due || null),
-    read: () => api.submission(s.id), entry: /^submission\.(waiting_on(_broker)?|broker_replied|waiting_ended)$/, done,
+    read: (file) => file, entry: /^submission\.(waiting_on(_broker)?|broker_replied|waiting_ended)$/, done,
+    matches: (event, end) => end === ["submission.broker_replied", "submission.waiting_ended"].includes(event.action),
+    shows: async (_, end) => {
+      const { current } = await api.waitingOn(s.id);
+      return end ? current === null : current?.party === party && current.thing === thing.trim()
+        && current.due_on === (due || null) && current.since !== w?.since;
+    },
     saved: (file, end) => {
       const name = view.data?.parties.find((p) => p.value === party)?.label ?? "the broker";
       const moved = movedInQueue(s, file);

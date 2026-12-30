@@ -355,6 +355,11 @@ function EndorsementsPanel(props: PanelProps) {
   });
   const again = useChange<void, Rerun | Handoff>(s.id, {
     send: () => api.runEndorsementsAgain(s.id), read: () => api.handoff(s.id), entry: /^handoff\.recommended$/,
+    matches: (event) => event.details.trigger === "rescore",
+    shows: (answer) => {
+      const previous = handoff.data?.ran_at;
+      return "ran_at" in answer && !!answer.ran_at && (previous === null || !!previous && Date.parse(answer.ran_at) > Date.parse(previous));
+    },
     saved: (result) => ({ at: "endorsements/run", did: [recommendations(result)] }),
     done: (result) => {
       queryClient.setQueryData(handoffKey(s.id), "handoff" in result ? result.handoff : result);
@@ -522,10 +527,17 @@ function RecordOutcome({ submission: s, outcomes, onChanged }: Pick<PanelProps, 
   const [note, setNote] = useState("");
   const record = useChange(s.id, {
     send: (input: OutcomeInput) => api.recordOutcome(s.id, input),
-    read: () => api.submission(s.id), entry: /^outcome\.recorded$/,
+    read: (file) => file, entry: /^outcome\.recorded$/,
     consequence: ({ kind }) => (e) => e.action === "submission.stage_changed"
       && e.details.from_stage === "ready_for_rating" && e.details.to_stage === kind,
     matches: (e, input) => e.details.kind === input.kind && e.details.occurred_on === input.occurred_on,
+    shows: async (file, input) => {
+      const stage = ["indicated", "quoted"].includes(input.kind) ? "ready_for_rating" : input.kind;
+      if (file.stage !== stage) return false;
+      const fresh = await api.handoff(s.id);
+      return fresh.outcomes.some((o) => o.kind === input.kind && o.occurred_on === input.occurred_on
+        && !outcomes.some((old) => old.id === o.id));
+    },
     saved: (file, input) => {
       const premium = input.premium ? ", " + formatAsReported(input.premium) : "";
       const did: Words = [{ now: `${input.kind} on ${formatDate(input.occurred_on)}${premium}.` }];

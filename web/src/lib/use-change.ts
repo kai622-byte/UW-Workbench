@@ -1,7 +1,7 @@
 import { useMutation, useQueryClient, type QueryClient } from "@tanstack/react-query";
 import { useRef } from "react";
 
-import { api, ApiError, failureWords, FILE_CHANGED, FILE_CHANGED_MESSAGE, openFile, type ActivityEvent, type Findings, type Handoff, type SummaryView, type Triage } from "@/lib/api";
+import { api, ApiError, failureWords, FILE_CHANGED, FILE_CHANGED_MESSAGE, openFile, type ActivityEvent, type Findings, type Handoff, type SubmissionDetail, type SummaryView, type Triage } from "@/lib/api";
 import { useAuth } from "@/lib/auth";
 import { changed, figures, followed, lastChange, type Change, type Seen } from "@/lib/what-changed";
 import { loadFindings } from "@/pages/submission/risk/pieces";
@@ -88,11 +88,11 @@ export class NotSaved extends Error {
 
 type Action<Input, Answer> = {
   send: (input: Input) => Promise<Answer>;
-  read: () => Promise<Answer>;
+  read: (file: SubmissionDetail) => Promise<Answer> | Answer;
   entry: RegExp;
   consequence?: (input: Input) => Change["consequence"];
   matches?: (event: ActivityEvent, input: Input) => boolean;
-  shows?: (answer: Answer, input: Input) => boolean;
+  shows: (answer: Answer, input: Input, before: Seen) => boolean | Promise<boolean>;
   done?: (answer: Answer, input: Input) => unknown;
   saved: (answer: Answer, input: Input, before: Seen) => Saved;
 };
@@ -133,8 +133,8 @@ export function useChange<Input, Answer>(file: string, action: Action<Input, Ans
         if (now.version === version) refuse("The workbench did not answer.");
         const event = own(await api.activity(file), log);
         if (!event || (action.matches && !action.matches(event, input))) refuse(FILE_CHANGED_MESSAGE, true);
-        answer = await action.read();
-        if (action.shows && !action.shows(answer, input)) refuse(FILE_CHANGED_MESSAGE, true);
+        answer = await action.read(now);
+        if (!await action.shows(answer, input, before)) refuse(FILE_CHANGED_MESSAGE, true);
       } catch (error) {
         if (error instanceof NotSaved) throw error;
         throw new NotSaved(`Could not confirm whether this was saved. ${failureWords(error)}`, () => run(confirm));

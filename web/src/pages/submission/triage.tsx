@@ -421,6 +421,11 @@ function Decisions(props: PanelProps & { failure?: ReactNode }) {
   const rescore = useChange<void, Triage>(s.id, {
     send: () => api.rescore(s.id), read: () => api.triage(s.id), entry: /^triage\.scored$/,
     matches: (e) => e.details.trigger === "rescore",
+    shows: (answer, _, before) => {
+      const previous = before.triage?.score;
+      return !!answer.score && previous !== undefined && (!previous || (answer.score.id !== previous.id
+        && answer.earlier.some((old) => old.id === previous.id)));
+    },
     done: () => { onChanged(); void client.invalidateQueries({ queryKey: ["submission", s.id] }); },
     saved: (answer, _, before) => {
       const did: Words = ["The file was scored again."];

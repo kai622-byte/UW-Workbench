@@ -738,7 +738,7 @@ describe("ReviewPage", () => {
       const usual = vi.mocked(fetch).getMockImplementation()!;
       let version = 2;
       let saved = false;
-      // The previous confirmation is someone else's value, outside this batch.
+      // The preceding confirmation concerns a value outside this batch.
       if (name.startsWith("Confirm 4")) facts.push(fact({ id: "earlier", status: "confirmed" }));
       vi.mocked(fetch).mockImplementation(async (input, init) => {
         const path = String(input);
@@ -747,6 +747,7 @@ describe("ReviewPage", () => {
           throw new TypeError("Failed to fetch");
         }
         if (path.endsWith("/s1/activity")) return Response.json([
+          ...saved ? [] : [{ action: "submission.document_added", actor_type: "system", actor_name: "Intake" }],
           ...["triage.scored", "rules.evaluated", "rules.evaluated"].map((name) => ({
             action: name, actor_type: "system", actor_name: name === "triage.scored" ? "Triage" : "Rules", details: { trigger: "fact_changed" },
           })),
@@ -762,6 +763,7 @@ describe("ReviewPage", () => {
       await send();
       await waitFor(() => expect(screen.getAllByRole("alert").at(-1)).toHaveTextContent(/^Nothing changed\. This file has changed since you opened it/));
       expect(changes()).toEqual([]);
+      if (name === "Correct") expect(screen.getByLabelText("Reason for the correction")).toHaveValue("Typing error");
       saved = true;
       version = 3;
       await send();

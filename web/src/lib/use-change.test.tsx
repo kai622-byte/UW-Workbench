@@ -25,7 +25,7 @@ let shows: ((now: string) => boolean) | undefined;
 function change(follows: boolean | "unscored" = false) {
   const wrapper = ({ children }: { children: ReactNode }) => <QueryClientProvider client={client}>{children}</QueryClientProvider>;
   return renderHook(() => useChange<void, string>("s1", {
-    send, read, done, shows, entry: /^fact\.confirmed$/,
+    send, read, done, shows: shows ?? (() => true), entry: /^fact\.confirmed$/,
     saved: (answer) => ({ at: "triage/lines", did: [answer], follows }),
   }), { wrapper }).result;
 }
@@ -288,7 +288,7 @@ describe("an action that shows what it changed", () => {
       vi.mocked(api.activity).mockResolvedValue([{ ...entry("triage.scored"), details: { trigger: "rescore" } }, entry("fact.confirmed", "Halima Osei")]);
       const wrapper = ({ children }: { children: ReactNode }) => <QueryClientProvider client={client}>{children}</QueryClientProvider>;
       const it = renderHook(() => useChange<void, string>("s1", {
-        send, read, entry: /^triage\.scored$/, saved: () => ({ at: "triage/decisions", did: ["The file was scored again."] }),
+        send, read, shows: () => true, entry: /^triage\.scored$/, saved: () => ({ at: "triage/decisions", did: ["The file was scored again."] }),
       }), { wrapper }).result;
       act(() => it.current.mutate());
       await waitFor(() => expect(lastChange.get()?.did).toEqual(["The file was scored again."]));
