@@ -94,8 +94,15 @@ async function exercise(line,name,kind){
   }
   assert(file.assigned_underwriter);
   const move=file.allowed_actions.some(a=>a.name==="move_to_review"&&a.allowed);
+  const reviewer={"X-Submission-Version":String(file.version)};
+  if(!move) {
+    const manager={...forwarded,"x-forwarded-access-token":"457",origin};
+    const login=await page.request.post(base+"/api/auth/session",{headers:manager});
+    assert.equal(login.status(),200);
+    Object.assign(reviewer,manager,{"X-Workbench-Session":(await login.json()).access_token});
+  }
   file=await api(path+"/triage/"+(move?"move-to-review":"send-on"),
-    move?{note:null}:{reason:"Review the application."},200,{"X-Submission-Version":String(file.version)});
+    move?{note:null}:{reason:"Review the application."},200,reviewer);
   assert.equal(file.stage,"in_review");
   await page.reload();
   const runPath=path+"/ai-check";
