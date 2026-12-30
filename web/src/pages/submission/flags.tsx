@@ -17,7 +17,7 @@ import { Input } from "@/components/ui/input";
 import { Notice, Tag, Working } from "@/components/ui/marks";
 import { WrittenByAI } from "@/components/ui/written-by-ai";
 import { Unsaved, WhatChanged } from "@/components/what-changed";
-import { useChange } from "@/lib/use-change";
+import { fromScoring, useChange } from "@/lib/use-change";
 import { api, type SpottedFlag, type SpottedFlags as Flags } from "@/lib/api";
 import { formatDateTime } from "@/lib/format";
 
@@ -133,7 +133,7 @@ function FlagItem({
   const at = "triage/flag/" + flag.id;
   const decide = useChange(submissionId, {
     send: (dismiss: boolean) => dismiss ? api.dismissFlag(submissionId, flag.id, reason.trim()) : api.confirmFlag(submissionId, flag.id),
-    read: () => api.spottedFlags(submissionId), entry: /^flag\.decided$/,
+    read: () => api.spottedFlags(submissionId), entry: /^flag\.decided$/, consequence: () => fromScoring,
     shows: (answer, dismiss) => answer.flags.some((f) => f.id === flag.id && f.status === (dismiss ? "dismissed" : "confirmed")),
     done: (answer) => { setDismissing(false); setReason(""); onDone(answer); },
     saved: (_, dismiss) => ({ at, follows: true, did: [dismiss ? "You dismissed the flag; it no longer counts." : "You confirmed the flag."] }),

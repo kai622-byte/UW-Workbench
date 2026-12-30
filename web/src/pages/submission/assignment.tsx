@@ -1,7 +1,7 @@
 /** Claiming and assigning a submission: the controls in the page header. */
 
 import { useChange } from "@/lib/use-change";
-import { assignee, pair } from "@/lib/what-changed";
+import { assignee, fullStop, pair } from "@/lib/what-changed";
 import type { ReactNode } from "react";
 
 import { Next } from "@/components/next";
@@ -21,7 +21,7 @@ export function useAssignment(
     saved: (file, to) => ({
       at, version: file.version, marks: { assigned: pair(owner ?? "nobody", assignee(file)) },
       did: to === "claim" ? [
-        `This file is assigned to you now${owner ? ", no longer to " + owner : ""}. In the work queue it is under “Assigned to me”.`,
+        `This file is assigned to you now${owner ? ", no longer to " + owner + fullStop(owner) : "."} In the work queue it is under “Assigned to me”.`,
       ] : [],
     }),
   });

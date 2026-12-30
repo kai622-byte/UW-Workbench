@@ -113,7 +113,7 @@ describe("an action that shows what it changed", () => {
   });
 
   it.each([
-    ["this person's own entry is still the newest", [entry("triage.scored"), entry("fact.confirmed")], { score: { was: "50", now: "35" }, open: { was: "5", now: "4" } }],
+    ["this person's own entry is still the newest", [entry("triage.scored", "Triage", "system"), entry("fact.confirmed")], { score: { was: "50", now: "35" }, open: { was: "5", now: "4" } }],
     ["a colleague has changed the file since", [entry("fact.overridden", "Halima Osei"), entry("fact.confirmed")], {}],
   ])("read on demand, what followed is claimed only while %s", async (_when, events, marks) => {
     vi.mocked(api.triage).mockRejectedValueOnce(lost());
@@ -126,8 +126,20 @@ describe("an action that shows what it changed", () => {
     if (!("score" in marks)) expect(lastChange.get()?.followed).toEqual([" The file has been changed again since."]);
   });
 
+  it.each([[null, "done"], ["done", null]])("leaves out endorsements until both runs are known (%s, %s)", async (oldRun, newRun) => {
+    const selected = { selection: { selected: true } };
+    client.setQueryData(["handoff", "s1"], { ran_at: oldRun, lines: [{ selections: oldRun ? [selected] : [] }] });
+    vi.spyOn(api, "handoff").mockResolvedValue({ ran_at: newRun, lines: [{ selections: newRun ? [selected] : [] }] } as never);
+    const it = change(true);
+    act(() => it.current.mutate());
+    await waitFor(() => expect(lastChange.get()?.followed).toContain(" Score: "));
+    expect(api.handoff).toHaveBeenCalledTimes(1);
+    expect(lastChange.get()?.marks.endorsements).toBeUndefined();
+    expect(lastChange.get()?.followed).not.toContain(" Endorsements: ");
+  });
+
   it("names the endorsements when their number moved, if they were read before", async () => {
-    const chosen = (n: number) => ({ lines: [{ selections: Array.from({ length: n }, () => ({ selection: { selected: true } })) }] }) as never;
+    const chosen = (n: number) => ({ ran_at: "2026-12-29T15:00:00Z", lines: [{ selections: Array.from({ length: n }, () => ({ selection: { selected: true } })) }] }) as never;
     const handoff = vi.spyOn(api, "handoff").mockResolvedValue(chosen(7));
     const it = change(true);
     act(() => it.current.mutate());
@@ -202,7 +214,7 @@ describe("an action that shows what it changed", () => {
     it("but saved: the normal result, and it is not sent again", async () => {
       vi.mocked(api.submission).mockResolvedValue({ version: 8 } as never);
       // The scoring it led to is an entry of its own, above it.
-      vi.mocked(api.activity).mockResolvedValue([entry("triage.scored"), entry("handoff.recommended", "Endorsements", "system"), entry("fact.confirmed")]);
+      vi.mocked(api.activity).mockResolvedValue([entry("triage.scored", "Triage", "system"), entry("handoff.recommended", "Endorsements", "system"), entry("fact.confirmed")]);
       const it = change();
       act(() => it.current.mutate());
       await waitFor(() => expect(lastChange.get()?.did).toEqual(["Saved."]));
@@ -226,7 +238,7 @@ describe("an action that shows what it changed", () => {
 
     it("and the scoring was the action itself: it is this person's newest", async () => {
       vi.mocked(api.submission).mockResolvedValue({ version: 8 } as never);
-      vi.mocked(api.activity).mockResolvedValue([entry("triage.scored"), entry("fact.confirmed", "Halima Osei")]);
+      vi.mocked(api.activity).mockResolvedValue([{ ...entry("triage.scored"), details: { trigger: "rescore" } }, entry("fact.confirmed", "Halima Osei")]);
       const wrapper = ({ children }: { children: ReactNode }) => <QueryClientProvider client={client}>{children}</QueryClientProvider>;
       const it = renderHook(() => useChange<void, string>("s1", {
         send, read, entry: /^triage\.scored$/, saved: () => ({ at: "triage/decisions", did: ["The file was scored again."] }),

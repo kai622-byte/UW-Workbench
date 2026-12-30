@@ -200,3 +200,33 @@ test("on a phone: a change is claimed only when it was saved, and the keyboard k
   await expect.poll(moved).toEqual([]);
   expect(await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth)).toBeLessThanOrEqual(0);
 });
+
+test("on a phone a removed endorsement leaves the whole answer above the bar", async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  await signIn(page, "Priya Venkataraman");
+  const { id } = await fileToWork(page, "Hearthside", "property", "excess");
+  await assignTo(page, id, "Priya Venkataraman");
+  await page.goto(`/submissions/${id}?topic=triage`);
+  const start = page.getByRole("button", { name: "Start risk review" });
+  await start.evaluate((e) => e.scrollIntoView({ block: "center" }));
+  await press(page, start);
+  await expect(row(page)).toContainText("endorsements recommended");
+  await expect(page.locator("[data-settling]")).toHaveCount(0);
+  await openTopic(page, "Endorsements");
+  await page.getByRole("button", { name: "Remove…" }).first().click();
+  await page.getByPlaceholder("Why, for the log").fill("Not required");
+  const remove = page.getByRole("button", { name: "Remove", exact: true });
+  // The confirmation is low in a scrolled window and the bar points at the hand-off below.
+  await remove.evaluate((e) => window.scrollBy(0, e.getBoundingClientRect().bottom - 726));
+  const bar = page.locator("#next-bar");
+  await expect(bar.getByRole("button")).toBeVisible();
+  expect(await page.evaluate(() => window.scrollY)).toBeGreaterThan(0);
+  await press(page, remove);
+  await expect(row(page)).toContainText("You removed");
+  await expect(row(page).getByRole("heading")).toBeFocused();
+  await expect(row(page)).toHaveAttribute("data-changed", "");
+  await expect.poll(async () => {
+    const answer = (await row(page).boundingBox())!;
+    return (await bar.boundingBox())!.y - (answer.y + answer.height);
+  }).toBeGreaterThanOrEqual(0);
+});

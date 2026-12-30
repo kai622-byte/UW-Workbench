@@ -8,7 +8,10 @@ import { loadFindings } from "@/pages/submission/risk/pieces";
 type Saved = Pick<Change, "at" | "did"> & Partial<Pick<Change, "marks" | "started" | "by" | "entry" | "version">> & { follows?: boolean | "unscored" };
 
 function count(h?: Handoff) {
-  return h?.lines.flatMap((l) => l.selections).filter((s) => s.selection.selected).length;
+  // A known, pending run still needs a fresh read for warnings, but has no count.
+  if (!h) return undefined;
+  if (!h.ran_at) return null;
+  return h.lines.flatMap((l) => l.selections).filter((s) => s.selection.selected).length;
 }
 
 export function seen(client: QueryClient, file: string): Seen {
@@ -24,10 +27,15 @@ export function seen(client: QueryClient, file: string): Seen {
   };
 }
 
-// A scoring can be the action itself or the consequence of another action.
-function own(events: ActivityEvent[], entry?: RegExp, by?: string) {
-  const latest = events.find((e) => e.actor_type === "user" && (e.action !== "triage.scored" || entry?.test(e.action)));
-  return latest && latest.actor_name === by && entry?.test(latest.action);
+// Entering a value, changing a line or deciding a flag records the new scoring
+// under the same person's name. An explicit Re-score is a separate action.
+export function fromScoring(e: ActivityEvent) {
+  return (e.action === "triage.scored" || e.action === "rules.evaluated") && e.details.trigger === "fact_changed";
+}
+
+function own(events: ActivityEvent[], { entry, by, consequence }: Pick<Change, "entry" | "by" | "consequence">) {
+  const latest = events.find((e) => e.actor_type === "user" && (e.actor_name !== by || !consequence?.(e)));
+  return latest && latest.actor_name === by && entry?.test(latest.action) ? latest : undefined;
 }
 
 export async function follow(client: QueryClient, change: Change, refresh = false) {
@@ -39,13 +47,13 @@ export async function follow(client: QueryClient, change: Change, refresh = fals
     return client.fetchQuery({ queryKey, queryFn: () => read(file), staleTime: 0 });
   }
   try {
-    if (refresh && !own(await api.activity(file), change.entry, change.by)) {
+    if (refresh && !own(await api.activity(file), change)) {
       lastChange.add(change, { followed: [" The file has been changed again since."] });
       return;
     }
     const [triage, findings, handoff] = await Promise.all([
       fresh("triage", api.triage), fresh("findings", loadFindings),
-      before.endorsements == null ? undefined : fresh("handoff", api.handoff),
+      before.endorsements === undefined ? undefined : fresh("handoff", api.handoff),
     ]);
     const result = figures(before, { triage, open: findings.needs_attention, endorsements: count(handoff) });
     lastChange.add(change, { marks: { ...change.marks, ...changed(result[0]) }, followed: followed(...result) });
@@ -72,6 +80,8 @@ type Action<Input, Answer> = {
   send: (input: Input) => Promise<Answer>;
   read: () => Promise<Answer>;
   entry: RegExp;
+  consequence?: (input: Input) => Change["consequence"];
+  matches?: (event: ActivityEvent, input: Input) => boolean;
   shows?: (answer: Answer, input: Input) => boolean;
   done?: (answer: Answer, input: Input) => unknown;
   saved: (answer: Answer, input: Input, before: Seen) => Saved;
@@ -91,19 +101,21 @@ export function useChange<Input, Answer>(file: string, action: Action<Input, Ans
   });
   function mutate(input: Input) {
     const before = seen(client, file);
+    const log = { entry, by, consequence: action.consequence?.(input) };
     const version = openFile.current?.version;
     async function saved(answer: Answer) {
       const result = action.saved(answer, input, before);
       await action.done?.(answer, input);
       if (version !== undefined && openFile.current?.id !== file) return;
-      showChange(client, file, before, { version: openFile.current?.version ?? undefined, entry, by, ...result });
+      showChange(client, file, before, { version: openFile.current?.version ?? undefined, ...log, ...result });
     }
     async function confirm() {
       let answer: Answer;
       try {
         const now = await api.submission(file);
         if (now.version === version) refuse("The workbench did not answer.");
-        if (!own(await api.activity(file), entry, by)) refuse(FILE_CHANGED_MESSAGE, true);
+        const event = own(await api.activity(file), log);
+        if (!event || (action.matches && !action.matches(event, input))) refuse(FILE_CHANGED_MESSAGE, true);
         answer = await action.read();
         if (action.shows && !action.shows(answer, input)) refuse(FILE_CHANGED_MESSAGE, true);
       } catch (error) {

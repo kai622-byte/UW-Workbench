@@ -57,12 +57,16 @@ function then(now: Triage, open = 5) {
 }
 const row = (words: string) => waitFor(() => expect(changes()).toEqual([words]));
 type Sent = "dropLine" | "restoreLine" | "enterValue" | "confirmFlag" | "adjustEndorsement";
+const logged = (action: string, details: object = {}, actor_name = PRIYA.name) =>
+  ({ action, actor_type: "user", actor_name, details }) as never;
+const scoring = (trigger: string) => ["triage.scored", "rules.evaluated", "rules.evaluated"].map((name) => logged(name, { trigger }));
 const lost = (send: Sent) => vi.mocked(api[send]).mockRejectedValueOnce(new TypeError("Failed to fetch"));
 /** The answer is lost, and the newest entry of the kind is from the time before: nothing is claimed. */
 async function lostFirst(send: Sent, action: string, button: () => HTMLElement) {
   lost(send);
   vi.spyOn(api, "submission").mockResolvedValue({ version: 8 } as never);
-  vi.mocked(api.activity).mockResolvedValue([{ action, actor_type: "user", actor_name: PRIYA.name }] as never);
+  const above = send === "adjustEndorsement" ? [] : scoring("fact_changed");
+  vi.mocked(api.activity).mockResolvedValue([...above, logged(action)]);
   act(() => lastChange.set(null));
   const known = ["triage", "findings"].map((key) => [[key, "s1"], client.getQueryData([key, "s1"])] as const);
   await userEvent.click(button());
@@ -91,6 +95,16 @@ describe("Triage", () => {
     show(TriagePanel);
     const box = (await screen.findByText("Appetite tier")).nextElementSibling! as HTMLElement;
     expect(within(box).getByText(hasTier ? "Preferred" : "Considered", { selector: "[data-tier]" })).toBeVisible();
+  });
+
+  it.each(["rescore", "fact_changed"])("recovers a lost Re-score only for that trigger, given %s", async (trigger) => {
+    vi.spyOn(api, "rescore").mockRejectedValue(new TypeError("Failed to fetch"));
+    vi.spyOn(api, "submission").mockResolvedValue(file({ version: 8 }));
+    vi.mocked(api.activity).mockResolvedValue([...scoring(trigger), logged("fact.entered")]);
+    show(TriagePanel, file(), ["rescore"]);
+    await userEvent.click(await screen.findByRole("button", { name: "Re-score" }));
+    if (trigger === "rescore") await row("The file was scored again. Tier, score and open items are unchanged.");
+    else expect((await screen.findByText(/^Nothing changed\. This file has changed/)).closest("[role=alert]")).not.toBeNull();
   });
 
   it("scored again: what moved, the guide's version, and nothing twice", async () => {
@@ -122,6 +136,22 @@ describe("Triage", () => {
     expect(document.querySelectorAll("del")).toHaveLength(0);
   });
 
+  it("does not look past a later Re-score by the same person to an older drop", async () => {
+    const less = triage(score("b", "40"), { lines: [GL], dropped: [{ line: "excess", label: "Excess" }] });
+    vi.spyOn(api, "dropLine").mockRejectedValue(new TypeError("Failed to fetch"));
+    vi.spyOn(api, "submission").mockResolvedValue(file({ version: 8 }));
+    vi.mocked(api.activity).mockResolvedValue([...scoring("rescore"), ...scoring("fact_changed"), logged("submission.line_dropped")]);
+    show(TriagePanel, file(), ["drop_line"]);
+    await open("How the tier was worked out");
+    await userEvent.click(await screen.findByRole("button", { name: "Drop a line…" }));
+    await userEvent.selectOptions(screen.getByRole("combobox", { name: "Line to drop" }), "excess");
+    await userEvent.type(screen.getByPlaceholderText("Why, for the log"), "Elsewhere");
+    then(less);
+    await userEvent.click(screen.getByRole("button", { name: "Drop the line" }));
+    expect(await screen.findByText(/^Nothing changed\. This file has changed/)).toBeInTheDocument();
+    expect(changes()).toEqual([]);
+  });
+
   it("a dropped line, and the line back again", async () => {
     const less = triage(score("b", null, "undesirable", "decline_suggested"), { earlier: [score("a", "50")], lines: [GL], dropped: [{ line: "excess", label: "Excess", reason: "Elsewhere", user: PRIYA.name, at: null }] });
     vi.spyOn(api, "dropLine").mockResolvedValue(less);
@@ -131,36 +161,38 @@ describe("Triage", () => {
     await userEvent.selectOptions(screen.getByRole("combobox", { name: "Line to drop" }), "excess");
     await userEvent.type(screen.getByPlaceholderText("Why, for the log"), "Elsewhere");
     const confirm = () => screen.getByRole("button", { name: "Drop the line" });
-    await lostFirst("dropLine", "triage.line_dropped", confirm);
+    await lostFirst("dropLine", "submission.line_dropped", confirm);
     then(less, 4);
     // Lost once more, but this time it was saved: the same row.
     lost("dropLine");
     await userEvent.click(confirm());
     await row("You dropped excess. Lines: ~~2~~ **1**. Tier: ~~Considered~~ **Undesirable**. Score: ~~50~~ **decline suggested**. Open items: ~~5~~ **4**.");
     expect(api.dropLine).toHaveBeenLastCalledWith("s1", "excess", "Elsewhere");
+    expect(api.triage).toHaveBeenCalled();
 
     const back = triage(score("c", "50"), { earlier: [score("b", null, "undesirable", "decline_suggested")] });
     vi.spyOn(api, "restoreLine").mockResolvedValue(back);
     act(() => client.setQueryData(["triage", "s1"], less));
     const restore = await screen.findByRole("button", { name: "Restore excess" });
-    await lostFirst("restoreLine", "triage.line_restored", () => restore);
+    await lostFirst("restoreLine", "submission.line_restored", () => restore);
     then(back, 5);
+    lost("restoreLine");
     await userEvent.click(restore);
     await row("You restored excess. Lines: ~~1~~ **2**. Tier: ~~Undesirable~~ **Considered**. Score: ~~decline suggested~~ **50**. Open items: ~~4~~ **5**.");
     expect(api.restoreLine).toHaveBeenLastCalledWith("s1", "excess");
   });
 
-  it("an expiring premium, as typed and marked as an estimate", async () => {
+  it.each([["12000", ""], ["12000", ", estimated"], ["$12,000", ", estimated"]])("an expiring premium in dollars, %s%s", async (amount, estimate) => {
     before = triage(score("a", "50"), { enterable: [premium] });
     vi.spyOn(api, "enterValue").mockResolvedValue(triage(score("a", "50")));
     show(TriagePanel, file(), ["enter_value"]);
     await open("How the tier was worked out");
     const form = screen.getByRole("form", { name: "Excess: expiring premium" });
-    await userEvent.type(within(form).getByRole("textbox"), "$12,000");
-    await userEvent.click(within(form).getByRole("checkbox"));
+    await userEvent.type(within(form).getByRole("textbox"), amount);
+    if (estimate) await userEvent.click(within(form).getByRole("checkbox"));
     await userEvent.click(within(form).getByRole("button", { name: "Enter" }));
     await waitFor(() => expect(lastChange.get()?.at).toBe("triage/premium"));
-    await row("Excess: expiring premium: ~~unknown~~ **$12,000, estimated**. Tier, score and open items are unchanged.");
+    await row(`Excess: expiring premium: ~~unknown~~ **$12,000${estimate}**. Tier, score and open items are unchanged.`);
   });
 
   const halima = { id: "halima", name: "Halima Osei" };
@@ -174,8 +206,8 @@ describe("Triage", () => {
   ])("the value that was missing, and what that opens, for whom", async (missing, end, more) => {
     const needs = score("a", null, "none", "needs_information");
     before = triage(needs, { enterable: [sic], missing: [{ field: "insured.sic_code", label: "Industry type", blocks_decline: true }] });
-    // It can still be corrected there, and another value can still be entered.
-    const enterable = [{ ...sic, has_value: true }, premium];
+    // The entered field no longer stands in the form after the fresh read.
+    const enterable = [premium];
     const now = missing.length ? triage(needs, { missing, enterable }) : triage(score("b", "50"), { earlier: [needs], enterable });
     vi.spyOn(api, "enterValue").mockResolvedValue(now);
     show(TriagePanel, file(more), ["enter_value"]);
@@ -188,6 +220,8 @@ describe("Triage", () => {
     lost("enterValue");
     await userEvent.click(enter);
     await waitFor(() => expect(lastChange.get()?.at).toBe("triage/missing"));
+    expect(enter).not.toBeInTheDocument();
+    expect(document.querySelector("#missing [data-changed]")).toBeVisible();
     await row(`Industry type: ~~unknown~~ **Bars, small**.${end}` + (missing.length ? " Open items: ~~5~~ **4**. The tier is still unknown and the score is still “needs information”."
       : " Tier: ~~unknown~~ **Considered**. Score: ~~needs information~~ **50**. Open items: ~~5~~ **4**."));
   });
@@ -258,6 +292,7 @@ describe("the endorsements and the outcome", () => {
     vi.mocked(api.handoff).mockResolvedValue(handoff(pick("1", true), pick("4", false)));
     await userEvent.click(screen.getByRole("button", { name: "Remove" }));
     await row("You removed “Endorsement 4”. Excess: ~~2~~ **1** endorsement.");
+    expect(screen.getByRole("heading", { name: "What changed" }).parentElement).toHaveClass("mt-2");
     vi.mocked(api.adjustEndorsement).mockResolvedValue(handoff(pick("1", true), pick("4", true)));
     await userEvent.click(await screen.findByRole("button", { name: "Add back…" }));
     await userEvent.type(screen.getByPlaceholderText("Why, for the log"), "After all");
@@ -290,7 +325,7 @@ describe("the endorsements and the outcome", () => {
     vi.spyOn(api, "runEndorsementsAgain").mockRejectedValueOnce(new ApiError(409, "The rules are being replaced"))
       .mockRejectedValue(new TypeError("Failed to fetch"));
     vi.spyOn(api, "submission").mockResolvedValue({ version: 8 } as never);
-    vi.mocked(api.activity).mockResolvedValue([{ action: "handoff.recommended", actor_type: "user", actor_name: PRIYA.name }] as never);
+    vi.mocked(api.activity).mockResolvedValue([logged("handoff.recommended", { trigger: "rescore" }), logged("rules.evaluated", { trigger: "rescore" })]);
     show(ENDORSEMENTS!, review, ["adjust_endorsements"], "endorsements");
     await userEvent.click(await screen.findByRole("button", { name: "Run the recommendations again" }));
     expect(await screen.findByRole("alert")).toHaveTextContent("Nothing changed. The rules are being replaced.");
@@ -299,6 +334,39 @@ describe("the endorsements and the outcome", () => {
     await userEvent.click(screen.getByRole("button", { name: "Run the recommendations again" }));
     await row("The recommendations were run again.");
     expect(client.getQueryData(["handoff", "s1"])).toEqual(handoff(pick("9", true)));
+  });
+
+  it.each([
+    ["ready_for_rating", "bound", "bound", true, "same"],
+    ["triaged", "in_review", "bound", false, "same"],
+    ["triaged", "declined", "bound", false, "same"],
+    ["in_review", "bound", "bound", false, "same"],
+    ["ready_for_rating", "lost", "bound", false, "same"],
+    ["ready_for_rating", "bound", "quoted", false, "same"],
+    ["ready_for_rating", "bound", "bound", false, "other actor"],
+    ["ready_for_rating", "bound", "bound", false, "other date"],
+  ] as const)("recovers only the outcome behind this move from %s to %s over %s (%s, %s)", async (from, to, kind, own, different) => {
+    const ready = file({ stage: "ready_for_rating", stage_label: "Ready for rating" });
+    vi.spyOn(api, "handoff").mockResolvedValue(handoff(pick("1", true)));
+    vi.spyOn(api, "recordOutcome").mockImplementation(async (_, input) => {
+      vi.mocked(api.activity).mockResolvedValue([
+        logged("submission.stage_changed", { from_stage: from, to_stage: to }, different === "other actor" ? "Halima Osei" : PRIYA.name),
+        logged("outcome.recorded", { kind, occurred_on: different === "other date" ? "2026-11-01" : input.occurred_on }),
+        logged("outcome.recorded", { kind: "quoted", occurred_on: input.occurred_on }),
+      ]);
+      throw new TypeError("Failed to fetch");
+    });
+    vi.spyOn(api, "submission").mockResolvedValue(file({ stage: to, stage_label: "Bound", version: 8 }));
+    show(OUTCOMES!, ready, ["record_outcome"], "outcomes");
+    const form = await screen.findByRole("form", { name: "Record an outcome" });
+    await userEvent.selectOptions(within(form).getAllByRole("combobox")[0]!, "bound");
+    await userEvent.click(within(form).getByRole("button", { name: "Record bound" }));
+    if (own) await waitFor(() => expect(changes()).toEqual([expect.stringContaining("**bound on ")]));
+    else {
+      expect(await screen.findByRole("alert")).toHaveTextContent("Nothing changed.");
+      expect(changes()).toEqual([]);
+    }
+    expect(api.recordOutcome).toHaveBeenCalledTimes(1);
   });
 
   it("an outcome, and where the file went by it", async () => {
@@ -340,12 +408,37 @@ describe("the endorsements and the outcome", () => {
 });
 
 describe("a wait", () => {
+  it.each([
+    ["broker", "the broker", "submission.waiting_on_broker", "submission.broker_replied"],
+    ["underwriter", "the underwriter", "submission.waiting_on", "submission.waiting_ended"],
+  ])("reads the entries when both replies about a wait on %s were lost", async (party, label, set, clear) => {
+    const parties = [{ value: "broker", label: "the broker" }, { value: "underwriter", label: "the underwriter" }];
+    const wait = { party, party_words: label, thing: "plans", since: "2026-12-29", due_on: null };
+    vi.spyOn(api, "waitingOn").mockResolvedValue({ current: null, parties } as never);
+    vi.spyOn(api, "submission").mockResolvedValue(file({ version: 8 }));
+    vi.spyOn(api, "setWaitingOn").mockRejectedValue(new TypeError("Failed to fetch"));
+    vi.spyOn(api, "clearWaitingOn").mockRejectedValue(new TypeError("Failed to fetch"));
+    show(WaitingControl, file(), ["set_waiting_on"], "findings");
+    await userEvent.click(await screen.findByRole("button", { name: "Record who you’re waiting for" }));
+    await userEvent.selectOptions(screen.getByLabelText("Waiting for"), party);
+    await userEvent.type(screen.getByLabelText("What do you need? (required)"), "plans");
+    vi.mocked(api.waitingOn).mockResolvedValue({ current: wait, parties } as never);
+    vi.mocked(api.activity).mockResolvedValue([logged(set)]);
+    await userEvent.click(screen.getByRole("button", { name: "Save" }));
+    await row(`New: **the file waits on ${label} for plans.**`);
+    const button = await screen.findByRole("button", { name: "Clear wait" });
+    vi.mocked(api.waitingOn).mockResolvedValue({ current: null, parties } as never);
+    vi.mocked(api.activity).mockResolvedValue([logged(clear), logged(set)]);
+    await userEvent.click(button);
+    await row(`The wait on ${label} has ended.`);
+  });
+
   it("names the default broker while the list of parties is still on its way", async () => {
     vi.spyOn(api, "waitingOn").mockReturnValue(new Promise(() => {}));
     vi.spyOn(api, "setWaitingOn").mockResolvedValue(file());
     show(WaitingControl, file(), ["set_waiting_on"], "findings");
     await userEvent.click(await screen.findByRole("button", { name: "Record who you’re waiting for" }));
-    await userEvent.type(screen.getByLabelText("What do you need? (required)"), "photos");
+    await userEvent.type(screen.getByLabelText("What do you need? (required)"), "photos.");
     await userEvent.click(screen.getByRole("button", { name: "Save" }));
     await row("New: **the file waits on the broker for photos.**");
   });

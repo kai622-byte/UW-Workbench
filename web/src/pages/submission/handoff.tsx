@@ -11,7 +11,7 @@
 
 import { Unsaved, WhatChanged } from "@/components/what-changed";
 import { useChange } from "@/lib/use-change";
-import { pair, stageChange, type Words } from "@/lib/what-changed";
+import { fullStop, pair, stageChange, type Words } from "@/lib/what-changed";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { Link } from "react-router";
 import { useState, type FormEvent, type ReactNode } from "react";
@@ -272,7 +272,7 @@ function LineCard({
         </div>
       )}
       <Unsaved error={change.error} />
-      <WhatChanged file={submissionId} at={at} />
+      <WhatChanged file={submissionId} at={at} className="mt-2" />
     </div>
   );
 }
@@ -280,8 +280,10 @@ function LineCard({
 function recommendations(answer: Rerun | Handoff) {
   if (!("handoff" in answer)) return "The recommendations were run again.";
   const { newly_recommended: added, no_longer_recommended: removed, kept } = answer;
-  const words = (name: string, changes: typeof added) =>
-    changes.length ? ` ${name}: ${changes.map((c) => c.words).join("; ")}.` : "";
+  const words = (name: string, changes: typeof added) => {
+    const text = changes.map((c) => c.words).join("; ");
+    return changes.length ? ` ${name}: ${text}${fullStop(text)}` : "";
+  };
   const diff = words("Newly recommended", added) + words("No longer recommended", removed);
   return `Ran again under endorsement rules v${answer.version_number}.`
     + (diff || " Nothing changed: the same endorsements are recommended.") + words("Your changes, kept", kept);
@@ -525,6 +527,9 @@ function RecordOutcome({ submission: s, outcomes, onChanged }: Pick<PanelProps, 
   const record = useChange(s.id, {
     send: (input: OutcomeInput) => api.recordOutcome(s.id, input),
     read: () => api.submission(s.id), entry: /^outcome\.recorded$/,
+    consequence: ({ kind }) => (e) => e.action === "submission.stage_changed"
+      && e.details.from_stage === "ready_for_rating" && e.details.to_stage === kind,
+    matches: (e, input) => e.details.kind === input.kind && e.details.occurred_on === input.occurred_on,
     saved: (file, input) => {
       const premium = input.premium ? ", " + formatValue(input.premium, "money") : "";
       const did: Words = [{ now: `${input.kind} on ${formatDate(input.occurred_on)}${premium}.` }];

@@ -1,17 +1,20 @@
 import { useSyncExternalStore } from "react";
 
-import type { Score, SubmissionDetail, Triage } from "@/lib/api";
+import type { ActivityEvent, Score, SubmissionDetail, Triage } from "@/lib/api";
 import { firstLower, label, lineCode } from "@/lib/format";
 
 export type Mark = { was?: string; now: string; why?: string };
 export type Words = (string | Mark)[];
 export type MarksByName = Record<string, Mark>;
-export type Seen = { triage?: Triage; open?: number; endorsements?: number; summary?: string };
+export type Seen = { triage?: Triage; open?: number; endorsements?: number | null; summary?: string };
 export type Change = {
   file: string; version?: number; time: number; at: string; did: Words; seen: Seen;
   marks: MarksByName; followed: Words | "waiting" | "failed" | "unscored"; entry?: RegExp; by?: string;
+  consequence?: (event: ActivityEvent) => boolean;
   started?: boolean; results?: { endorsements?: Words; summary?: Words; checks?: Words; open?: Words; pending?: Words };
 };
+
+export const fullStop = (value: string) => value.endsWith(".") ? "" : ".";
 
 let current: Change | null = null;
 const listeners = new Set<() => void>();

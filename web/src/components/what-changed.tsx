@@ -4,7 +4,7 @@ import { Link, useLocation } from "react-router";
 
 import { Notice } from "@/components/ui/marks";
 import { follow, type NotSaved } from "@/lib/use-change";
-import { useLastChange, type Change, type Mark, type Words } from "@/lib/what-changed";
+import { fullStop, useLastChange, type Change, type Mark, type Words } from "@/lib/what-changed";
 
 export function Value({ mark: { was, now }, children }: { mark: Mark; children?: ReactNode }) {
   return <>
@@ -54,24 +54,24 @@ export function SpokenChange() {
   const after = change?.followed;
   return (
     <div role="status" aria-atomic="false" className="sr-only">
-      {change && <p key={change.time}><Say words={change.did.length || !assigned ? change.did : ["Underwriter: ", assigned, "."]} /></p>}
+      {change && <p key={change.time}><Say words={change.did.length || !assigned ? change.did : ["Underwriter: ", assigned, fullStop(assigned.now)]} /></p>}
       {change?.results && <Results change={change} />}
       {after && after !== "waiting" && <p>{Array.isArray(after) ? <Say words={after} /> : messages[after]}</p>}
     </div>
   );
 }
 
-export function WhatChanged({ file, page, at, children }: {
-  file: string; page?: string; at?: string; children?: ReactNode;
+export function WhatChanged({ file, page, at, children, className }: {
+  file: string; page?: string; at?: string; children?: ReactNode; className?: string;
 }) {
   const change = useLastChange(file);
   if (!change?.did.length) return null;
   const inPlace = (at ?? page) === change.at;
   if (!inPlace && (!page || change.at === "header" || page === change.at.split("/")[0])) return null;
-  return <Row key={change.time} change={change} here={inPlace}>{children}</Row>;
+  return <Row key={change.time} change={change} here={inPlace} className={className}>{children}</Row>;
 }
 
-function Row({ change, here, children }: { change: Change; here: boolean; children?: ReactNode }) {
+function Row({ change, here, children, className }: { change: Change; here: boolean; children?: ReactNode; className?: string }) {
   const client = useQueryClient();
   const { followed, time } = change;
   const heading = useRef<HTMLHeadingElement>(null);
@@ -84,12 +84,15 @@ function Row({ change, here, children }: { change: Change; here: boolean; childr
       if (!here || !node || node.closest("[hidden]")) return;
       const part = node.closest("details");
       if (part) part.open = true;
-      if (document.activeElement === document.body) node.focus();
+      if (document.activeElement === document.body) {
+        node.focus({ preventScroll: true });
+        node.parentElement!.scrollIntoView({ block: "nearest" });
+      }
     });
     return () => { clearTimeout(timer); cancelAnimationFrame(frame); };
   }, [here, moving]);
   return (
-    <div data-changed={moving ? "moving" : ""} className="type-body w-full min-w-0 border-l-[3px] border-link py-1 pl-3 wrap-anywhere">
+    <div data-changed={moving ? "moving" : ""} className={`type-body w-full min-w-0 scroll-mb-40 border-l-[3px] border-link py-1 pl-3 wrap-anywhere ${className ?? ""}`}>
       <h3 className="type-subheading" ref={heading} tabIndex={-1}>What changed</h3>
       <Say file={change.file} words={change.did} />
       {Array.isArray(followed) ? <Say file={change.file} words={followed} /> : messages[followed]}

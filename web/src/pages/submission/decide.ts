@@ -3,7 +3,7 @@ import { useRef } from "react";
 
 import { missingNames } from "@/lib/next-step";
 import { seen, showChange } from "@/lib/use-change";
-import { stageChange as stageWords } from "@/lib/what-changed";
+import { fullStop, stageChange as stageWords } from "@/lib/what-changed";
 import { api, ApiError, failureWords, FILE_CHANGED, FILE_CHANGED_MESSAGE, type ActivityEvent, type SubmissionDetail } from "@/lib/api";
 import { useAuth } from "@/lib/auth";
 import { decidedOn } from "@/lib/knows-way";
@@ -100,7 +100,7 @@ export function useDecision({ submission: s, onChanged, onDecided }: PanelProps)
       const missing = missingNames(before.triage);
       const words = {
         start: "You started the review.",
-        send_on: missing ? `You sent the file on to review without ${missing}.` : "You sent the file on to review.",
+        send_on: missing ? `You sent the file on to review without ${missing}${fullStop(missing)}` : "You sent the file on to review.",
         decline: "You declined this file.", withdraw: "You withdrew this file.", hand_off: "You handed the file off.",
       };
       const open = input.what === "hand_off" && before.open;

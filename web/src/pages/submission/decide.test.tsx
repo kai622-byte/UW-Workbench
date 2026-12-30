@@ -76,6 +76,22 @@ function mount() {
 
 const PATH = { start: "s1/triage/move-to-review", send_on: "s1/triage/send-on", decline: "s1/triage/decline", withdraw: "s1/withdraw", hand_off: "s1/hand-off" };
 
+it.each([
+  ["start", "in_review"], ["send_on", "in_review"], ["decline", "declined"],
+  ["withdraw", "withdrawn"], ["hand_off", "ready_for_rating"],
+] as const)("recovers %s from the stage entry ahead of any hand-off entry", async (what, stage) => {
+  const person = { actor_type: "user", actor_name: "Priya Venkataraman" };
+  const events = [{ ...person, action: "submission.stage_changed", details: { to_stage: stage } }];
+  answers = {
+    [PATH[what]]: lost,
+    s1: json({ ...file(stage, 8), stage_label: stage }),
+    "s1/activity": json(what === "hand_off" ? [...events, { ...person, action: "handoff.handed_off" }] : events),
+  };
+  const { run } = mount();
+  await run(what);
+  expect(lastChange.get()?.did[0]).toMatch(/^You /);
+});
+
 describe("the start of the review", () => {
   it("leads on after the answer", async () => {
     answers = { [PATH.start]: json(file("in_review", 8)) };

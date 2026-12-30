@@ -104,7 +104,7 @@ export function ResultsSoFar({ submission }: Props) {
     {result.isError ? <Notice kind="failed">Could not load endorsements. {failureWords(result.error)} {refresh}</Notice>
       : <p>{recommendations(result.data)} {refresh}</p>}
     {!result.isError && !!result.data.stale?.length && (
-      <NoticeList aria-label="Decisions that may no longer hold" items={result.data.stale.map((text) => ({ kind: "waiting", text }))} />
+      <NoticeList className="mt-2" aria-label="Decisions that may no longer hold" items={result.data.stale.map((text) => ({ kind: "waiting", text }))} />
     )}
   </div>;
 }

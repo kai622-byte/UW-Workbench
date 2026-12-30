@@ -1503,6 +1503,28 @@ describe("what comes next, on the page", () => {
     expect(document.querySelector("[aria-label='Next step']")).toBeNull();
   });
 
+  it.each(["claim", "assign"])("uses the assignment entry when the %s reply was lost", async (actionName) => {
+    const priya = { id: "u1", name: "Priya Venkataraman" };
+    const colleague = { id: "u2", name: "Halima Osei" };
+    const claim = actionName === "claim";
+    shown = { ...mine, version: 1, assigned_underwriter: claim ? colleague : priya, allowed_actions: [action(actionName)] } as unknown as SubmissionDetail;
+    answering(async () => {
+      shown = { ...shown, version: 2, assigned_underwriter: claim ? priya : colleague } as SubmissionDetail;
+      throw new TypeError("Failed to fetch");
+    });
+    const usual = vi.mocked(fetch).getMockImplementation()!;
+    vi.mocked(fetch).mockImplementation((input, init) => String(input).endsWith("/s1/activity")
+      ? Promise.resolve(Response.json([{ action: "submission.assigned", actor_type: "user", actor_name: priya.name, details: {} }]))
+      : usual(input, init));
+    const client = renderFile("/submissions/s1?topic=coverages");
+    client.setQueryData(["queue-filters"], { underwriters: [priya, colleague] });
+    if (claim) await userEvent.click(await screen.findByRole("button", { name: "Assign to me" }));
+    else await userEvent.selectOptions(await screen.findByRole("combobox", { name: "Assign underwriter" }), colleague.name);
+    await waitFor(() => expect(lastChange.get()?.marks.assigned).toEqual({
+      was: claim ? colleague.name : priya.name, now: claim ? priya.name : colleague.name,
+    }));
+  });
+
   it("another underwriter chosen in the header is marked there, without a row, and the keyboard stays in the list", async () => {
     shown = { ...mine, allowed_actions: [action("assign")] } as unknown as SubmissionDetail;
     let release!: () => void;

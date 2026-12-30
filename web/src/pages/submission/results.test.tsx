@@ -210,6 +210,7 @@ describe("results so far", () => {
     show(<ResultsSoFar submission={file} />);
     const warnings = await screen.findByRole("list", { name: "Decisions that may no longer hold" });
     expect(warnings.previousElementSibling).toHaveTextContent(words);
+    expect(warnings).toHaveClass("mt-2");
     expect(Array.from(warnings.querySelectorAll('[data-notice="waiting"]'), (item) => item.textContent)).toEqual(stale);
   });
 

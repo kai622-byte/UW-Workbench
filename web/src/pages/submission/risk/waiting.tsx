@@ -16,7 +16,7 @@ import { Input } from "@/components/ui/input";
 import { Marked, Working } from "@/components/ui/marks";
 import { NativeSelect } from "@/components/ui/native-select";
 import { useChange } from "@/lib/use-change";
-import { inQueue, movedInQueue } from "@/lib/what-changed";
+import { fullStop, inQueue, movedInQueue } from "@/lib/what-changed";
 import { formatDay } from "@/lib/format";
 import { WhatChanged, Unsaved } from "@/components/what-changed";
 import { api, type SubmissionDetail } from "@/lib/api";
@@ -62,9 +62,10 @@ export function WaitingControl({ submission: s, can, onChanged }: PanelProps) {
     saved: (file, end) => {
       const name = view.data?.parties.find((p) => p.value === party)?.label ?? "the broker";
       const moved = movedInQueue(s, file);
+      const need = thing.trim() + (due ? ", until " + formatDay(due) : "");
       return { at: "findings/wait", version: file.version, did: end
         ? [`The wait on ${w?.party_words} has ended.`, moved && ` In the work queue the file is under ${inQueue(file)} again.`]
-        : [{ now: `the file waits on ${name} for ${thing.trim()}${due ? ", until " + formatDay(due) : ""}.` }, moved] };
+        : [{ now: `the file waits on ${name} for ${need}${fullStop(need)}` }, moved] };
     },
   });
   const allowed = can("set_waiting_on");

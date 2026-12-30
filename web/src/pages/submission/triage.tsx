@@ -8,8 +8,8 @@
  */
 
 import { Marks, Unsaved, WhatChanged } from "@/components/what-changed";
-import { useChange } from "@/lib/use-change";
-import { pair, scoreText, tierText, useLastChange, type Words } from "@/lib/what-changed";
+import { fromScoring, useChange } from "@/lib/use-change";
+import { fullStop, pair, scoreText, tierText, useLastChange, type Words } from "@/lib/what-changed";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { ChevronRight } from "lucide-react";
 import { Fragment, useEffect, useLayoutEffect, useRef, useState, type FormEvent, type ReactNode } from "react";
@@ -420,6 +420,7 @@ function Decisions(props: PanelProps & { failure?: ReactNode }) {
   const [cancelled, setCancelled] = useState(false);
   const rescore = useChange<void, Triage>(s.id, {
     send: () => api.rescore(s.id), read: () => api.triage(s.id), entry: /^triage\.scored$/,
+    matches: (e) => e.details.trigger === "rescore",
     done: () => { onChanged(); void client.invalidateQueries({ queryKey: ["submission", s.id] }); },
     saved: (answer, _, before) => {
       const did: Words = ["The file was scored again."];
@@ -524,7 +525,7 @@ function DroppedLines({ submission: s, can, onChanged, triage: t }: PanelProps &
   const drop = useChange(s.id, {
     send: ({ which, reason }: { which: Line; reason?: string }) =>
       reason ? api.dropLine(s.id, which, reason) : api.restoreLine(s.id, which),
-    entry: /^triage\.line_(dropped|restored)$/, read: () => api.triage(s.id), done,
+    entry: /^submission\.line_(dropped|restored)$/, consequence: () => fromScoring, read: () => api.triage(s.id), done,
     shows: (now, { which, reason }) => now.dropped.some((d) => d.line === which) === !!reason,
     saved: (now, { which, reason }) => {
       const name = [...t.lines, ...t.dropped].find((l) => l.line === which)!.label.toLowerCase();
@@ -843,14 +844,16 @@ function EnterValue({ submission, item, can }: { submission: SubmissionDetail; i
   const { user } = useAuth();
   const review = useLocation().pathname.endsWith("/review");
   const enter = useChange<void, Triage>(submission.id, {
-    entry: /^fact\.entered$/, read: () => api.triage(submission.id),
+    entry: /^fact\.entered$/, consequence: () => fromScoring, read: () => api.triage(submission.id),
     shows: (t) => !t.enterable.some((e) => e.path === item.path && !e.has_value),
     saved: (t) => {
       const missing = missingNames(t);
       const canStart = submission.stage === "triaged" && t.score?.state === "scored" && goesOn(whose(submission, user?.id));
-      const end = item.may_be_estimated ? "" : missing ? ` Still missing: ${missing}.` : canStart ? " You can start the review now." : "";
+      const typed = value.trim();
+      const entered = item.may_be_estimated ? formatAsReported(typed.replace(/[$,]/g, "")) + (estimated ? ", estimated" : "") : typed;
+      const end = item.may_be_estimated ? "" : missing ? ` Still missing: ${missing}${fullStop(missing)}` : canStart ? " You can start the review now." : "";
       return { at: review ? "review/premium" : item.may_be_estimated ? "triage/premium" : "triage/missing",
-        follows: true, did: [item.label + ": ", pair("unknown", value.trim() + (estimated ? ", estimated" : "")), "." + end] };
+        follows: true, did: [item.label + ": ", pair("unknown", entered), fullStop(entered) + end] };
     },
     send: () =>
       api.enterValue(submission.id, item.path, value.trim(), item.may_be_estimated ? estimated : undefined),

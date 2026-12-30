@@ -6,7 +6,7 @@ import { Link, useParams, useSearchParams } from "react-router";
 import { DocumentView } from "@/components/DocumentView";
 import { Marks, Unsaved, WhatChanged } from "@/components/what-changed";
 import { useChange } from "@/lib/use-change";
-import { pair, useLastChange } from "@/lib/what-changed";
+import { fullStop, pair, useLastChange } from "@/lib/what-changed";
 import { Next, nextLink } from "@/components/next";
 import { StageBadge } from "@/components/StageBadge";
 import { Button } from "@/components/ui/button";
@@ -635,10 +635,11 @@ function FactRow(props: {
     send: () => api.confirmFact(fact.id), read: () => api.facts(props.file), entry: /^fact\.confirmed$/,
     shows: (list) => savedFact(list, fact).reviewed_at !== fact.reviewed_at,
     done: (updated) => props.onReviewed(updated, "Confirmed by you."),
-    saved: (list) => ({
-      at, follows: follows(list), marks: { confirmed: pair(props.count, confirmed(list)) },
-      did: [pair("Unconfirmed", "Confirmed by you"), `. ${fact.label} is still ${valueOf(savedFact(list, fact))}.`],
-    }),
+    saved: (list) => {
+      const value = valueOf(savedFact(list, fact));
+      return { at, follows: follows(list), marks: { confirmed: pair(props.count, confirmed(list)) },
+        did: [pair("Unconfirmed", "Confirmed by you"), `. ${fact.label} is still ${value}${fullStop(value)}`] };
+    },
   });
   const frame = props.guide && fact.status === "proposed";
   const where = fact.cell
@@ -782,10 +783,11 @@ function OverrideForm(props: {
   const override = useChange<void, FactList>(props.file, {
     read: () => api.facts(props.file), entry: /^fact\.overridden$/,
     shows: (list) => savedFact(list, fact).reviewed_at !== fact.reviewed_at,
-    saved: (list) => ({
-      at: "review/" + fact.id, follows: follows(list), marks: { confirmed: pair(props.count, confirmed(list)) },
-      did: [fact.label + ": ", pair(valueOf(fact), valueOf(savedFact(list, fact))), "."],
-    }),
+    saved: (list) => {
+      const now = valueOf(savedFact(list, fact));
+      return { at: "review/" + fact.id, follows: follows(list), marks: { confirmed: pair(props.count, confirmed(list)) },
+        did: [fact.label + ": ", pair(valueOf(fact), now), fullStop(now)] };
+    },
     send: () =>
       api.overrideFact(fact.id, value, reason.trim(), fact.may_be_estimated ? estimated : undefined),
     done: props.onDone,

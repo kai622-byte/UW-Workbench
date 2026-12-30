@@ -485,7 +485,7 @@ describe("ReviewPage", () => {
         { path: "/submissions/s1/values", body: { path: "coverage.excess.expiring_premium", value: "4000", estimated: true } },
       ]),
     );
-    await waitFor(() => expect(changes()[0]).toContain("Excess: expiring premium: ~~unknown~~ **4000, estimated**."));
+    await waitFor(() => expect(changes()[0]).toContain("Excess: expiring premium: ~~unknown~~ **$4,000, estimated**."));
     // The value given joins the list; the entry, no longer offered, goes.
     await waitFor(() => expect(row(/Excess: expiring premium/)).toHaveTextContent("estimated"));
     expect(within(values()).queryByRole("region", { name: "Expiring premiums not given" })).not.toBeInTheDocument();
@@ -520,6 +520,14 @@ describe("ReviewPage", () => {
     // An open value has a row of its own: this one is about all of them and stays at the top, once.
     await userEvent.click(row(/Legal name/));
     expect(changes()).toHaveLength(1);
+  });
+
+  it("leaves the last full stop of a legal name alone", async () => {
+    facts = facts.map((f) => f.label === "Legal name" ? { ...f, value: "Foxtail Ltd." } : f);
+    renderReview();
+    await userEvent.click(await screen.findByRole("button", { name: /Legal name/ }));
+    await userEvent.click(await screen.findByRole("button", { name: "Confirm" }));
+    await waitFor(() => expect(changes()).toEqual([expect.stringMatching(/Legal name is still Foxtail Ltd\.(?!\.)/)]));
   });
 
   it("says that the value is saved when only the score could not be worked out", async () => {
@@ -721,7 +729,12 @@ describe("ReviewPage", () => {
           if (saved) await usual(input, init);
           throw new TypeError("Failed to fetch");
         }
-        if (path.endsWith("/s1/activity")) return Response.json([{ action, actor_type: "user", actor_name: me.name }]);
+        if (path.endsWith("/s1/activity")) return Response.json([
+          ...["triage.scored", "rules.evaluated", "rules.evaluated"].map((name) => ({
+            action: name, actor_type: "system", actor_name: name === "triage.scored" ? "Triage" : "Rules", details: { trigger: "fact_changed" },
+          })),
+          { action, actor_type: "user", actor_name: me.name },
+        ]);
         if (path.endsWith("/submissions/s1")) return Response.json({ ...(await (await usual(input, init)).json()), version });
         return usual(input, init);
       });
@@ -821,7 +834,7 @@ describe("ReviewPage", () => {
       on = { stage: "in_review", assigned_underwriter: priya };
       actions = [...ACTIONS, allowed("adjust_endorsements")];
       const warning = "Annual revenue has changed since the endorsement selection: the decision may no longer hold";
-      const before = { version_number: 2, lines: [], stale: [] };
+      const before = { version_number: 2, ran_at: "2026-12-29T15:00:00Z", lines: [], stale: [] };
       const usual = vi.mocked(fetch).getMockImplementation()!;
       const read = vi.fn(() => new Response(JSON.stringify({ ...before, stale: [warning] })));
       vi.mocked(fetch).mockImplementation(async (url, options) =>
