@@ -562,7 +562,13 @@ def parse_path(path: str, kind: DocumentType | None = None) -> Path | None:
 
 _DATE_FORMATS = ("%Y-%m-%d", "%m/%d/%Y", "%m/%d/%y", "%B %d, %Y", "%b %d, %Y", "%d-%b-%Y")
 _TRUE = {"true", "yes", "y", "1", "x"}
-_FALSE = {"false", "no", "n", "0", ""}
+_FALSE = {"false", "no", "n", "0"}
+_TICKS = {"✓", "✔", "☑", "☒"}
+
+
+def says_something(text: str) -> bool:
+    return any(c.isalnum() or c in _TICKS for c in text)
+
 
 _SYNONYMS: dict[str, dict[str, str]] = {
     "status": {
@@ -730,7 +736,7 @@ def coerce(spec: FieldSpec, value: Any) -> Any:
         if isinstance(value, bool):
             return value
         key = match_key(str(value))
-        if key in _TRUE:
+        if key in _TRUE or str(value).strip().removesuffix("\ufe0f") in _TICKS:
             return True
         if key in _FALSE:
             return False

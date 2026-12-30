@@ -149,10 +149,15 @@ def _dates_in(quote: str) -> set[date]:
     return found
 
 
+_ANSWERS = {"boolean": "answer", "choice": "choice", "lines": "line", "date": "date"}
+
+
 def _quote_shows(kind: str, value: Any, quote: str) -> bool | None:
     """Whether the quote shows this value: a number the quote prints must equal it, not
     merely share its digits, and so must a date. None for the types a quote cannot be
     compared with by code (text, yes or no, a choice), which a person reads."""
+    if kind != "text" and not fields.says_something(quote):
+        return False
     if kind in ("money", "number", "integer"):
         return abs(Decimal(value)) in {abs(n) for n in _numbers_in(quote)}
     if kind == "date":
@@ -175,6 +180,7 @@ def check_result(
     delivery can supply the fields the configuration owner added."""
     findings: list[Finding] = []
     checked: dict[str, CheckedValue] = {}
+    marks: dict[tuple[str, str], Finding] = {}
     evidence = _Evidence(document)
 
     for raw in result.values:
@@ -203,15 +209,34 @@ def check_result(
         try:
             value = fields.coerce(path.spec, raw.value)
         except ValueError as exc:
-            findings.append(
-                Finding(
-                    "invalid_value",
-                    "error",
-                    f"{path.text}: {fields.shown(raw.value)} is not a valid "
-                    f"{path.spec.label.lower()} ({exc})",
-                    [path.text],
-                )
+            label = path.spec.label.lower()
+            shown = fields.shown(raw.value)
+            invalid = Finding(
+                "invalid_value",
+                "error",
+                f"{path.text}: {shown} is not a valid {label} ({exc})",
+                [path.text],
             )
+            if (
+                path.index is not None
+                and isinstance(raw.value, str)
+                and not fields.says_something(raw.value)
+            ):
+                column = f"{path.group.prefix}.{path.spec.name}"
+                first = marks.setdefault((column, raw.value), invalid)
+                if first is not invalid:
+                    first.fields.append(path.text)
+                    why = (
+                        "says neither yes nor no"
+                        if path.spec.type == "boolean"
+                        else f"is not a valid {label}"
+                    )
+                    first.message = (
+                        f"{column}: {shown} {why}, so it is unknown for "
+                        f"{len(first.fields)} {path.group.prefix.replace('_', ' ')}"
+                    )
+                    continue
+            findings.append(invalid)
             continue
         # Readable, but outside the field's range or worth a look: kept, and flagged
         # (depth contract 13). A person may still confirm it.
@@ -247,7 +272,7 @@ def check_result(
             flags.append("The provider gave no page, cell or quote for this value")
             confidence = min(confidence, DEFAULT_CONFIDENCE)
         elif _quote_shows(path.spec.type, value, raw.quote or "") is False:
-            what = "date" if path.spec.type == "date" else "number"
+            what = _ANSWERS.get(path.spec.type, "number")
             flags.append(f"The quoted text {raw.quote!r} does not show this {what}")
             confidence = min(confidence, UNFOUND_CONFIDENCE)
             findings.append(
