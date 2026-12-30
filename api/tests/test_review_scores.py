@@ -535,3 +535,69 @@ def test_decision_entries(
         stage=stage,
         reason="Broker confirmed the change",
     )
+
+
+def test_earlier_work_classifies_each_kind_of_submission_activity() -> None:
+    """Even a system entry can bear a person's name. Review new writers against the page."""
+    import ast
+    import re
+    from pathlib import Path
+
+    root = Path(__file__).resolve().parents[2]
+    page = (root / "web/src/pages/submission/results.test.tsx").read_text()
+    cases = "".join(
+        re.findall(r"const (?:personal|runs|omitted|automatic) = \[(.*?)\];", page, re.S)
+    )
+    covered = set(re.findall(r'"([a-z_]+\.[a-z_]+)"', cases))
+
+    # These writers pass the name through a local helper or constant. Take the names
+    # from that module, including both sides of conditional actions.
+    indirect = {
+        "agent/work": "agent(?=\\.run_)",
+        "clearance/engine": "clearance|submission",
+        "clearance/letters": "clearance",
+        "clearance/sanctions": "sanctions",
+        "clearance/window": "clearance",
+        "facts": "fact",
+        "guide/spotting": "flag|playbook",
+        "handoff/outcomes": "outcome",
+        "property/grades": "outside_data",
+        "seed/intake": "submission",
+        "triage/assignment": "submission",
+        "triage/lines": "submission",
+        "waiting": "submission",
+        "workflow/clearance": "clearance",
+    }
+    app = root / "api/app"
+    written: set[str] = set()
+    for path in app.rglob("*.py"):
+        module = path.relative_to(app).with_suffix("").as_posix()
+        tree = ast.parse(path.read_text())
+        for node in ast.walk(tree):
+            if not isinstance(node, ast.Call):
+                continue
+            kw = {item.arg: item.value for item in node.keywords}
+            if (
+                "action" not in kw
+                or "submission_id" not in kw
+                or ast.unparse(kw["submission_id"]) == "None"
+                or not ast.unparse(node.func).endswith("record")
+            ):
+                continue
+            action = kw["action"]
+            if isinstance(action, ast.Constant | ast.IfExp):
+                written.update(
+                    n.value
+                    for n in ast.walk(action)
+                    if isinstance(n, ast.Constant) and isinstance(n.value, str)
+                )
+            else:
+                names = indirect[module]
+                written.update(
+                    n.value
+                    for n in ast.walk(tree)
+                    if isinstance(n, ast.Constant)
+                    and isinstance(n.value, str)
+                    and re.fullmatch(rf"({names})\.[a-z_]+", n.value)
+                )
+    assert covered == written

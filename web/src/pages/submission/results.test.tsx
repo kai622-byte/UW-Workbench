@@ -23,7 +23,8 @@ const handoff = (recommended: number | null, more: object = {}) => ({
     { line: "property", label: "Property", selections: [{ selection: { recommended: false } }], could_not_evaluate: [], could_not_evaluate_labels: [] }], ...more,
 }) as unknown as Handoff;
 const score = (id: string, value: string) => ({ id, value, tier: "considered", state: "scored" });
-const flag = (colour: string, counted = true) => ({ colour, counted });
+const flag = (colour: string, counted = true, key = colour) =>
+  ({ key, colour, counted, spotted: [{ counts: true }] });
 const triage = (read_at: string | null, passages: object[] = [], now = score("a", "50"), earlier: object[] = []) =>
   ({ score: now, earlier, lines: [], flags: { playbook_version: 1, read_at, passages } }) as unknown as Triage;
 const START: Change = {
@@ -69,9 +70,26 @@ describe("what the start of the review has brought", () => {
   });
 
   it("does not name a score that is missing after document checks", async () => {
-    vi.mocked(api.triage).mockResolvedValue({ ...triage("2026-12-29T15:00:05Z", [flag("green"), flag("green")], score("b", "60"), [score("a", "50")]), score: null });
+    vi.mocked(api.triage).mockResolvedValue({ ...triage("2026-12-29T15:00:05Z", [flag("green"), flag("green", true, "second")], score("b", "60"), [score("a", "50")]), score: null });
     started();
     await row(" New: **9 endorsements recommended.** New: **a summary.** Documents checked against the playbook: 2 green flags counted.");
+  });
+
+  it.each([false, true])("counts only newly counted passages backed by a counting sighting (new flag %s)", async (found) => {
+    const prior = { ...flag("red"), spotted: [] };
+    const before = triage(null, [prior, flag("green", false)]);
+    const passages = [
+      { ...prior, spotted: [{ counts: true }] },
+      { ...flag("red", true, "rule"), spotted: [] },
+      { ...flag("red", true, "dismissed"), spotted: [{ counts: false }] },
+      { ...flag("green", found), spotted: [{ counts: false }, { counts: true }, { counts: true }] },
+    ];
+    vi.mocked(api.triage).mockResolvedValue(triage("2026-12-29T15:00:05Z", passages, score("b", "60"), [score("a", "50")]));
+    act(() => lastChange.set({ ...START, time: Date.now(), seen: { triage: before } }));
+    show(<WhatChanged file="s1" page="overview"><Arrived submission={file} /></WhatChanged>);
+    const result = found ? "1 green flag counted. Score: ~~50~~ **60**." : "no flag counted.";
+    await row(` New: **9 endorsements recommended.** New: **a summary.** Documents checked against the playbook: ${result}`);
+    expect(lastChange.get()?.marks).toEqual(found ? { score: { was: "50", now: "60" } } : {});
   });
 
   it("names each result, the score the flags moved, and what is still open", async () => {
@@ -234,6 +252,48 @@ describe("earlier work", () => {
   const event = (minute: number, action: string, summary: string, more: object = {}) =>
     ({ id: `${minute}`, occurred_at: `2026-12-29T15:0${minute}:00Z`, action, summary, actor_type: "user", actor_name: PRIYA.name, details: {}, ...more }) as ActivityEvent;
   const START_EVENT = event(1, "submission.stage_changed", "Moved to in review", { details: { to_stage: "in_review" } });
+
+  // test_review_scores.py checks this list against the writers of submission activity.
+  const personal = [
+    "agent.accepted", "agent.cancelled", "agent.finding_hidden", "agent.finding_shown", "agent.run_started",
+    "ask.item_received", "claim.excluded", "claim.included", "clearance.cleared_without_minimum",
+    "clearance.escalated", "clearance.flag_resolved", "clearance.letter_recorded", "clearance.letter_rejected",
+    "clearance.letter_rescinded", "clearance.revoked", "clearance.same_insured_confirmed", "document.classified",
+    "draft.copied", "draft.written", "email.deleted", "email.resolved", "fact.confirmed", "fact.entered",
+    "fact.overridden", "flag.decided", "handoff.endorsement_added", "handoff.endorsement_removed",
+    "handoff.handed_off", "outcome.recorded",
+    "outcome_import.row_settled", "outside_data.asked", "outside_data.requested", "outside_finding.hidden",
+    "outside_finding.shown", "playbook.read", "record.added", "record.removed", "record.restored",
+    "sanctions.not_screened", "sanctions.resolved", "sanctions.screened", "submission.assigned", "submission.broker_replied",
+    "submission.line_dropped", "submission.line_restored", "submission.note_added", "submission.renewal_cleared",
+    "submission.renewal_marked", "submission.stage_changed", "submission.unassigned", "submission.waiting_ended",
+    "submission.waiting_on", "submission.waiting_on_broker", "summary.written",
+  ];
+  const runs = ["triage.scored", "handoff.recommended"];
+  const omitted = ["feedback.given", "rules.evaluated"];
+  const automatic = [
+    "agent.finding_recorded", "agent.run_failed", "agent.run_finished", "agent.run_stopped_at_cap",
+    "ask.item_not_needed", "clearance.extended", "clearance.flag_raised", "clearance.flag_withdrawn",
+    "clearance.lapsed", "clearance.letter_effective", "clearance.reply_after_lapse", "clearance.same_insured_matched",
+    "delivery.processed", "document.extracted", "document.extraction_failed", "flag.retired", "flag.spotted",
+    "handoff.waiting", "outcome.line_premium_reported", "outcome.line_premium_replaced", "playbook.read_failed", "premises.position_cleared", "submission.document_added",
+    "submission.follow_up_failed", "submission.imported", "submission.received", "summary.not_written",
+    "summary.stale", "triage.waiting",
+  ];
+
+  it("includes each person's work once, including requested runs but not their rule evaluations", async () => {
+    const actions = [...runs, ...personal];
+    const items = [
+      ...actions.map((name) => event(8, name, name, { details: { trigger: "rescore" } })),
+      ...omitted.map((name) => event(7, name, name, { details: { trigger: "rescore" } })),
+      ...[...runs, "rules.evaluated"].map((name) => event(6, name, name, { details: { trigger: "fact_changed" } })),
+      ...[...actions, ...automatic].map((name) => event(5, name, name, { actor_type: "system" })),
+    ];
+    vi.mocked(api.activity).mockResolvedValue(items.map((e, i) => ({ ...e, id: String(i) })));
+    show(<EarlierWork submission={file} since={START_EVENT} />);
+    await userEvent.click(await screen.findByRole("button", { name: /^Show/ }));
+    expect(screen.getAllByRole("listitem").map((li) => li.textContent!.split(" ")[0])).toEqual(actions);
+  });
 
   it("lists what people did since the start, newest first, three and then the rest", async () => {
     vi.mocked(api.activity).mockResolvedValue([

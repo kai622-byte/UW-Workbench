@@ -55,8 +55,10 @@ function ReadResults({ submission: { id, document_count }, change }: Props & { c
       ? [" ", { now: `${plural(count, "endorsement")} recommended.` }] : [" No endorsement is recommended."];
     if (s?.summary && s.summary.id !== seen.summary) results.summary = [" ", { now: "a summary." }];
     if (flags?.read_at && flags.read_at !== seen.triage?.flags?.read_at) {
+      const prior = new Set(seen.triage?.flags?.passages.filter((p) => p.counted).map((p) => p.key));
+      const added = flags.passages.filter((p) => p.counted && !prior.has(p.key) && p.spotted.some((s) => s.counts));
       const counts = ["red", "green"].flatMap((colour) => {
-        const n = flags.passages.filter((p) => p.counted && p.colour === colour).length;
+        const n = added.filter((p) => p.colour === colour).length;
         return n ? [plural(n, colour + " flag")] : [];
       });
       const checks: Words = [` Documents checked against the playbook: ${list.format(counts) || "no flag"} counted.`];
@@ -117,7 +119,8 @@ export function EarlierWork({ submission: s, since }: Props & { since?: Activity
   if (!activity.data) return null;
   const start = Date.parse(since?.occurred_at ?? s.stage_entered_at);
   const entries = activity.data.filter((e) => e.actor_type === "user" && Date.parse(e.occurred_at) > start
-    && e.action !== "triage.scored" && e.action !== "feedback.given");
+    && e.action !== "rules.evaluated" && e.action !== "feedback.given"
+    && (e.action !== "triage.scored" && e.action !== "handoff.recommended" || e.details.trigger === "rescore"));
   const latest = change && activity.dataUpdatedAt >= change.time
     ? entries.find((e) => e.actor_name === user?.name && change.entry?.test(e.action)) : undefined;
   return <div className="space-y-1">
