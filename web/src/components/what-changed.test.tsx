@@ -25,7 +25,11 @@ describe("the row “What changed”", () => {
     render(wrap(<WhatChanged file="s1" at="triage/lines" />));
     expect(changes()).toEqual(["You dropped excess. Lines: ~~3~~ **2**. Score: ~~50~~ **35**."]);
     expect(document.querySelector("[data-changed]")).toHaveTextContent("Lines: before 3, now 2.");
-    expect(document.querySelectorAll("del")).toHaveLength(2);
+    const row = screen.getByRole("heading", { name: "What changed" }).closest("[data-changed]")!;
+    expect(row).toHaveClass("border-l-[3px]", "border-link");
+    expect(row.querySelectorAll("del")).toHaveLength(2);
+    expect(row.querySelector("del")).toHaveClass("text-muted-foreground");
+    expect(row.querySelector("ins")).toHaveClass("no-underline");
   });
 
   it("gives words the look of a new value, and leaves a mark that has its own", () => {

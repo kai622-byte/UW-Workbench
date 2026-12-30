@@ -235,6 +235,14 @@ describe("an action that shows what it changed", () => {
       await waitFor(() => expect(lastChange.get()?.did).toEqual(["The file was scored again."]));
     });
 
+    it("accepts a refusal right up to the last client error", async () => {
+      send.mockRejectedValue(new ApiError(499, "The request was cancelled"));
+      const it = change();
+      act(() => it.current.mutate());
+      await waitFor(() => expect(it.current.error?.message).toBe("Nothing changed. The request was cancelled."));
+      expect(api.submission).not.toHaveBeenCalled();
+    });
+
     it("an error of the server is no refusal: whether it was saved is looked up", async () => {
       send.mockRejectedValue(new ApiError(500, "Internal Server Error"));
       const it = change();
