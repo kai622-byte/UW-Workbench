@@ -185,7 +185,6 @@ export interface SpottedFlags {
   flags: SpottedFlag[];
   last_reading: { at: string; summary: string; version_number: number | null } | null;
   current_version_number: number | null;
-  can_read_again: boolean;
 }
 
 /** The appetite guide is the default; the playbook is asked for by name. */
@@ -217,6 +216,4 @@ export const guideApi = {
     post<SpottedFlags>(`/submissions/${submissionId}/flags/${flagId}/confirm`, undefined, undefined, "decision"),
   dismissFlag: (submissionId: string, flagId: string, reason: string) =>
     post<SpottedFlags>(`/submissions/${submissionId}/flags/${flagId}/dismiss`, { reason }, undefined, "decision"),
-  readForPlaybook: (submissionId: string) =>
-    post<SpottedFlags>(`/submissions/${submissionId}/flags/read`),
 };

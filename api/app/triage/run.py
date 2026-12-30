@@ -283,6 +283,19 @@ def rescore_all(db: Session, organisation_id: uuid.UUID, user: User | None = Non
     return done
 
 
+def read_since(
+    db: Session, submission: Submission, kept: ConfigVersion | None
+) -> ConfigVersion | None:
+    """A reading retires the preceding flags. Never go back behind a later re-score."""
+    from app.guide.spotting import last_reading
+
+    last = last_reading(db, submission)
+    if not last or not (key := last.details.get("version_id")):
+        return None
+    read = _version(db, submission.organisation_id, uuid.UUID(key))
+    return read if kept is None or read.number > kept.number else None
+
+
 def rerun_kept(
     db: Session, submission: Submission, user: User | None = None, as_of: date | None = None
 ) -> Score | None:
@@ -308,6 +321,7 @@ def rerun_kept(
         if current.playbook_version_id
         else current_version(db, org, ConfigKind.PLAYBOOK)
     )
+    playbook = read_since(db, submission, playbook) or playbook
     # The likelihood model the score used, or tried and could not evaluate.
     tried = (((current.factors or {}).get("likelihood_to_bind") or {}).get("model") or {}).get(
         "version_id"

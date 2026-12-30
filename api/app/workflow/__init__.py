@@ -39,9 +39,8 @@ STAGE_FILES = (
 STAGE_LISTENERS: tuple[str, ...] = (
     "app.clearance.engine:on_stage",  # clearance runs on entering extracted
     "app.triage.run:on_stage",  # triage runs on entering cleared
-    "app.risk.summary:on_stage",  # the summary is written on entering in review
     "app.handoff.endorsements:on_stage",  # endorsements are recommended on entering in review
-    "app.guide.spotting:on_stage",  # the documents are read for the playbook on entering review
+    "app.ai_check.coverage:on_stage",
 )
 
 STAGES: tuple[StageActions, ...] = tuple(

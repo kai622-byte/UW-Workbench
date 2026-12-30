@@ -268,11 +268,25 @@ it("opens a closed part and takes the keyboard to its refusal only when one arri
   expect(screen.getByRole("alert")).toHaveFocus();
 });
 
-it("announces each result of the start once even when the summary arrives last", () => {
-  lastChange.set(change({ started: true, did: ["You started the review."], followed: [], results: { checks: [" Documents checked."] } }));
+it("announces each result of the start once even when the recommendations arrive last", () => {
+  lastChange.set(change({ started: true, did: ["You started the review."], followed: [], results: { cost: [" Nothing was charged."] } }));
   render(wrap(<SpokenChange />));
-  const check = screen.getByText("Documents checked.");
-  act(() => lastChange.add(lastChange.get()!, { results: { summary: [" ", { now: "a summary." }], checks: [" Documents checked."] } }));
-  expect(screen.getByRole("status")).toHaveTextContent("You started the review. New: a summary. Documents checked.");
-  expect(screen.getByText("Documents checked.")).toBe(check);
+  const cost = screen.getByText("Nothing was charged.");
+  act(() => lastChange.add(lastChange.get()!, { results: { endorsements: [" ", { now: "9 endorsements." }], cost: [" Nothing was charged."] } }));
+  expect(screen.getByRole("status")).toHaveTextContent("You started the review. New: 9 endorsements. Nothing was charged.");
+  expect(screen.getByText("Nothing was charged.")).toBe(cost);
+});
+
+it.each([
+  ["its own page", { page: "agent", at: "agent/check" }, ["The AI check is done."]],
+  ["the Overview", { page: "overview" }, ["The AI check is done."]],
+  ["another page", { page: "findings" }, []],
+])("what came by itself takes neither the keyboard nor the page with it: %s", async (_where, place, rows) => {
+  const scrolls = vi.spyOn(Element.prototype, "scrollIntoView");
+  lastChange.set(change({ at: "agent/check", did: ["The AI check is done."], followed: [], bar: "The AI check is done." }));
+  render(wrap(<WhatChanged file="s1" {...place} />));
+  await act(() => new Promise((resolve) => setTimeout(resolve, 50)));
+  expect(changes()).toEqual(rows);
+  expect(document.body).toHaveFocus();
+  expect(scrolls).not.toHaveBeenCalled();
 });

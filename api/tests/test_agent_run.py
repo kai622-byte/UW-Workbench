@@ -15,7 +15,7 @@ from decimal import Decimal
 from typing import Any
 
 import pytest
-from app.agent import work
+from app.agent import kinds, work
 from app.enums import (
     AgentDefinitionStatus,
     AgentKind,
@@ -56,11 +56,11 @@ def start(
     who: str = "priya",
     agent: str | None = None,
 ) -> Any:
-    return client.post(
-        f"/api/submissions/{submission.id}/agent/runs",
-        headers=sign_in(who),
-        json={"agent": agent} if agent else {},
-    )
+    """Start only the agents of the AI check: what follows them is in `test_ai_check.py`."""
+    parts = [agent] if agent else [str(kind) for kind in kinds.agents_for(submission.lines)]
+    url, headers = f"/api/submissions/{submission.id}/ai-check", sign_in(who)
+    seen = client.get(url, headers=headers).json().get("id")
+    return client.post(url, headers=headers, json={"parts": parts, "seen": seen, "again": True})
 
 
 def runs(db: Session, submission: Submission) -> list[AgentRun]:
@@ -170,7 +170,7 @@ def test_a_run_is_refused_without_approved_skill_files(
     submission = replay_submission(db)
     response = start(client, sign_in, submission)
     assert response.status_code == 409
-    assert "No version of the skill files is approved" in response.json()["detail"]
+    assert response.json()["detail"] == f"The casualty agent: {work.NO_SKILLS_WORDS}"
     assert runs(db, submission) == []
 
 
@@ -181,7 +181,7 @@ def test_a_run_is_refused_without_a_model(
     submission = replay_submission(db)
     response = start(client, sign_in, submission)
     assert response.status_code == 409
-    assert "No model is configured" in response.json()["detail"]
+    assert response.json()["detail"] == "The casualty agent: not available here"
     assert runs(db, submission) == []
 
 
@@ -216,7 +216,7 @@ def test_a_named_agent_with_no_line_of_its_kind_is_refused(
     submission = replay_submission(db, lines=("commercial_auto",))
     response = start(client, sign_in, submission, agent="property")
     assert response.status_code == 409
-    assert "no line the property agent works on" in response.json()["detail"]
+    assert response.json()["detail"] == "What this file needs has changed since you opened it"
 
 
 def test_both_agents_start_each_on_its_own_lines(
@@ -255,20 +255,25 @@ def test_where_one_agent_works_the_other_starts_and_the_answer_says_why(
     db.flush()
     response = start(client, sign_in, submission)
     assert response.status_code == 202
-    assert response.json()["not_started"] == [
-        {"agent": "property", "reason": "The property agent is already working on this submission"}
-    ]
+    parts = {p["part"]: p for p in response.json()["parts"]}
+    assert parts["property"]["state"] == "failed"
+    assert parts["property"]["reason"] == "The property agent is already working on this submission"
+    assert parts["casualty"]["state"] == "waiting" or parts["casualty"]["state"] == "working"
 
 
-def test_the_action_is_offered_while_triaged_or_in_review(
+def test_the_check_is_offered_in_review_alone_and_a_finding_is_hidden_while_triaged_too(
     db: Session, client: TestClient, sign_in: Callable[[str], dict[str, str]]
 ) -> None:
-    for stage, offered in ((Stage.TRIAGED, True), (Stage.IN_REVIEW, True), (Stage.CLEARED, False)):
+    for stage, run, hide in (
+        (Stage.CLEARED, False, False),
+        (Stage.TRIAGED, False, True),
+        (Stage.IN_REVIEW, True, True),
+        (Stage.READY_FOR_RATING, False, False),
+    ):
         submission = replay_submission(db, stage=stage)
         detail = client.get(f"/api/submissions/{submission.id}", headers=sign_in("priya")).json()
         names = {a["name"] for a in detail["allowed_actions"] if a["allowed"]}
-        assert ("run_agent" in names) is offered
-        assert ("hide_agent_finding" in names) is offered
+        assert (("run_agent" in names), ("hide_agent_finding" in names)) == (run, hide)
 
 
 # -- A11: the endings ------------------------------------------------------------------------
@@ -524,6 +529,8 @@ def test_a_web_finding_is_hidden_while_triaged_and_no_other_is(
     agent_replay("main.json")
     submission = replay_submission(db, lines=("commercial_auto",))
     start(client, sign_in, submission)
+    submission.stage = Stage.TRIAGED  # an agent ran before the review until section 24
+    db.flush()
     [run] = runs(db, submission)
     [web_finding] = db.scalars(
         select(OutsideFinding).where(OutsideFinding.result_id == run.web_result_id)
@@ -1124,10 +1131,10 @@ def test_a_deletion_finds_a_runs_record_by_its_fixed_key(db: Session) -> None:
     assert keys == [work.record_key_for(submission.organisation_id, run.id)]
 
 
-def test_the_playbook_reading_is_started_once_in_a_run(
+def test_an_agent_reads_nothing_for_the_playbook_itself(
     db: Session, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    """Each reading is a model call on the workbench's key, outside the run's cap."""
+    """A reading is a model call outside the run's cap: the AI check makes it, once."""
     import json
 
     from app.agent import tools
@@ -1153,7 +1160,6 @@ def test_the_playbook_reading_is_started_once_in_a_run(
     db.add(run)
     db.flush()
     ledger = Ledger()
-    ledger.called("start_playbook_reading", 4)  # it was started once already
     ctx = ToolContext(
         db=db,
         run_id=run.id,
@@ -1167,14 +1173,14 @@ def test_the_playbook_reading_is_started_once_in_a_run(
         model="claude-opus-5-5",
     )
 
-    def no_second_reading(*_: Any, **__: Any) -> None:
-        raise AssertionError("a second reading was started in one run")
+    def no_reading(*_: Any, **__: Any) -> None:
+        raise AssertionError("an agent started a reading")
 
-    monkeypatch.setattr(spotting, "read", no_second_reading)
+    monkeypatch.setattr(spotting, "read", no_reading)
     answer = tools.call(ctx, "start_playbook_reading", {})
     assert not answer.is_error, answer.text
     assert json.loads(answer.text)["reading"] == (
-        "not started: it was started once in this run already"
+        "not started: the workbench reads the file once every agent has finished"
     )
 
 

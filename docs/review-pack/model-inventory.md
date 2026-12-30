@@ -231,7 +231,7 @@ Drafts rules and things to look for from an uploaded playbook.
 
 ### `playbook.spot`
 
-Reads a submission's documents for what the approved playbook says to look for, and reports what it found with the page and the words. Runs when a submission enters review, and again from the scheduled work when its documents changed (`api/app/tick/__init__.py`, `read_changed`).
+Reads a submission's documents for what the approved playbook says to look for, and reports what it found with the page and the words. Runs in the AI check a person starts in review, after the agents.
 
 - **Prompt:** `api/app/guide/prompts.py` (`spot_system`), version `playbook-spot-2`, read from `api/app/guide/prompts.py` (`SPOT_VERSION`).
 - **Called from:** `api/app/guide/spotting.py` (`read`).
@@ -251,7 +251,7 @@ The triage design assistant: in a chat on a draft of the appetite rules, propose
 
 ### `submission-summary`
 
-Writes the summary of a submission when it enters review, again when a person asks, and from the scheduled work when a value it cited changed (`api/app/tick/__init__.py`, `rewrite_stale`): an opening, then exposure, financials, claims and flags for each line.
+Writes the summary at the end of the AI check a person starts in review: an opening, then exposure, financials, claims and flags for each line.
 
 - **Prompt:** `api/app/risk/prompts.py` (`SYSTEM`), version `summary-6`, read from `api/app/risk/prompts.py` (`PROMPT_VERSION`).
 - **Called from:** `api/app/risk/summary.py` (`write`).

@@ -1,5 +1,12 @@
 from app.models.activity import ActivityEvent, Erasure, Event
-from app.models.agent import AgentDefinition, AgentFinding, AgentRun, AgentSettings, SkillFile
+from app.models.agent import (
+    AgentDefinition,
+    AgentFinding,
+    AgentRun,
+    AgentSettings,
+    AiCheck,
+    SkillFile,
+)
 from app.models.base import Base
 from app.models.config import (
     Approval,
@@ -91,6 +98,7 @@ __all__ = [
     "AgentFinding",
     "AgentRun",
     "AgentSettings",
+    "AiCheck",
     "Approval",
     "AskItem",
     "AssignmentRule",

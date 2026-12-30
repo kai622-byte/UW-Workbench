@@ -31,6 +31,7 @@ import { PROPERTY_CARD, PROPERTY_EXPOSURES_TOPIC } from "./property";
 import { RISK_TOPICS, WAITING_CARD } from "./risk";
 import { known } from "./risk/pieces";
 import { WaitingLine, waitingQuery } from "./risk/waiting";
+import { AiCheckWatch } from "./ai-check";
 import { AGENT_TOPIC } from "./agent";
 import { DRAFTS_TOPIC } from "./drafts";
 import { EXPOSURE_TOPIC } from "./exposure";
@@ -127,6 +128,7 @@ export function SubmissionPage() {
         client.setQueryData(["waiting", id], result.waiting);
         client.setQueryData(["triage", id], result.triage);
         client.setQueryData(["key-figures", id], result.key_figures);
+        client.setQueryData(["ai-check", id], result.ai_check);
         setOpenedWithFigures(result.submission);
         return result.submission;
       } catch (error) {
@@ -313,6 +315,7 @@ export function SubmissionPage() {
         <Unsaved error={actionError} />
         <WhatChanged file={id} at="header" />
       </header>
+      {!["received", "extracted", "cleared"].includes(s.stage) && <AiCheckWatch key={id} submission={s} shown={page.shown} />}
       {failed}
 
       <div className="mt-4 flex flex-col gap-6 md:flex-row md:items-start md:gap-3">

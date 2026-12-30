@@ -15,5 +15,4 @@ ROWS = [
     ("GET", FLAGS, P.SUBMISSION_READ, EVERYONE),
     ("POST", FLAGS + "/{flag_id}/confirm", P.FACT_REVIEW, REVIEWERS, ("confirm_flag", True)),
     ("POST", FLAGS + "/{flag_id}/dismiss", P.FACT_REVIEW, REVIEWERS, ("dismiss_flag", True)),
-    ("POST", FLAGS + "/read", P.FACT_REVIEW, REVIEWERS),
 ]

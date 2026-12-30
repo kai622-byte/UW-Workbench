@@ -441,7 +441,10 @@ def portions(state, request, session, admin):
     code, reason = request(path + "/agent/review-scope", actor, method="GET")
     assert code == 409 and b"Complete the document reading" in reason, (code, reason[:140])
     actor["X-Submission-Version"] = str(get(path)["version"])
-    assert request(path + "/agent/runs", actor, '{"agent":"property"}')[0] == 409
+    check = json.dumps(
+        {"parts": ["property"], "seen": get(path + "/ai-check")["id"], "again": True}
+    )
+    assert request(path + "/ai-check", actor, check)[0] == 409
     assert (state / "turns").read_bytes() == before
     assert [r["id"] for r in get(path + "/agent")["agents"][0]["runs"] if r["is_current"]] == [
         file["run"]

@@ -64,7 +64,6 @@ class Ledger:
     searches: list[dict[str, Any]] = field(default_factory=list)
     reads: list[dict[str, Any]] = field(default_factory=list)
     calls: list[Call] = field(default_factory=list)
-    flags_spotted: int = 0
     pending: list[AgentFinding] | None = None
 
     def issue(

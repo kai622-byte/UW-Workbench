@@ -17,6 +17,7 @@ from app import llm
 from app.agent import checks, foundry, intelligence, settings, tools, work
 from app.agent.runner import Ending, Event, ToolAnswer, ToolCall
 from app.agent.tools.base import ToolContext
+from app.ai_check import check as ai_check
 from app.config import get_settings
 from app.enums import AgentKind, AgentRunStatus, Evidence, Line, RoleKey, Stage
 from app.main import app
@@ -34,13 +35,12 @@ from fastapi.testclient import TestClient
 from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 from uw_evals.agent_replay import (
-    InlineAgents,
+    InlineCheck,
     ReplayRunner,
     Sessions,
     replay_submission,
     skill_files,
 )
-from uw_evals.playbook import PlaybookAnswerKey
 
 HOST = "test.openai.azure.com"
 URL = f"https://{HOST}/openai/v1/"
@@ -221,10 +221,11 @@ def azure(db: Session, monkeypatch: pytest.MonkeyPatch) -> Iterator[LocalAzure]:
         return local.handle(request)
 
     monkeypatch.setattr(httpx2.HTTPTransport, "handle_request", handle)
-    monkeypatch.setattr(llm, "get_client", lambda: PlaybookAnswerKey(None))
-    app.dependency_overrides[work.get_scheduler] = lambda: InlineAgents(sessions)
+    # This installation has a runner for the two agents alone.
+    monkeypatch.setattr(llm, "status", lambda: "not_configured")
+    app.dependency_overrides[ai_check.get_scheduler] = lambda: InlineCheck(sessions)
     yield local
-    app.dependency_overrides.pop(work.get_scheduler, None)
+    app.dependency_overrides.pop(ai_check.get_scheduler, None)
     get_settings.cache_clear()
 
 
@@ -286,8 +287,12 @@ def test_run_action_both_agents(
     sign_in: Callable[[str], dict[str, str]],
 ) -> None:
     azure.turns = iter(REVIEW * 2)
+    offered = client.get(f"/api/submissions/{mixed.id}/ai-check", headers=sign_in("priya")).json()
+    assert [p["part"] for p in offered["parts"] if p["state"] == "missing"] == list(AgentKind)
     reply = client.post(
-        f"/api/submissions/{mixed.id}/agent/runs", headers=sign_in("priya"), json={}
+        f"/api/submissions/{mixed.id}/ai-check",
+        headers=sign_in("priya"),
+        json={"parts": [str(kind) for kind in AgentKind], "seen": None},
     )
     assert reply.status_code == 202, reply.text
     runs = list(
@@ -332,7 +337,7 @@ def test_run_action_both_agents(
     assert not db.scalar(
         select(func.count()).select_from(Fact).where(Fact.submission_id == mixed.id)
     )
-    assert mixed.stage == Stage.TRIAGED
+    assert mixed.stage == Stage.IN_REVIEW
 
 
 @pytest.mark.parametrize(
@@ -381,7 +386,7 @@ def test_reuse_failure_and_switch(
     user = person(RoleKey.UNDERWRITER)
 
     def execute(runner: Any) -> AgentRun:
-        [run] = work.start(db, mixed, user, AgentKind.CASUALTY).runs
+        [run] = work.start(db, mixed, user, [AgentKind.CASUALTY]).runs
         db.commit()
         work.execute(run.id, runner, sessions)
         return run
@@ -435,7 +440,7 @@ def test_lost_access_between_turns(
     change: str,
 ) -> None:
     user = person(RoleKey.UNDERWRITER)
-    [run] = work.start(db, mixed, user, AgentKind.CASUALTY).runs
+    [run] = work.start(db, mixed, user, [AgentKind.CASUALTY]).runs
     db.commit()
 
     def revoke() -> dict[str, Any]:
@@ -522,7 +527,9 @@ def test_offline_rehearsal_beside_both_agents(
     monkeypatch.setattr(tools, "call", observe)
     azure.turns = iter([FIRST, SECOND, response(DONE)] * 2)
     reply = client.post(
-        f"/api/submissions/{mixed.id}/agent/runs", headers=sign_in("priya"), json={}
+        f"/api/submissions/{mixed.id}/ai-check",
+        headers=sign_in("priya"),
+        json={"parts": [str(kind) for kind in AgentKind], "seen": None},
     )
     assert reply.status_code == 202
     assert seen.keys() == set(AgentKind) and len(pins) == 2
@@ -566,7 +573,7 @@ def test_finding_must_name_a_line_in_this_agents_review(
     mixed: Submission,
     person: Callable[[RoleKey], User],
 ) -> None:
-    [run] = work.start(db, mixed, person(RoleKey.UNDERWRITER), AgentKind.PROPERTY).runs
+    [run] = work.start(db, mixed, person(RoleKey.UNDERWRITER), [AgentKind.PROPERTY]).runs
     db.commit()
     wrong = check(6, 19)
     wrong["arguments"] = json.dumps(json.loads(wrong["arguments"]) | {"line": "commercial_auto"})

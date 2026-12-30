@@ -1,7 +1,7 @@
 """Actions in risk analysis (contract section 3; depth contract section 3): ask an outside
 source and hide one of its findings; say who the file waits
 on, for what and by when, or clear it; exclude a claim or include it again; add a claim
-by hand; have the summary written again; write a draft for the broker and copy it.
+by hand; write a draft for the broker and copy it.
 
 Each takes a person. None decides anything about the submission.
 """
@@ -44,9 +44,6 @@ EXCLUDE_CLAIM = Action(
     needs_person=True,
 )
 ADD_CLAIM = Action("add_claim", "Add a claim", Permission.FACT_REVIEW, needs_person=True)
-WRITE_SUMMARY = Action(
-    "write_summary", "Write the summary again", Permission.SUMMARY_WRITE, needs_person=True
-)
 
 _WAITABLE = (
     Stage.EXTRACTED,
@@ -71,5 +68,5 @@ def actions(submission: Submission) -> list[Action]:
         # the route refuses any other.
         found.append(HIDE_FINDING)
     if submission.stage == Stage.IN_REVIEW:
-        found += [REQUEST_OUTSIDE_DATA, HIDE_FINDING, WRITE_SUMMARY]
+        found += [REQUEST_OUTSIDE_DATA, HIDE_FINDING]
     return found

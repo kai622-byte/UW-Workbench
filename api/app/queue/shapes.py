@@ -12,6 +12,7 @@ from sqlalchemy import ColumnElement, SQLColumnExpression, and_, case, func, sel
 from sqlalchemy.orm import Session, contains_eager, lazyload, load_only, selectinload
 
 from app import decisions, workflow
+from app.ai_check import coverage
 from app.clearance import queries as clearance_queries
 from app.enums import ActorType, FactStatus, Line, QueueTab, RoleKey, ScoreState, Stage, Tier
 from app.followups import records as follow_ups
@@ -246,7 +247,11 @@ def _list_items(
     codes = {s.insured.sic_code for s, _ in rows if s.insured.sic_code}
     version = current_appetite_version(db, user.organisation_id)
     industries = _industries(db, version, codes)
-    return [_to_list_item(s, score, industries, version is not None) for s, score in rows]
+    labels = coverage.labels(db, user.organisation_id, rows)
+    return [
+        _to_list_item(s, score, industries, version is not None, labels.get(s.id))
+        for s, score in rows
+    ]
 
 
 def _to_list_item(
@@ -254,6 +259,7 @@ def _to_list_item(
     score: Score | None,
     industries: dict[str, IndustryOut],
     has_version: bool,
+    label: str | None,
 ) -> SubmissionListItem:
     code = submission.insured.sic_code
     industry = industries.get(code) if code else None
@@ -311,16 +317,8 @@ def _to_list_item(
         ),
         likelihood_to_bind=likelihood_to_bind.get("level_words") if structure == 2 else None,
         likelihood_to_bind_words=likelihood_to_bind.get("words") if structure == 2 else None,
-        flags_read=_flags_read(factors) if structure == 2 else None,
+        score_label=label,
     )
-
-
-def _flags_read(factors: dict[str, Any]) -> bool | None:
-    """Whether the file was read for the playbook in force; None with no playbook (T20)."""
-    flags = factors.get("flags") or {}
-    if flags.get("playbook") is None:
-        return None
-    return flags.get("read") is not None
 
 
 def underwriters(db: Session, organisation_id: uuid.UUID) -> list[User]:

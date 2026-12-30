@@ -9,6 +9,7 @@
 
 import { Marks, Unsaved, WhatChanged } from "@/components/what-changed";
 import { fromScoring, useChange } from "@/lib/use-change";
+import { BelowScore, ScoreLabel, StopsCheck } from "./ai-check";
 import { fullStop, pair, scoreText, tierText, useLastChange, type Words } from "@/lib/what-changed";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { ChevronRight } from "lucide-react";
@@ -64,7 +65,7 @@ import { BROKER_REQUESTS, goesOn, missingNames, triageWords, waitsOnOthers, whos
 import { useDecision } from "./decide";
 import { Ended, Way } from "./first-card";
 import { waitingQuery } from "./risk/waiting";
-import { FlagsHint, openPart, SpottedFlags } from "./flags";
+import { FlagsHint, openPart, SpottedFlags, useReading } from "./flags";
 import { refusedHere, type OverviewCard, type PanelProps, type Topic } from "./shared";
 
 // -- words and marks, shared with the work queue -------------------------------------------
@@ -144,19 +145,6 @@ export function ScoreWords({
     </Tag>
   );
 }
-
-/** Beside a 50 that no reading of the file's documents stands behind yet. */
-export function NotReadYet({ className, short = false }: { className?: string; short?: boolean }) {
-  const explanation = "Documents haven’t been checked against the playbook.";
-  return (
-    <span className={cn("text-xs text-muted-foreground", className)} title={short ? explanation : undefined}>
-      {short ? "Playbook unchecked" : explanation}
-    </span>
-  );
-}
-
-/** The flag score rests on no reading of the documents under the playbook in force. */
-const unread = (flags: FlagScore | null) => Boolean(flags && flags.playbook_version !== null && !flags.read_at);
 
 /** Thumbs up or down on a score, for the roles that may give feedback. */
 function ScoreFeedback({ scoreId, given }: { scoreId: string; given: Triage["my_feedback"] }) {
@@ -364,7 +352,7 @@ const FORMS = {
   withdraw: { action: "withdraw", label: "Reason for withdrawing", confirm: "Withdraw" },
 };
 type Form = keyof typeof FORMS;
-const STARTS = "starts document checks, a summary and endorsement recommendations where available.";
+const STARTS = "lets the endorsement rules run. No AI runs and nothing is charged.";
 
 function DecisionWords(props: PanelProps & { ask: boolean; still: boolean }) {
   const { submission: s, can, claim } = props;
@@ -491,7 +479,7 @@ function Decisions(props: PanelProps & { failure?: ReactNode }) {
       )}
       {!props.failure && s.stage === "triaged" && (start || send || can("decline")) && (
         <div className="type-meta text-muted-foreground">
-          {start && <p>Start risk review records your decision to continue. It {STARTS} Open items stay open. Cannot be undone.</p>}
+          {start && <p>Start risk review records your decision to continue and {STARTS} Open items stay open. Cannot be undone.</p>}
           {send ? <p>{can("decline") ? "All three ask for a reason first." : "Send on asks for a reason first."}</p>
             : can("decline") && <p>Decline and Withdraw ask for a reason first.</p>}
         </div>
@@ -506,6 +494,7 @@ function Decisions(props: PanelProps & { failure?: ReactNode }) {
           onSubmit={!props.failure && forms.includes(open) ? (words) => decide(open, words) : undefined}
           onCancel={() => { setOpen(null); setCancelled(true); }}
         >
+          {open !== "send_on" && <StopsCheck file={s.id} action={open === "decline" ? "Declining" : "Withdrawing"} />}
           {open === "send_on" && <p className="w-full type-meta">Sending on {STARTS} Cannot be undone.</p>}
         </ReasonForm>
       )}
@@ -1305,11 +1294,14 @@ function likelihoodHint(likelihood: LikelihoodToBind | null) {
   return ratio.quotes ? `${counts}, ${needed} quotes needed` : `no quotes yet, ${needed} needed`;
 }
 
-function scoreHint(t: Triage) {
+function ScoreHint({ triage: t, id }: { triage: Triage; id: string }) {
+  const { data } = useReading(id);
+
   if (t.score?.state === "needs_information") return "no score yet";
   if (t.score?.state === "decline_suggested") return "decline suggested";
   const counted = t.flags?.passages.filter((passage) => passage.counted) ?? [];
-  if (!counted.length) return "from 50, no flag counted";
+  if (!counted.length) return data?.current_version_number && data.last_reading?.version_number === data.current_version_number
+    ? "from 50, no flag counted" : "from 50";
   if (counted.length === 1) return `1 ${counted[0]!.colour} flag counted`;
   return `${counted.length} flags counted`;
 }
@@ -1401,8 +1393,9 @@ export function TriagePanel(props: PanelProps) {
                     <ScoreWords state={score.state} value={score.value} figure="type-metric"
                       className={cn(score.state !== "scored" && "@max-[400px]:px-0.5")} />
                   </Marks>
+                  {score.state === "scored" && <> <ScoreLabel file={s.id} /></>}
                 </div>
-                {unread(t.flags) && <NotReadYet className="col-span-full row-start-3" />}
+                {score.state === "scored" && <div className="col-span-full row-start-3"><BelowScore submission={s} score={scoreText(score)} /></div>}
               </div>
               <p className="type-label">Likelihood to bind</p>
               <p className="col-start-3 row-start-2 type-value">{t.likelihood_to_bind?.level_words ?? "unknown"}</p>
@@ -1473,7 +1466,7 @@ export function TriagePanel(props: PanelProps) {
         <TierSection {...props} triage={t} />
         <WhatChanged file={s.id} at="triage/premium" className="scroll-mb-40" />
       </Detail>
-      <Detail id="score" title="How the score was worked out" hint={scoreHint(t)}>
+      <Detail id="score" title="How the score was worked out" hint={<ScoreHint triage={t} id={s.id} />}>
         <ScoreSection triage={t} />
         <div className="measure space-y-2">
           {t.how_worked_out.map((sentence, index) => (
@@ -1578,11 +1571,14 @@ function ScoreCard({ submission: s }: PanelProps) {
         {t?.score && (
           <>
             <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
-              <ScoreWords state={t.score.state} value={t.score.value} figure="type-score" />
-              {!kept && unread(t.flags) && <NotReadYet />}
+              <Marks file={s.id} of="score" now={scoreText(t.score)}>
+                <ScoreWords state={t.score.state} value={t.score.value} figure="type-score" />
+              </Marks>
+              {!kept && t.score.state === "scored" && <ScoreLabel file={s.id} />}
               <TierWords tier={kept ? t.score.tier : (t.tier?.tier ?? t.score.tier)} />
               <ScoreFeedback scoreId={t.score.id} given={t.my_feedback} />
             </div>
+            {!kept && t.score.state === "scored" && <BelowScore submission={s} score={scoreText(t.score)} overview />}
             {kept && (
               <p className="text-muted-foreground">{t.earlier_structure ?? "This score uses earlier scoring rules."}</p>
             )}

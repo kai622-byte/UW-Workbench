@@ -215,3 +215,71 @@ def test_0029_gives_the_tick_numbers_their_defaults_and_goes_back_down(
         assert rows("SELECT standing FROM brief WHERE id = :id", id=brief_id) == [({},)]
     finally:
         restore_seeded_book()
+
+
+def test_0036_keeps_each_earlier_agent_run_as_a_check_of_the_file_as_it_was(
+    engine: Engine, restore_seeded_book: Callable[[], None]
+) -> None:
+    """A file in review with a run keeps what the run looked at and the score on both sides
+    of it; one without a run gets no row. A run cut off by the release is not left open."""
+    config = _alembic_config()
+
+    def rows(sql: str, **params: object) -> list[tuple[object, ...]]:
+        with engine.connect() as connection:
+            return [tuple(row) for row in connection.execute(text(sql), params)]
+
+    try:
+        command.downgrade(config, "0035")
+        assert rows("SELECT to_regclass('ai_check')") == [(None,)]
+        with engine.begin() as connection:
+            connection.execute(text("UPDATE submission SET stage = 'in_review'"))
+            run, cut_off = [
+                connection.execute(
+                    text(
+                        "INSERT INTO agent_run (id, organisation_id, submission_id, agent,"
+                        "  skill_version_id, requested_by_user_id, requested_at, status,"
+                        "  finished_at, run_cap, steps, failure)"
+                        " SELECT gen_random_uuid(), s.organisation_id, s.id, 'casualty',"
+                        "  (SELECT id FROM config_version WHERE kind = 'skill_files' LIMIT 1),"
+                        "  (SELECT id FROM app_user ORDER BY email LIMIT 1),"
+                        "  now() - interval '1 hour', CAST(:status AS text), CAST(:ended AS"
+                        "  timestamptz), 3, '{}', CAST(:failure AS text)"
+                        " FROM submission s WHERE EXISTS (SELECT FROM document d"
+                        " JOIN document_page p ON p.document_id = d.id"
+                        " WHERE d.submission_id = s.id)"
+                        " ORDER BY s.reference OFFSET :n LIMIT 1 RETURNING id, submission_id"
+                    ),
+                    values,
+                ).one()
+                for values in (
+                    {"status": "failed", "ended": "now", "failure": "x", "n": 0},
+                    {"status": "working", "ended": None, "failure": None, "n": 1},
+                )
+            ]
+            # One document came after the run: the check did not see it.
+            connection.execute(text("UPDATE document SET created_at = now() - interval '1 day'"))
+            late = connection.execute(
+                text(
+                    "UPDATE document SET created_at = now() WHERE id = (SELECT d.id FROM document d"
+                    " JOIN document_page p ON p.document_id = d.id WHERE d.submission_id = :file"
+                    " LIMIT 1) RETURNING id::text"
+                ),
+                {"file": run[1]},
+            ).scalar_one()
+        command.upgrade(config, "0036")
+        assert len(rows("SELECT id FROM ai_check")) == 2
+        [(inputs, parts, finished, seen)] = rows(
+            "SELECT inputs, parts, finished_at, seen_version FROM ai_check"
+            " WHERE submission_id = :id",
+            id=run[1],
+        )
+        assert isinstance(inputs, dict) and set(inputs) == {"insured", "documents", "lines"}
+        assert late not in inputs["documents"]
+        assert parts == {"casualty": {"run_id": str(run[0])}}
+        assert finished is not None and seen is None
+        assert rows("SELECT finished_at IS NOT NULL FROM ai_check WHERE submission_id = :id",
+                    id=cut_off[1]) == [(True,)]  # fmt: skip
+    finally:
+        with engine.begin() as connection:  # a run without a definition stops the way down
+            connection.execute(text("DELETE FROM agent_run"))
+        restore_seeded_book()

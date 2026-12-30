@@ -62,7 +62,7 @@ Each row is a decision the lanes build on. "Confirmed" rows carry the owner's an
 | P26 | Excluding a claim | A person may exclude a claim from the loss history with a reason, or add one by hand. Excluded claims stay visible and leave the calculated values | Correct values only |
 | P27 | Points on a rule | A rule may carry its own points in place of the default for its outcome. Rules have a name and belong to a named set | Points per outcome only |
 | P28 | Hazard and crime grades | A grade per location for six perils and three kinds of crime, from a second outside source that is a deterministic stand-in at home, labelled synthetic. The per-premises profile of class-specific attributes waits for real sources | Leave grades for depth |
-| P29 | When the summary is written | When a submission enters review and when a person asks again. A value that changes afterwards marks the summary as written before the change; it is not rewritten silently. A sentence whose citation does not resolve is not shown | Only on request |
+| P29 | When the summary is written | As a part of the AI check, which a person starts on a submission in review (depth contract section 24). A value that changes afterwards marks the summary as written before the change; it is not rewritten by itself. A sentence whose citation does not resolve is not shown | Only on request |
 | P30 | Two shared routes in the contract's code | Saved views and feedback are used by several lanes, so the contract's code builds their routes once. Every other route arrives with its lane | A lane owns each |
 | P31 | Total insured value | A building's total is known only when its building, contents and business income values are all given (a value of zero counts as given). Otherwise the total is unknown, and the screen shows the sum of what is given as "at least". A submission's total is unknown if any building's is, shown the same way. Never a sum that treats a missing value as zero | Sum whatever is given |
 
@@ -100,7 +100,6 @@ Permissions, declared in `app/auth/permissions.py` by the contract's code. A lan
 | `triage:rescore` (new) | Re-score one submission or all open ones | | | yes | | | yes | |
 | `triage:send_on` (new) | Send a "needs information" submission on, with a reason | | | yes | | | yes | |
 | `outside_data:request` (new) | Ask an outside data source; refresh; hide or show a finding | yes | yes | yes | | | | |
-| `summary:write` (new) | Have the summary written again | yes | yes | yes | | | | |
 | `feedback:give` (new) | Thumbs up or down on a score, a summary or a finding | yes | yes | yes | | | yes | |
 | `handoff:decide` (new) | Adjust endorsements; hand off ready for rating | yes | | yes | | | | |
 | `outcome:record` (new) | Record quoted, bound, lost or withdrawn | yes | yes | yes | | | | |
@@ -139,8 +138,6 @@ Each row is one action or move, who may do it and the lane that builds it. Actio
 | `mark_waiting`, `mark_replied` | Mark as waiting on the broker; mark as replied | extracted to ready for rating | | `submission:note` | yes; a follow-up email also marks it replied | `m2d-risk` |
 | `exclude_claim` | Exclude a claim from the loss history, or include it again, with a reason | extracted to in review | | `fact:review` | yes | `m2d-risk` |
 | `add_claim` | Add a claim by hand | extracted to in review | | `fact:review` | yes | `m2d-risk` |
-| (system) | Write the summary | entering in review | | | no | `m2d-risk` |
-| `write_summary` | Write the summary again | in review | | `summary:write` | yes | `m2d-risk` |
 | `request_location_grades` | Look up hazard and crime grades for the locations; refresh them | in review | | `outside_data:request` | yes | `m2i-property` |
 | (system) | Recommend endorsements | entering in review | | | no | `m2e-handoff` |
 | `adjust_endorsements` | Add or remove an endorsement, with a reason | in review | | `handoff:decide` | yes | `m2e-handoff` |

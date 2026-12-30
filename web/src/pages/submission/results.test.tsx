@@ -23,13 +23,12 @@ const handoff = (recommended: number | null, more: object = {}) => ({
     { line: "property", label: "Property", selections: [{ selection: { recommended: false } }], could_not_evaluate: [], could_not_evaluate_labels: [] }], ...more,
 }) as unknown as Handoff;
 const score = (id: string, value: string) => ({ id, value, tier: "considered", state: "scored" });
-const flag = (colour: string, counted = true, key = colour) =>
-  ({ key, colour, counted, spotted: [{ counts: true }] });
-const triage = (read_at: string | null, passages: object[] = [], now = score("a", "50"), earlier: object[] = []) =>
-  ({ score: now, earlier, lines: [], flags: { playbook_version: 1, read_at, passages } }) as unknown as Triage;
+const triage = (now = score("a", "50"), earlier: object[] = []) => ({ score: now, earlier, lines: [] }) as unknown as Triage;
+const NO_AI = " No AI was started and nothing was charged.";
+const SAME = " Tier, score and open items are unchanged.";
 const START: Change = {
   file: "s1", at: "overview", time: 0, did: ["You started the review."], followed: [], marks: {}, started: true,
-  seen: { triage: triage(null) },
+  seen: { triage: triage(), open: 4 },
 };
 
 let client: QueryClient;
@@ -45,146 +44,92 @@ const row = (words: string) => waitFor(() => expect(changes()).toEqual([`You sta
 
 beforeEach(() => {
   vi.spyOn(api, "handoff").mockResolvedValue(handoff(9));
-  vi.spyOn(api, "summary").mockResolvedValue({ model_configured: true, summary: { id: "w1" } } as never);
-  vi.spyOn(api, "triage").mockResolvedValue(triage("2026-12-29T15:00:05Z", [flag("red"), flag("red", false)], score("b", "35"), [score("a", "50")]));
+  vi.spyOn(api, "triage").mockResolvedValue(triage());
   vi.spyOn(api, "activity").mockResolvedValue([]);
-  vi.spyOn(api, "findings").mockReturnValue(new Promise(() => {}));
+  vi.spyOn(api, "findings").mockResolvedValue({ needs_attention: 4 } as never);
 });
 afterEach(() => { act(() => lastChange.set(null)); vi.restoreAllMocks(); });
 
 describe("what the start of the review has brought", () => {
-  it("never announces an earlier reading as a result while the new one is on its way", async () => {
+  it.each([[["findings", "triage"]], [["triage", "findings"]]])("never announces an earlier reading, or half of the new one, while it is on its way: first %s", async ([first, second]) => {
     const pending = new Promise<never>(() => {});
     vi.mocked(api.handoff).mockReturnValue(pending);
-    vi.mocked(api.summary).mockReturnValue(pending);
     vi.mocked(api.triage).mockReturnValue(pending);
+    vi.mocked(api.findings).mockReturnValue(pending);
     started();
     const old = { updatedAt: Date.now() - 1_000 };
     act(() => {
       client.setQueryData(["handoff", "s1"], handoff(7), old);
-      client.setQueryData(["summary", "s1"], { model_configured: true, summary: { id: "old" } }, old);
-      client.setQueryData(["triage", "s1"], triage("2026-12-29T14:00:01Z", [flag("green")]), old);
-      client.setQueryData(["findings", "s1"], { needs_attention: 1 });
+      client.setQueryData(["triage", "s1"], triage(), old);
+      client.setQueryData(["findings", "s1"], { needs_attention: 4 }, old);
     });
-    await row(" 1 item is still open.");
+    await row(NO_AI);
+    const now: Record<string, object> = { findings: { needs_attention: 4 }, triage: triage() };
+    await act(async () => {
+      client.setQueryData([first, "s1"], now[first!]);
+      await new Promise((resolve) => setTimeout(resolve, 20));
+    });
+    expect(changes()).toEqual([`You started the review.${NO_AI}`]);
+    act(() => { client.setQueryData([second, "s1"], now[second!]); });
+    await row(`${NO_AI}${SAME}`);
   });
 
-  it("does not name a score that is missing after document checks", async () => {
-    vi.mocked(api.triage).mockResolvedValue({ ...triage("2026-12-29T15:00:05Z", [flag("green"), flag("green", true, "second")], score("b", "60"), [score("a", "50")]), score: null });
-    started();
-    await row(" New: **9 endorsements recommended.** New: **a summary.** Documents checked against the playbook: 2 green flags counted.");
-  });
-
-  it.each([false, true])("counts only newly counted passages backed by a counting sighting (new flag %s)", async (found) => {
-    const prior = { ...flag("red"), spotted: [] };
-    const before = triage(null, [prior, flag("green", false)]);
-    const passages = [
-      { ...prior, spotted: [{ counts: true }] },
-      { ...flag("red", true, "rule"), spotted: [] },
-      { ...flag("red", true, "dismissed"), spotted: [{ counts: false }] },
-      { ...flag("green", found), spotted: [{ counts: false }, { counts: true }, { counts: true }] },
-    ];
-    vi.mocked(api.triage).mockResolvedValue(triage("2026-12-29T15:00:05Z", passages, score("b", "60"), [score("a", "50")]));
-    act(() => lastChange.set({ ...START, time: Date.now(), seen: { triage: before } }));
+  it("compares nothing with a number that was not known at the click", async () => {
+    act(() => lastChange.set({ ...START, seen: { triage: triage() }, time: Date.now() }));
     show(<WhatChanged file="s1" page="overview"><Arrived submission={file} /></WhatChanged>);
-    const result = found ? "1 green flag counted. Score: ~~50~~ **60**." : "no flag counted.";
-    await row(` New: **9 endorsements recommended.** New: **a summary.** Documents checked against the playbook: ${result}`);
-    expect(lastChange.get()?.marks).toEqual(found ? { score: { was: "50", now: "60" } } : {});
+    await row(` New: **9 endorsements recommended.**${NO_AI} 4 items are still open.`);
   });
 
-  it("names each result, the score the flags moved, and what is still open", async () => {
-    vi.mocked(api.findings).mockResolvedValue({ needs_attention: 4 } as never);
+  it("says that no AI was started, and what stands as it was", async () => {
     started();
-    await row(" New: **9 endorsements recommended.** New: **a summary.** Documents checked against the playbook: 1 red flag counted. Score: ~~50~~ **35**. 4 items are still open.");
-    expect(lastChange.get()?.marks).toEqual({ score: { was: "50", now: "35" } });
+    await row(` New: **9 endorsements recommended.**${NO_AI}${SAME}`);
+    expect(lastChange.get()?.marks).toEqual({});
   });
 
-  it("says what is still coming, and each result as soon as it is there", async () => {
+  it.each([
+    ["a score", triage(score("b", "35"), [score("a", "50")]), 4],
+    ["an open item", triage(), 3],
+  ])("does not take somebody else's work for a result of the start: %s", async (_what, now, open) => {
+    vi.mocked(api.triage).mockResolvedValue(now);
+    vi.mocked(api.findings).mockResolvedValue({ needs_attention: open } as never);
+    started();
+    await row(` New: **9 endorsements recommended.**${NO_AI} ${open} items are still open.`);
+    expect(lastChange.get()?.marks).toEqual({});
+  });
+
+  it("says what is still coming, and that there is none", async () => {
     vi.mocked(api.handoff).mockResolvedValue(handoff(null));
-    vi.mocked(api.summary).mockResolvedValue({ model_configured: true, summary: null } as never);
-    vi.mocked(api.triage).mockResolvedValue(triage(null));
     started();
-    await row(" Document checks, a summary and endorsement recommendations have been started.");
-    act(() => client.setQueryData(["handoff", "s1"], handoff(1)));
-    await row(" New: **1 endorsement recommended.** Document checks and a summary have been started.");
-    act(() => client.setQueryData(["triage", "s1"], triage("2026-12-29T15:00:05Z")));
-    await row(" New: **1 endorsement recommended.** Documents checked against the playbook: no flag counted. A summary has been started.");
+    await row(`${NO_AI}${SAME} Endorsement recommendations have been started.`);
+    act(() => { client.setQueryData(["handoff", "s1"], handoff(0)); });
+    await row(` No endorsement is recommended.${NO_AI}${SAME}`);
   });
 
-  it("after twenty seconds says what is missing, and reads it again on demand", async () => {
+  it("after twenty seconds says what is missing, with one “Refresh” on the page, which brings it into the row", async () => {
     vi.useFakeTimers({ shouldAdvanceTime: true });
     try {
-      vi.mocked(api.summary).mockResolvedValueOnce({ model_configured: true, summary: null } as never);
-      started();
-      await row(" New: **9 endorsements recommended.** Documents checked against the playbook: 1 red flag counted. Score: ~~50~~ **35**. A summary has been started.");
+      vi.mocked(api.handoff).mockResolvedValue(handoff(null));
+      act(() => lastChange.set({ ...START, time: Date.now() }));
+      show(<><WhatChanged file="s1" page="overview"><Arrived submission={file} /></WhatChanged><ResultsSoFar submission={file} /></>);
+      await row(`${NO_AI}${SAME} Endorsement recommendations have been started.`);
       const deadline = lastChange.get()!.time + 20_000;
       act(() => vi.advanceTimersByTime(deadline - Date.now() - 1));
-      expect(changes()[0]).toContain("A summary has been started.");
+      expect(changes()[0]).toContain("have been started.");
       act(() => vi.advanceTimersByTime(1));
-      expect(changes()[0]).toContain("Not there yet: a summary. Refresh");
-      await row(" New: **9 endorsements recommended.** Documents checked against the playbook: 1 red flag counted. Score: ~~50~~ **35**. Not there yet: a summary. Refresh");
+      expect(changes()[0]).toContain("Not there yet: endorsement recommendations.");
+      vi.mocked(api.handoff).mockResolvedValue(handoff(9));
+      await userEvent.setup({ advanceTimers: vi.advanceTimersByTime }).click(screen.getByRole("button", { name: "Refresh" }));
+      await row(` New: **9 endorsements recommended.**${NO_AI}${SAME}`);
     } finally {
       vi.useRealTimers();
     }
-    await userEvent.click(screen.getByRole("button", { name: "Refresh" }));
-    await row(" New: **9 endorsements recommended.** New: **a summary.** Documents checked against the playbook: 1 red flag counted. Score: ~~50~~ **35**.");
-  });
-
-  it("with AI off names only the endorsements", async () => {
-    vi.mocked(api.summary).mockResolvedValue({ model_configured: false, summary: null } as never);
-    vi.mocked(api.triage).mockResolvedValue(triage(null));
-    vi.mocked(api.handoff).mockResolvedValue(handoff(0));
-    started();
-    await row(" No endorsement is recommended.");
   });
 
   it("does not wait for recommendations that cannot run", async () => {
     vi.mocked(api.handoff).mockResolvedValue(handoff(null, { waiting: "No endorsement rules are approved" }));
-    vi.mocked(api.summary).mockResolvedValue({ model_configured: false, summary: null } as never);
-    vi.mocked(api.triage).mockResolvedValue(triage(null));
     started();
-    await waitFor(() => expect(api.handoff).toHaveBeenCalled());
     await waitFor(() => expect(client.getQueryData(["handoff", "s1"])).toBeDefined());
-    await waitFor(() => expect(lastChange.get()?.results).toEqual({}));
-    await row("");
-  });
-
-  it.each([
-    ["a second scoring came after the checks", [flag("red")], [score("b", "35"), score("a", "50")], "1 red flag"],
-    ["the checks counted no flag", [flag("red", false)], [score("a", "50")], "no flag"],
-    ["the checks have not come", null, [score("a", "50")], ""],
-  ])("does not take a colleague's score for its own: %s", async (_when, passages, earlier, found) => {
-    vi.mocked(api.triage).mockResolvedValue(triage(passages && "2026-12-29T15:00:05Z", passages ?? [], score("c", "20"), earlier));
-    vi.mocked(api.summary).mockResolvedValue({ model_configured: false, summary: null } as never);
-    started();
-    await row(` New: **9 endorsements recommended.**${found && ` Documents checked against the playbook: ${found} counted.`}`);
-    expect(lastChange.get()?.marks).toEqual({});
-  });
-
-  it.each([5, 4])("says what is open, from the list read after the start, and claims no change of it: %i before", async (open) => {
-    vi.mocked(api.triage).mockResolvedValue(triage(null));
-    vi.mocked(api.summary).mockResolvedValue({ model_configured: false, summary: null } as never);
-    let release!: () => void;
-    vi.mocked(api.findings).mockReturnValue(new Promise((resolve) => { release = () => resolve({ needs_attention: 4 } as never); }));
-    act(() => lastChange.set({ ...START, time: Date.now(), seen: { triage: triage(null), open } }));
-    show(<WhatChanged file="s1" page="overview"><Arrived submission={file} /></WhatChanged>);
-    // What the list said before the start is not said again as if it had been looked up since.
-    act(() => { client.setQueryData(["findings", "s1"], { needs_attention: open }, { updatedAt: Date.now() - 60_000 }); });
-    await row(" New: **9 endorsements recommended.**");
-    act(() => release());
-    await row(" New: **9 endorsements recommended.** 4 items are still open.");
-    expect(lastChange.get()?.marks).toEqual({});
-  });
-
-  it.each([
-    ["without a document", { ...file, document_count: 0 }, 1],
-    ["without a playbook", file, null],
-  ])("does not wait for document checks that will not come: %s", async (_why, submission, playbook_version) => {
-    vi.mocked(api.triage).mockResolvedValue({ ...triage(null), flags: { playbook_version, read_at: null, passages: [] } } as unknown as Triage);
-    vi.mocked(api.summary).mockResolvedValue({ model_configured: true, summary: null } as never);
-    act(() => lastChange.set({ ...START, time: Date.now() }));
-    show(<WhatChanged file="s1" page="overview"><Arrived submission={submission as SubmissionDetail} /></WhatChanged>);
-    await row(" New: **9 endorsements recommended.** A summary has been started.");
+    await row(`${NO_AI}${SAME}`);
   });
 
   it("says nothing of it after another click", async () => {
@@ -192,14 +137,6 @@ describe("what the start of the review has brought", () => {
     show(<WhatChanged file="s1" page="overview"><Arrived submission={file} /></WhatChanged>);
     await act(() => new Promise((resolve) => setTimeout(resolve, 20)));
     expect(changes()).toEqual(["You handed the file off."]);
-  });
-
-  it("claims nothing that was there before the start", async () => {
-    const before = triage("2026-12-28T09:00:00Z", [flag("red")]);
-    vi.mocked(api.triage).mockResolvedValue(before);
-    act(() => lastChange.set({ ...START, time: Date.now(), seen: { triage: before, summary: "w1" } }));
-    show(<WhatChanged file="s1" page="overview"><Arrived submission={file} /></WhatChanged>);
-    await row(" New: **9 endorsements recommended.**");
   });
 });
 
@@ -255,7 +192,7 @@ describe("earlier work", () => {
 
   // test_review_scores.py checks this list against the writers of submission activity.
   const personal = [
-    "agent.accepted", "agent.cancelled", "agent.finding_hidden", "agent.finding_shown", "agent.run_started",
+    "agent.accepted", "agent.cancelled", "agent.finding_hidden", "agent.finding_shown", "ai_check.started",
     "ask.item_received", "claim.excluded", "claim.included", "clearance.cleared_without_minimum",
     "clearance.escalated", "clearance.flag_resolved", "clearance.letter_recorded", "clearance.letter_rejected",
     "clearance.letter_rescinded", "clearance.revoked", "clearance.same_insured_confirmed", "document.classified",
@@ -263,22 +200,23 @@ describe("earlier work", () => {
     "fact.overridden", "flag.decided", "handoff.endorsement_added", "handoff.endorsement_removed",
     "handoff.handed_off", "outcome.recorded",
     "outcome_import.row_settled", "outside_data.asked", "outside_data.requested", "outside_finding.hidden",
-    "outside_finding.shown", "playbook.read", "record.added", "record.removed", "record.restored",
+    "outside_finding.shown", "record.added", "record.removed", "record.restored",
     "sanctions.not_screened", "sanctions.resolved", "sanctions.screened", "submission.assigned", "submission.broker_replied",
     "submission.line_dropped", "submission.line_restored", "submission.note_added", "submission.renewal_cleared",
     "submission.renewal_marked", "submission.stage_changed", "submission.unassigned", "submission.waiting_ended",
-    "submission.waiting_on", "submission.waiting_on_broker", "summary.written",
+    "submission.waiting_on", "submission.waiting_on_broker",
   ];
   const runs = ["triage.scored", "handoff.recommended"];
-  const omitted = ["feedback.given", "rules.evaluated"];
+  // Each agent of an AI check, which its one start names.
+  const omitted = ["agent.run_started", "feedback.given", "rules.evaluated"];
   const automatic = [
-    "agent.finding_recorded", "agent.run_failed", "agent.run_finished", "agent.run_stopped_at_cap",
+    "agent.finding_recorded", "agent.run_failed", "agent.run_finished", "agent.run_stopped_at_cap", "ai_check.finished",
     "ask.item_not_needed", "clearance.extended", "clearance.flag_raised", "clearance.flag_withdrawn",
     "clearance.lapsed", "clearance.letter_effective", "clearance.reply_after_lapse", "clearance.same_insured_matched",
     "delivery.processed", "document.extracted", "document.extraction_failed", "flag.retired", "flag.spotted",
-    "handoff.waiting", "outcome.line_premium_reported", "outcome.line_premium_replaced", "playbook.read_failed", "premises.position_cleared", "submission.document_added",
-    "submission.follow_up_failed", "submission.imported", "submission.received", "summary.not_written",
-    "summary.stale", "triage.waiting",
+    "handoff.waiting", "outcome.line_premium_reported", "outcome.line_premium_replaced", "playbook.read", "playbook.read_failed", "premises.position_cleared", "submission.document_added",
+    "submission.follow_up_failed", "submission.imported", "submission.received",
+    "summary.stale", "summary.written", "triage.waiting",
   ];
 
   it("includes each person's work once, including requested runs but not their rule evaluations", async () => {

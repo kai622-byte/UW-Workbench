@@ -69,13 +69,6 @@ ROWS = [
         ("hide_finding", True),
     ),
     ("GET", f"{SUBMISSION}/summary", READ, EVERYONE),
-    (
-        "POST",
-        f"{SUBMISSION}/summary",
-        P.SUMMARY_WRITE,
-        REVIEWERS,
-        ("write_summary", True),
-    ),
     # exposure, named insureds, class tables and the factor table
     ("GET", f"{SUBMISSION}/exposure", READ, EVERYONE),
     ("GET", f"{SUBMISSION}/losses/developed", READ, EVERYONE),

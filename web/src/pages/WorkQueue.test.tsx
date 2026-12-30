@@ -84,7 +84,7 @@ const rows = [
     ],
     likelihood_to_bind: "Above average",
     likelihood_to_bind_words: "Aldergate bound 7 of 31 quotes in the last 24 months (23%). Book average 18%.",
-    flags_read: false,
+    score_label: "preliminary",
     industry_type: { key: "hvac", name: "HVAC", segment: "Construction" },
     industry_missing: null,
     reasons: [
@@ -117,7 +117,7 @@ const rows = [
       { line: "excess", label: "Excess", tier: "undesirable" },
     ],
     likelihood_to_bind: "Not enough history",
-    flags_read: true,
+    score_label: "recalculated",
     reasons: [
       { text: "Property: Undesirable, suggested: decline this line (HVAC: property)", helps: false, factor: "tier", link: "rule:r1", decline: true },
       { text: "General liability: Undesirable, suggested: decline this line (HVAC: GL)", helps: false, factor: "tier", link: "rule:r2", decline: true },
@@ -430,8 +430,8 @@ describe("WorkQueuePage", () => {
     await screen.findByText("Insured 1 LLC");
     const first = within(screen.getAllByRole("row")[1]!);
     expect(first.getByText("50")).toBeInTheDocument();
-    // A 50 no reading of the documents stands behind says so.
-    expect(first.getByText("Playbook unchecked")).toBeInTheDocument();
+    // A 50 no AI check stands behind says so.
+    expect(first.getByText("Preliminary")).toBeInTheDocument();
     // The submission's tier in its own fill, with its word.
     expect(first.getByText("Considered")).toHaveAttribute("data-tier", "considered");
     expect(first.getByText("Considered")).toHaveClass("bg-tier-considered", "text-tier-ink");
@@ -463,7 +463,7 @@ describe("WorkQueuePage", () => {
     expect(second.getByText("Needs info")).toHaveAttribute("aria-hidden");
     expect(second.getByText("Needs information")).toHaveClass("sr-only");
     expect(second.getByText("Unknown")).toHaveAttribute("data-tier", "none");
-    expect(second.queryByText("Playbook unchecked")).not.toBeInTheDocument();
+    expect(second.queryByText("Preliminary")).not.toBeInTheDocument();
     fireEvent.keyDown(first.getByText("50"), { key: "Escape" });
     expect(screen.queryByRole("tooltip")).not.toBeInTheDocument();
   });
@@ -479,7 +479,7 @@ describe("WorkQueuePage", () => {
         { line: "property", label: "Property", tier: "preferred" },
         { line: "general_liability", label: "General liability", tier: "none" },
       ],
-      flags_read: true,
+      score_label: "recalculated",
     });
     rows.push(unknown);
     try {
@@ -499,7 +499,7 @@ describe("WorkQueuePage", () => {
   });
 
   it("says a score kept from the earlier structure is of the earlier structure, on screen and in the export", async () => {
-    const kept = row(5, { score: "72.00", score_state: "scored", tier: "attractive", structure: 1, flags_read: null });
+    const kept = row(5, { score: "72.00", score_state: "scored", tier: "attractive", structure: 1, score_label: null });
     rows.push(kept);
     try {
       renderQueue();
@@ -512,7 +512,7 @@ describe("WorkQueuePage", () => {
       rows.pop();
     }
     expect(scoreExportText(kept)).toBe("72 (earlier structure)");
-    expect(scoreExportText(rows[0]!)).toBe("50 (Playbook unchecked)");
+    expect(scoreExportText(rows[0]!)).toBe("50 (Preliminary)");
   });
 
   it("lists every line's decline reason on hovering \"decline suggested\"", async () => {

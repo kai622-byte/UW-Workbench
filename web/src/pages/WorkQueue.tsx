@@ -34,9 +34,9 @@ import { cn } from "@/lib/utils";
 
 import { PortfolioReturn } from "./PortfolioReturn";
 import { cutWords } from "./portfolio/cuts";
-import { EARLIER, linesExportText, scoreExportText } from "./queue-score";
+import { queueLabel, EARLIER, linesExportText, scoreExportText } from "./queue-score";
 import { RequestedLines } from "./submission/lines";
-import { NotReadYet, ReasonLists, ScoreWords, STATE_WORDS, TIER_WORDS, TierWords } from "./submission/triage";
+import { ReasonLists, ScoreWords, STATE_WORDS, TIER_WORDS, TierWords } from "./submission/triage";
 
 /** Filters a portfolio count brings with it; shown in words, cleared
  * with the others. */
@@ -123,7 +123,7 @@ function ScoreCell({ row }: { row: SubmissionListItem }) {
         {/* Short words in the column; the reasons panel, or the hover, gives the full ones. */}
         <ScoreWords state={row.score_state} value={row.score} figure="type-value" short hint={!hasReasons} />
       </span>
-      {row.score_state === "scored" && row.flags_read === false && <NotReadYet short className="ml-1.5 whitespace-nowrap" />}
+      {queueLabel(row) && <span className="ml-1.5 text-xs whitespace-nowrap text-muted-foreground">{queueLabel(row)}</span>}
       {row.structure === 1 && <EarlierStructure />}
       {hasReasons && (
         <span id={`reasons-${row.id}`} className="sr-only">

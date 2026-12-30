@@ -61,7 +61,6 @@ Reader = Annotated[User, Depends(require(Permission.SUBMISSION_READ))]
 Noter = Annotated[User, Depends(require(Permission.SUBMISSION_NOTE))]
 Reviewer = Annotated[User, Depends(require(Permission.FACT_REVIEW))]
 Requester = Annotated[User, Depends(require(Permission.OUTSIDE_DATA_REQUEST))]
-Writer = Annotated[User, Depends(require(Permission.SUMMARY_WRITE))]
 ConfigReader = Annotated[User, Depends(require(Permission.CONFIG_READ))]
 ConfigEditor = Annotated[User, Depends(require(Permission.CONFIG_EDIT))]
 FactorLoader = Annotated[User, Depends(require(Permission.FACTORS_LOAD))]
@@ -321,20 +320,6 @@ def summary(db: DbSession, user: Reader, submission_id: uuid.UUID) -> SummaryVie
     submission = get_submission_or_404(db, user, submission_id)
     # A source it cites may have changed in a way no fact records (a re-score): look.
     summaries.mark_if_changed(db, submission)
-    return shapes.summary_out(db, user, submission)
-
-
-@router.post(f"{SUBMISSION}/summary")
-def write_summary(db: DbSession, user: Writer, submission_id: uuid.UUID) -> SummaryViewOut:
-    """Have the summary written again from the submission as it stands."""
-    submission = submission_for(db, user, submission_id, actions.WRITE_SUMMARY)
-    try:
-        summaries.write(db, submission, user)
-    except llm.ModelUnavailable as exc:
-        raise conflict(exc) from None
-    except (llm.ModelError, summaries.NothingKept) as exc:
-        raise HTTPException(status.HTTP_502_BAD_GATEWAY, str(exc)) from None
-    db.flush()
     return shapes.summary_out(db, user, submission)
 
 

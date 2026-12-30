@@ -6,7 +6,7 @@
  * nothing else.
  */
 
-import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { useQuery } from "@tanstack/react-query";
 import { useState, type ReactNode } from "react";
 import { Link } from "react-router";
 
@@ -23,6 +23,7 @@ import {
   type SummarySentence,
   type SummarySource,
 } from "@/lib/api";
+import { useCheck } from "@/lib/ai-check";
 import { useAuth } from "@/lib/auth";
 import { formatDateTime, label, plural } from "@/lib/format";
 import { topicSearch } from "@/lib/url-state";
@@ -196,20 +197,14 @@ function SummaryBody({ sections, submissionId }: { sections: SummarySections; su
 }
 
 function SummaryCard({ submission: s, can }: PanelProps) {
-  const queryClient = useQueryClient();
+  const { data: check } = useCheck(s.id);
   const { user } = useAuth();
   const view = useQuery({ queryKey: ["summary", s.id], queryFn: () => api.summary(s.id) });
-  const write = useMutation({
-    mutationFn: () => api.writeSummary(s.id),
-    onSuccess: (next) => {
-      queryClient.setQueryData(["summary", s.id], next);
-      void queryClient.invalidateQueries({ queryKey: ["activity", s.id] });
-    },
-  });
   const data = view.data;
   const summary = data?.summary ?? null;
   const sections = summary?.sections as SummarySections | undefined;
-  const canWrite = can("write_summary") && data?.model_configured;
+  const canWrite = can("run_agent") && s.stage === "in_review" && data?.model_configured && check && !check.running;
+  const writing = check?.running && check.parts.some(p => p.part === "summary" && ["working", "waiting"].includes(p.state));
 
   return (
     // Two columns wide only when there is a summary to read; otherwise one line of words
@@ -217,14 +212,6 @@ function SummaryCard({ submission: s, can }: PanelProps) {
     <Card className={summary ? "md:col-span-2" : "self-start"}>
       <CardHeader className="flex flex-row flex-wrap items-baseline justify-between gap-2">
         <CardTitle>Summary</CardTitle>
-        {canWrite && (
-          <span className="inline-flex items-center gap-2">
-            {write.isPending && <Working>Writing</Working>}
-            <Button variant="outline" size="sm" onClick={() => write.mutate()} disabled={write.isPending}>
-              {summary ? "Write it again" : "Write the summary"}
-            </Button>
-          </span>
-        )}
       </CardHeader>
       <CardContent className="space-y-3">
         {view.isError && (
@@ -232,11 +219,7 @@ function SummaryCard({ submission: s, can }: PanelProps) {
             Could not load the summary: {view.error.message}
           </Notice>
         )}
-        {write.error && (
-          <Notice kind="failed" role="alert">
-            {write.error.message}
-          </Notice>
-        )}
+        {writing && <p>The summary is being written.</p>}
         {!data ? (
           !view.isError && (
             <p className="text-muted-foreground">
@@ -245,16 +228,15 @@ function SummaryCard({ submission: s, can }: PanelProps) {
           )
         ) : !summary || !sections ? (
           <p className="text-muted-foreground">
-            {data.model_configured
-              ? "No summary has been written yet."
-              : "AI summary unavailable here. See Key figures and Findings."}
+            {!writing && (s.stage !== "in_review" ? "No summary was written." : data.model_configured
+              ? "Not written yet. It is part of the AI check." : "AI summary unavailable here. See Key figures and Findings.")}
           </p>
         ) : (
           <>
             {summary.stale_since && (
               <Notice kind="waiting">
                 A value it cites has changed since it was written ({formatDateTime(summary.stale_since)}).
-                {canWrite ? " Write it again to bring it up to date." : ""}
+                {canWrite ? " It can be written again on the page “AI check”, which costs money." : ""}
               </Notice>
             )}
             {sections.rewritten && (
@@ -273,7 +255,7 @@ function SummaryCard({ submission: s, can }: PanelProps) {
                 About this summary
                 {sections.dropped > 0 && ` · ${sections.dropped} sentence${sections.dropped === 1 ? " was" : "s were"} dropped`}
               </summary>
-              <p>{data.requested_by ? `Requested by ${data.requested_by}.` : "Written when review began."} Each
+              <p>{data.requested_by ? `Written by the AI check that ${data.requested_by} started.` : "Written when review began."} Each
                 sentence cites a source and its figures match the source.
                 {sections.limited && " Each section has a length limit."}
               </p>

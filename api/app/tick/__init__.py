@@ -26,7 +26,6 @@ from app.models import Organisation, TickRun
 log = logging.getLogger(__name__)
 
 JOBS: tuple[str, ...] = (
-    "app.guide.spotting:read_changed",  # read again for the playbook where documents changed
     "app.clearance.window:open_windows",  # clear what was too early, from its day
     "app.clearance.window:lapse_clearances",  # lapse clearances past cleared_until
     "app.clearance.letters:make_effective",  # letters past their rescission days
@@ -37,7 +36,6 @@ JOBS: tuple[str, ...] = (
     "app.triage.memo:refresh_stale",  # scores whose values changed, under their versions
     "app.triage.memo:weekly_job",  # the weekly replay and calibration memo
     "app.followups.job:follow_up_job",  # a follow-up per underwriter and contact
-    "app.risk.summary:rewrite_stale",  # summaries a changed value made stale, written again
     "app.handoff.no_outcome:no_outcome_job",  # quotes with no outcome, in the brief
     "app.tick.standing:standing_job",  # where the files stand, the last
 )

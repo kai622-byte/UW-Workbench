@@ -1,5 +1,6 @@
 /** The work queue and what can be done to a submission at any stage. */
 
+import type { AiCheck } from "./agent";
 import type { UserSummary } from "./account";
 import type { KeyFigures } from "./key-figures";
 import type { Findings, WaitingView } from "./risk";
@@ -70,8 +71,7 @@ export interface SubmissionListItem {
   /** The likelihood to bind level in words ("Above average", "Not enough history"). */
   likelihood_to_bind?: string | null;
   likelihood_to_bind_words?: string | null;
-  /** False: the file has not been read for the playbook in force ("not read yet"). */
-  flags_read?: boolean | null;
+  score_label?: string | null;
 }
 export interface SubmissionPage {
   items: SubmissionListItem[];
@@ -363,6 +363,7 @@ export interface QueueQuery {
 }
 
 interface SubmissionOverview {
+  ai_check: AiCheck;
   submission: SubmissionDetail;
   findings: Findings;
   waiting: WaitingView;

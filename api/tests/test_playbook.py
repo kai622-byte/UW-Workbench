@@ -34,7 +34,6 @@ from app.models import (
     GuideNote,
     GuidePassage,
     Loss,
-    Organisation,
     SpottedFlag,
     Submission,
     User,
@@ -309,7 +308,7 @@ def planted(db: Session) -> Submission:
         .join(Loss, Loss.submission_id == Submission.id)
         .where(Loss.description.ilike("%assault%"))
     ).first()
-    assert found is not None and found.stage in spotting.READ_STAGES
+    assert found is not None and found.stage == Stage.IN_REVIEW
     return found
 
 
@@ -335,7 +334,7 @@ def test_a_flag_whose_words_are_on_the_page_is_recorded_with_its_page(
     }
     assert "flag_spotted" in kinds
     # Read again with nothing new: nothing is added twice, and the reading is not needed.
-    assert spotting.version_to_read_again(db, planted) is None
+    assert spotting.gap(db, planted) is None
     again = spotting.read(db, planted)
     assert again is not None and again.already == 1
     assert len(_flags(db, planted)) == 1
@@ -378,7 +377,7 @@ def test_a_tampered_answer_with_points_or_advice_is_not_read(
     assert any("L99" in i for i in reading.ignored)
     (flag,) = _flags(db, planted)
     assert "Decline" not in flag.statement
-    assert planted.stage in spotting.READ_STAGES  # nothing moved
+    assert planted.stage == Stage.IN_REVIEW  # nothing moved
 
 
 def test_a_short_quote_or_an_impossible_page_evidences_nothing(
@@ -401,15 +400,21 @@ def test_a_short_quote_or_an_impossible_page_evidences_nothing(
     assert all(f.page in (None, 1) for f in _flags(db, planted))
 
 
-def test_a_failed_reading_is_not_tried_again_on_the_same_documents(
+def test_a_failed_reading_is_recorded_and_said_and_leaves_the_file_unchecked(
     db: Session, planted: Submission, stand_in: Callable[..., PlaybookAnswerKey]
 ) -> None:
     def fail(task: str, data: dict[str, Any]) -> dict[str, Any]:
         raise llm.ModelError("the answer was cut off")
 
     stand_in(fail)
-    assert spotting.read(db, planted) is None
-    assert spotting.version_to_read_again(db, planted) is None
+    with pytest.raises(spotting.NotRead, match="the answer was cut off"):
+        spotting.read(db, planted)
+    assert spotting.gap(db, planted) == "incomplete"
+    assert db.scalars(
+        select(ActivityEvent).where(
+            ActivityEvent.submission_id == planted.id, ActivityEvent.action == spotting.READ_FAILED
+        )
+    ).one()
 
 
 def test_only_the_look_fors_of_its_industry_and_lines_are_read(
@@ -450,7 +455,6 @@ def test_confirm_and_dismiss_need_fact_review_and_a_dismissal_needs_its_reason(
     assert client.post(url + "/confirm", headers=sign_in("margarethe")).status_code == 403
     listed = client.get(f"/api/submissions/{planted.id}/flags", headers=sign_in("priya")).json()
     assert listed["flags"][0]["counts"] is True and listed["flags"][0]["status"] == "recorded"
-    assert listed["can_read_again"] is True
     no_reason = client.post(url + "/dismiss", headers=sign_in("priya"), json={"reason": " "})
     assert no_reason.status_code == 422
     dismissed = client.post(
@@ -518,7 +522,7 @@ def test_a_new_approved_version_does_not_rewrite_earlier_flags(
     assert flag.version_id == first.id and flag.is_current
     assert flag.status == SpottedFlagStatus.CONFIRMED
     # A person asks: read under the new version, and the earlier flag stays with its own.
-    spotting.read(db, planted, second, user=person(RoleKey.UNDERWRITER))
+    spotting.read(db, planted, second)
     db.flush()
     db.refresh(flag)
     assert flag.status == SpottedFlagStatus.CONFIRMED and flag.version_id == first.id
@@ -547,39 +551,17 @@ def test_rules_loaded_from_a_file_say_so_in_the_walk_through(
     assert out.counts.new == len(rules)
 
 
-def test_reading_again_refuses_without_a_model(
-    client: TestClient, sign_in: SignIn, planted: Submission
-) -> None:
-    response = client.post(f"/api/submissions/{planted.id}/flags/read", headers=sign_in("priya"))
-    assert response.status_code == 503
-
-
-def test_the_tick_reads_again_where_documents_changed(
-    db: Session, planted: Submission, stand_in: Callable[..., PlaybookAnswerKey]
-) -> None:
-    model = stand_in()
-    planted.stage = Stage.IN_REVIEW
-    db.flush()
-    organisation = db.get_one(Organisation, planted.organisation_id)
-    first = spotting.read_changed(db, organisation, None)
-    assert first["read"] >= 1 and first["flags"] >= 1
-    calls = len(model.calls)
-    second = spotting.read_changed(db, organisation, None)
-    assert second["read"] == 0 and len(model.calls) == calls
-
-
-def test_a_change_of_lines_reads_again_and_retires_what_no_longer_applies(
+def test_a_change_of_lines_leaves_a_gap_and_the_next_reading_retires_what_no_longer_applies(
     db: Session, planted: Submission, stand_in: Callable[..., PlaybookAnswerKey]
 ) -> None:
     stand_in()
     flag = _read(db, planted)
-    assert spotting.version_to_read_again(db, planted) is None
+    assert spotting.gap(db, planted) is None
     # The general liability "look for" no longer applies once the line is not requested.
     planted.lines = ["property"]
     db.flush()
-    version = spotting.version_to_read_again(db, planted)
-    assert version is not None
-    reading = spotting.read(db, planted, version)
+    assert spotting.gap(db, planted) == "passages"  # the property's were not looked for
+    reading = spotting.read(db, planted)
     assert reading is not None and reading.retired == 1 and reading.changed
     db.refresh(flag)
     assert flag.is_current is False

@@ -796,6 +796,13 @@ class AgentKind(StrEnum):
     PROPERTY = "property"
 
 
+class AiCheckPart(StrEnum):
+    CASUALTY = "casualty"
+    PROPERTY = "property"
+    PLAYBOOK = "playbook"
+    SUMMARY = "summary"
+
+
 class AgentDefinitionStatus(StrEnum):
     """What the platform holds for an agent (A10, amendment point 1). One row a definition."""
 

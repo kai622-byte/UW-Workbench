@@ -1,19 +1,20 @@
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { render, screen, within } from "@testing-library/react";
-import userEvent from "@testing-library/user-event";
+import { cleanup, render, screen, within } from "@testing-library/react";
 import { MemoryRouter } from "react-router";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 import { session, type AgentFinding, type AgentRun, type AgentView, type SubmissionDetail } from "@/lib/api";
 
+import { aiCheck } from "@/test/ai-check";
+
 import { AGENT_TOPIC, AgentPanel } from "./agent";
 
-vi.mock("@/lib/auth", () => ({ useAuth: () => ({ user: { permissions: ["feedback:give"] } }) }));
+vi.mock("@/lib/auth", () => ({ useAuth: () => ({ user: { id: "priya", organisation: { id: "o1" }, permissions: ["feedback:give"] } }) }));
 
 const submission = {
   id: "s1",
   version: 1,
-  stage: "triaged",
+  stage: "in_review",
   allowed_actions: [{ name: "run_agent", label: "Run", needs_person: true, allowed: true, reason: null, role_allows: true }],
 } as unknown as SubmissionDetail;
 
@@ -110,18 +111,14 @@ const run = (over: Partial<AgentRun> = {}): AgentRun => ({
 });
 
 let answer: AgentView;
-let refuse: string | null;
 
 beforeEach(() => {
   session.set("test-token");
-  refuse = null;
-  answer = { submission_version: 1, agents: [{ agent: "casualty", label: "The casualty agent", lines: ["commercial_auto"], runs: [] }], has_runs: false, not_available_steps: [3, 5, 6], not_started: [] };
+  answer = { submission_version: 1, agents: [{ agent: "casualty", label: "The casualty agent", lines: ["commercial_auto"], runs: [] }], has_runs: false, not_available_steps: [3, 5, 6] };
   vi.stubGlobal(
     "fetch",
-    vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
-      if (String(input).endsWith("/agent/runs") && init?.method === "POST" && refuse) {
-        return new Response(JSON.stringify({ detail: refuse }), { status: 409 });
-      }
+    vi.fn(async (input: RequestInfo | URL) => {
+      if (String(input).endsWith("/ai-check")) return Response.json(aiCheck());
       return new Response(JSON.stringify(answer), { status: 200 });
     }),
   );
@@ -137,7 +134,7 @@ function renderPanel(allowed: string[] = ["run_agent", "hide_agent_finding"]) {
   );
 }
 
-describe("the Underwriter agent topic", () => {
+describe("what the agents found, on the page of the AI check", () => {
   it("waits for the file to catch up with a completed review before accepting", async () => {
     answer.submission_version = 2;
     answer.agents[0]!.runs = [run({ needs_review: true })];
@@ -146,18 +143,31 @@ describe("the Underwriter agent topic", () => {
     expect(vi.mocked(fetch).mock.calls.some(([path]) => String(path).endsWith("/review"))).toBe(false);
   });
 
-  it("with no run offers the run, and a refusal is said in words", async () => {
-    refuse = "No model is configured for the agents (set ANTHROPIC_API_KEY)";
+  it("shows the AI check alone while no agent has run, and offers no run of an agent beside its button", async () => {
     renderPanel();
-    expect(await screen.findByText("Not run yet.")).toBeInTheDocument();
-    await userEvent.click(screen.getByRole("button", { name: "Run the casualty agent" }));
-    expect(await screen.findByRole("alert")).toHaveTextContent("No model is configured for the agents");
+    expect(await screen.findByRole("button", { name: "Run the AI check (paid)" })).toBeEnabled();
+    expect(screen.queryByRole("heading", { name: "What the agents found" })).toBeNull();
+    expect(screen.getAllByRole("button")).toHaveLength(1);
   });
 
-  it("offers no run where the API does not allow it", async () => {
-    renderPanel([]);
-    await screen.findByText("Not run yet.");
-    expect(screen.queryByRole("button", { name: /Run/ })).not.toBeInTheDocument();
+  it.each([
+    ["nothing of the agents on a file nobody checked", null, 0],
+    ["that it loads what they found on a file that was checked", "c1", 1],
+  ])("says %s, until their runs are read", async (_what, id, lines) => {
+    vi.mocked(fetch).mockImplementation((input) => String(input).endsWith("/ai-check") ? Promise.resolve(Response.json(aiCheck({ id }))) : new Promise(() => {}));
+    renderPanel();
+    await screen.findByRole("heading", { name: "AI check" });
+    expect(screen.queryAllByText("Loading what the agents found…")).toHaveLength(lines);
+  });
+
+  it("keeps the runs of an agent whose lines have gone, and says when they could not be read", async () => {
+    answer.agents[0] = { ...answer.agents[0]!, lines: [], runs: [run()] };
+    renderPanel();
+    expect(await screen.findByText("No line of its kind now")).toBeVisible();
+    cleanup();
+    vi.mocked(fetch).mockImplementation(async (input) => String(input).endsWith("/ai-check") ? Response.json(aiCheck()) : Response.json({ detail: "No." }, { status: 500 }));
+    renderPanel();
+    expect(await screen.findByText(/^Could not load what the agents found\./)).toBeVisible();
   });
 
   it("while working shows Working at the step it is at", async () => {
@@ -170,8 +180,7 @@ describe("the Underwriter agent topic", () => {
     const steps = await screen.findByRole("list", { name: "The six steps" });
     const second = within(steps).getByText("Investigate and reconcile").closest("li")!;
     expect(second).toHaveTextContent("Working");
-    expect(screen.getByRole("button", { name: "Run the casualty agent" })).toBeDisabled();
-    expect(screen.getByText(/cost/)).toHaveTextContent("unknown");
+    expect(screen.getByText(/ · cost/)).toHaveTextContent("cost unknown");
   });
 
   it("when finished shows the steps, the findings worded by code and the agent's sentence apart", async () => {
@@ -186,6 +195,7 @@ describe("the Underwriter agent topic", () => {
     expect(within(findings).getAllByRole("region", { name: "Written by AI" }).length).toBeGreaterThan(0);
     expect(within(findings).getByText("The application states 14 power units; the vehicle schedule lists 19.")).toBeInTheDocument();
     expect(within(findings).getByText("Source not found (1)")).toBeInTheDocument();
+    expect(screen.getByRole("heading", { name: "The casualty agent" }).nextElementSibling).toHaveTextContent("Commercial auto");
     expect(within(findings).getByText("Premium, as the submission reports it")).toBeInTheDocument();
     expect(within(findings).getByText(/Nothing found for this insured/)).toBeInTheDocument();
     expect(within(findings).getByRole("link", { name: "Harbor Line Freight LLC - Carrier registry" })).toBeInTheDocument();

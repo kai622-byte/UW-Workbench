@@ -89,11 +89,11 @@ export function IntakePage() {
   return (
     <div className="space-y-4">
       <header className="flex flex-wrap items-start justify-between gap-4">
-        <div>
+        <div className="measure">
           <h1 className="type-page-title">Intake</h1>
           <p className="mt-1 text-muted-foreground">
             Broker emails. Attachments are stored unchanged, classified and read; anything
-            uncertain is held for review.
+            uncertain is held for review. AI reads each new email, which costs a little each time.
           </p>
         </div>
         {canManage && (

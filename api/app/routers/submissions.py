@@ -8,6 +8,7 @@ from pydantic import BaseModel
 from sqlalchemy.orm import Session
 
 from app import activity
+from app.ai_check import check
 from app.auth.deps import DbSession, require
 from app.auth.permissions import Permission
 from app.enums import ActorType, QueueTab
@@ -98,6 +99,7 @@ def get_submission(db: DbSession, user: Reader, submission_id: uuid.UUID) -> Sub
 
 
 class SubmissionOverview(BaseModel):
+    ai_check: check.AiCheckOut
     submission: SubmissionDetail
     findings: FindingsOut
     waiting: WaitingViewOut
@@ -110,6 +112,7 @@ def get_overview(db: DbSession, user: Reader, submission_id: uuid.UUID) -> Submi
     """Read the file, its attention items and the two leading cards in one session."""
     submission = get_submission_or_404(db, user, submission_id)
     return SubmissionOverview(
+        ai_check=check.view(db, submission),
         submission=submission_detail(db, user, submission),
         waiting=risk_shapes.waiting_out(db, submission),
         findings=risk_shapes.findings_out(db, submission),

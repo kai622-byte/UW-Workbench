@@ -2,16 +2,14 @@ import { fileURLToPath } from "node:url";
 
 import { expect, test } from "@playwright/test";
 
-import { plantedClaimFile, signIn, topic } from "./helpers";
+import { signIn } from "./helpers";
 
 /*
  * The playbook, on the test twin, which never has a model key. The seed
  * approved the expected playbook. The configuration owner uploads the playbook again, is
  * told it could not be drafted, and walks through it by hand: a rule that may only flag
  * or comment, written from a passage. The draft is then discarded, so a second run starts
- * from the same place. Then an underwriter opens the submission whose loss run holds the
- * planted claim: the Triage topic offers to read it for the playbook, and says plainly
- * that no model is configured to read it.
+ * from the same place. What a file says while nobody has checked it is in `ai-check.spec.ts`.
  *
  * A flag a model spotted cannot be seeded on the twin: the seed reads only from recorded
  * responses, which match the book only on the day they were recorded, and the twin is
@@ -65,17 +63,4 @@ test("upload the playbook and walk through it by hand without a model", async ({
 
   await page.getByRole("button", { name: "Discard draft" }).click();
   await expect(page.getByText("Discarded", { exact: true }).first()).toBeVisible();
-});
-
-test("the Triage topic offers to read the planted submission for the playbook", async ({ page }) => {
-  await signIn(page, "Priya Venkataraman");
-  const planted = await plantedClaimFile(page);
-  await page.goto(`/submissions/${planted.id}`);
-  await expect(page.getByRole("heading", { level: 1, name: planted.insured })).toBeVisible();
-  await topic(page, "Triage").click();
-  await page.getByRole("heading", { name: "Flags from the playbook", level: 4 }).click();
-  const flags = page.getByRole("region", { name: "Flags from the playbook" });
-  await expect(flags.getByText(/^Not read for the playbook yet\./)).toBeVisible();
-  await flags.getByRole("button", { name: "Read for the playbook" }).click();
-  await expect(flags.getByText(/No language model is configured/)).toBeVisible({ timeout: 30_000 });
 });

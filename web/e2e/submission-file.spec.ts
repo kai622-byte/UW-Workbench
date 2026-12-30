@@ -233,7 +233,8 @@ test("files open as tabs, kept on reload; closing the last returns to the queue"
   await signIn(page, "Priya Venkataraman");
   await page.goto(everyonesQueue("tab=in_review"));
   const rows = page.getByRole("table").getByRole("link");
-  const first = (await rows.nth(0).textContent())!.trim();
+  // The insured's name alone: the mark "Next" may stand beside it in the same link.
+  const first = (await rows.nth(0).locator("span:not([aria-hidden])").textContent())!.trim();
   await rows.nth(0).click();
   await expect(page).toHaveURL(/\/submissions\/.+files=/);
   await expect(page.getByRole("heading", { level: 1 })).not.toHaveText("Work queue");

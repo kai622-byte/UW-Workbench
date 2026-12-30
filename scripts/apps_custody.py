@@ -340,7 +340,8 @@ def restore(
         code, body = request(submission(kept), owner, method="GET")
         assert code == 200
         owner["X-Submission-Version"] = str(json.loads(body)["version"])
-        assert request(submission(kept) + "/agent/runs", owner, "{}")[0] == 409
+        check = json.dumps({"parts": ["property"], "seen": None, "again": True})
+        assert request(submission(kept) + "/ai-check", owner, check)[0] == 409
         assert request(submission(kept) + "/agent/review-scope", owner, method="GET")[0] == 409
         assert (state / "turns").read_bytes() == turns
     print(

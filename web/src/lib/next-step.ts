@@ -193,6 +193,8 @@ export function inReview(s: SubmissionDetail, me: string | undefined, { value, w
   return { heading: "Next step", sentence, link: { words: "Endorsements and hand-off", topic: "endorsements" } };
 }
 
-export function stillOpen(n?: number) {
-  return n ? `${n} ${n === 1 ? "item is" : "items are"} still open. You can hand off anyway.` : null;
+export function stillOpen(n?: number, score?: string | null) {
+  const open = n ? `${n} ${n === 1 ? "item is" : "items are"} still open` : "";
+  const preliminary = score ? `${open ? " and the" : "The"} score of ${score} is preliminary` : "";
+  return open || preliminary ? open + preliminary + ". You can hand off anyway." : null;
 }

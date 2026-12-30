@@ -14,7 +14,7 @@ from typing import Any
 
 import pytest
 from app import llm
-from app.agent import steps, tools, work
+from app.agent import kinds, steps, tools, work
 from app.agent.definition import BUILT_IN, definition_for, platform_tools
 from app.agent.ledger import Call, Ledger
 from app.agent.managed import ManagedRunner
@@ -66,9 +66,10 @@ def person(db: Session, role: RoleKey) -> User:
 def start(
     client: TestClient, sign_in: Callable[[str], dict[str, str]], submission: Submission
 ) -> Any:
-    return client.post(
-        f"/api/submissions/{submission.id}/agent/runs", headers=sign_in("priya"), json={}
-    )
+    parts = [str(kind) for kind in kinds.agents_for(submission.lines)]
+    url, headers = f"/api/submissions/{submission.id}/ai-check", sign_in("priya")
+    seen = client.get(url, headers=headers).json()["id"]
+    return client.post(url, headers=headers, json={"parts": parts, "seen": seen, "again": True})
 
 
 API = Path(__file__).resolve().parents[1] / "app"
@@ -225,10 +226,9 @@ def _rows(db: Session, only: set[str] | None = None) -> dict[str, list[str]]:
 
 # What a run may write: its own records, the web's, the log and the events it makes.
 OWN = {
-    # What the playbook reading itself writes when the agent starts it (A15): its flags
-    # and the re-score, the reading's own records, unchanged by this lane.
-    "spotted_flag",
-    "score",
+    # The check a run is part of. The reading and the summary that follow the agents are the
+    # check's, not asked for here.
+    "ai_check",
     "agent_run",
     "agent_definition",
     "agent_finding",
@@ -1052,6 +1052,7 @@ def test_the_definition_version_names_its_instructions_and_tools() -> None:
         "agent-definition-3": "baae07f082dd9738e299ef5de970a542c3c39cfb3fcf2a623f11f8cd915c6ce1",
         "agent-definition-4": "f92d56112c93c0cd35cbdd32eec80c740f98adb4b075c0f1cdfad67b2795897d",
         "agent-definition-5": "2fdc5b98494937f1695166c930ad32d9c320ed4a192260b377d49fbad02d499e",
+        "agent-definition-6": "81cf203e14b618a1784e119ba415ed764199da5e7898c4d298382360098db5dc",
     }
     assert definition.fingerprint() == held[definition.DEFINITION_VERSION]
 

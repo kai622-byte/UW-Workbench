@@ -76,7 +76,6 @@ NOT_COMPARED = {
     "AgentRun.definition",
     "AgentRun.steps",
     "AgentSide.source",
-    "AgentView.not_started[]",
     "Brief.standing",
     "CalibrationMemo.sections[]",
     "DeliveryRow.findings[]",

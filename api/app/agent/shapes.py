@@ -116,7 +116,6 @@ class AgentViewOut(BaseModel):
     agents: list[AgentSectionOut]
     has_runs: bool
     not_available_steps: list[int]
-    not_started: list[dict[str, str]] = []  # after a press: who did not start, and why
 
 
 def source_words(source: dict[str, Any]) -> str:

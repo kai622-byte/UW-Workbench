@@ -7,8 +7,7 @@ keeps a sentence only if every citation resolves and every figure in it equals a
 in a cited source; anything else is dropped and counted. The model decides nothing and
 is never asked for a recommendation.
 
-It is written when a submission enters review (`on_stage`) and when a person asks
-(`write_summary`). When a value it cites changes (`on_facts`), it is marked as written
+It is written in the AI check. When a value it cites changes (`on_facts`), it is marked as written
 before the change; it is never rewritten by itself.
 
 This module gathers the sources, asks the model, stores what is kept and marks it stale.
@@ -22,6 +21,7 @@ from __future__ import annotations
 import json
 import uuid
 from collections import defaultdict
+from collections.abc import Callable
 from datetime import UTC, date, datetime
 from decimal import Decimal, InvalidOperation
 from pathlib import Path
@@ -33,7 +33,7 @@ from sqlalchemy.orm import Session
 from app import activity, llm
 from app.config import get_settings
 from app.decisions import FactChange
-from app.enums import ActorType, FactStatus, Line, OutsideSource, Stage
+from app.enums import ActorType, FactStatus, Line, OutsideSource
 from app.extraction import fields
 from app.guide.flags import counts as flag_counts
 from app.models import Fact, OutsideFinding, Submission, SubmissionSummary, User
@@ -60,7 +60,6 @@ from app.risk.summary_check import with_numbers as with_numbers
 from app.rules.values import LINE_LABELS
 from app.triage import tiers
 from app.triage.score import current_score
-from app.workflow.moves import Move
 
 ACTOR = "summary"
 # The limits (`LIMITS`) came with summary-4. A summary kept under an earlier prompt stays until a
@@ -524,7 +523,9 @@ def write(
     submission: Submission,
     user: User | None = None,
     client: llm.ModelClient | None = None,
-    requested_by: str = "entering review",
+    requested_by: str = "seed",
+    *,
+    before_store: Callable[[], None] | None = None,
 ) -> SubmissionSummary:
     """Ask the model for the summary, keep what passes the checks, and store it as the
     current summary. Raises `llm.ModelUnavailable` with no model, `llm.ModelError` when
@@ -539,6 +540,8 @@ def write(
         schema=SCHEMA,
         max_tokens=16000,
     )
+    if before_store:
+        before_store()
     checked = check(reply.data, submission, sources)
     if not checked.sections["opening"]:
         raise NothingKept(
@@ -572,9 +575,8 @@ def write(
             f"Summary written by {reply.model}: {checked.kept} sentences kept,"
             f" {checked.dropped} dropped by the checks or past a part's limit"
         ),
-        user=user,
-        actor_type=None if user else ActorType.MODEL,
-        actor_label=None if user else reply.model,
+        actor_type=ActorType.MODEL,
+        actor_label=reply.model,
         details={
             "requested_by": "a person" if user else requested_by,
             "model": reply.model,
@@ -588,30 +590,6 @@ def write(
 
 
 # -- when it is written, and when it goes stale ----------------------------------------------
-
-
-def on_stage(db: Session, submission: Submission, move: Move) -> None:
-    """Listener (`STAGE_LISTENERS`): written when a submission enters review, unless a
-    current summary is already there. With no model configured, nothing is written; when
-    the model's answer is unusable, the log says so and a person can ask again."""
-    if move.moved_to != Stage.IN_REVIEW or current(db, submission) is not None:
-        return
-    try:
-        write(db, submission)
-    except llm.ModelUnavailable:
-        return
-    except (llm.ModelError, NothingKept) as exc:
-        activity.record(
-            db,
-            organisation_id=submission.organisation_id,
-            action="summary.not_written",
-            subject_type="submission",
-            subject_id=submission.id,
-            submission_id=submission.id,
-            summary=f"The summary was not written: {exc}",
-            actor_type=ActorType.SYSTEM,
-            actor_label=ACTOR,
-        )
 
 
 def _source_key(source: dict[str, Any] | Source) -> tuple[Any, ...]:
@@ -693,81 +671,3 @@ def write_for_seed(db: Session, submission: Submission) -> SubmissionSummary | N
         return write(db, submission, client=client)
     except (llm.ModelUnavailable, llm.ModelError, NothingKept):
         return None
-
-
-# -- the tick: summaries a changed value made stale -----------------------------
-
-
-def rewrite_stale(db: Session, organisation: Any, as_of: Any) -> dict[str, int]:
-    """Tick job (`JOBS`): each summary in review that a changed value made stale is written
-    again, and marked as rewritten, so it never changes silently. With no model configured,
-    nothing is written and the summary stays marked."""
-    client = llm.get_client()
-    rewritten = failed = 0
-    # A rewrite on a day with no brief (a weekend) is told in the next brief there is.
-    for submission in db.scalars(
-        select(Submission).where(
-            Submission.organisation_id == organisation.id, Submission.stage == Stage.IN_REVIEW
-        )
-    ):
-        done = current(db, submission)
-        if done is not None and (done.sections or {}).get("rewritten"):
-            _tell_rewritten(db, submission, as_of, done)
-    for submission in db.scalars(
-        select(Submission).where(
-            Submission.organisation_id == organisation.id, Submission.stage == Stage.IN_REVIEW
-        )
-    ):
-        earlier = current(db, submission)
-        if earlier is None or earlier.stale_since is None:
-            continue
-        stale_since = earlier.stale_since
-        try:
-            summary = write(
-                db, submission, client=client, requested_by="the scheduled work, after a change"
-            )
-        except llm.ModelUnavailable:
-            return {"rewritten": rewritten, "failed": failed, "no_model": 1}
-        except (llm.ModelError, NothingKept):
-            failed += 1
-            continue
-        summary.sections = {
-            **summary.sections,
-            "rewritten": {"after": stale_since.isoformat(), "by": "the scheduled work"},
-        }
-        rewritten += 1
-        _tell_rewritten(db, submission, as_of, summary)
-    db.flush()
-    return {"rewritten": rewritten, "failed": failed}
-
-
-def _tell_rewritten(
-    db: Session, submission: Submission, as_of: Any, summary: SubmissionSummary
-) -> None:
-    """A line in the assignee's brief: the file's summary was written again. Once per
-    summary, in the first brief there is (a weekend has none)."""
-    from app.models import Brief
-
-    user_id = submission.assigned_underwriter_id
-    if user_id is None:
-        return
-    told = db.scalar(
-        select(Brief.id)
-        .where(Brief.user_id == user_id, Brief.items.contains([{"summary_id": str(summary.id)}]))
-        .limit(1)
-    )
-    brief = db.scalar(select(Brief).where(Brief.user_id == user_id, Brief.for_date == as_of))
-    if told is not None or brief is None:
-        return
-    brief.items = [
-        *(brief.items or []),
-        {
-            "kind": "summary_rewritten",
-            "text": "The summary was written again: a value it cited had changed",
-            "source": "summary",
-            "summary_id": str(summary.id),
-            "submission_id": str(submission.id),
-            "reference": submission.reference,
-            "insured": submission.insured.legal_name,
-        },
-    ]

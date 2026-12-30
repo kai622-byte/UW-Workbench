@@ -574,7 +574,8 @@ def agent_replay(db: Session, monkeypatch: pytest.MonkeyPatch) -> Iterator[Calla
     the real tools, and a run is worked at once on the test's session, which is never
     open while the platform is awaited. No test reaches the platform."""
     from app.agent import work
-    from uw_evals.agent_replay import InlineAgents, ReplayRunner, Sessions
+    from app.ai_check import check
+    from uw_evals.agent_replay import InlineCheck, ReplayRunner, Sessions
 
     sessions = Sessions(db)
 
@@ -582,11 +583,11 @@ def agent_replay(db: Session, monkeypatch: pytest.MonkeyPatch) -> Iterator[Calla
         options.setdefault("on_platform", sessions.closed)
         runner = ReplayRunner(recording, **options)
         monkeypatch.setattr(work, "get_runner", lambda: runner)
-        app.dependency_overrides[work.get_scheduler] = lambda: InlineAgents(sessions)
+        app.dependency_overrides[check.get_scheduler] = lambda: InlineCheck(sessions)
         return runner
 
     yield install
-    app.dependency_overrides.pop(work.get_scheduler, None)
+    app.dependency_overrides.pop(check.get_scheduler, None)
 
 
 @pytest.fixture
