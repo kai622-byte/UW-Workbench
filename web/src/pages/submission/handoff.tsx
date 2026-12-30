@@ -122,7 +122,7 @@ function SelectionRow({
 }: {
   view: SelectionView;
   canAdjust: boolean;
-  onChange: (selected: boolean, reason: string) => void;
+  onChange: (selected: boolean, reason: string, close: () => void) => void;
   pending: boolean;
 }) {
   const [open, setOpen] = useState(false);
@@ -134,7 +134,7 @@ function SelectionRow({
         {s.recommended ? <span className="type-meta">Recommended</span> : <Tag>Added by a person</Tag>}
         {!s.selected && <span className="text-xs text-muted-foreground">removed</span>}
         {canAdjust && !open && (
-          <Button variant="outline" size="sm" className="ml-auto" onClick={() => setOpen(true)}>
+          <Button variant="outline" size="sm" className="ml-auto" disabled={pending} onClick={() => setOpen(true)}>
             {s.selected ? "Remove…" : "Add back…"}
           </Button>
         )}
@@ -151,10 +151,7 @@ function SelectionRow({
           label={`${s.selected ? "Remove" : "Add back"} ${view.name}`}
           confirm={s.selected ? "Remove" : "Add back"}
           pending={pending}
-          onSubmit={(reason) => {
-            onChange(!s.selected, reason);
-            setOpen(false);
-          }}
+          onSubmit={(reason) => onChange(!s.selected, reason, () => setOpen(false))}
           onCancel={() => setOpen(false)}
         />
       )}
@@ -191,18 +188,17 @@ function LineCard({
       return { at, did: [`You ${verb} “${pick(answer, args.code)!.name}”. ${line.label}: `,
         pair(selected, now), now === 1 ? " endorsement." : " endorsements."] };
     },
-    send: (args: { code: string; selected: boolean; reason: string }) =>
+    send: (args: { code: string; selected: boolean; reason: string; close: () => void }) =>
       api.adjustEndorsement(submissionId, {
         line: line.line,
         endorsement_code: args.code,
         selected: args.selected,
         reason: args.reason,
       }),
-    done: (updated) => {
+    done: (updated, { close }) => {
       queryClient.setQueryData(handoffKey(submissionId), updated);
       void queryClient.invalidateQueries({ queryKey: ["activity", submissionId] });
-      setAdding(false);
-      setCode("");
+      close();
     },
   });
   const selected = line.selections.filter((v) => v.selection.selected).length;
@@ -231,15 +227,15 @@ function LineCard({
               view={view}
               canAdjust={canAdjust}
               pending={change.isPending}
-              onChange={(isSelected, reason) =>
-                change.mutate({ code: view.selection.endorsement.code, selected: isSelected, reason })
+              onChange={(isSelected, reason, close) =>
+                change.mutate({ code: view.selection.endorsement.code, selected: isSelected, reason, close })
               }
             />
           ))}
         </ul>
       )}
       {canAdjust && !adding && addable.length > 0 && (
-        <Button variant="outline" size="sm" className="mt-2" onClick={() => setAdding(true)}>
+        <Button variant="outline" size="sm" className="mt-2" disabled={change.isPending} onClick={() => setAdding(true)}>
           Add an endorsement…
         </Button>
       )}
@@ -249,7 +245,7 @@ function LineCard({
             label={`Add an endorsement on ${line.label.toLowerCase()}`}
             confirm="Add"
             pending={change.isPending}
-            onSubmit={(reason) => code && change.mutate({ code, selected: true, reason })}
+            onSubmit={(reason) => code && change.mutate({ code, selected: true, reason, close: () => { setAdding(false); setCode(""); } })}
             onCancel={() => setAdding(false)}
           >
             <label className="block text-xs">

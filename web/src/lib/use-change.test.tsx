@@ -168,6 +168,53 @@ describe("an action that shows what it changed", () => {
     expect(api.triage).not.toHaveBeenCalled();
   });
 
+  it.each(["same score", "no score", "no earlier reading", "failed read"])("keeps the warning and Refresh until a new score arrives: %s", async (reason) => {
+    const noBefore = reason === "no earlier reading";
+    if (noBefore) client.removeQueries({ queryKey: ["triage"] });
+    const event = { ...entry("fact.confirmed"), occurred_at: "2026-12-29T15:00:00Z" };
+    vi.mocked(api.activity).mockResolvedValue([entry("submission.follow_up_failed", "Listener", "system"), event]);
+    if (reason === "failed read") vi.mocked(api.triage).mockRejectedValueOnce(lost());
+    else vi.mocked(api.triage).mockResolvedValueOnce({ ...before, score: reason === "no score" ? null
+      : { ...before.score, computed_at: "2026-12-29T14:59:00Z" } } as never);
+    const it = change("unscored");
+    act(() => it.current.mutate());
+    await waitFor(() => expect(lastChange.get()?.followed).toBe("unscored"));
+    await act(() => follow(client, lastChange.get()!, true));
+    expect(lastChange.get()?.followed).toBe("unscored");
+    expect(lastChange.get()?.marks).toEqual({});
+    vi.mocked(api.activity).mockResolvedValue([entry("triage.scored", "Triage", "system"), event]);
+    vi.mocked(api.triage).mockResolvedValue({ ...after, score: { ...after.score, computed_at: "2026-12-29T15:00:02Z" } } as never);
+    await act(() => follow(client, lastChange.get()!, true));
+    expect(Array.isArray(lastChange.get()?.followed)).toBe(true);
+    expect(lastChange.get()?.marks.score).toEqual(noBefore ? undefined : { was: "50", now: "35" });
+  });
+
+  it.each(["saved", "refused", "no reply"])("sends once for two clicks, then accepts a later click after %s", async (ending) => {
+    if (ending === "refused") send.mockRejectedValueOnce(new ApiError(409, "Not now"));
+    if (ending === "no reply") send.mockRejectedValueOnce(lost());
+    const action = change();
+    act(() => { action.current.mutate(); action.current.mutate(); });
+    await waitFor(() => expect(action.current.isSuccess || action.current.isError).toBe(true));
+    expect(send).toHaveBeenCalledTimes(1);
+    expect(action.current.isSuccess).toBe(ending === "saved");
+    act(() => action.current.mutate());
+    await waitFor(() => expect(send).toHaveBeenCalledTimes(2));
+    expect(lastChange.get()?.did).toEqual(["Saved."]);
+  });
+
+  it("locks only the page sending a change, even when the file is opened again", async () => {
+    send.mockReturnValueOnce(new Promise(() => {}));
+    const action = change();
+    act(() => action.current.mutate());
+    await waitFor(() => expect(action.current.isPending).toBe(true));
+    close();
+    close = openFile.open("s1");
+    const next = change();
+    act(() => { next.current.mutate(); next.current.mutate(); });
+    await waitFor(() => expect(next.current.isSuccess).toBe(true));
+    expect(send).toHaveBeenCalledTimes(2);
+  });
+
   it("says when what followed could not be read; the change itself stands", async () => {
     vi.mocked(api.triage).mockRejectedValue(lost());
     const it = change(true);
@@ -299,10 +346,15 @@ describe("an action that shows what it changed", () => {
       act(() => it.current.mutate());
       await waitFor(() => expect(it.current.error?.message).toBe("Could not confirm whether this was saved. The workbench did not answer."));
       openFile.saw("s1", 8);
-      act(() => it.current.error!.again!());
+      const retry = it.current.error!.again!;
+      act(() => { retry(); retry(); });
       await waitFor(() => expect(lastChange.get()?.did).toEqual(["Saved."]));
       expect(send).toHaveBeenCalledTimes(1);
       expect(it.current.error).toBeNull();
+      expect(api.submission).toHaveBeenCalledTimes(2);
+      expect(read).toHaveBeenCalledTimes(1);
+      act(() => it.current.mutate());
+      await waitFor(() => expect(send).toHaveBeenCalledTimes(2));
     });
   });
 });

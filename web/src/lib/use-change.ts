@@ -1,4 +1,5 @@
 import { useMutation, useQueryClient, type QueryClient } from "@tanstack/react-query";
+import { useRef } from "react";
 
 import { api, ApiError, failureWords, FILE_CHANGED, FILE_CHANGED_MESSAGE, openFile, type ActivityEvent, type Findings, type Handoff, type SummaryView, type Triage } from "@/lib/api";
 import { useAuth } from "@/lib/auth";
@@ -47,7 +48,8 @@ export async function follow(client: QueryClient, change: Change, refresh = fals
     return client.fetchQuery({ queryKey, queryFn: () => read(file), staleTime: 0 });
   }
   try {
-    if (refresh && !own(await api.activity(file), change)) {
+    const event = refresh ? own(await api.activity(file), change) : undefined;
+    if (refresh && !event) {
       lastChange.add(change, { followed: [" The file has been changed again since."] });
       return;
     }
@@ -55,10 +57,18 @@ export async function follow(client: QueryClient, change: Change, refresh = fals
       fresh("triage", api.triage), fresh("findings", loadFindings),
       before.endorsements === undefined ? undefined : fresh("handoff", api.handoff),
     ]);
+    if (change.followed === "unscored") {
+      const previous = before.triage?.score;
+      const now = triage.score;
+      // Without a prior score, only a retry computed after this edit proves recovery.
+      if (!now) return;
+      const newer = previous ? now.id !== previous.id : event && Date.parse(now.computed_at) > Date.parse(event.occurred_at);
+      if (!newer) return;
+    }
     const result = figures(before, { triage, open: findings.needs_attention, endorsements: count(handoff) });
     lastChange.add(change, { marks: { ...change.marks, ...changed(result[0]) }, followed: followed(...result) });
   } catch {
-    lastChange.add(change, { followed: "failed" });
+    if (change.followed !== "unscored") lastChange.add(change, { followed: "failed" });
   }
 }
 
@@ -96,9 +106,16 @@ export function useChange<Input, Answer>(file: string, action: Action<Input, Ans
     if (reload) void client.invalidateQueries();
     throw new NotSaved(`Nothing changed. ${reason}`);
   }
+  const locked = useRef(false);
   const mutation = useMutation<void, NotSaved, () => Promise<void>>({
     mutationFn: (execute) => execute(), networkMode: "always", retry: false,
+    onSettled: () => { locked.current = false; },
   });
+  function run(execute: () => Promise<void>) {
+    if (locked.current) return;
+    locked.current = true;
+    mutation.mutate(execute);
+  }
   function mutate(input: Input) {
     const before = seen(client, file);
     const log = { entry, by, consequence: action.consequence?.(input) };
@@ -120,11 +137,11 @@ export function useChange<Input, Answer>(file: string, action: Action<Input, Ans
         if (action.shows && !action.shows(answer, input)) refuse(FILE_CHANGED_MESSAGE, true);
       } catch (error) {
         if (error instanceof NotSaved) throw error;
-        throw new NotSaved(`Could not confirm whether this was saved. ${failureWords(error)}`, () => mutation.mutate(confirm));
+        throw new NotSaved(`Could not confirm whether this was saved. ${failureWords(error)}`, () => run(confirm));
       }
       await saved(answer);
     }
-    mutation.mutate(async () => {
+    run(async () => {
       let answer: Answer;
       try {
         answer = await action.send(input);

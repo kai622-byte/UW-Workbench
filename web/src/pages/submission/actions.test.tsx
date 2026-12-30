@@ -273,12 +273,48 @@ describe("Triage", () => {
 });
 
 describe("the endorsements and the outcome", () => {
-  const pick = (code: string, selected: boolean, recommended = true) => ({ selection: { endorsement: { id: code, code }, selected, recommended, reason: null, line: "excess" }, name: `Endorsement ${code}`, rule: null, changed_by: null });
+  const pick = (code: string, selected: boolean, recommended = true) => ({ selection: { id: code, endorsement: { id: code, code }, selected, recommended, reason: null, line: "excess" }, name: `Endorsement ${code}`, rule: null, changed_by: null });
   const handoff = (...selections: object[]) => ({
     version_number: 3, current_version_number: 3, version_is_current: true, ran_at: "2026-12-29T15:00:00Z", waiting: null, stale: [], handed_off: null, outcomes: [], quote_snapshot: null,
     lines: [{ line: "excess", label: "Excess", selections, could_not_evaluate: [], could_not_evaluate_labels: [] }], catalogue: [{ id: "9", code: "9" }],
   }) as unknown as Handoff;
   const review = file({ stage: "in_review", stage_label: "In review" });
+
+  it.each(["Remove", "Add back", "Add"])("keeps the reason until %s is saved, including a refusal and no reply", async (verb) => {
+    const remove = verb === "Remove";
+    const add = verb === "Add";
+    const previous = handoff(pick("1", true), pick("4", remove));
+    vi.spyOn(api, "handoff").mockResolvedValue(previous);
+    let refuse!: () => void;
+    vi.spyOn(api, "adjustEndorsement").mockReturnValueOnce(new Promise((_, reject) => {
+      refuse = () => reject(new ApiError(409, "Cannot adjust"));
+    })).mockRejectedValue(new TypeError("Failed to fetch"));
+    vi.spyOn(api, "submission").mockRejectedValueOnce(new TypeError("Failed to fetch")).mockResolvedValue(file({ version: 8 }));
+    vi.mocked(api.activity).mockResolvedValue([logged(remove ? "handoff.endorsement_removed" : "handoff.endorsement_added")]);
+    show(ENDORSEMENTS!, review, ["adjust_endorsements"], "endorsements");
+    await userEvent.click((await screen.findAllByRole("button", { name: add ? "Add an endorsement…" : verb + "…" })).at(-1)!);
+    if (add) await userEvent.selectOptions(screen.getByRole("combobox"), "9");
+    const reason = screen.getByPlaceholderText("Why, for the log");
+    await userEvent.type(reason, "New terms");
+    const save = screen.getByRole("button", { name: verb });
+    await userEvent.click(save);
+    expect(await screen.findByText("Saving")).toBeVisible();
+    expect(save).toBeDisabled();
+    expect(screen.getByRole("button", { name: "Remove…" })).toBeDisabled();
+    expect(reason).toHaveValue("New terms");
+    act(() => refuse());
+    expect(await screen.findByRole("alert")).toHaveTextContent("Nothing changed. Cannot adjust.");
+    expect(reason).toHaveValue("New terms");
+    await userEvent.click(save);
+    const retry = await screen.findByRole("button", { name: "Try again" });
+    expect(reason).toHaveValue("New terms");
+    expect(changes()).toEqual([]);
+    vi.mocked(api.handoff).mockResolvedValue(handoff(pick("1", true), pick(add ? "9" : "4", !remove, !add)));
+    await userEvent.click(retry);
+    await waitFor(() => expect(changes()[0]).toContain(remove ? "You removed" : "You added"));
+    expect(reason).not.toBeInTheDocument();
+    expect(api.adjustEndorsement).toHaveBeenCalledTimes(2);
+  });
 
   it("one endorsement less, and the number on its line", async () => {
     vi.spyOn(api, "handoff").mockResolvedValue(handoff(pick("1", true), pick("4", true)));
@@ -287,8 +323,7 @@ describe("the endorsements and the outcome", () => {
     await userEvent.click((await screen.findAllByRole("button", { name: "Remove…" }))[1]!);
     await userEvent.type(screen.getByPlaceholderText("Why, for the log"), "Not needed");
     await lostFirst("adjustEndorsement", "handoff.endorsement_removed", () => screen.getByRole("button", { name: "Remove" }));
-    await userEvent.click((await screen.findAllByRole("button", { name: "Remove…" }))[1]!);
-    await userEvent.type(screen.getByPlaceholderText("Why, for the log"), "Not needed");
+    expect(screen.getByPlaceholderText("Why, for the log")).toHaveValue("Not needed");
     lost("adjustEndorsement");
     vi.mocked(api.handoff).mockResolvedValue(handoff(pick("1", true), pick("4", false)));
     await userEvent.click(screen.getByRole("button", { name: "Remove" }));
