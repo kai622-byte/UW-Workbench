@@ -517,22 +517,37 @@ describe("the endorsements and the outcome", () => {
     expect(api.recordOutcome).toHaveBeenCalledTimes(1);
   });
 
-  it("an earlier outcome of the same kind and day cannot clear a new premium", async () => {
+  it.each(["missing", "kind", "date", "stage", "saved"])("claims a quoted outcome only with a matching new record (%s)", async (state) => {
     const ready = file({ stage: "ready_for_rating", stage_label: "Ready for rating" });
     vi.spyOn(api, "handoff").mockResolvedValue(handoff(pick("1", true)));
-    vi.spyOn(api, "submission").mockResolvedValue({ ...ready, version: 8 });
+    vi.spyOn(api, "submission").mockResolvedValue({ ...ready, version: 8, stage: state === "stage" ? "bound" : ready.stage });
     vi.spyOn(api, "recordOutcome").mockImplementation(async (_, input) => {
+      const day = state === "date" ? "2026-01-02" : input.occurred_on;
+      if (state !== "missing") vi.mocked(api.handoff).mockResolvedValue({ ...handoff(pick("1", true)), outcomes: [{
+        id: "q1", kind: state === "kind" ? "indicated" : "quoted", occurred_on: day,
+        premium: input.premium, line_premiums: [], occurred_at: null, source: "person", recorded_by: { ...PRIYA, title: "" },
+        note: null, import_id: null, lines_unknown: 2,
+      }] });
       vi.mocked(api.activity).mockResolvedValue([system, logged("outcome.recorded", { kind: input.kind, occurred_on: input.occurred_on })]);
       throw new TypeError("Failed to fetch");
     });
     show(OUTCOMES!, ready, ["record_outcome"], "outcomes");
     const save = await screen.findByRole("button", { name: "Record quoted" });
+    fireEvent.change(screen.getByLabelText("Date"), { target: { value: "2026-01-05" } });
     const amount = screen.getAllByRole("textbox")[0]!;
     await userEvent.type(amount, "12345.67");
-    await keepInput("recordOutcome", save, "12345.67");
+    await userEvent.type(screen.getByLabelText("Note"), "From the broker");
+    if (state === "missing") await keepInput("recordOutcome", save, "12345.67");
     await userEvent.click(save);
+    if (state === "saved") {
+      await waitFor(() => expect(changes()).toEqual([expect.stringMatching(/^New: .*quoted on .*, \$12,345\.67/)]));
+      return;
+    }
     expect(await screen.findByRole("alert")).toHaveTextContent("Nothing changed.");
+    expect(amount).toBeInTheDocument();
     expect(amount).toHaveValue("12345.67");
+    expect(screen.getByLabelText("Date")).toHaveValue("2026-01-05");
+    expect(screen.getByLabelText("Note")).toHaveValue("From the broker");
     expect(changes()).toEqual([]);
   });
 
@@ -557,17 +572,32 @@ describe("the endorsements and the outcome", () => {
     show(OUTCOMES!, ready, ["record_outcome"], "outcomes");
     let arrived!: () => void;
     const save = await screen.findByRole("button", { name: "Record quoted" });
-    const date = screen.getByLabelText<HTMLInputElement>("Date").value;
+    const today = screen.getByLabelText<HTMLInputElement>("Date").value;
+    const date = "2026-12-15";
+    fireEvent.change(screen.getByLabelText("Date"), { target: { value: date } });
+    fireEvent.change(screen.getByLabelText("Time (optional)"), { target: { value: "10:25" } });
+    await userEvent.type(screen.getByLabelText("Note"), "As reported");
+    await userEvent.type(screen.getByLabelText("Premium for excess"), "9225.50");
     await userEvent.type(screen.getAllByRole("textbox")[0]!, "18450.75");
     vi.mocked(api.handoff).mockReturnValue(new Promise((resolve) => { arrived = () => resolve({ ...handoff(pick("1", true)), outcomes: [{ ...quoted, occurred_on: date }] } as never); }));
     await userEvent.click(save);
     await waitFor(() => expect(api.handoff).toHaveBeenCalledTimes(2));
     expect(changes()).toEqual([]);
     expect(save).toBeDisabled();
+    expect(screen.getByLabelText("Premium as reported")).toBeDisabled();
+    expect(screen.getByLabelText("Premium as reported")).toHaveValue("18450.75");
+    expect(screen.getByLabelText("Note")).toBeDisabled();
     act(() => arrived());
     await row(`New: **quoted on ${formatDate(date)}, $18,450.75.**`);
     expect(lastChange.get()?.marks).toEqual({});
+    expect(await screen.findByRole("button", { name: "Record bound" })).toBeEnabled();
+    expect(screen.getByLabelText("Outcome")).toHaveValue("bound");
+    expect(screen.getByLabelText("Date")).toHaveValue(today);
+    expect(screen.getByLabelText("Time (optional)")).toHaveValue("");
+    expect(screen.getByLabelText("Note")).toHaveValue("");
+    expect(screen.getByLabelText("Premium for excess")).toHaveValue("");
     const premium = screen.getAllByRole("textbox")[0]!;
+    expect(premium).toHaveValue("");
     await userEvent.type(premium, "42375.50");
     await new Promise((done) => setTimeout(done, 50));
     expect(premium).toBeInTheDocument();

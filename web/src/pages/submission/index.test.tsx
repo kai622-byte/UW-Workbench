@@ -1503,13 +1503,14 @@ describe("what comes next, on the page", () => {
     expect(document.querySelector("[aria-label='Next step']")).toBeNull();
   });
 
-  it.each(["claim", "assign", "unassign"])("an earlier assignment does not prove the new %s was saved", async (which) => {
+  it.each(["claim", "assign", "unassign", "wrong target in the entry"])("an earlier assignment does not prove the new %s was saved", async (which) => {
     const priya = { id: "u1", name: "Priya Venkataraman" };
     const colleague = { id: "u2", name: "Halima Osei" };
     const claim = which === "claim";
     shown = { ...mine, version: 1, assigned_underwriter: claim ? colleague : priya, allowed_actions: [action(claim ? "claim" : "assign")] } as SubmissionDetail;
+    const wrongTarget = which === "wrong target in the entry";
     answering(async () => {
-      shown = { ...shown, version: 2 } as SubmissionDetail;
+      shown = { ...shown, version: 2, assigned_underwriter: wrongTarget ? colleague : shown.assigned_underwriter } as SubmissionDetail;
       throw new TypeError("Failed to fetch");
     });
     const usual = vi.mocked(fetch).getMockImplementation()!;
@@ -1518,12 +1519,12 @@ describe("what comes next, on the page", () => {
       : String(input).endsWith("/s1/activity") ? Promise.resolve(Response.json([
           { action: "submission.document_added", actor_type: "system", actor_name: "Intake", details: {} },
           { action: which === "unassign" ? "submission.unassigned" : "submission.assigned", actor_type: "user", actor_name: priya.name,
-            details: { to_user_id: which === "unassign" ? null : claim ? priya.id : colleague.id } },
+            details: { to_user_id: which === "unassign" ? null : claim || wrongTarget ? priya.id : colleague.id } },
         ])) : usual(input, init));
     const client = renderFile("/submissions/s1?topic=coverages");
     client.setQueryData(["queue-filters"], { underwriters: [priya, colleague] });
     if (claim) await userEvent.click(await screen.findByRole("button", { name: "Assign to me" }));
-    else await userEvent.selectOptions(await screen.findByRole("combobox", { name: "Assign underwriter" }), which === "assign" ? colleague.name : "");
+    else await userEvent.selectOptions(await screen.findByRole("combobox", { name: "Assign underwriter" }), which === "unassign" ? "" : colleague.name);
     expect(await screen.findByRole("alert")).toHaveTextContent("Nothing changed.");
     expect(lastChange.get()).toBeNull();
   });

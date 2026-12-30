@@ -546,6 +546,13 @@ function RecordOutcome({ submission: s, outcomes, onChanged }: Pick<PanelProps, 
     },
     done: async (updated) => {
       await queryClient.invalidateQueries({ queryKey: handoffKey(s.id) });
+      // A different outcome can arrive on a refusal. Only our own save clears the form.
+      setKind("quoted");
+      setDate(today());
+      setTime("");
+      setPremium("");
+      setByLine({});
+      setNote("");
       onChanged(updated);
     },
   });
@@ -573,7 +580,7 @@ function RecordOutcome({ submission: s, outcomes, onChanged }: Pick<PanelProps, 
   const needsFigure = chosen === "indicated" && !asTyped(premium);
   return (
     <form onSubmit={submit} className="space-y-2 rounded-lg border p-4" aria-label="Record an outcome">
-      <div className="flex flex-wrap items-end gap-2">
+      <fieldset disabled={record.isPending} className="flex min-w-0 flex-wrap items-end gap-2">
         <label className="block text-xs">
           <span className="mb-1 block text-muted-foreground">Outcome</span>
           <NativeSelect aria-label="Outcome" value={chosen} onChange={(e) => setKind(e.target.value as Outcome["kind"])} className="w-36">
@@ -611,9 +618,9 @@ function RecordOutcome({ submission: s, outcomes, onChanged }: Pick<PanelProps, 
           <span className="mb-1 block text-muted-foreground">Note (optional)</span>
           <Input aria-label="Note" value={note} onChange={(e) => setNote(e.target.value)} maxLength={4000} />
         </label>
-      </div>
+      </fieldset>
       {withLines && lines.length > 0 && (
-        <fieldset className="flex flex-wrap items-end gap-2">
+        <fieldset disabled={record.isPending} className="flex flex-wrap items-end gap-2">
           <legend className="mb-1 text-xs text-muted-foreground">Premium for each line, as reported (optional; a line left empty is unknown)</legend>
           {lines.map((line) => (
             <label key={line} className="block text-xs">
@@ -736,7 +743,7 @@ function OutcomesPanel({ submission: s, can, onChanged }: PanelProps) {
         </ul>
       )}
       <Snapshot handoff={handoff.data} />
-      {can("record_outcome") && <RecordOutcome key={list.length} submission={s} outcomes={list} onChanged={onChanged} />}
+      {can("record_outcome") && <RecordOutcome submission={s} outcomes={list} onChanged={onChanged} />}
       <WhatChanged file={s.id} at="outcomes" />
     </div>
   );
