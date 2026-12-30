@@ -1465,6 +1465,27 @@ describe("the way through the file", () => {
     act(() => showNextStep(me as unknown as Me, true));
   });
 
+  it("no longer points along the topic list when the file itself fails to reload", async () => {
+    shown = mine;
+    installed = true;
+    const usual = vi.mocked(fetch).getMockImplementation()!;
+    vi.mocked(fetch).mockImplementation((input, init) => String(input).endsWith("/s2")
+      ? Promise.resolve(Response.json({ insured: { legal_name: "Westmere" } })) : usual(input, init));
+    const client = renderFile("/submissions/s1?topic=coverages&files=s1,s2");
+    await waitFor(() => expect(nexts()).toEqual(["Overview"]));
+    vi.mocked(fetch).mockRejectedValue(new TypeError("Failed to fetch"));
+    await act(() => client.refetchQueries({ queryKey: ["submission", "s1"] }));
+    await waitFor(() => expect(nexts()).toEqual([]));
+    expect(screen.getByRole("navigation", { name: "Topics" })).toBeVisible();
+  });
+
+  it("keeps assignment out of the header when claim is unavailable", async () => {
+    shown = mine;
+    renderFile("/submissions/s1?topic=coverages");
+    await waitFor(() => expect(nexts()).toEqual(["Overview"]));
+    expect(screen.queryByRole("button", { name: "Assign to me" })).toBeNull();
+  });
+
   it("points nowhere on somebody else's file", async () => {
     shown = { ...mine, assigned_underwriter: { id: "u2", name: "Halima Osei" } } as SubmissionDetail;
     renderFile();
@@ -1514,6 +1535,8 @@ describe("the way through the file", () => {
     expect(await screen.findByRole("alert")).toHaveTextContent("It has been reloaded");
     expect(screen.getByDisplayValue("The broker is slow")).toBeVisible();
     await waitFor(() => expect(nexts()).toEqual(["Start risk review, Decline…, Withdraw…"]));
+    expect(screen.queryByRole("button", { name: "Send on to review" })).toBeNull();
+    expect(screen.getByRole("group", { name: "Triage decisions" })).not.toHaveAttribute("data-moving");
     await userEvent.clear(screen.getByPlaceholderText("Why, for the log"));
     expect(nexts()).toEqual(["Start risk review, Decline…, Withdraw…"]);
   });

@@ -68,6 +68,11 @@ it("returns to Triage from Drafts when the wait cannot be read", () => {
   expect(menuLabel(s, "priya", "drafts", { isPending: false, isError: true })).toBe("triage");
 });
 
+it("gives no assignment reason to someone whose role cannot decide", () => {
+  const s = file("role", "triaged", { assigned_underwriter: null });
+  expect(beforeReview(s, "priya", none).note).toBeNull();
+});
+
 it("keeps abbreviations when naming the missing values in a sentence", () => {
   const missing = ["SIC code", "ZIP code", "Industry type"].map((label) => ({ label, blocks_decline: true }));
   expect(missingNames({ missing } as Triage)).toBe("SIC code, ZIP code, industry type");

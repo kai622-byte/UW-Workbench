@@ -836,6 +836,7 @@ describe("Triage in two parts", () => {
     const room = document.querySelectorAll("[data-next-tag]").length;
     await userEvent.click(within(frame).getByRole("button", { name: "Decline…" }));
     expect(nexts()).toEqual(["(box)"]);
+    expect(screen.getByRole("button", { name: "Decline" })).toBeDisabled();
     // Nothing moves in an open form, and the room beside the three stays theirs.
     expect(document.querySelectorAll("[data-moving]")).toHaveLength(0);
     expect(document.querySelectorAll("[data-next-tag]")).toHaveLength(room + 2);

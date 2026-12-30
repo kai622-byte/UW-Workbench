@@ -75,6 +75,27 @@ describe("the hand-off", () => {
     expect(nexts()).toEqual(expected);
   });
 
+  it("gives no instruction to rerun when the hand-off is held", async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    try {
+      vi.mocked(api.handoff).mockResolvedValue({ ...recommended, ...never } as Handoff);
+      const s = file("in_review");
+      const can = (name: string) => name === "adjust_endorsements";
+      render(
+        <QueryClientProvider client={new QueryClient()}>
+          <MemoryRouter>
+            <Endorsements submission={s} can={can} onChanged={vi.fn()} />
+          </MemoryRouter>
+        </QueryClientProvider>,
+      );
+      await screen.findByRole("button", { name: "Run the recommendations" });
+      await act(() => vi.advanceTimersByTimeAsync(21_000));
+      expect(nexts()).toEqual([]);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
   it("points at running the recommendations when they never ran, and not at two things", async () => {
     vi.useFakeTimers({ shouldAdvanceTime: true });
     try {

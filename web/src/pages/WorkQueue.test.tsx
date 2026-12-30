@@ -725,6 +725,58 @@ describe("WorkQueuePage", () => {
       }
     });
 
+    it("does not repeat the movement over the name that already has the label", async () => {
+      renderQueue();
+      const name = await screen.findByRole("link", { name: "Insured 1 LLC" });
+      expect(name).toHaveAttribute("data-moving", "true");
+      expect(name.closest(".overflow-hidden")!.parentElement).toHaveClass("[&_.insured]:min-w-60");
+      vi.useFakeTimers();
+      try {
+        fireEvent.pointerOver(name, { pointerType: "mouse" });
+        await act(() => vi.advanceTimersByTimeAsync(150));
+        expect(name).toHaveAttribute("data-moving", "true");
+      } finally {
+        vi.useRealTimers();
+      }
+    });
+
+    it("reserves no extra room for the label with the switch off", async () => {
+      localStorage.setItem("uw.next." + me.organisation.id + "." + me.id, "off");
+      renderQueue();
+      const name = await screen.findByRole("link", { name: "Insured 1 LLC" });
+      expect(nexts()).toEqual([]);
+      expect(name.closest(".overflow-hidden")!.parentElement).not.toHaveClass("[&_.insured]:min-w-60");
+    });
+
+    it("does not use the previous counts while the next queue loads", async () => {
+      tabs = count({ in_review: 2 });
+      rows.length = 0;
+      renderQueue("/queue?tab=to_work");
+      await screen.findByRole("button", { name: "Open In review" });
+      vi.mocked(fetch).mockReturnValue(new Promise(() => {}));
+      await userEvent.click(screen.getByRole("button", { name: "Insured" }));
+      expect(screen.queryByRole("button", { name: "Open In review" })).toBeNull();
+      expect(nexts()).toEqual([]);
+    });
+
+    it("does not offer In review on a page beyond the last page of To work", async () => {
+      tabs = count({ to_work: 1, in_review: 2 });
+      rows.splice(0);
+      renderQueue("/queue?tab=to_work&page=2");
+      await screen.findByRole("button", { name: "To work 1" });
+      expect(screen.getByText("Nothing in to work right now.")).toBeVisible();
+      expect(screen.queryByRole("button", { name: "Open In review" })).toBeNull();
+      expect(nexts()).toEqual([]);
+    });
+
+    it("keeps the name and the empty sentence before any tab is known", async () => {
+      tabs = tabs.filter((tab) => tab.key !== "arriving");
+      rows.splice(0);
+      renderQueue("/queue?tab=arriving");
+      await screen.findByText("Nothing here right now.");
+      expect(screen.getByRole("table", { name: "Work queue" })).toBeVisible();
+    });
+
     it("stays put when a manager reaches the checkbox of another eligible row", async () => {
       currentMe = manager;
       rows.push(row(6, { assigned_underwriter: rows[0]!.assigned_underwriter }));

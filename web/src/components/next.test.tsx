@@ -170,6 +170,24 @@ it("needs nine tenths in view and looks up only above the middle of the window",
   expect(document.querySelector("#next-bar [data-next-tag=up]")).toBeVisible();
 });
 
+it("measures again when the sticky header changes height, and observes no header without one", () => {
+  const observe = vi.spyOn(ResizeObserver.prototype, "observe");
+  const { unmount } = render(tree());
+  expect(observe).not.toHaveBeenCalled();
+  unmount();
+  render(<main><header />{tree()}</main>);
+  expect(observe).toHaveBeenCalledWith(document.querySelector("header"));
+  observe.mockRestore();
+});
+
+it("listens for the end of the movement only while it moves", () => {
+  const listen = vi.spyOn(window, "addEventListener");
+  render(tree({ still: true }));
+  see(1);
+  expect(listen.mock.calls.filter(([type]) => type === "wheel")).toHaveLength(0);
+  listen.mockRestore();
+});
+
 it("stops watching when the page closes", () => {
   const ends = vi.spyOn(IntersectionObserver.prototype, "disconnect");
   const sizes = vi.spyOn(ResizeObserver.prototype, "disconnect");

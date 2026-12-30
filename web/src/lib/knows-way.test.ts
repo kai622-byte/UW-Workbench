@@ -35,6 +35,17 @@ it("moves for three files and labels for ten, each file once, then says so until
   expect(way.current.labels).toBe(false);
 });
 
+it("withdraws the sentence when another window brings the labels back", () => {
+  const way = show();
+  decide(1, 10);
+  expect(way.current.justOff).toBe(true);
+  act(() => {
+    localStorage.setItem("uw.next.o1.priya", "");
+    window.dispatchEvent(new StorageEvent("storage"));
+  });
+  expect(way.current).toEqual({ labels: true, moves: true, justOff: false });
+});
+
 it("stays off when switched off, and begins from the first file when switched on", () => {
   const way = show();
   decide(1, 5);

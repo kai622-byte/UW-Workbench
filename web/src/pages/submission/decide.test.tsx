@@ -233,6 +233,12 @@ it.each([
   expect(counted()).toEqual(["s1"]);
 });
 
+it("ignores a successful response showing a different stage", async () => {
+  answers = { [PATH.hand_off]: json(file("bound", 9)) };
+  await mount().run("hand_off");
+  expect(counted()).toEqual([]);
+});
+
 it("does not count a change by the system even when the name matches", async () => {
   answers = { [PATH.hand_off]: lost, s1: json(file("ready_for_rating")), "s1/activity": json([
     { action: "submission.stage_changed", actor_type: "system", actor_name: "Priya Venkataraman", details: { to_stage: "ready_for_rating" } },
