@@ -1563,12 +1563,19 @@ def without_words_of(factors: dict[str, Any], documents: set[str]) -> dict[str, 
         flag["spotted"] = [s for s in flag["spotted"] if s not in gone]
         if not any(s["statement"] == flag["statement"] for s in gone):
             continue
-        flag["statement"] = ""
-        flag["colour_words"] += " from a document that was deleted"
+        # As when scoring, a fired rule speaks first, then a finding that counted.
+        rules = flag.get("rules", [])
+        flag["statement"] = next((r["message"] for r in rules if r["message"]), "") or next(
+            (s["statement"] for s in flag["spotted"] if s["counts"]), ""
+        )
+        if not flag["statement"]:
+            flag["colour_words"] += " from a document that was deleted"
+        words = f": {flag['statement']}" if flag["statement"] else ""
         for reason in kept.get("reasons", []):
             if reason.get("link") == flag["key"]:
                 reason["text"] = (
-                    f"{flag['colour_words']} ({flag['passage_words']}), {flag['confirmation']}"
+                    f"{flag['colour_words']}{words} ({flag['passage_words']}), "
+                    f"{flag['confirmation']}"
                 )
     return kept
 

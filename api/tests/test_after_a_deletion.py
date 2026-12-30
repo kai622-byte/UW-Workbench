@@ -1032,15 +1032,17 @@ def test_only_the_claim_listed_again_gets_its_other_amount(office: Office) -> No
     assert kept["A-2"]["id"] == str(other)
 
 
-@pytest.mark.parametrize("late", [False, True])
+@pytest.mark.parametrize("change", ["none", "documents", "playbook", "second look"])
 def test_the_handed_off_check_covers_only_documents_it_read(
     office: Office,
     sign_in: SignIn,
     agent_replay: Callable[..., Any],
     monkeypatch: pytest.MonkeyPatch,
-    late: bool,
+    change: str,
+    person: Callable[[RoleKey], User],
 ) -> None:
-    from test_ai_check import Model, Page, _labels
+    from app.ai_check import coverage
+    from test_ai_check import Model, Page, _labels, _new_playbook
     from uw_evals.agent_replay import skill_files
 
     office.headers = sign_in("constance")
@@ -1076,17 +1078,31 @@ def test_the_handed_off_check_covers_only_documents_it_read(
     (flag,) = office.client.get(root + "/flags", headers=office.headers).json()["flags"]
     action(f"/flags/{flag['id']}/confirm")
     action("/endorsements/run-again")
+    if change == "playbook":
+        _new_playbook(office.db, submission, person)
+        office.db.commit()
+        _labels(page, "playbook")
     action("/hand-off")
-    _labels(page, None)
-    if late:
+    gap = "playbook" if change == "playbook" else None
+    _labels(page, gap)
+    if change == "documents":
+        gap = "documents"
         office.adds(submission, office.table("other", {"note": "Additional information"}))
+    if change == "second look":
+        (check,) = coverage.checks_of(office.db, submission)
+        check.seen_playbook_id = check.seen_appetite_id = None
     office.deletes(added)
 
-    _labels(page, "documents" if late else None)
-    after = page.view()
+    _labels(page, gap)
+    from unittest.mock import patch as observe
+
+    with observe.object(coverage, "settle", wraps=coverage.settle) as settle:
+        after = page.view()
+        if change == "second look":
+            settle.assert_not_called()
     assert after["red"] == 1 and after["undecided"] == 0
     assert after["before_first"] == before["before_first"] and after["after"] == before["after"]
-    assert page.states()["playbook"] == ("missing" if late else "done")
+    assert page.states()["playbook"] == ("missing" if gap else "done")
 
 
 def test_reply_without_attachments_keeps_the_whole_file(
@@ -1363,3 +1379,66 @@ def test_only_the_last_difference_clears_a_decision_note(office: Office, kind: s
         assert count_notes() == 1
         office.deletes(b)
     assert count_notes() == 0
+
+
+@pytest.mark.parametrize("support", ["document", "rule"])
+def test_a_flag_still_supported_on_a_decided_file_keeps_its_words(
+    office: Office, flagged: Flagged, support: str
+) -> None:
+    submission, added = flagged()
+    db = office.db
+    (flag,) = db.scalars(select(SpottedFlag).where(SpottedFlag.submission_id == submission.id))
+    if support == "document":
+        office.adds(submission, office.table("other", {"note": "An overloaded circuit"}))
+        other = next(
+            d
+            for d in submission.documents
+            if d.filename.startswith("other") and d.id != flag.document_id
+        )
+        db.add(
+            SpottedFlag(
+                organisation_id=submission.organisation_id,
+                submission_id=submission.id,
+                version_id=flag.version_id,
+                passage_id=flag.passage_id,
+                document_id=other.id,
+                page=1,
+                quote="An overloaded circuit",
+                evidence=Evidence.VERIFIED,
+                statement="Circuit load",
+                model="stand-in",
+                prompt_version=flag.prompt_version,
+                is_current=True,
+                status=SpottedFlagStatus.RECORDED,
+            )
+        )
+        db.flush()
+        triage.rerun_kept(db, submission)
+    score = current_score(db, submission)
+    assert score is not None
+    key = f"playbook:{flag.passage_id}"
+    if support == "rule":
+        # A rule and a document can use exactly the same words.
+        from copy import deepcopy
+
+        factors = deepcopy(score.factors)
+        entry = next(f for f in factors["playbook_flags"] if f["key"] == key)
+        entry["rules"] = [
+            {
+                "rule_id": str(uuid.uuid4()),
+                "name": "Wiring",
+                "message": "Old wiring",
+                "subjects": [],
+            }
+        ]
+        score.factors = factors
+    submission.stage = Stage.READY_FOR_RATING
+    reason = next(r["text"] for r in score.factors["reasons"] if r["link"] == key)
+    assert "Old wiring" in reason
+    office.deletes(added)
+    triaged = office.page(submission, "/overview")["triage"]
+    held = next(f for f in triaged["flags"]["passages"] if f["key"] == key)
+    expected = "Circuit load" if support == "document" else "Old wiring"
+    assert held["statement"] == expected
+    assert "deleted" not in held["colour_words"]
+    assert reason.replace("Old wiring", expected) in str(triaged["score"])
