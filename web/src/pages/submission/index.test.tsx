@@ -1479,6 +1479,14 @@ describe("the way through the file", () => {
     expect(screen.getByRole("navigation", { name: "Topics" })).toBeVisible();
   });
 
+  it("keeps an available assignment in the header after the decision row is gone", async () => {
+    shown = { ...mine, stage: "declined", assigned_underwriter: null, allowed_actions: [action("claim")] } as unknown as SubmissionDetail;
+    renderFile();
+    const claim = await screen.findByRole("button", { name: "Assign to me" });
+    expect(claim.closest("header")).not.toBeNull();
+    expect(nexts()).toEqual([]);
+  });
+
   it("keeps assignment out of the header when claim is unavailable", async () => {
     shown = mine;
     renderFile("/submissions/s1?topic=coverages");
