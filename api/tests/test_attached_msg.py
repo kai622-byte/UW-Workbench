@@ -1138,7 +1138,8 @@ def test_what_an_outlook_message_does_not_give_up_is_noted() -> None:
     by_reference = parse_msg(msg_file(by_reference=["site-plans.pdf"]), "fwd.msg")
     assert by_reference.attachments == []
     assert by_reference.notes == [
-        "site-plans.pdf in fwd.msg is not held in the file, so it was not taken"
+        "site-plans.pdf in fwd.msg is not held in the file, so it was not taken: "
+        "ask the sender to attach it"
     ]
 
     inner = outlook_message(body=None, rtf=b"LZFu" + bytes(28), top_level=False)
@@ -1166,7 +1167,8 @@ def _partly_readable() -> bytes:
 
 PARTLY_READ = [
     "broker-email.msg's text is held only as rich text and was not read",
-    "site-plans.pdf in broker-email.msg is not held in the file, so it was not taken",
+    "site-plans.pdf in broker-email.msg is not held in the file, so it was not taken: "
+    "ask the sender to attach it",
     "level 4 in level 3 was not opened: it sits more than three emails deep",
 ]
 

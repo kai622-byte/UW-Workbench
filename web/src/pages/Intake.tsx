@@ -233,7 +233,6 @@ function EmailRow(props: {
   onResolved: () => void;
 }) {
   const { email, canManage } = props;
-  const waiting = email.status === "needs_review" || email.status === "failed";
   const correctable = canCorrect(email);
   return (
     <>
@@ -287,7 +286,7 @@ function EmailRow(props: {
               ))}
         </TableCell>
         <TableCell className="text-right whitespace-nowrap">
-          {canManage && waiting && (
+          {canManage && email.can_retry && (
             <Button size="sm" variant="ghost" onClick={props.onRetry}>
               <RefreshCw aria-hidden />
               Try again

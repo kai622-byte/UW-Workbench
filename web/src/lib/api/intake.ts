@@ -132,6 +132,7 @@ export interface EmailListItem {
   status: EmailStatus;
   kind: EmailKind;
   attention: Finding[];
+  can_retry: boolean;
   attachment_count: number;
   submissions: {
     id: string;

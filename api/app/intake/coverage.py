@@ -14,7 +14,7 @@ from pypdf import PdfReader
 
 from app.extraction import sheets
 from app.intake import isolation
-from app.intake.text import is_spreadsheet
+from app.intake.text import decoded, is_spreadsheet
 
 if TYPE_CHECKING:
     from app.models import Document
@@ -123,7 +123,7 @@ def inspect_source(name: str, media: str, raw: bytes) -> list[dict[str, object]]
             except Exception:
                 portions.append({"number": pos, "status": "failed"})
     elif media.startswith("text/") and not name.lower().endswith((".eml", ".msg")):
-        include(1, raw.decode("utf-8"), media not in ("text/plain", "text/csv"))
+        include(1, decoded(raw), media not in ("text/plain", "text/csv"))
     else:
         return [{"number": None, "status": "unsupported"}]
     return portions or [{"number": None, "status": "empty"}]

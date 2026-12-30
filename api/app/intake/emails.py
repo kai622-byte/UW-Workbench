@@ -5,13 +5,15 @@ from __future__ import annotations
 import email
 import hashlib
 import re
+from collections.abc import Iterator
 from dataclasses import dataclass, field
 from datetime import UTC, datetime
 from email import policy
 from email.message import EmailMessage, MIMEPart
 from email.utils import getaddresses, parseaddr, parsedate_to_datetime
 from html import unescape
-from typing import Any
+
+from app.intake.text import decoded
 
 
 @dataclass
@@ -60,36 +62,97 @@ ATTACHED_EMAIL_DEPTH = 3
 
 
 class NotAnEmail(ValueError):
-    """The file has none of the headers an email must have."""
+    """The file cannot be read as an email."""
 
 
 def message_ids(header: str | None) -> list[str]:
     return re.findall(r"<[^<>\s]+>", header or "")
 
 
-def _content(part: MIMEPart) -> Any:
-    """The part's content, or its raw bytes when the charset or encoding it declares
-    cannot be read (an unknown charset raises LookupError). A sender can write anything
-    there, and one bad part must not stop the whole email being taken in."""
-    try:
-        return part.get_content()
-    except (LookupError, ValueError):
-        payload = part.get_payload(decode=True)
-        return payload if isinstance(payload, bytes) else b""
+# An estimate: keep screenshots and photographs, leave small signature images out.
+PICTURE_BYTES = 20_000
+# MIME containers are independent of the limit on opening attached emails.
+MIME_DEPTH = 64
+PART_UNREAD = (
+    "Part of this email could not be read here: open it in your mail program, and if a file "
+    "is missing, attach it to a new email and upload that email in Intake"
+)
+_ADDED_BY_THE_PROGRAM = {
+    "application/pkcs7-signature",
+    "application/x-pkcs7-signature",
+    "application/pgp-signature",
+    "message/delivery-status",
+    "message/disposition-notification",
+    "message/global-delivery-status",
+    "message/global-disposition-notification",
+    "message/global-headers",
+    "text/rfc822-headers",
+}
 
 
-def _body(message: EmailMessage) -> str:
-    part = message.get_body(preferencelist=("plain", "html"))
-    if part is None:
-        return ""
-    text = _content(part)
-    if isinstance(text, bytes):
-        text = text.decode("utf-8", errors="replace")
-    if not isinstance(text, str):
-        return ""
-    if part.get_content_subtype() == "html":
-        return html_to_text(text)
-    return text.strip()
+def may_hold_files(data: bytes) -> bool:
+    """A TNEF attribute has a level, a tag, a length, its value and a two-byte checksum.
+    Only a complete sequence of message-level attributes rules out attachments."""
+    if not data.startswith(b"\x78\x9f\x3e\x22") or len(data) <= 6:
+        return True
+    pos = 6
+    while pos < len(data):
+        if data[pos] != 1 or pos + 11 > len(data):
+            return True
+        pos += 11 + int.from_bytes(data[pos + 5 : pos + 9], "little")
+    return pos != len(data)
+
+
+def _data(part: MIMEPart) -> bytes:
+    payload = part.get_payload(decode=True)
+    if isinstance(payload, bytes):
+        return payload
+    inner = part.get_payload(0)
+    return inner.as_bytes() if isinstance(inner, EmailMessage) else b""
+
+
+def _text(part: MIMEPart) -> str:
+    return decoded(_data(part), part.get_content_charset())
+
+
+def _beside_the_body(
+    part: MIMEPart,
+    notes: list[str],
+    related: bool = False,
+    depth: int = 0,
+    alternative: MIMEPart | None = None,
+) -> Iterator[tuple[MIMEPart, bool, bool]]:
+    """Yield each leaf, whether it is a related part, and whether it contributes text.
+    Even a version of the text we pass over can carry files of its own."""
+    if depth > MIME_DEPTH:
+        if PART_UNREAD not in notes:
+            notes.append(PART_UNREAD)
+        return
+    kind = part.get_content_type()
+    if kind in _ADDED_BY_THE_PROGRAM:
+        return
+    if part.get_content_maintype() == "multipart" and part.is_multipart():
+        if kind == "multipart/alternative" and alternative is None:
+            alternative = part.get_body(("plain",))
+            if alternative is None or not _text(alternative).strip():
+                alternative = part.get_body(("html",))
+        for child in part.iter_parts():
+            yield from _beside_the_body(
+                child, notes, related or kind == "multipart/related", depth + 1, alternative
+            )
+    elif kind in ("text/plain", "text/html") and not (part.is_attachment() or part.get_filename()):
+        yield part, related, alternative is None or part is alternative
+    else:
+        yield part, related, False
+
+
+def _shown_in_the_text(part: MIMEPart, related: bool, cids: set[str]) -> bool:
+    cid = str(part.get("Content-ID", "")).strip("<>").lower()
+    return (
+        part.get_content_maintype() == "image"
+        and not part.is_attachment()
+        and (related or cid in cids)
+    )
 
 
 def html_to_text(html: str) -> str:
@@ -146,7 +209,10 @@ def apply_forward(parsed: ParsedEmail) -> ParsedEmail:
     # Forwarded as an attachment: the original travels whole, with its own headers.
     inner = [a for a in parsed.attachments if a.content_type == "message/rfc822"]
     if looks_forwarded and len(inner) == 1:
-        original = parse_eml(inner[0].data)
+        try:
+            original = parse_eml(inner[0].data)
+        except NotAnEmail:
+            return parsed
         original.forwarded_by = parsed.sender
         original.received_at = parsed.received_at
         original.dated = parsed.dated
@@ -185,37 +251,83 @@ def apply_forward(parsed: ParsedEmail) -> ParsedEmail:
 
 
 def parse_eml(raw: bytes) -> ParsedEmail:
-    message = email.message_from_bytes(raw, policy=policy.default)
+    try:
+        return _parse_eml(raw)
+    except RecursionError:
+        raise NotAnEmail(
+            "This email cannot be read here: it holds too many emails or parts inside one another"
+        ) from None
+
+
+class _PlainHeader(str):
+    # EmailMessage.is_attachment reads this attribute even on an unreadable header.
+    @property
+    def content_disposition(self) -> str:
+        return self.partition(";")[0].strip().lower()
+
+
+def _header(name: str, value: str) -> str:
+    """Use the older reader for just the header the structured reader could not read."""
+    try:
+        header: str = policy.default.header_factory(name, value)
+        return header
+    except (LookupError, UnicodeError):
+        return _PlainHeader(policy.compat32.header_fetch_parse(name, value))
+
+
+def _parse_eml(raw: bytes) -> ParsedEmail:
+    style = policy.default.clone(
+        linesep="\r\n" if b"\r\n" in raw else "\n", refold_source="none", header_factory=_header
+    )
+    message = email.message_from_bytes(raw, policy=style)
     assert isinstance(message, EmailMessage)
-    sender_name, sender = parseaddr(str(message.get("From", "")))
+    written = message.get("From", "")
+    sender_name, sender = parseaddr(str(written), strict=not isinstance(written, _PlainHeader))
     if not sender or not (message.get("Subject") or message.get("Date") or message.get("To")):
         raise NotAnEmail("This file is not an email: it has no sender")
-    recipients = getaddresses([str(message.get("To", ""))])
+    to = message.get("To", "")
+    recipients = getaddresses([str(to)], strict=not isinstance(to, _PlainHeader))
     dated = True
     try:
         received_at = parsedate_to_datetime(str(message["Date"]))
         if received_at.tzinfo is None:
             received_at = received_at.replace(tzinfo=UTC)
-    except (TypeError, ValueError):
+        received_at = received_at.astimezone(UTC)
+        if not 1970 <= received_at.year <= 9998:
+            raise ValueError
+    except (TypeError, ValueError, OverflowError):
         received_at = datetime.now(UTC)
         dated = False
 
-    attachments = []
-    for index, part in enumerate(message.iter_attachments(), start=1):
-        content = _content(part)
-        if isinstance(content, EmailMessage):
-            data = content.as_bytes()
-        elif isinstance(content, str):
-            data = content.encode(part.get_content_charset() or "utf-8", errors="replace")
-        else:
-            data = bytes(content)
-        attachments.append(
-            Attachment(
-                filename=part.get_filename() or f"attachment-{index}",
-                content_type=part.get_content_type(),
-                data=data,
-            )
-        )
+    notes: list[str] = []
+    parts = list(_beside_the_body(message, notes))
+    cids = {
+        cid.lower()
+        for p, _, _ in parts
+        if p.get_content_type() == "text/html"
+        for cid in re.findall(r"""(?i)cid:([^"'<>\s]+)""", _text(p))
+    }
+    invitation = any((p.get_filename() or "").lower().endswith(".ics") for p, _, _ in parts)
+    words: list[str] = []
+    attachments: list[Attachment] = []
+    for part, related, body in parts:
+        kind, name = part.get_content_type(), part.get_filename()
+        if body:
+            content = _text(part)
+            words.append(html_to_text(content) if kind == "text/html" else content.strip())
+            continue
+        if kind in ("text/plain", "text/html") and not (name or part.is_attachment()):
+            continue
+        if kind == "text/calendar" and not name:
+            if invitation:
+                continue
+            name = "invite.ics"
+        data = _data(part)
+        if (not data and not name) or (
+            len(data) < PICTURE_BYTES and _shown_in_the_text(part, related, cids)
+        ):
+            continue
+        attachments.append(Attachment(name or f"attachment-{len(attachments) + 1}", kind, data))
     own_ids = message_ids(str(message.get("Message-ID", "")))
     reply_ids = message_ids(str(message.get("In-Reply-To", "")))
     parsed = ParsedEmail(
@@ -226,7 +338,8 @@ def parse_eml(raw: bytes) -> ParsedEmail:
         sender_name=sender_name or None,
         recipient=recipients[0][1].lower() if recipients and recipients[0][1] else None,
         subject=str(message.get("Subject", "")).strip(),
-        body=_body(message),
+        body="\n\n".join(dict.fromkeys(filter(None, words))),
+        notes=notes,
         received_at=received_at,
         attachments=attachments,
         simulated=str(message.get(SIMULATED_HEADER, "")).strip().lower() == "yes",

@@ -17,6 +17,7 @@ const base: EmailDetail = {
   status: "needs_review",
   kind: "new_submission",
   attention: [],
+  can_retry: true,
   attachment_count: 0,
   submissions: [],
   uploaded_by: "Dexter Lindgren",
@@ -95,6 +96,29 @@ function renderForm() {
 }
 
 describe("ResolveForm", () => {
+  it("names every insured the email names, since each gets its own submission", async () => {
+    const reading = (...names: string[]) => ({ submissions: names.map((insured_name) => ({ insured_name })) });
+    detail = { ...base, reading: reading("Alder Fabrication LLC", "Birch Haulage Inc", "") };
+    const { form } = renderForm();
+    const says = await screen.findByText(
+      "This opens 3 submissions, one for each insured the email names: Alder Fabrication LLC; Birch Haulage Inc; Unknown insured. A name you type replaces the first, unless an application gives another.",
+    );
+    // What a click does is read before the click: above the fields and the button.
+    expect(says.compareDocumentPosition(form.getByRole("combobox", { name: "This email is" }))).toBe(
+      Node.DOCUMENT_POSITION_FOLLOWING,
+    );
+    await userEvent.setup().selectOptions(form.getByRole("combobox", { name: "This email is" }), "unrelated");
+    expect(screen.queryByText(/one for each insured/)).not.toBeInTheDocument();
+  });
+
+  it("says nothing of several insureds when the email names one", async () => {
+    detail = { ...base, reading: { submissions: [{ insured_name: "Alder Fabrication LLC" }] } };
+    const { form } = renderForm();
+    expect(await form.findByPlaceholderText("Alder Fabrication LLC")).toBeInTheDocument();
+    expect(screen.queryByText(/one for each insured/)).not.toBeInTheDocument();
+  });
+
+
   it("lists every broker of the organisation, not only those in the queue", async () => {
     const { form } = renderForm();
     expect(await form.findByRole("option", { name: "Lodestar Row Insurance Brokers" })).toBeInTheDocument();

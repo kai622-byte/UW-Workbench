@@ -198,9 +198,11 @@ def enter_value(
     else:
         setattr(record, name, typed)
     fact = person_fact(db, submission, subject, record.id, field, typed, user, estimated)
-    if ownership.gives_expiring_premium(field):
-        from app import decisions
+    from app import decisions
 
+    if field == "lines":
+        decisions.settle_assumed_lines(submission)
+    if ownership.gives_expiring_premium(field):
         decisions.settle_premium_attention(submission)
     said = f"Entered {parsed.spec.label.lower()}" + (", as an estimate" if estimated else "")
     _log(db, submission, user, "fact.entered", said, fact)

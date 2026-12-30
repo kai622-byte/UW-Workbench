@@ -46,6 +46,7 @@ const base: EmailDetail = {
   status: "processed",
   kind: "new_submission",
   attention: [],
+  can_retry: false,
   attachment_count: 3,
   submissions: [
     {

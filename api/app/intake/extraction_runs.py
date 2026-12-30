@@ -148,7 +148,7 @@ def _typed_values(run: ExtractionRun, kind: DocumentType) -> dict[str, Any]:
         if path is None or path.text in values:
             continue
         try:
-            values[path.text] = fields.coerce(path.spec, item.get("value"))
+            values[path.text], _ = fields.read(path.spec, item.get("value"))
         except ValueError:
             continue
     return values
@@ -188,6 +188,8 @@ def refresh_submission(db: Session, submission: Submission) -> None:
     others = [a for a in submission.attention if a.get("code") in decisions.KEPT_ATTENTION]
     submission.attention = others + [f.as_dict() for f in findings]
     decisions.settle_premium_attention(submission)
+    if any("submission.lines" in d.values for d in documents):
+        decisions.settle_assumed_lines(submission)
 
     facts = db.scalars(select(Fact).where(Fact.submission_id == submission.id)).all()
     for fact in facts:

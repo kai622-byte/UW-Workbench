@@ -17,7 +17,7 @@ from email.utils import format_datetime
 from typing import Any
 
 from sqlalchemy import func, select
-from sqlalchemy.orm import Session, object_session
+from sqlalchemy.orm import InstrumentedAttribute, Session, object_session
 
 from app import activity, clock, llm, storage, waiting, workflow
 from app.clearance import window as clearance_window
@@ -36,9 +36,9 @@ from app.enums import (
     WaitingEndedBy,
 )
 from app.extraction import fields
-from app.intake import isolation, reading, text
+from app.intake import brokers, isolation, reading, text
 from app.intake.emails import ATTACHED_EMAIL_DEPTH as ATTACHED_EMAIL_DEPTH
-from app.intake.emails import Attachment, ParsedEmail, parse_eml
+from app.intake.emails import Attachment, ParsedEmail, may_hold_files, parse_eml
 from app.intake.extraction_runs import (
     is_extractable,
     latest_run,
@@ -65,8 +65,14 @@ ACTOR = "intake"
 EMAIL_READING_PROVIDER = "email-reading"
 
 
+def _held_text(value: str, column: InstrumentedAttribute[Any] | None = None) -> str:
+    """Keep the original bytes apart. Only the readable copy needs to fit PostgreSQL."""
+    clean = fields.UNHOLDABLE.sub("", value)
+    return clean if column is None else clean[: column.type.length]
+
+
 def _note(code: str, message: str) -> dict[str, str]:
-    return {"code": code, "message": message}
+    return {"code": code, "message": _held_text(message)}
 
 
 # -- 1. capture ------------------------------------------------------------------
@@ -97,22 +103,22 @@ def receive_email(
         id=uuid.uuid4(),
         organisation_id=organisation_id,
         source=source,
-        message_id=parsed.message_id,
-        in_reply_to=parsed.in_reply_to,
-        references=parsed.references,
-        sender=parsed.sender,
-        sender_name=parsed.sender_name,
-        forwarded_by=parsed.forwarded_by,
-        recipient=parsed.recipient,
-        subject=parsed.subject,
-        body=parsed.body.replace("\x00", ""),
+        message_id=_held_text(parsed.message_id or "", InboundEmail.message_id) or None,
+        in_reply_to=_held_text(parsed.in_reply_to or "", InboundEmail.in_reply_to) or None,
+        references=[_held_text(ref, InboundEmail.message_id) for ref in parsed.references],
+        sender=_held_text(parsed.sender, InboundEmail.sender),
+        sender_name=_held_text(parsed.sender_name or "", InboundEmail.sender_name) or None,
+        forwarded_by=_held_text(parsed.forwarded_by or "", InboundEmail.forwarded_by) or None,
+        recipient=_held_text(parsed.recipient or "", InboundEmail.recipient) or None,
+        subject=_held_text(parsed.subject),
+        body=_held_text(parsed.body),
         received_at=parsed.received_at,
         size_bytes=len(raw),
         sha256=sha256,
         uploaded_by_user_id=user.id if user else None,
         status=EmailStatus.RECEIVED,
         kind=EmailKind.UNKNOWN,
-        attention=[],
+        attention=[_note("unread_part", note) for note in parsed.notes],
     )
     email.storage_key = storage.email_prefix(organisation_id, email.id) + "message.eml"
     store.put(email.storage_key, raw, "message/rfc822")
@@ -142,17 +148,13 @@ def receive_email(
 
 # RFC 2045 section 5.1: a content type is a type and a subtype, each a token.
 _CONTENT_TYPE = re.compile(r"[!#$%&'*+\-.^_`|~0-9a-z]+/[!#$%&'*+\-.^_`|~0-9a-z]+")
-_CONTENT_TYPE_MAX = 100
-_FILENAME_MAX = 300
 UNKNOWN_CONTENT_TYPE = "application/octet-stream"
 
 
 def _held_content_type(content_type: str) -> str:
-    """A sender writes the content type, and an Outlook message file's own, with a NUL
-    inside or anything else around it; what is held is a plain `type/subtype`, or
-    `UNKNOWN_CONTENT_TYPE` when it is not one. PostgreSQL holds no NUL in text."""
-    plain = content_type.replace("\x00", "").strip().lower()
-    if len(plain) <= _CONTENT_TYPE_MAX and _CONTENT_TYPE.fullmatch(plain):
+    """A content type is useful only if the whole type and subtype fit."""
+    plain = _held_text(content_type).strip().lower()
+    if len(plain) <= Document.content_type.type.length and _CONTENT_TYPE.fullmatch(plain):
         return plain
     return UNKNOWN_CONTENT_TYPE
 
@@ -161,9 +163,11 @@ def _store_attachment(
     db: Session, store: storage.Store, email: InboundEmail, attachment: Attachment, number: int
 ) -> Document:
     """Store one attachment unchanged as a document of `email`, with its page text.
-    `number` orders the stored files of the email. Its name and content type are held
-    without a NUL, which a sender can write into either and PostgreSQL refuses."""
-    filename = _no_nul(attachment.filename).strip()[:_FILENAME_MAX] or f"attachment-{number}"
+    `number` orders the stored files of the email."""
+    filename = (
+        _held_text(attachment.filename).strip()[: Document.filename.type.length]
+        or f"attachment-{number}"
+    )
     content_type = _held_content_type(attachment.content_type)
     document = Document(
         id=uuid.uuid4(),
@@ -186,7 +190,7 @@ def _store_attachment(
         DocumentPage(
             organisation_id=email.organisation_id,
             page_number=page_number,
-            text=page_text.replace("\x00", ""),
+            text=_held_text(page_text),
         )
         for page_number, page_text in enumerate(pages, start=1)
     ]
@@ -206,8 +210,81 @@ OUTLOOK_MESSAGE_TYPE = "application/vnd.ms-outlook"
 UNREADABLE = "attached_email_unreadable"
 TOO_DEEP = "attached_email_too_deep"
 PARTLY_READ = "attached_email_partly_read"
-# Notes on what intake could not see inside an attached email.
-ATTACHED_EMAIL_NOTES = frozenset({UNREADABLE, TOO_DEEP, PARTLY_READ})
+UNSEEN_NOTES = frozenset({UNREADABLE, TOO_DEEP, PARTLY_READ, "sealed_file", "unread_part"})
+
+
+def unseen_notes(email: InboundEmail) -> list[dict[str, Any]]:
+    return [note for note in email.attention if note["code"] in UNSEEN_NOTES]
+
+
+def _sealed_files(email: InboundEmail, attention: list[dict[str, str]]) -> None:
+    for doc in email.documents:
+        if doc.content_type in {"application/ms-tnef", "application/vnd.ms-tnef"} or (
+            doc.filename.lower() == "winmail.dat"
+        ):
+            if may_hold_files(storage.verified(storage.get_store(), doc.storage_key, doc.sha256)):
+                attention.append(
+                    _note(
+                        "sealed_file",
+                        "winmail.dat may hold files that cannot be opened here: open the email in "
+                        "your mail program, attach the files to a new email and upload that "
+                        "email in Intake",
+                    )
+                )
+        elif doc.content_type in {"application/pkcs7-mime", "application/x-pkcs7-mime"}:
+            attention.append(
+                _note(
+                    "sealed_file",
+                    "This email is encrypted and cannot be read here: open it in your mail "
+                    "program, copy it into a new email and upload that email in Intake",
+                )
+            )
+
+
+def _from_office(db: Session, email: InboundEmail) -> bool:
+    return email.source == EmailSource.UPLOAD or brokers.is_own_address(
+        db, email.organisation_id, email.forwarded_by or email.sender
+    )
+
+
+def _brought_since(db: Session, email: InboundEmail) -> bool:
+    """Receipt order counts, even for an old message uploaded by the office today."""
+    later = (
+        select(InboundEmail)
+        .join(Document)
+        .where(
+            InboundEmail.organisation_id == email.organisation_id,
+            Document.organisation_id == email.organisation_id,
+            Document.submission_id.in_([link.submission_id for link in email.links]),
+            InboundEmail.created_at > email.created_at,
+        )
+    )
+    return any(not unseen_notes(other) and _from_office(db, other) for other in db.scalars(later))
+
+
+def _settle_notes(db: Session, email: InboundEmail) -> None:
+    if unseen_notes(email):
+        if not _brought_since(db, email):
+            return
+        email.attention = [n for n in email.attention if n["code"] not in UNSEEN_NOTES]
+    files_for = {d.submission_id for d in email.documents if d.submission_id}
+    if not files_for or not _from_office(db, email):
+        return
+    earlier = (
+        select(InboundEmail)
+        .join(EmailSubmission)
+        .where(
+            InboundEmail.organisation_id == email.organisation_id,
+            EmailSubmission.organisation_id == email.organisation_id,
+            EmailSubmission.submission_id.in_(files_for),
+            InboundEmail.created_at < email.created_at,
+        )
+    )
+    for other in db.scalars(earlier):
+        if unseen_notes(other):
+            other.attention = [n for n in other.attention if n["code"] not in UNSEEN_NOTES]
+            if not other.attention:
+                other.status = EmailStatus.PROCESSED
 
 
 def is_attached_email(document: Document) -> bool:
@@ -252,20 +329,15 @@ def was_opened(document: Document) -> bool:
     return opened_record(document) is not None
 
 
-def _no_nul(value: str) -> str:
-    """PostgreSQL holds no NUL in text, and an encoded header can carry one."""
-    return value.replace("\x00", "")
-
-
 def _attached_email_record(parsed: ParsedEmail) -> dict[str, str | None]:
     """Who wrote an attached email, kept with the record of opening it so the email's
     detail can say whose it is without reading the stored file again. An Outlook file
     may hold no internet address: the sender is then None, never made up."""
-    sender = _no_nul(parsed.sender).strip().lower()
+    sender = _held_text(parsed.sender).strip().lower()
     return {
         "sender": sender or None,
-        "sender_name": _no_nul(parsed.sender_name or "").strip() or None,
-        "subject": _no_nul(parsed.subject),
+        "sender_name": _held_text(parsed.sender_name or "").strip() or None,
+        "subject": _held_text(parsed.subject),
     }
 
 
@@ -304,7 +376,7 @@ def _attached_email_page(parsed: ParsedEmail) -> str:
         "",
         parsed.body,
     ]
-    return _no_nul("\n".join(lines))
+    return _held_text("\n".join(lines))
 
 
 def _unreadable(document: Document) -> dict[str, str]:
@@ -366,7 +438,7 @@ def _open_attached_emails(
     while queue:
         document, depth = queue.pop(0)
         inner = parsed[document.id]
-        attention.extend(_note(PARTLY_READ, _no_nul(note)) for note in inner.notes)
+        attention.extend(_note(PARTLY_READ, note) for note in inner.notes)
         added: list[Document] = []
         omitted = 0
         for attachment in inner.attachments:
@@ -435,7 +507,7 @@ def _open_attached_emails(
                     document.classification, _attached_email_record(inner)
                 )
         if added or opened_now:
-            sender = _no_nul(inner.sender)
+            sender = _held_text(inner.sender)
             if added:
                 taken = f"{len(added)} document(s) taken from it"
             elif omitted:
@@ -457,14 +529,14 @@ def _open_attached_emails(
                 subject_id=email.id,
                 summary=(
                     f"Opened {document.filename}, an email from"
-                    f" {_no_nul(_sender_words(inner))}: {taken}"
+                    f" {_held_text(_sender_words(inner))}: {taken}"
                 ),
                 actor_type=ActorType.SYSTEM,
                 actor_label=ACTOR,
                 details={
                     "document_id": str(document.id),
                     "sender": sender,
-                    "subject": _no_nul(inner.subject),
+                    "subject": _held_text(inner.subject),
                     "document_ids": [str(d.id) for d in added],
                     **({"omitted": omitted} if omitted else {}),
                 },
@@ -812,8 +884,8 @@ def _create_submission(
         producer_id=producer.id if producer else None,
         # The office is read from the producer's (depth contract 4.1).
         office_id=producer.office_id if producer else None,
-        # Until the application is read, general liability is assumed if the email names
-        # no line; the submission says so, and the application's reading replaces it.
+        # General liability is assumed if the email names
+        # no line, until a document names the requested lines.
         lines=lines or [Line.GENERAL_LIABILITY.value],
         effective_date=effective,
         stage=Stage.RECEIVED,
@@ -839,7 +911,7 @@ def _create_submission(
                 _note(
                     "lines_assumed",
                     "The email does not say which lines are wanted: general liability is assumed"
-                    " until the application is read",
+                    " until a document says which",
                 )
             ]
         )
@@ -852,10 +924,9 @@ def _create_submission(
     db.flush()
 
     # What the email said is a fact too, until a document says it with evidence.
-    read = email.reading or {}
-    version = (
-        f"{read.get('prompt_version')}+{read.get('model')}" if read.get("by") == "model" else None
-    )
+    decision = email.reading or {}
+    read = decision.get("previous") or decision
+    version_read = f"{read.get('prompt_version')}+{read.get('model')}"
     stated: list[tuple[str, uuid.UUID, str, Any]] = [("insured", insured.id, "legal_name", name)]
     if lines:
         stated.append(("submission", submission.id, "lines", lines))
@@ -871,6 +942,7 @@ def _create_submission(
             )
         )
     for subject_type, subject_id, field, value in stated:
+        version = None if field in entry.get("given", []) else version_read
         db.add(
             Fact(
                 organisation_id=organisation_id,
@@ -882,7 +954,7 @@ def _create_submission(
                 source_type=FactSource.PROVIDER if version else FactSource.USER,
                 provider=EMAIL_READING_PROVIDER if version else None,
                 provider_version=version,
-                source_user_id=None if version else read.get("user_id"),
+                source_user_id=None if version else decision.get("user_id"),
                 confidence=round(float(read.get("confidence", 0.5)), 3) if version else 1,
                 flags=name_flags if field == "legal_name" else [],
             )
@@ -1049,8 +1121,12 @@ def process_email(db: Session, email: InboundEmail) -> None:
     attention: list[dict[str, str]] = []
     db.refresh(email, ["documents", "links"])
     # Once the email is placed its documents are settled; nothing new is given to it.
-    if not email.links:
+    if email.links:
+        attention.extend(unseen_notes(email))
+    else:
+        attention.extend(n for n in email.attention if n["code"] == "unread_part")
         _open_attached_emails(db, email, attention)
+        _sealed_files(email, attention)
 
     if email.kind == EmailKind.UNKNOWN:
         _read(db, email, attention)
@@ -1058,7 +1134,7 @@ def process_email(db: Session, email: InboundEmail) -> None:
         # A model may read an email as unrelated because it could not see inside an
         # attached email; then a person is told. A person's own decision stands quietly.
         decided_by_person = (email.reading or {}).get("by") == "user"
-        unseen = [n for n in attention if n["code"] in ATTACHED_EMAIL_NOTES]
+        unseen = [n for n in attention if n["code"] in UNSEEN_NOTES]
         email.attention = [] if decided_by_person else _distinct(unseen)
         email.status = EmailStatus.NEEDS_REVIEW if email.attention else EmailStatus.UNRELATED
         db.flush()
@@ -1101,6 +1177,8 @@ def process_email(db: Session, email: InboundEmail) -> None:
         refresh_submission(db, link.submission)
 
     email.attention = _distinct(attention)
+    if email.links:
+        _settle_notes(db, email)
     email.status = EmailStatus.NEEDS_REVIEW if email.attention else EmailStatus.PROCESSED
     db.flush()
 
@@ -1132,18 +1210,20 @@ def resolve_email(
         "previous": {k: v for k, v in previous.items() if k != "previous"} or None,
     }
     if kind == EmailKind.NEW_SUBMISSION:
-        suggested = (previous.get("submissions") or [{}])[0]
-        decided["submissions"] = [
-            {
-                "insured_name": insured_name or suggested.get("insured_name") or "",
-                "lines": [x.value for x in lines] if lines else suggested.get("lines", []),
-                "effective_date": effective_date.isoformat()
-                if effective_date
-                else suggested.get("effective_date", ""),
-                "attachments": [d.filename for d in email.documents],
-                "existing_reference": "",
-            }
-        ]
+        entries = [dict(item) for item in previous.get("submissions", [])] or [{}]
+        first = entries[0]
+        given = []
+        if insured_name:
+            first["insured_name"] = insured_name
+            given.append("legal_name")
+        if lines:
+            first["lines"] = [line.value for line in lines]
+            given.append("lines")
+        if effective_date:
+            first["effective_date"] = effective_date.isoformat()
+            given.append("effective_date")
+        first["given"] = given
+        decided["submissions"] = entries
         if broker is not None:
             decided["broker_id"] = str(broker.id)
     elif kind == EmailKind.FOLLOW_UP and submission is not None:

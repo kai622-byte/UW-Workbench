@@ -58,7 +58,8 @@ def process_in_new_session(email_id: uuid.UUID) -> None:
                 return
             email.status = EmailStatus.FAILED
             email.attention = [
-                {"code": "failed", "message": f"Intake stopped unexpectedly: {type(exc).__name__}"}
+                *pipeline.unseen_notes(email),
+                {"code": "failed", "message": f"Intake stopped unexpectedly: {type(exc).__name__}"},
             ]
             db.commit()
 

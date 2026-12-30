@@ -781,6 +781,7 @@ Received  From                     Subject                          Read as     
 09:20     someone@new-agency…      New submission: Birch Foods      New subm…    Review needed -            [Try again] [Resolve]
             ⚠ someone@new-agency.example is not a known broker contact
 
+ This opens 2 submissions, one for each insured the email names: Alder Fabrication LLC; Birch Haulage Inc. A name you type replaces the first, unless an application gives another.
  This email is [A new submission ▾]   Broker [Choose the broker ▾] [Add a broker]   Insured [                 ]   [Save decision]
  someone@new-agency.example is not a known broker contact. Choose the broker, or add it to the list.
 
@@ -802,6 +803,8 @@ Received  From                     Subject                          Read as     
 - "Add a broker" opens the form under the row. The contact is filled in from the email's sender unless the sender is one of the organisation's own people. When the sender is one of them and an attached email is from an address no broker has, the contact is filled in from the attached email instead. Once added, the broker is the one chosen, and the page says "<name> was added to the list of brokers." A refusal (a name already in the list, an address that is another broker's or the organisation's own) is shown in the API's words.
 - An email attached to the email is listed with the attachments, and so are the files inside it.
 - An attached email that could not be opened, or sits more than three emails deep, is named among the reasons the email needs review, and stays in the list as a document.
+- The notes say when Outlook’s winmail.dat may hold files, when the email is encrypted or when part of it could not be read, and how to bring the files in. For a link in an Outlook message the note asks the reader to ask the sender to attach the file.
+- On an email already on a submission, Intake leaves out "Try again" if only notes about files that could not be opened remain. Those notes stay until the office brings a document to that submission in a later email that has no such notes.
 - Opening the add form puts the cursor in "Broker name"; closing it returns to "Add a broker".
 - The email domain is refused in words when it is not one: a whole address typed there is answered with the domain to enter, and anything else that is not a domain (a web address, a single word) says what the field takes.
 - A contact is a name and an email together, or neither. While "Add to the list of brokers" cannot be pressed, the form says beside it what is still needed, in the order of the form: the broker's name, the office's name, the office's city, the state as two letters, and the half of a contact that is missing.

@@ -21,7 +21,7 @@ from app import storage
 from app.config import get_settings
 from app.enums import DocumentType, EmailKind, EmailLinkRole, EmailSource, Stage
 from app.intake import pipeline
-from app.intake.emails import SIMULATED_HEADER, parse_eml
+from app.intake.emails import SIMULATED_HEADER, NotAnEmail, parse_eml
 from app.models import (
     ActivityEvent,
     Broker,
@@ -474,7 +474,7 @@ def test_an_attached_file_that_cannot_be_opened_stays_a_document_and_is_said(
     why: str,
 ) -> None:
     if why != "not an email":
-        with pytest.raises(RecursionError):
+        with pytest.raises(NotAnEmail, match="too many emails or parts inside one another"):
             parse_eml(data)
     use_model(_read_as("new_submission", [_entry(inbox)]))
     email = _upload(

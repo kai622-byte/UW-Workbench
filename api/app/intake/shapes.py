@@ -89,6 +89,8 @@ def list_item(email: InboundEmail) -> EmailListItem:
         kind=email.kind,
         attention=[FindingOut(**note) for note in email.attention],
         attachment_count=len(email.documents),
+        can_retry=email.status in (EmailStatus.NEEDS_REVIEW, EmailStatus.FAILED)
+        and (not email.links or len(pipeline.unseen_notes(email)) < len(email.attention)),
         submissions=[
             EmailSubmissionOut(
                 id=link.submission.id,

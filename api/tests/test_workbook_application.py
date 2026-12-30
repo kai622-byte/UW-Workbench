@@ -72,7 +72,7 @@ def test_an_application_workbook_is_read_cell_by_cell(monkeypatch: pytest.Monkey
             # A value given once as a heading: the sheet's title, the column's caption.
             {"field": "exposures[0].line", "sheet": "WC Payroll", "cell": "A1"},
             {"field": "exposures[0].measure", "sheet": "WC Payroll", "cell": "D2"},
-            # Dropped: an empty cell, a sheet that does not exist, a path not in the schema.
+            # Only the missing sheet needs a finding.
             {"field": "insured.dba", "sheet": "Insured", "cell": "C9"},
             {"field": "insured.employees", "sheet": "Staff", "cell": "B2"},
             {"field": "insured.favourite_colour", "sheet": "Insured", "cell": "C1"},
@@ -91,6 +91,7 @@ def test_an_application_workbook_is_read_cell_by_cell(monkeypatch: pytest.Monkey
     assert set(read) == {
         "insured.legal_name",
         "insured.tax_id",
+        "insured.employees",
         "exposures[0].class_code",
         "exposures[0].amount",
         "exposures[1].amount",
@@ -106,7 +107,11 @@ def test_an_application_workbook_is_read_cell_by_cell(monkeypatch: pytest.Monkey
     assert read["exposures[1].amount"].value == "310000"
 
     evidence = checks._Evidence(document)
-    assert {evidence.verify(v) for v in result.values} == {Evidence.VERIFIED}
+    missing = read["insured.employees"]
+    assert missing.value is None and missing.cell == "Staff!B2"
+    assert {evidence.verify(v) for v in result.values if v is not missing} == {Evidence.VERIFIED}
+    _, findings = checks.check_result(document, DocumentType.APPLICATION, result)
+    assert any(f.code == "cell_not_read" and f.fields == ["insured.employees"] for f in findings)
 
 
 def test_a_workbook_schedule_is_still_read_by_its_headings(

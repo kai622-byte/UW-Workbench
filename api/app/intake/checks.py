@@ -100,11 +100,18 @@ class _Evidence:
 
 
 # A number as a document prints it: "$1,250,000.00", "(5,000)", "15%", "2.5M".
+# A suffix like "sf" must never make the match give back a digit. A single B
+# means billions only against the number ("Building 2 B" names a building).
 _NUMBER = re.compile(
-    r"(?P<number>\d[\d,]*(?:\.\d+)?)\s*(?P<unit>%|k|mm|m|million|thousand)?(?![a-z])",
+    r"(?P<number>\d[\d,]*+(?:\.\d++)?)"
+    r"(?P<unit>b\b|\s*(?:%|(?:k|thousand|mm?|mil|mill|million|bn|billion)\b))?",
     re.IGNORECASE,
 )
-_SCALE = {"k": 1000, "thousand": 1000, "m": 10**6, "mm": 10**6, "million": 10**6}
+_SCALE = {
+    "k": 1000, "thousand": 1000,
+    "m": 10**6, "mm": 10**6, "mil": 10**6, "mill": 10**6, "million": 10**6,
+    "b": 10**9, "bn": 10**9, "billion": 10**9,
+}  # fmt: skip
 
 # A date as a document prints it: 2026-03-01, 3/1/2026, 3/1/26, 03-01-2026, 1-Mar-2026,
 # March 1, 2026 and 1 March 2026.
@@ -125,7 +132,7 @@ def _numbers_in(quote: str) -> set[Decimal]:
     found: set[Decimal] = set()
     for match in _NUMBER.finditer(quote):
         number = Decimal(match["number"].replace(",", ""))
-        unit = (match["unit"] or "").lower()
+        unit = (match["unit"] or "").strip().lower()
         if unit in _SCALE:
             # "2.5M" shows 2,500,000 only: 2.5 would be the magnitude error to catch.
             found.add(number * _SCALE[unit])
@@ -149,10 +156,16 @@ def _dates_in(quote: str) -> set[date]:
     return found
 
 
+_ROW_NAMES = {"vehicle_list": "vehicles", "underlying": "underlying policies"}
+_ANSWERS = {"boolean": "answer", "choice": "choice", "lines": "line", "date": "date"}
+
+
 def _quote_shows(kind: str, value: Any, quote: str) -> bool | None:
     """Whether the quote shows this value: a number the quote prints must equal it, not
     merely share its digits, and so must a date. None for the types a quote cannot be
     compared with by code (text, yes or no, a choice), which a person reads."""
+    if kind != "text" and not fields.says_something(quote):
+        return False
     if kind in ("money", "number", "integer"):
         return abs(Decimal(value)) in {abs(n) for n in _numbers_in(quote)}
     if kind == "date":
@@ -175,6 +188,7 @@ def check_result(
     delivery can supply the fields the configuration owner added."""
     findings: list[Finding] = []
     checked: dict[str, CheckedValue] = {}
+    marks: dict[tuple[str, str], Finding] = {}
     evidence = _Evidence(document)
 
     for raw in result.values:
@@ -190,6 +204,17 @@ def check_result(
                 )
             )
             continue
+        if kind is not None and raw.value is None and raw.cell:
+            findings.append(
+                Finding(
+                    "cell_not_read",
+                    "error",
+                    f"{path.text}: not read, because the place the reader gave, {raw.cell!r}, "
+                    "is not one cell: look it up in the file",
+                    [path.text],
+                )
+            )
+            continue
         if path.text in checked:
             findings.append(
                 Finding(
@@ -201,18 +226,48 @@ def check_result(
             )
             continue
         try:
-            value = fields.coerce(path.spec, raw.value)
+            value, unknown = fields.read(path.spec, raw.value)
         except ValueError as exc:
+            label = path.spec.label.lower()
+            shown = fields.shown(raw.value)
+            invalid = Finding(
+                "invalid_value",
+                "error",
+                f"{path.text}: {shown} is not a valid {label} ({exc})",
+                [path.text],
+            )
+            if (
+                path.index is not None
+                and isinstance(raw.value, str)
+                and not fields.says_something(raw.value)
+            ):
+                column = f"{path.group.prefix}.{path.spec.name}"
+                first = marks.setdefault((column, raw.value), invalid)
+                if first is not invalid:
+                    first.fields.append(path.text)
+                    why = (
+                        "says neither yes nor no"
+                        if path.spec.type == "boolean"
+                        else f"is not a valid {label}"
+                    )
+                    prefix = path.group.prefix
+                    rows = _ROW_NAMES.get(prefix, prefix.replace("_", " "))
+                    first.message = (
+                        f"{column}: {shown} {why}, so it is unknown for {len(first.fields)} {rows}"
+                    )
+                    continue
+            findings.append(invalid)
+            continue
+        for line in unknown:
             findings.append(
                 Finding(
-                    "invalid_value",
-                    "error",
-                    f"{path.text}: {fields.shown(raw.value)} is not a valid "
-                    f"{path.spec.label.lower()} ({exc})",
+                    "line_not_written",
+                    "warning",
+                    f"{path.text}: the workbench has no line for {fields.shown(line)}; "
+                    "the other lines were read",
                     [path.text],
                 )
             )
-            continue
         # Readable, but outside the field's range or worth a look: kept, and flagged
         # (depth contract 13). A person may still confirm it.
         reason = fields.out_of_range(path.spec, value)
@@ -247,7 +302,7 @@ def check_result(
             flags.append("The provider gave no page, cell or quote for this value")
             confidence = min(confidence, DEFAULT_CONFIDENCE)
         elif _quote_shows(path.spec.type, value, raw.quote or "") is False:
-            what = "date" if path.spec.type == "date" else "number"
+            what = _ANSWERS.get(path.spec.type, "number")
             flags.append(f"The quoted text {raw.quote!r} does not show this {what}")
             confidence = min(confidence, UNFOUND_CONFIDENCE)
             findings.append(

@@ -42,7 +42,8 @@ export function ResolveForm({ emailId, onDone }: { emailId: string; onDone: () =
       }),
     onSuccess: onDone,
   });
-  const suggested = email?.reading?.submissions?.[0]?.insured_name ?? "";
+  const entries = email?.reading?.submissions ?? [];
+  const suggested = entries[0]?.insured_name ?? "";
   const brokerMissing = kind === "new_submission" && !matched && !brokerId;
   function submit(event: FormEvent) {
     event.preventDefault();
@@ -54,6 +55,12 @@ export function ResolveForm({ emailId, onDone }: { emailId: string; onDone: () =
         {email?.reading?.reason && email.reading.by !== "user" && (
           <p className="text-xs text-muted-foreground">
             The reading suggested: {email.reading.reason}
+          </p>
+        )}
+        {kind === "new_submission" && entries.length > 1 && (
+          <p className="text-xs text-muted-foreground">
+            This opens {entries.length} submissions, one for each insured the email names:{" "}
+            {entries.map((entry) => entry.insured_name?.trim() || "Unknown insured").join("; ")}. A name you type replaces the first, unless an application gives another.
           </p>
         )}
         <div className="flex flex-wrap items-end gap-2">
