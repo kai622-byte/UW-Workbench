@@ -142,6 +142,8 @@ One “Next” points to the reader’s own step on a file assigned to them or o
 
 Reserve space for the 24-pixel arrow in the link colour inside a link at least 36 pixels high or beside a thin frame in which the buttons wrap, with Re-score outside. While the control is out of view a bar at the lower edge carries the arrow and link or brings the decision into view and focuses it without deciding.
 
+The label and the bar belong to the topic that is open. After a click in the bar the page takes no click for 600 milliseconds, also on the page the link opens, and holding Enter does nothing: a second tap would land on the decision that the bar has just brought under the finger.
+
 | Page and state | At | In the bar |
 |---|---|---|
 | Overview, to work or in review | the row's link, or "Assign to me" | the row's sentence and its link; for the button **Go to “Assign to me”** |
@@ -149,24 +151,27 @@ Reserve space for the 24-pixel arrow in the link colour inside a link at least 3
 | Overview, ready for rating, also for who handed it off | **Back to the work queue** | the same sentence and link |
 | Triage, to work, with "Start risk review" or "Send on to review…" | the frame around the decisions | "Review this file, decline it or withdraw it." **Go to your decision** |
 | Triage, nobody's and theirs to take | "Assign to me" | "Assign this file to yourself to decide on it." **Go to “Assign to me”** |
-| Triage, information missing, not allowed to send on | **Review broker requests** | "Ask the broker for it." and the link |
-| Triage, a form for a reason is open | the box until something is written, then the form's button | none |
+| Triage, information missing, not allowed to send on, and the file waits on nobody else, or the wait is overdue | **Review broker requests** | "Ask the broker for it." and the link |
+| The same, while the file waits on somebody else and the wait is not overdue | "Overview" in the topic list. **Review broker requests** stays, without the label | none |
+| Triage, to work, a form for a reason is open | the box until something is written, then the form's button | none |
+| Triage, in review, "Decline…" or "Withdraw…" open | nowhere, also not in the topic list, because declining and withdrawing lead off the way. After "Cancel" the label is back at "Overview" | none |
 | Triage, after a refusal that leaves only the typed words and "Cancel" | the frame again, if there is still something to decide; else nowhere | as above |
-| Triage, declined or withdrawn | **Back to the work queue** | "[Declined]." and the link |
+| Triage, declined or withdrawn, one's own file or one that nobody had and this person closed | **Back to the work queue** | "[Declined]." and the link |
 | Values, opened by "Check the value and its source" | the frame around "Confirm" and "Correct"; afterwards **Back to the review** or **Back to the file**. For any other value nowhere, before and after the click | "Confirm the value or correct it." **Go to [SIC code]**; afterwards "Confirmed by you." and the link |
 | Endorsements, in review | "Hand off ready for rating" | "Look through the [9] endorsements, then hand off." **Go to the hand-off** |
 | Endorsements, the rules never ran | "Run the recommendations" | "No recommendations have run on this submission yet." **Go to “Run the recommendations”** |
 | Endorsements, while they are being worked out, or on hold | nowhere | |
 | Overview, declined, withdrawn, bound, lost or blocked | nowhere | |
 | Any other topic, to work and waiting on somebody else, before the wait is overdue | "Overview" in the topic list | none |
-| Drafts for the broker, information missing, cannot send on, no wait | nowhere | |
+| Drafts for the broker, and Findings until a wait is recorded, information missing, cannot send on | nowhere | |
 | Any other topic, to work | "Triage" in the topic list | none |
-| Any other topic, Triage included, in review | "Overview" in the topic list | none |
+| Any other topic, Triage included, in review, except Clearance on hold | "Overview" in the topic list | none |
+| Clearance, in review and on hold | nowhere | none |
 | Any other topic, at any other stage | nowhere | |
 
 With one endorsement the bar says "Look through the endorsement, then hand off."; with none "No endorsement is recommended. Look at the list, then hand off."; with a number not known "Look through the endorsements, then hand off."
 
-Triage keeps its decisions while the file waits. On other topics, wait for the header’s answer before pointing back, except when the reader can take the file. A failed read, an overdue wait or a wait on the underwriter leads back to Triage. An active wait on somebody else leads to Overview even from Drafts for the broker.
+Triage keeps its decisions while the file waits. On other topics, wait for the header’s answer before pointing back, except when the reader can take the file. A failed read, an overdue wait or a wait on the underwriter leads back to Triage. An active wait on somebody else leads to Overview even from Drafts for the broker. Where the reader can only ask the broker, the label moves to Overview for that time in Triage too.
 
 When the server allows "Assign to me", it appears once on the page. On an unassigned file it follows the assignment instruction in Overview or Triage. Otherwise it stands in the file header, including on a colleague's file and when a failed read replaces that instruction. While the row loads, the button waits with it.
 
@@ -191,6 +196,8 @@ When the server allows "Assign to me", it appears once on the page. On an unassi
 
 For a role that does not decide, on an assigned file: nothing muted. [industry type] is the name alone: "Information is missing: industry type." The reason in brackets stands only in Triage, in the part "What is missing". Before triage (received, extracted, cleared) there is no such box.
 
+A new or moved place for the label is checked by following one file through its links, for each person it can stand before, and before and after each wait. The label never stands at a step already done, and never leads to a page whose label leads straight back. See `stays in Findings to record a wait, then follows it until it becomes overdue` in `web/src/pages/submission/index.test.tsx`.
+
 **B. Triage, above and below the buttons**
 
 | State | Words |
@@ -205,7 +212,7 @@ For a role that does not decide, on an assigned file: nothing muted. [industry t
 | Below the buttons, small | "Start risk review records your decision to continue. It starts document checks, a summary and endorsement recommendations where available. Open items stay open. Cannot be undone." Then "Decline and Withdraw ask for a reason first."; who may send on: "All three ask for a reason first."; who may only send on, as today: "Send on asks for a reason first." |
 | In the form "Send on to review…" | "Sending on starts document checks, a summary and endorsement recommendations where available. Cannot be undone." |
 | In review | "In review since [date and time]" and any current wait |
-| Declined or withdrawn | "Declined by [name] on [date and time]." and "Reason: [reason]", two lines, then "Show all". One's own file: **Back to the work queue**. Without a recorded change of stage, only "On [date and time]." |
+| Declined or withdrawn | "Declined by [name] on [date and time]." and "Reason: [reason]", two lines, then "Show all". One's own file, or one that nobody had and the reader closed: **Back to the work queue**. Without a recorded change of stage, only "On [date and time]." |
 
 The buttons are "Start risk review", "Send on to review…", "Decline…", "Withdraw…", in this order. "Re-score" stands 24 pixels apart from them.
 
@@ -232,6 +239,8 @@ The buttons are "Start risk review", "Send on to review…", "Decline…", "With
 4. "Waiting on [the broker]" gives "[loss runs] · Since [date] · Due [date] (overdue)". Only a person who can set a wait sees **Manage wait**.
 5. "Guide suggestion": "The guide suggests declining [XS]." and **Review XS in Triage**.
 6. "Open items do not stop the hand-off." appears in muted text only when the server's answer shows that clearance allows the hand-off.
+7. "Results so far" gives the recommended endorsements by number of endorsements and lines, the reasons for any gaps and any warnings from Endorsements, with **Refresh**.
+8. "Earlier work (n)" shows the three newest entries by people since the review began, then **Show n more**. See table D under "What a click changed".
 
 After a start here, the Overview checks for the summary when a model is configured and for the playbook reading when there is a playbook. Each check stops when its own answer arrives or after 20 seconds.
 
@@ -242,7 +251,7 @@ After a start here, the Overview checks for the summary when a model is configur
 | Declined, withdrawn before it | "By [name] on [date and time]." and "Reason: [reason]". Without a recorded stage change, "On [date and time]." gives the time the file entered this stage. |
 | Blocked at clearance | "On [date and time]." and **Clearance** |
 
-**The hand-off:** above the note: "4 items are still open. You can hand off anyway.", "1 item is still open. You can hand off anyway.", or nothing. **The values page:** "Confirmed by you." or "Corrected by you.", then **Back to the review**, before the start **Back to the file**.
+**The hand-off:** above the note: "4 items are still open. You can hand off anyway.", "1 item is still open. You can hand off anyway.", or nothing. **The values page:** "What changed" in the open value’s box, then **Back to the review**, before the start **Back to the file**.
 
 Following a link to a value keeps its row and Confirm in view, even if the PDF or workbook arrives later. The document scrolls within its pane to the passage or cell. Selecting a row by hand still scrolls the page to the source.
 
@@ -262,6 +271,84 @@ Following a link to a value keeps its row and Confirm in view, even if the PDF o
 The others begin "Not sent on.", "Not declined.", "Not withdrawn.", "Not handed off."; when the file cannot be read either, "Could not confirm that the file was sent on.", "… declined.", "… withdrawn.", "… handed off.", then the reason and "You can try again." At the hand-off a changed file reads "Not handed off. This file has changed since you opened it. It has been reloaded: check it and try again." with the link **Activity**. The message appears once, beside the decision. A changed file also refreshes the wait in the header and Triage and the open items at hand-off. This applies even when a newer version reaches the screen before the person tries again and no decision is sent.
 
 **E. What cannot be read:** "Could not load the score.", "… findings.", "… the endorsements.", "… the values.", "Could not find out who did this.", "Could not check whether this file waits on somebody.", then the reason and the link-like button "Try again". The values page has **Back to the file** below it. The file itself: today's message and "Try again". When the score cannot be read, Triage has no decision buttons. When the endorsements cannot be read, that page has no hand-off button. When only the score or the wait cannot be read, the Overview's row stays.
+
+### What a click changed
+
+The row belongs below the button, form or list the person used. On the other pages of the way through the file it stands above the next step. A page shows it once. The heading is "What changed", with a 3-pixel rule in the link ink on the left. Say what the person did, what changed, what stayed the same and where the work queue now lists the file if it moved.
+
+Cross out the old value in the muted ink. Give the new one weight 600 on the selected surface, keeping the look of a stage, tier or score. Use "New:" for an addition. The crossing and appearance together take 700 milliseconds, once. "Next" starts a second later. With reduced motion both are there at once. A screen reader hears "before 50, now 35" and each result once, as it arrives. If the control has gone, the keyboard goes on from the row’s heading. After a start or a hand-off it goes on from the first heading of the page.
+
+Only the last saved action in this window carries marks. They stay across topics and the values page. A new saved action replaces them. Leaving the file, reloading or signing out clears them. A second reader or window sees the new state and the activity. A mark goes if the value moves on. A later version with a different stage or underwriter from the one marked clears the row too.
+
+A refusal keeps the typed words and any earlier marks. Without an answer, read the file and the newest action by a person. Check both who acted and whether the value, flag, line or endorsement shows the intended result. "Try again" only reads. For an outcome, the form opens for the next entry together with the new list.
+
+Only name a change with a known earlier reading. Read the results afresh after the save. If another scoring came between, take the old score from the server’s history and claim neither a change of open items nor a new decline suggestion. After a start, show score movement only for a counted flag with no intervening scoring. Give the number of open items read after the start. A failed score leaves the value saved.
+
+The references in the tables are to the [rules for a change](plans/2026-12-29-2015-feat-every-click-shows-its-change-plan.md).
+
+Square brackets mark what comes from the file. An old value is written here as ~~old~~, a new one as **new**. [Numbers] stands for tier, score and open items as in R6: "Tier: ~~Considered~~ **Undesirable**. Score: ~~50~~ **35**. Open items: ~~5~~ **4**." and, for what stayed, "The tier is still [Considered] and the score is still [50].", "[4] items are still open.", "1 item is still open.", "No item is open.", or R6's one sentence. A score without a number is named as today, in quotation marks when it stayed: "the score is still “needs information”".
+
+**A. The row, action by action**
+
+| Action | Where | Words |
+|---|---|---|
+| Start risk review | Overview | "You started the review. Stage: ~~Triaged~~ **In review**. In the work queue it is now under In review." Then table C |
+| Send on to review | Overview | "You sent the file on to review without [industry type]. Stage: ~~Triaged~~ **In review**. …" Then table C |
+| Decline, withdraw | Triage | "You declined this file. Stage: ~~Triaged~~ **Declined**. In the work queue it is now under Closed, in “History and all files”." "You withdrew this file. …" |
+| Hand off | Overview | "You handed the file off. Stage: ~~In review~~ **Ready for rating**. The [4] open items stay listed in Findings. In the work queue it is now under Ready for rating." One: "The open item stays listed in Findings." None: without that sentence |
+| Re-score | Triage, top box, below the buttons | "The file was scored again." If the guide's version moved: "Appetite guide: ~~v3~~ **v4**." [Numbers] |
+| Drop a line | Triage, in the open part | "You dropped [excess]. Lines: ~~3~~ **2**." [Numbers] In review also "Endorsements: ~~9~~ **7**.", if it moved |
+| Restore a line | the same | "You restored [excess]. Lines: ~~2~~ **3**." and the same |
+| Expiring premium | where it was entered: Triage or the values page | "[Excess: expiring premium]: ~~unknown~~ **$12,000**." With the tick: "**$12,000, estimated**" [Numbers] |
+| Another missing value | Triage, "What is missing" | "[Industry type]: ~~unknown~~ **[Restaurants]**." Then "Still missing: [number of employees]." or, if the file can be scored now, is triaged and is this person's to decide: "You can start the review now." [Numbers] |
+| Confirm a value | Values page, in its row | "~~Unconfirmed~~ **Confirmed by you**. [SIC code] is still [7025]." [Numbers] |
+| Correct a value | the same | "[SIC code]: ~~7025~~ **7021**." [Numbers] |
+| Confirm all | Values page, above the list | "You confirmed [12] values. Confirmed by a person: ~~2~~ **14**." [Numbers] |
+| Confirm a flag | Triage, at the flag | "You confirmed the flag." [Numbers] |
+| Dismiss a flag | the same | "You dismissed the flag; it no longer counts." [Numbers] |
+| Assign to me | where the button was: in the next step, in Triage's top box, or in the file's header | "This file is assigned to you now. In the work queue it is under “Assigned to me”." When a colleague had the file: "This file is assigned to you now, no longer to [old name]. …" The header's name carries its mark too: "Assigned to ~~[old name]~~ **[your name]**" |
+| Assign to somebody, or to nobody | header only, no row | "Assigned to ~~[old name]~~ **[new name]**", "~~[old name]~~ **Unassigned**". A screen reader hears "Underwriter: before [old name], now [new name]." |
+| Record a wait | Findings, below the form | "New: **the file waits on [the broker] for [loss runs], until [Jan 6].**" If the queue moves it: "In the work queue it is now under Waiting on broker." |
+| End a wait | the same | "The wait on [the broker] has ended." If the queue moves it: "In the work queue the file is under In review again." |
+| Remove, add or add back an endorsement | Endorsements, below its line | "You removed “[name]”. [Excess]: ~~4~~ **3** endorsements." "You added “…”.", "You added back “…”." |
+| Run the recommendations again | Endorsements | "Ran again under endorsement rules v[4]. Newly recommended: …. No longer recommended: …. Your changes, kept: …." Nothing differs: "Nothing changed: the same endorsements are recommended." When the answer was lost and the run was verified without a list of differences: "The recommendations were run again." |
+| Record an outcome | Outcomes | "New: **[quoted] on [Jan 5, 2027], [$12,000].**" If it ends the file: "Stage: ~~Ready for rating~~ **Bound**. In the work queue it is now under Bound, in “History and all files”." |
+
+After any of them, when the guide now suggests declining a line and did not before: "New: **the guide suggests declining [XS].**" and the link "See why" to that line in Triage. While the numbers are read: "The score is being worked out again." If they cannot be read: "The new score is not there yet." and "Refresh". If the score could not be worked out (R13): "The value is saved, but the score could not be worked out." and "Refresh". If "Refresh" finds that somebody else has changed the file in the meantime (R19): "The file has been changed again since."
+
+The same words stand on every page. No row for notes, thumbs, copying a draft, hiding a finding, rows on claims, premises and vehicles, clearance: they show their result in place, as today.
+
+**B. Refused, or no answer,** beside the button
+
+| Case | Words |
+|---|---|
+| The API refuses | "Nothing changed. [The API's reason]." |
+| Somebody else changed the file | "Nothing changed. This file has changed since you opened it. It has been reloaded: check it and try again." |
+| No answer, not saved | "Nothing changed. The workbench did not answer." |
+| No answer, saved | the normal row |
+| No answer, and the file cannot be read | "Could not confirm whether this was saved. The workbench did not answer." and "Try again" |
+| Start, send on, decline, withdraw, hand off | today's words: "Review was not started. …" and so on |
+| Decline or withdraw, and somebody handed the file off before it arrived | today's words: "Not declined. This file was handed off meanwhile.", "Not withdrawn. …". A refusal like the others: nothing is marked as changed by this click, the typed reason stays, and only "Cancel" is left beside it. The stage in the header is the new one, without a mark |
+
+**C. After the start,** in the row, in this order
+
+| What | Words |
+|---|---|
+| Endorsements | "New: **[9] endorsements recommended.**" or "No endorsement is recommended." |
+| Summary | "New: **a summary.**" |
+| Document checks | "Documents checked against the playbook: [1 red flag and 2 green flags] counted." or "… no flag counted." If a flag counted, the score moved and nobody else had the file scored (R19): tier and score with old and new |
+| Open items | "[5] items are still open.", read after the start; a number, never a change |
+| Still coming | "[Document checks, a summary and endorsement recommendations] have been started." "A summary has been started." |
+| After 20 seconds | "Not there yet: [a summary]." and "Refresh" |
+
+**D. The end of "Continue review"**
+
+| Part | Words |
+|---|---|
+| Results so far | "[9] endorsements recommended on [3] lines." "No endorsement recommended." "Endorsements: not run yet." The API's reason to wait. If a rule lacks a value: "…; incomplete for [Property]: [industry type] missing." "Could not load endorsements. [Reason]." Always "Refresh". After the sentence, show each warning in `stale` exactly as it stands on Endorsements, including when the run is incomplete or has not yet taken place. An empty list adds nothing. |
+| Earlier work ([n]) | Each entry as Activity words it, then the name and the time. The entry of this person's last click has "New:" and the new value's look. None: "Nothing recorded yet. What you confirm, request or decide is kept here." |
+
+**E. Marks at the values themselves:** stage and underwriter in the header; tier and score in Triage, in the box and in the part on the score; "~~0~~ **1** confirmed by a person" on the values page; "~~5~~ **4 items to review**" at Findings in the topic list; "New" there at Endorsements after a start and at Outcomes after a hand-off, small, in the room between two names; where a topic already gives a reason to look, the reason alone.
 
 ## 4. Triage topic (m2c)
 
