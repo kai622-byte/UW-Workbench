@@ -34,7 +34,7 @@ import {
   type SelectionView,
   type SubmissionDetail,
 } from "@/lib/api";
-import { formatAsReported, formatDate, formatDateTime, formatValue, label, plural } from "@/lib/format";
+import { formatAsReported, formatDate, formatDateTime, label, plural } from "@/lib/format";
 
 import { useAuth } from "@/lib/auth";
 import { goesOn, lookThrough, recommendedCount, stillOpen, whose } from "@/lib/next-step";
@@ -531,7 +531,7 @@ function RecordOutcome({ submission: s, outcomes, onChanged }: Pick<PanelProps, 
       && e.details.from_stage === "ready_for_rating" && e.details.to_stage === kind,
     matches: (e, input) => e.details.kind === input.kind && e.details.occurred_on === input.occurred_on,
     saved: (file, input) => {
-      const premium = input.premium ? ", " + formatValue(input.premium, "money") : "";
+      const premium = input.premium ? ", " + formatAsReported(input.premium) : "";
       const did: Words = [{ now: `${input.kind} on ${formatDate(input.occurred_on)}${premium}.` }];
       const moved = file.stage !== s.stage ? stageChange(s, file) : undefined;
       return { at: "outcomes", version: file.version, did: did.concat(moved?.did ?? []), marks: moved?.marks };

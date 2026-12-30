@@ -25,7 +25,7 @@ import {
   type Finding,
 } from "@/lib/api";
 import { CONFIDENCE_HELP, lowNote, percent, SLOT_NAMES } from "@/lib/confidence";
-import { formatDateTime, formatValue, label, plural, readingIssueWords } from "@/lib/format";
+import { formatAsReported, formatDateTime, formatValue, label, plural, readingIssueWords } from "@/lib/format";
 import { useAuth } from "@/lib/auth";
 import { whose } from "@/lib/next-step";
 import { useOpenFile } from "@/lib/open-file";
@@ -35,7 +35,9 @@ import { cn } from "@/lib/utils";
 import { PremiumEntries } from "./submission/triage";
 
 const confirmed = (list: FactList) => list.counts.confirmed + list.counts.overridden;
-const valueOf = (fact: Fact) => formatValue(fact.value, fact.value_type) + (fact.estimated ? ", estimated" : "");
+const shown = (value: FactValue, type: string) => type === "money" && value != null && value !== ""
+  ? formatAsReported(String(value)) : formatValue(value, type);
+const valueOf = (fact: Fact) => shown(fact.value, fact.value_type) + (fact.estimated ? ", estimated" : "");
 const savedFact = (list: FactList, fact: Fact) => list.facts.find((f) => f.id === fact.id)!;
 const follows = (list: FactList) => list.score_failed ? "unscored" as const : true;
 
@@ -666,7 +668,7 @@ function FactRow(props: {
         <span className="min-w-0">
           <span className="block text-xs text-muted-foreground">{fact.label}</span>
           <span className="block truncate font-medium text-foreground">
-            {formatValue(fact.value, fact.value_type)}
+            {shown(fact.value, fact.value_type)}
             {fact.estimated && <span className="font-normal text-muted-foreground"> estimated</span>}
           </span>
         </span>
@@ -711,7 +713,7 @@ function FactRow(props: {
               <>
                 <dt className="text-faint">Was</dt>
                 <dd>
-                  {formatValue(fact.original_value, fact.value_type)}
+                  {shown(fact.original_value, fact.value_type)}
                   <span className="text-muted-foreground"> · {fact.override_reason}</span>
                 </dd>
               </>

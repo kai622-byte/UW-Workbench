@@ -412,6 +412,23 @@ describe("ReviewPage", () => {
     expect(screen.getByText(/Misread; see page 1/)).toBeInTheDocument();
   });
 
+  it.each(["Annual revenue", "Excess: expiring premium"])("keeps cents on both sides of a correction to %s", async (label) => {
+    facts.push(fact({ id: "money", subject_type: "submission", field: "requested_coverage.excess.expiring_premium",
+      label: "Excess: expiring premium", value: "12000.25", value_type: "money", may_be_estimated: true }));
+    facts.find((f) => f.id === "f-revenue")!.value = "12000.25";
+    renderReview();
+    await userEvent.click(await screen.findByRole("button", { name: new RegExp(label) }));
+    await userEvent.click(screen.getByRole("button", { name: "Correct" }));
+    const input = screen.getByLabelText("Correct value");
+    await userEvent.clear(input);
+    await userEvent.type(input, "12000.45");
+    await userEvent.type(screen.getByLabelText("Reason for the correction"), "Transposed digits");
+    await userEvent.click(screen.getByRole("button", { name: "Save correction" }));
+    await waitFor(() => expect(changes()[0]).toContain(`${label}: ~~$12,000.25~~ **$12,000.45**.`));
+    expect(row(new RegExp(label))).toHaveTextContent("$12,000.45");
+    expect(screen.getByText("$12,000.25", { selector: "dd" })).toBeVisible();
+  });
+
   it("ticks a corrected expiring premium as estimated, only where the field allows it", async () => {
     facts.push(
       fact({

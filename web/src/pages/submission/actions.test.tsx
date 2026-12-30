@@ -8,6 +8,7 @@ import { MemoryRouter } from "react-router";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { api, ApiError, type Handoff, type SpottedFlags as Flags, type SubmissionDetail, type Triage } from "@/lib/api";
+import { formatDate } from "@/lib/format";
 import { UrlScope } from "@/lib/url-state";
 import { lastChange } from "@/lib/what-changed";
 import { changes } from "@/test/changed";
@@ -376,28 +377,29 @@ describe("the endorsements and the outcome", () => {
     show(OUTCOMES!, ready, ["record_outcome"], "outcomes");
     const form = await screen.findByRole("form", { name: "Record an outcome" });
     await userEvent.selectOptions(within(form).getAllByRole("combobox")[0]!, "bound");
+    const date = formatDate(within(form).getByLabelText<HTMLInputElement>("Date").value);
     await userEvent.click(within(form).getByRole("button", { name: "Record bound" }));
-    await waitFor(() => expect(changes()).toEqual([expect.stringMatching(
-      /^New: \*\*bound on [A-Z][a-z]+ \d+, 2026\.\*\* Stage: ~~Ready for rating~~ \*\*Bound\*\*\. In the work queue it is now under Bound, in “History and all files”\.$/)]));
+    await row(`New: **bound on ${date}.** Stage: ~~Ready for rating~~ **Bound**. In the work queue it is now under Bound, in “History and all files”.`);
     expect(lastChange.get()?.marks).toEqual({ stage: { was: "Ready for rating", now: "Bound" } });
   });
 
   it("after an outcome nothing typed for the next one is lost: it is said, and the form is free, only with the new list", async () => {
     const ready = file({ stage: "ready_for_rating", stage_label: "Ready for rating" });
-    const quoted = { id: "q1", kind: "quoted", occurred_on: "2026-12-29", occurred_at: null, premium: "18450.00", line_premiums: [], source: "user", recorded_by: null, note: null };
+    const quoted = { id: "q1", kind: "quoted", occurred_on: "2026-12-29", occurred_at: null, premium: "18450.75", line_premiums: [], source: "user", recorded_by: null, note: null };
     vi.spyOn(api, "handoff").mockResolvedValue(handoff(pick("1", true)));
     vi.spyOn(api, "recordOutcome").mockResolvedValue(ready);
     show(OUTCOMES!, ready, ["record_outcome"], "outcomes");
     let arrived!: () => void;
     const save = await screen.findByRole("button", { name: "Record quoted" });
-    await userEvent.type(screen.getAllByRole("textbox")[0]!, "18450");
-    vi.mocked(api.handoff).mockReturnValue(new Promise((resolve) => { arrived = () => resolve({ ...handoff(pick("1", true)), outcomes: [quoted] } as never); }));
+    const date = screen.getByLabelText<HTMLInputElement>("Date").value;
+    await userEvent.type(screen.getAllByRole("textbox")[0]!, "18450.75");
+    vi.mocked(api.handoff).mockReturnValue(new Promise((resolve) => { arrived = () => resolve({ ...handoff(pick("1", true)), outcomes: [{ ...quoted, occurred_on: date }] } as never); }));
     await userEvent.click(save);
     await waitFor(() => expect(api.handoff).toHaveBeenCalledTimes(2));
     expect(changes()).toEqual([]);
     expect(save).toBeDisabled();
     act(() => arrived());
-    await waitFor(() => expect(changes()).toEqual([expect.stringMatching(/^New: \*\*quoted on [A-Z][a-z]+ \d+, 2026, \$18,450\.\*\*$/)]));
+    await row(`New: **quoted on ${formatDate(date)}, $18,450.75.**`);
     expect(lastChange.get()?.marks).toEqual({});
     const premium = screen.getAllByRole("textbox")[0]!;
     await userEvent.type(premium, "42375.50");
