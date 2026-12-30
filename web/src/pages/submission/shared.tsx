@@ -18,7 +18,8 @@ export interface PanelProps {
   openedWithFigures?: boolean;
   onDecided?: (decision: Omit<Decided, "at">) => void;
   decided?: Decided | null;
-  claim?: ReactNode;
+  claim?: (sentence?: string) => ReactNode;
+  onTriageForm?: (open: boolean) => void;
   /** Whether the API allows the signed-in person this action now. */
   can: (action: string) => boolean;
   /** Call after an action, with the updated submission if it answered with one. */

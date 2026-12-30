@@ -1,5 +1,5 @@
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { render, screen, waitFor, within } from "@testing-library/react";
+import { act, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { MemoryRouter, Route, Routes } from "react-router";
 import { beforeEach, describe, expect, it, vi } from "vitest";
@@ -15,8 +15,9 @@ import type {
 } from "@/lib/api";
 import { session } from "@/lib/api";
 import { ReviewPage } from "@/pages/Review";
+import { nexts } from "@/test/next";
 
-const me = { id: "u1", name: "Priya Venkataraman", permissions: [] };
+const me = { id: "u1", name: "Priya Venkataraman", permissions: [], organisation: { id: "o1" } };
 vi.mock("@/lib/auth", () => ({ useAuth: () => ({ user: me }) }));
 
 // The PDF renderer needs a real canvas. The test replaces it with a stand-in that says
@@ -579,6 +580,18 @@ describe("ReviewPage", () => {
       }
     });
 
+    it("does not replay the movement when a correction is cancelled", async () => {
+      on = { stage: "in_review", assigned_underwriter: priya };
+      actions = [...ACTIONS, allowed("adjust_endorsements")];
+      renderReview(link);
+      const group = await screen.findByRole("group", { name: "Confirm or correct" });
+      expect(group).toHaveAttribute("data-moving", "true");
+      await userEvent.click(screen.getByRole("button", { name: "Correct" }));
+      await userEvent.click(screen.getByRole("button", { name: "Cancel" }));
+      expect(nexts()).toEqual(["Confirm, Correct"]);
+      expect(screen.getByRole("group", { name: "Confirm or correct" })).not.toHaveAttribute("data-moving");
+    });
+
     it("stands open with its source, and can be closed", async () => {
       renderReview(link);
       const revenue = await screen.findByRole("button", { name: /Annual revenue/, expanded: true });
@@ -604,8 +617,11 @@ describe("ReviewPage", () => {
       on = file as Partial<SubmissionDetail>;
       actions = [...ACTIONS, ...more];
       renderReview(link + "&files=s1,s2");
-      await userEvent.click(await screen.findByRole("button", { name: "Confirm" }));
+      await screen.findByRole("button", { name: "Confirm" });
+      expect(nexts()).toEqual(back ? ["Confirm, Correct"] : []);
+      await userEvent.click(screen.getByRole("button", { name: "Confirm" }));
       await waitFor(() => expect(screen.queryByRole("button", { name: "Confirm" })).toBeNull());
+      expect(nexts()).toEqual(back ? [back] : []);
       if (!back) return expect(screen.queryByText("Confirmed by you.")).toBeNull();
       expect(screen.getByRole("status")).toHaveTextContent("Confirmed by you.");
       const way = screen.getByRole("link", { name: back });
@@ -653,6 +669,63 @@ describe("ReviewPage", () => {
       await userEvent.click(screen.getByRole("button", { name: "Confirm" }));
       await screen.findByText("Confirmed by you.");
       await edit();
+    });
+
+    it("carries the label for the value the way led to, not for another one that is opened", async () => {
+      on = { stage: "in_review", assigned_underwriter: priya };
+      actions = [...ACTIONS, allowed("adjust_endorsements")];
+      renderReview(link);
+      await screen.findByRole("button", { name: /Annual revenue/, expanded: true });
+      expect(nexts()).toEqual(["Confirm, Correct"]);
+      const frame = () => screen.getByRole("group", { name: "Confirm or correct" });
+      expect(frame()).toHaveClass("border");
+      await userEvent.click(row(/Paid/));
+      expect(nexts()).toEqual([]);
+      expect(frame()).not.toHaveClass("border");
+    });
+
+    it("points nowhere during confirmation of all verified values or after a failed read", async () => {
+      on = { stage: "in_review", assigned_underwriter: priya };
+      actions = [...ACTIONS, allowed("adjust_endorsements")];
+      const client = renderReview(link);
+      await screen.findByRole("button", { name: "Confirm" });
+      expect(nexts()).toEqual(["Confirm, Correct"]);
+      const usual = vi.mocked(fetch).getMockImplementation()!;
+      vi.mocked(fetch).mockImplementation(async (input, init) =>
+        String(input).endsWith("/facts") ? new Response("", { status: 503 }) : usual(input, init));
+      await act(() => client.refetchQueries({ queryKey: ["facts", "s1"] }));
+      await screen.findByRole("alert");
+      expect(nexts()).toEqual([]);
+      vi.mocked(fetch).mockImplementation(usual);
+      await act(() => client.refetchQueries({ queryKey: ["facts", "s1"] }));
+      await waitFor(() => expect(nexts()).toEqual(["Confirm, Correct"]));
+      vi.mocked(fetch).mockReturnValue(new Promise(() => {}));
+      await userEvent.click(screen.getByRole("button", { name: "Confirm 4 verified, unflagged" }));
+      expect(nexts()).toEqual([]);
+    });
+
+    it("points at nothing while the confirmation is on its way", async () => {
+      on = { stage: "in_review", assigned_underwriter: priya };
+      actions = [...ACTIONS, allowed("adjust_endorsements")];
+      renderReview(link);
+      const confirm = await screen.findByRole("button", { name: "Confirm" });
+      vi.mocked(fetch).mockReturnValue(new Promise(() => {}));
+      await userEvent.click(confirm);
+      expect(confirm).toBeDisabled();
+      expect(nexts()).toEqual([]);
+    });
+
+    it("opened from the header, leads back without the label, before and after the click", async () => {
+      on = { stage: "in_review", assigned_underwriter: priya };
+      actions = [...ACTIONS, allowed("adjust_endorsements")];
+      renderReview();
+      await userEvent.click(await screen.findByRole("button", { name: /Annual revenue/ }));
+      const confirm = await screen.findByRole("button", { name: "Confirm" });
+      expect(nexts()).toEqual([]);
+      await userEvent.click(confirm);
+      expect(await screen.findByText("Confirmed by you.")).toBeVisible();
+      expect(screen.getByRole("link", { name: "Back to the review" })).toHaveFocus();
+      expect(nexts()).toEqual([]);
     });
 
     it("once corrected says so too, and only there", async () => {

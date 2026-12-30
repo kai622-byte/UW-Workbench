@@ -7,20 +7,22 @@ import { openFile, session, type SubmissionDetail } from "@/lib/api";
 
 import { useDecision } from "./decide";
 
-vi.mock("@/lib/auth", () => ({ useAuth: () => ({ user: { id: "priya", name: "Priya Venkataraman" } }) }));
+vi.mock("@/lib/auth", () => ({ useAuth: () => ({ user: { id: "priya", name: "Priya Venkataraman", organisation: { id: "o1" } } }) }));
 
 const NO_ANSWER = new TypeError("Failed to fetch");
 const file = (stage: string, version = 7) => ({ id: "s1", stage, version }) as SubmissionDetail;
 const json = (body: unknown, status = 200) => () => Promise.resolve(new Response(JSON.stringify(body), { status }));
 const lost = () => Promise.reject(NO_ANSWER);
 const refused = json({ detail: "The score is being worked out again" }, 409);
-const startedBy = (name: string) => json([
-  { action: "submission.stage_changed", actor_name: name, actor_type: "user", occurred_at: "2026-12-29T15:00:00Z", details: { to_stage: "in_review" } },
+const startedBy = (name: string, to_stage = "in_review") => json([
+  { action: "submission.stage_changed", actor_name: name, actor_type: "user", occurred_at: "2026-12-29T15:00:00Z", details: { to_stage } },
 ]);
 
 /** What the API answers, by the end of the path; and every request sent. */
 let answers: Record<string, () => Promise<Response>>;
 let sent: { method: string; path: string; version: string | null }[];
+/** The files that count for this person's "Next" (`lib/knows-way.ts`). */
+const counted = () => (localStorage.getItem("uw.next.o1.priya") ?? "").split(",").filter(Boolean);
 const posts = () => sent.filter((r) => r.method === "POST");
 
 beforeEach(() => {
@@ -79,6 +81,7 @@ describe("the start of the review", () => {
     expect((await run("start")).error).toBeNull();
     expect(onChanged).toHaveBeenCalledWith(file("in_review", 8));
     expect(onDecided).toHaveBeenCalledExactlyOnceWith({ started: true, already: false });
+    expect(counted()).toEqual(["s1"]);
   });
 
   it.each([
@@ -98,19 +101,23 @@ describe("the start of the review", () => {
     expect((await run("start")).error?.message).toBe(words);
     expect(onDecided).not.toHaveBeenCalled();
     expect(posts()).toHaveLength(1);
+    expect(counted()).toEqual([]);
   });
 
   it.each([
     ["started by this person, the answer lost", "in_review", "Priya Venkataraman", false],
     ["started by somebody else", "in_review", "Halima Osei", true],
+    ["started, and nobody can say by whom", "in_review", "", false],
     ["handed off already", "ready_for_rating", "Halima Osei", false],
     ["bound already", "bound", "Halima Osei", false],
   ])("goes on where the file is: %s", async (_state, stage, by, already) => {
-    answers = { [PATH.start]: lost, s1: json(file(stage, 8)), "s1/activity": startedBy(by) };
+    answers = { [PATH.start]: lost, s1: json(file(stage, 8)), "s1/activity": by ? startedBy(by) : lost };
     const { run, onDecided } = mount();
     expect((await run("start")).error).toBeNull();
     expect(onDecided).toHaveBeenCalledExactlyOnceWith({ started: true, already });
     expect(posts()).toHaveLength(1);
+    // Only a decision of this person's says that they know the way.
+    expect(counted()).toEqual(by === "Priya Venkataraman" ? ["s1"] : []);
   });
 
   it("goes out once for a double click, and again only for a click after the answer", async () => {
@@ -162,6 +169,17 @@ describe("every other decision", () => {
     expect(posts().map((r) => r.version)).toEqual(["7", "7", "7"]);
   });
 
+  it.each([
+    ["this person", startedBy("Priya Venkataraman", "declined"), 1],
+    ["a colleague", startedBy("Halima Osei", "declined"), 0],
+    ["nobody knows whom", lost, 0],
+  ])("a file declined by %s when the answer was lost counts only as one's own", async (_who, activity, files) => {
+    answers = { [PATH.decline]: lost, s1: json(file("declined", 8)), "s1/activity": activity };
+    const { run } = mount();
+    expect((await run("decline")).error).toBeNull();
+    expect(counted()).toHaveLength(files);
+  });
+
   it("after a lost answer never decides on a colleague's version unseen", async () => {
     answers = { [PATH.decline]: lost, s1: lost };
     const { run } = mount();
@@ -204,4 +222,27 @@ it("sends the version on the page even if a newer answer has arrived in the clie
   openFile.saw("s1", 9);
   await run("start");
   expect(posts().map((r) => r.version)).toEqual(["7"]);
+});
+
+it.each([
+  ["send_on", "in_review"], ["decline", "declined"], ["withdraw", "withdrawn"], ["hand_off", "ready_for_rating"],
+] as const)("counts a successful %s without asking for activity", async (what, stage) => {
+  answers = { [PATH[what]]: json(file(stage)) };
+  await mount().run(what);
+  expect(sent.map((r) => r.method)).toEqual(["POST"]);
+  expect(counted()).toEqual(["s1"]);
+});
+
+it("ignores a successful response showing a different stage", async () => {
+  answers = { [PATH.hand_off]: json(file("bound", 9)) };
+  await mount().run("hand_off");
+  expect(counted()).toEqual([]);
+});
+
+it("does not count a change by the system even when the name matches", async () => {
+  answers = { [PATH.hand_off]: lost, s1: json(file("ready_for_rating")), "s1/activity": json([
+    { action: "submission.stage_changed", actor_type: "system", actor_name: "Priya Venkataraman", details: { to_stage: "ready_for_rating" } },
+  ]) };
+  await mount().run("hand_off");
+  expect(counted()).toEqual([]);
 });

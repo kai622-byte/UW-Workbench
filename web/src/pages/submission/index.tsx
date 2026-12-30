@@ -3,11 +3,15 @@ import { FileText } from "lucide-react";
 import { useCallback, useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore } from "react";
 import { Link, useParams } from "react-router";
 
+import { NextScope } from "@/components/next";
 import { Failed } from "@/components/ui/states";
 import { StageBadge } from "@/components/StageBadge";
 import { Notice, Tag, Working } from "@/components/ui/marks";
 import { api, ApiError, type SubmissionDetail } from "@/lib/api";
 import { formatDate, formatDuration, label, plural } from "@/lib/format";
+import { useAuth } from "@/lib/auth";
+import { useKnowsWay } from "@/lib/knows-way";
+import { menuLabel } from "@/lib/next-step";
 import { useOpenFile } from "@/lib/open-file";
 import { useUrlState } from "@/lib/url-state";
 
@@ -24,7 +28,7 @@ import { BackLink, byKey, hasDataFor, type Decided, type OverviewCard, type Pane
 import { PROPERTY_CARD, PROPERTY_EXPOSURES_TOPIC } from "./property";
 import { RISK_TOPICS, WAITING_CARD } from "./risk";
 import { known } from "./risk/pieces";
-import { WaitingLine } from "./risk/waiting";
+import { WaitingLine, waitingQuery } from "./risk/waiting";
 import { AGENT_TOPIC } from "./agent";
 import { DRAFTS_TOPIC } from "./drafts";
 import { EXPOSURE_TOPIC } from "./exposure";
@@ -102,6 +106,8 @@ const TOPICS: Topic[] = byKey([
 ]);
 
 export function SubmissionPage() {
+  const { user } = useAuth();
+  const { labels } = useKnowsWay(user);
   const { id = "" } = useParams();
   const url = useUrlState();
   const queryClient = useQueryClient();
@@ -132,6 +138,9 @@ export function SubmissionPage() {
   const tabs = useFileTabs(id);
   const { ref: headerRef, height: headerHeight } = useHeight<HTMLElement>();
   const s = submission.data;
+  // WaitingLine in the file header already asks. Follow the same answer, including its
+  // reset when a person records or clears a wait, without starting a second read.
+  const waiting = useQuery({ ...waitingQuery(id), enabled: false });
   const available = (topic: TopicPart) => !!s && hasDataFor(topic, s);
   const topics = TOPICS.filter(available);
   const page = useShownTopic(id, topics, available);
@@ -174,6 +183,7 @@ export function SubmissionPage() {
   const [landing, setLanding] = useState<Decided & { id: string }>();
   const decided = landing?.id === id ? landing : null;
   const focused = useRef<Decided | null>(null);
+  const [triageForm, setTriageForm] = useState(false);
   const [pause, setPause] = useState<{ id: string }>();
   const settle = () => setPause({ id });
   useEffect(() => {
@@ -220,13 +230,14 @@ export function SubmissionPage() {
   const where = address(s);
   // Only the initial combined read replaces the card's on-mount refresh. A link to
   // another topic may already have older figures in the cache when Overview is chosen.
-  const claim = can("claim") && assignment.claim;
+  const claim = can("claim") ? assignment.claim : undefined;
   const inTopic = !s.assigned_underwriter && (
     (page.shown === "overview" && (s.stage === "triaged" || (s.stage === "in_review" && !claimReadFailed)))
     || (page.shown === "triage" && s.stage === "triaged" && !claimReadFailed)
   );
   const panel: PanelProps = {
-    claim: inTopic && claim,
+    claim: inTopic ? claim : undefined,
+    onTriageForm: setTriageForm,
     decided,
     onDecided: (result) => {
       setLanding({ ...result, id, at: Date.now() });
@@ -290,7 +301,7 @@ export function SubmissionPage() {
               <FileText className="size-4" aria-hidden />
               Review values against their source
             </Link>
-            {!inTopic && claim}
+            {!inTopic && claim?.()}
             {assignment.controls(s, can)}
           </div>
         </div>
@@ -307,6 +318,8 @@ export function SubmissionPage() {
         <TopicList
           key={id}
           stage={s.stage}
+          next={labels && !error && !(page.shown === "triage" && triageForm)
+            ? menuLabel(s, user?.id, page.shown, waiting) : null}
           topics={TOPICS}
           available={available}
           attention={attention}
@@ -320,14 +333,15 @@ export function SubmissionPage() {
           style={boxesPadding ? { paddingTop: boxesPadding } : undefined}
         >
           {topics.filter((topic) => page.drawn(topic.key)).map((topic) => (
-            <TopicSection
-              key={`${id}:${topic.key}`}
-              topic={topic}
-              shown={topic.key === page.shown}
-              attention={topic.key === "overview" ? null : attention(topic)}
-              panel={panel}
-              parts={topic.parts ? parts : undefined}
-            />
+            <NextScope key={`${id}:${topic.key}`} visible={!error && topic.key === page.shown}>
+              <TopicSection
+                topic={topic}
+                shown={topic.key === page.shown}
+                attention={topic.key === "overview" ? null : attention(topic)}
+                panel={panel}
+                parts={topic.parts ? parts : undefined}
+              />
+            </NextScope>
           ))}
         </div>
       </div>

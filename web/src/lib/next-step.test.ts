@@ -1,8 +1,8 @@
 import { describe, expect, it } from "vitest";
 
-import type { SubmissionDetail, Triage, WaitingView } from "@/lib/api";
+import type { Handoff, SubmissionDetail, Triage, WaitingView } from "@/lib/api";
 
-import { beforeReview, inReview, missingNames, stillOpen, valueToCheck, waitsOnOthers, whose } from "./next-step";
+import { beforeReview, inReview, lookThrough, menuLabel, missingNames, recommendedCount, stillOpen, valueToCheck, waitsOnOthers, whose } from "./next-step";
 
 const REASONS = {
   theirs: "Assigned to someone else: only they, or a person who can assign it, may do this",
@@ -52,6 +52,44 @@ it("says whose decision it is from the actions the API allows, and names no role
   }
   // Held by clearance, it is still theirs.
   expect(whose(file("yours", "in_review", { held: "A sanctions match is open" }), "priya")).toBe("yours");
+});
+
+it("takes an unassigned file before a decision or a wait, even when both are possible", () => {
+  const s = file("open", "triaged");
+  const take = file("take", "triaged").allowed_actions.find((a) => a.name === "claim")!;
+  s.allowed_actions = [take, ...s.allowed_actions.filter((a) => a.name !== "claim")];
+  expect(whose(s, "priya")).toBe("take");
+  expect(menuLabel(s, "priya", "coverages", { isPending: true, isError: false })).toBe("triage");
+  expect(beforeReview(s, "priya", { ...none, wait: BROKER }).claim).toBe(true);
+});
+
+it("returns to Triage from Drafts when the wait cannot be read", () => {
+  const s = file("yours", "triaged", { score_state: "needs_information" });
+  expect(menuLabel(s, "priya", "drafts", { isPending: false, isError: true })).toBe("triage");
+});
+
+it("gives no assignment reason to someone whose role cannot decide", () => {
+  const s = file("role", "triaged", { assigned_underwriter: null });
+  expect(beforeReview(s, "priya", none).note).toBeNull();
+});
+
+it("checking a value never takes precedence over another underwriter’s decision", () => {
+  const s = file("theirs", "triaged");
+  expect(beforeReview(s, "another", { ...none, value: VALUE }).link).toBeUndefined();
+});
+
+it("puts a current wait before missing information, after checking who decides", () => {
+  const mine = file("yours", "triaged", { score_state: "needs_information" });
+  const theirs = file("theirs", "in_review");
+  const known = { ...none, wait: BROKER };
+  expect(beforeReview(mine, "priya", known).link?.words).toBe("Back to the work queue");
+  expect(inReview(theirs, "another", { ...known, recommended: 3 }).link).toBeUndefined();
+});
+
+it("keeps an assigned file with its owner when the header offers to take it", () => {
+  const s = file("theirs", "triaged");
+  s.allowed_actions = s.allowed_actions.map((a) => a.name === "claim" ? { ...a, allowed: true } : a);
+  expect(whose(s, "another")).toBe("theirs");
 });
 
 it("keeps abbreviations when naming the missing values in a sentence", () => {
@@ -177,9 +215,64 @@ it("finds the value to check only for who may check it", () => {
   expect(valueToCheck(file("yours", "in_review"), undefined)).toBeNull();
 });
 
+it("leads back to the path from every other topic, for whom the path leads on", () => {
+  for (const [stage, to, own] of [["triaged", "triage", "triage"], ["in_review", "overview", "endorsements"]] as const) {
+    for (const who of ["yours", "take", "open"] as const) {
+      expect(menuLabel(file(who, stage), me(who), "coverages"), `${who}, ${stage}`).toBe(to);
+      // The pages of the path carry the label themselves.
+      expect(menuLabel(file(who, stage), me(who), "overview")).toBeNull();
+      expect(menuLabel(file(who, stage), me(who), own)).toBeNull();
+    }
+    for (const who of ["manage", "theirs", "role", "assign", "nobody"] as const)
+      expect(menuLabel(file(who, stage), me(who), "coverages"), `${who}, ${stage}`).toBeNull();
+  }
+  expect(menuLabel(file("yours", "in_review"), "priya", "triage")).toBe("overview");
+  // Nobody's file can be taken at every stage.
+  for (const stage of ["cleared", "blocked", "ready_for_rating"] as const)
+    for (const who of ["yours", "take"] as const) expect(menuLabel({ ...file(who, "in_review"), stage }, me(who), "coverages")).toBeNull();
+});
+
+it("says in the bar what to look through before the hand-off", () => {
+  expect([9, 1, 0, null].map((n) => lookThrough(n, true, true))).toEqual([
+    "Look through the 9 endorsements, then hand off.",
+    "Look through the endorsement, then hand off.",
+    "No endorsement is recommended. Look at the list, then hand off.",
+    "Look through the endorsements, then hand off.",
+  ]);
+});
+
+it("counts what the rules recommended, not what a person added, and nothing before they have run", () => {
+  const lines = [[true, false], [true]].map((line) => ({ selections: line.map((recommended) => ({ selection: { recommended } })) }));
+  expect(recommendedCount({ version_number: 3, lines } as Handoff)).toBe(2);
+  expect(recommendedCount({ version_number: null, lines } as Handoff)).toBeNull();
+  expect(recommendedCount(undefined)).toBeNull();
+});
+
 it("says beside the hand-off how much is still open, and nothing when nothing is", () => {
   expect(stillOpen(4)).toBe("4 items are still open. You can hand off anyway.");
   expect(stillOpen(1)).toBe("1 item is still open. You can hand off anyway.");
   expect(stillOpen(0)).toBeNull();
   expect(stillOpen(undefined)).toBeNull();
+});
+
+it("does not point back from Clearance while the hand-off is on hold", () => {
+  const held = file("yours", "in_review", { held: "A sanctions match is open" });
+  expect(menuLabel(held, "priya", "clearance")).toBeNull();
+  expect(menuLabel(held, "priya", "findings")).toBe("overview");
+  expect(menuLabel(file("yours", "in_review"), "priya", "clearance")).toBe("overview");
+});
+
+it("returns to Overview from Triage only when the broker request is already waiting", () => {
+  const read = { isError: false, isPending: false, data: wait({}) };
+  const missing = { score_state: "needs_information" as const };
+  const ask = file("yours", "triaged", missing);
+  const send = file("open", "triaged", { ...missing, sendOn: true });
+  expect(menuLabel(ask, "priya", "triage", read)).toBe("overview");
+  expect(menuLabel(ask, "priya", "triage", { ...read, data: wait({ overdue: true }) })).toBeNull();
+  expect(menuLabel(ask, "priya", "triage", { ...read, data: wait({ party: "underwriter" }) })).toBeNull();
+  expect(menuLabel(send, "manager", "triage", read)).toBeNull();
+  expect(menuLabel(send, "manager", "findings")).toBe("triage");
+  expect(menuLabel(ask, "priya", "findings")).toBeNull();
+  expect(menuLabel(file("yours", "triaged"), "priya", "triage", read)).toBeNull();
+  expect(menuLabel(file("take", "triaged", missing), "priya", "triage", read)).toBeNull();
 });

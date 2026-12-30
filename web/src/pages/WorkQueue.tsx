@@ -1,6 +1,6 @@
 import { keepPreviousData, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { ChevronDown, Search, SlidersHorizontal, X } from "lucide-react";
-import { useRef, useState, useSyncExternalStore, type ReactNode } from "react";
+import { createContext, useContext, useEffect, useRef, useState, useSyncExternalStore, type ReactNode } from "react";
 import { createPortal } from "react-dom";
 import { Link } from "react-router";
 
@@ -17,6 +17,7 @@ import {
   type DataTableInstance,
   type StatedKey,
 } from "@/components/DataTable";
+import { Next, nextLink } from "@/components/next";
 import { StageBadge } from "@/components/StageBadge";
 import { matchingRows } from "@/components/table-export";
 import { Button } from "@/components/ui/button";
@@ -27,6 +28,7 @@ import { TabNav } from "@/components/ui/tab-nav";
 import { api, type QueueQuery, type QueueTab, type SubmissionListItem } from "@/lib/api";
 import { useAuth } from "@/lib/auth";
 import { formatDate, formatDuration, label, plural } from "@/lib/format";
+import { useKnowsWay } from "@/lib/knows-way";
 import { useUrlSearch, useUrlState, type UrlState } from "@/lib/url-state";
 import { cn } from "@/lib/utils";
 
@@ -154,6 +156,54 @@ function ScoreCell({ row }: { row: SubmissionListItem }) {
   );
 }
 
+const CHOOSE = "Choose a file: click the insured’s name.";
+const QueueGuide = createContext<{ id?: string; once: boolean; still: boolean }>({ once: false, still: false });
+
+function InsuredName({ row }: { row: SubmissionListItem }) {
+  const guide = useContext(QueueGuide);
+  return (
+    <Next on={guide.id === row.id} behind once={guide.once} still={guide.still} bar={{ sentence: CHOOSE }}>
+      {({ tag, thing }) => (
+        <Link {...thing} data-file={row.id} to={`/submissions/${row.id}`} className={cn(nextLink, "min-w-0 [.insured_&]:-my-2")}>
+          <span className="truncate">{row.insured.legal_name}</span>{tag}
+        </Link>
+      )}
+    </Next>
+  );
+}
+
+function GuidedTable({ eligible, children }: { eligible: SubmissionListItem[]; children: ReactNode }) {
+  const [pointed, point] = useState<string | null>();
+  const timer = useRef<number>(undefined);
+  const cancel = () => window.clearTimeout(timer.current);
+  useEffect(() => cancel, []);
+  const other = eligible.find((row) => row.id === pointed);
+  const id = (other ?? eligible[0])?.id;
+  function follow(target: EventTarget, keyboard: boolean) {
+    cancel();
+    const element = target as Element;
+    const name = keyboard ? element : element.closest("tr")?.querySelector("[data-file]");
+    const file = name?.getAttribute("data-file");
+    if (file && file !== id && eligible.some((row) => row.id === file))
+      timer.current = window.setTimeout(() => point(file), 150);
+  }
+  function leave() {
+    cancel();
+    point(null);
+  }
+  return (
+    <div className={id ? "[&_.insured]:min-w-60" : undefined}
+      onPointerOver={(event) => { if (event.pointerType === "mouse") follow(event.target, false); }}
+      onPointerLeave={leave}
+      onFocus={(event) => follow(event.target, true)}
+      onBlur={(event) => { if (!event.currentTarget.contains(event.relatedTarget)) leave(); }}>
+      <QueueGuide value={{ id, once: !!other, still: pointed !== undefined && !other }}>
+        {children}
+      </QueueGuide>
+    </div>
+  );
+}
+
 // Column ids are the API's sort keys. The API sorts; the table only shows the result.
 const columns = helper.columns([
   helper.accessor("score", {
@@ -194,18 +244,16 @@ const columns = helper.columns([
     // The fixed columns (score, tier, every line's code, dates) take only what their words need; the
     // three cut-short columns share the rest, weighted by how long their values run
     // (broker names run long), each keeping a readable floor before the table scrolls.
-    meta: { className: "max-w-0 min-w-60 w-[40%] md:min-w-36" },
+    meta: { className: "insured max-w-0 min-w-60 w-[40%] md:min-w-36" },
     // One line: the name cut short if it must be, the whole name and the reference under
     // it on hover. Screen readers hear the reference after the link, whose name stays
     // the insured's.
     cell: ({ row }) => (
       <div
-        className="flex min-w-0 items-center gap-2 overflow-hidden"
+        className="flex min-w-0 items-center gap-2"
         title={`${row.original.insured.legal_name}\n${row.original.reference}`}
       >
-        <Link to={`/submissions/${row.original.id}`} className="link min-w-0 truncate">
-          {row.original.insured.legal_name}
-        </Link>
+        <InsuredName row={row.original} />
         <span className="sr-only">{row.original.reference}</span>
         {row.original.is_renewal && <Tag className="shrink-0">Renewal</Tag>}
         {/* A demonstration case naming a real business (A20): a routine state, plain words. */}
@@ -618,6 +666,24 @@ export function WorkQueuePage() {
   const selectTab = (key: string) => update({ tab: key, page: "" });
   const portfolioFilters = PORTFOLIO_KEYS.filter((key) => get(key));
 
+  const { labels } = useKnowsWay(user);
+  const ready = !!view && !queue.isError && !queue.isPlaceholderData;
+  const working = tab === "to_work" || tab === "in_review";
+  const choose = ready && working && rows.length > 0;
+  const mayDecide = user?.permissions.includes(tab === "to_work" ? "triage:decide" : "handoff:decide");
+  const own = rows.filter((r) => r.assigned_underwriter?.id === user?.id);
+  const eligible = choose && labels && mayDecide
+    ? own.length || !canAssign ? own : rows.filter((r) => !r.assigned_underwriter)
+    : NO_ROWS;
+  const personal = underwriter === user?.id;
+  const work = tabs?.find((t) => t.key === "to_work")?.count;
+  const review = tabs?.find((t) => t.key === "in_review")?.count;
+  const plain = ready && !filtered && !choose;
+  const first = plain && personal && allCount === 0;
+  const nothing = plain && !first && work === 0 && review === 0;
+  const openReview = plain && tab === "to_work" && work === 0 && !!review;
+  const message = `No files to decide right now. ${review} ${review === 1 ? "file is" : "files are"} in review.`;
+
   // Freeze the resolved assignment, tab and order across every page of an export.
   const exportRows = () =>
     matchingRows({
@@ -882,16 +948,36 @@ export function WorkQueuePage() {
             onDone={setChosen}
           />
         )}
-        <DataTable
-          table={table}
-          label={tabLabel ? `Work queue: ${tabLabel}` : "Work queue"}
-          error={queue.isError ? `Could not load the queue: ${queue.error.message}` : null}
-          empty={
-            filtered
-              ? "No submissions match these filters."
-              : `Nothing ${tabLabel ? `in ${tabLabel.toLowerCase()}` : "here"} right now.`
-          }
-        />
+        {choose && <p>{CHOOSE}</p>}
+        {nothing && <p>Nothing waits for your decision right now.</p>}
+        {openReview && (
+          <div className="flex flex-wrap items-center gap-x-5 gap-y-1">
+            <p>{message}</p>
+            <Next on={personal} bar={{ sentence: message }}>
+              {({ tag, thing }) => (
+                <button type="button" {...thing} className={nextLink} onClick={() => selectTab("in_review")}>
+                  {tag}Open In review
+                </button>
+              )}
+            </Next>
+          </div>
+        )}
+        <GuidedTable eligible={eligible}>
+          <DataTable
+            table={table}
+            label={tabLabel ? `Work queue: ${tabLabel}` : "Work queue"}
+            error={queue.isError ? `Could not load the queue: ${queue.error.message}` : null}
+            empty={first ? (
+              <>
+                No files are assigned to you yet. A file comes to you when somebody assigns it to you,
+                or when you upload its email under Intake and choose “Assign to me”.{" "}
+                <button type="button" className="link" onClick={() => filter({ underwriter: ANYONE })}>Show everyone’s files</button>
+              </>
+            ) : nothing || openReview ? null : filtered
+                ? "No submissions match these filters."
+                : `Nothing ${tabLabel ? `in ${tabLabel.toLowerCase()}` : "here"} right now.`}
+          />
+        </GuidedTable>
         {total !== undefined && (
           <Pager
             page={page}
