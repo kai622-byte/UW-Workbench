@@ -3,6 +3,7 @@ import { useRef } from "react";
 
 import { api, ApiError, failureWords, FILE_CHANGED, FILE_CHANGED_MESSAGE, type ActivityEvent, type SubmissionDetail } from "@/lib/api";
 import { useAuth } from "@/lib/auth";
+import { decidedOn } from "@/lib/knows-way";
 
 import type { PanelProps } from "./shared";
 
@@ -55,6 +56,7 @@ export function useDecision({ submission: s, onChanged, onDecided }: PanelProps)
 
     let file: SubmissionDetail;
     let already = false;
+    let mine = true;
     try {
       file = await send(s, input);
     } catch (error) {
@@ -79,11 +81,16 @@ export function useDecision({ submission: s, onChanged, onDecided }: PanelProps)
         if (file.version !== s.version || (error instanceof ApiError && error.code === FILE_CHANGED)) throw changed();
         throw new Refused(`${refused} ${failureWords(error)}`);
       }
-      if (target === "in_review" && file.stage === target) {
+      mine = false;
+      if (file.stage === target) {
         const event = stageChange(await api.activity(s.id).catch(() => undefined), target);
-        already = event?.actor_type === "user" && event.actor_name !== user?.name;
+        if (event?.actor_type === "user") {
+          mine = event.actor_name === user?.name;
+          already = target === "in_review" && !mine;
+        }
       }
     }
+    if (user && mine && file.stage === target) decidedOn(user, s.id);
     onChanged(file);
     if (here() === from && file.stage !== "declined" && file.stage !== "withdrawn")
       onDecided?.({ started: target === "in_review", already });

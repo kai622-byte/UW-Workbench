@@ -3,6 +3,7 @@ import { ChevronDown, Lightbulb, LogOut } from "lucide-react";
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { NavLink, Outlet } from "react-router";
 
+import { NextBar } from "@/components/next";
 import { SuggestPanel } from "@/components/SuggestPanel";
 import { Button } from "@/components/ui/button";
 import { Marked, Notice, TierLegend, WaitingCount, Working } from "@/components/ui/marks";
@@ -144,6 +145,7 @@ export function AppShell() {
           )}
           {suggesting && canSuggest && <SuggestPanel onClose={() => setSuggesting(false)} />}
           <Outlet />
+          <NextBar />
         </main>
       </div>
     </div>
