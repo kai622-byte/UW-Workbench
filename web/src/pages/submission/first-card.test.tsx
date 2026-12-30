@@ -175,6 +175,53 @@ describe("Continue review", () => {
     expect(card).toHaveTextContent("Nothing else is open.");
   });
 
+  for (const held of [true, false]) {
+    for (const owner of ["mine", "another", "nobody"] as const) {
+      it.each([
+        ["Priya", true, false],
+        ["Constance", true, true],
+        ["Dexter", false, false],
+        ["Margarethe", false, true],
+        ["Ignatius", false, false],
+      ] as const)(`only promises a clear hand-off when the server says so for %s (${owner}, held=${held})`, async (name, decides, assigns) => {
+        reader = { id: name.toLowerCase(), name };
+        const assigned = owner === "mine" ? reader : owner === "another" ? HALIMA : null;
+        const ownership = owner === "nobody" ? "No assignment" : "Assigned to a colleague";
+        const may = decides && (owner === "mine" || assigns);
+        const refused = !decides ? "Your role does not allow this" : may ? null : ownership;
+        const hold = "Clearance needs a second look";
+        vi.mocked(api.findings).mockResolvedValue({ ...findings, missing: [] });
+        const card = await show(file("in_review", { assigned_underwriter: assigned, allowed_actions: [
+          action("assign", assigns), action("adjust_endorsements", may, decides, refused),
+          action("hand_off", may && !held, decides, decides && held ? hold : refused),
+        ] }));
+        const row = (await within(card).findByRole("heading", { name: /Next step|On hold/ })).parentElement!;
+        if (!assigned && !may) {
+          expect(row).toHaveTextContent(assigns ? "Assign this file to an underwriter" : "Somebody who can assign files");
+        } else if (!decides) {
+          expect(row).toHaveTextContent("Look through the 9 recommended endorsements.");
+          expect(row).not.toHaveTextContent(/hand the file off|Clearance/);
+        } else {
+          expect(row).toHaveTextContent(held ? "This file cannot be handed off yet. Clearance needs a second look."
+            : "Look through the 9 recommended endorsements, then hand the file off.");
+          if (!may) expect(row).toHaveTextContent(ownership);
+        }
+        expect(card.textContent!.includes("Open items do not stop the hand-off.")).toBe(decides && !held);
+      });
+    }
+  }
+
+  it.each([true, false])("offers Manage wait only when allowed to set it (%s)", async (allowed) => {
+    vi.mocked(api.waitingOn).mockResolvedValue({
+      current: { party: "broker", party_words: "the broker", since: "2026-12-10", due_on: null, thing: null, set_by: null, overdue: false }, parties: [],
+    });
+    const card = await show(file("in_review", { allowed_actions: [action("set_waiting_on", allowed)] }));
+    expect(await within(card).findByText("Waiting on the broker")).toBeVisible();
+    const manage = within(card).queryByRole("link", { name: "Manage wait" });
+    if (allowed) expect(manage).toHaveAttribute("href", "/submissions/s1?loss_runs.page=2&topic=findings#waiting");
+    else expect(manage).toBeNull();
+  });
+
   it("then leads to the endorsements, by their number", async () => {
     vi.mocked(api.findings).mockResolvedValue({ ...findings, missing: [], unevaluated: [], notes: [], documents: [] });
     const card = await show(file("in_review"));
@@ -355,6 +402,15 @@ describe("Continue review", () => {
 });
 
 describe("a file that is done, or ended", () => {
+  it.each(["declined", "withdrawn"])("dates a %s file without a stage change and invents no other details", async (stage) => {
+    vi.mocked(api.activity).mockResolvedValue([{ ...moved(stage, HALIMA.name, { reason: "Imported" }), action: "submission.imported" }]);
+    const s = file(stage);
+    const card = await show(s);
+    const when = `On ${formatDateTime(s.stage_entered_at)}.`;
+    expect(await within(card).findByText(when)).toBeVisible();
+    expect(card.textContent).toBe(s.stage_label + when);
+  });
+
   it.each([
     ["ready for rating, one's own", file("ready_for_rating"), PRIYA.name, ["record_outcome"], ["Back to the work queue", "Outcomes"],
       `Ready for ratingHanded off ready for rating by Priya Venkataraman on ${WHEN}.Next stepThis file is done for now. The next one is in your work queue.Back to the work queueWhen you have the outcome, record it under Outcomes.`],

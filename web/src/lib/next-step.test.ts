@@ -162,7 +162,8 @@ describe("in review", () => {
     expect(step("theirs", { recommended: 9 })).toEqual({ heading, sentence, note: REASONS.theirs });
     expect(step("theirs", { value: VALUE })).toEqual({ heading, sentence: VALUE.label, note: REASONS.theirs });
     expect(step("manage", { recommended: 9 })).toEqual({ heading, sentence, note: "You can do this too, because you can assign files." });
-    expect(step("role", { recommended: 9 })).toEqual({ heading, sentence, note: REASONS.role });
+    expect(step("role", { recommended: 9 })).toEqual({ heading, sentence: "Look through the 9 recommended endorsements.", note: REASONS.role });
+    expect(step("role", { recommended: 0 }).sentence).toBe("No endorsement is recommended. Look at the list.");
     expect(step("assistant", { value: VALUE })).toMatchObject({ heading: "Start here", link: { words: "Check the value and its source" } });
     expect(step("assistant", { recommended: 9 }).link).toBeUndefined();
     expect(step("take")).toMatchObject({ claim: true, sentence: "This file is assigned to nobody. Assign it to yourself, then go on with the review." });

@@ -118,15 +118,19 @@ export function triageWords(s: SubmissionDetail, me?: string) {
   return unassigned(s, who)?.sentence;
 }
 
-function lookThrough(count: number | null) {
-  if (count === 0) return "No endorsement is recommended. Look at the list, then hand the file off.";
+function lookThrough(count: number | null, clear: boolean) {
+  const then = clear ? ", then hand the file off." : ".";
+  if (count === 0) return "No endorsement is recommended. Look at the list" + then;
   const words = count === 1 ? "recommended endorsement" : `${count ? count + " " : ""}recommended endorsements`;
-  return `Look through the ${words}, then hand the file off.`;
+  return `Look through the ${words}${then}`;
 }
 
-export function hold(s: SubmissionDetail) {
+export function handoffStatus(s: SubmissionDetail) {
   const handoff = action(s, "hand_off");
-  return decision(s)?.allowed && !handoff?.allowed ? handoff?.reason : null;
+  if (!handoff?.role_allows) return { clear: false };
+  // Both actions check assignment. Hand-off alone checks clearance first, without a separate code.
+  if (handoff.allowed || (handoff.reason && handoff.reason === decision(s)?.reason)) return { clear: true };
+  return { clear: false, reason: handoff.reason };
 }
 
 export function inReview(s: SubmissionDetail, me: string | undefined, { value, wait, recommended }: Known & { recommended: number | null }): Step {
@@ -136,10 +140,10 @@ export function inReview(s: SubmissionDetail, me: string | undefined, { value, w
     return check(s, value);
   const assign = unassigned(s, who);
   if (assign) return assign;
-  const why = hold(s);
+  const { clear, reason: why } = handoffStatus(s);
   const sentence = value?.label ?? wait ?? (why
     ? `This file cannot be handed off yet. ${why.replace(/\.$/, "")}.`
-    : lookThrough(recommended));
+    : lookThrough(recommended, clear));
   if (other) return {
     heading: `Next step for ${s.assigned_underwriter!.name}`, sentence,
     note: who === "manage" ? "You can do this too, because you can assign files."

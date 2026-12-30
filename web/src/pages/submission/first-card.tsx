@@ -9,7 +9,7 @@ import { api, type ActivityEvent, type Findings, type SubmissionDetail } from "@
 import { useAuth } from "@/lib/auth";
 import { formatDate, formatDateTime, lineCode } from "@/lib/format";
 import {
-  beforeReview, BROKER_REQUESTS, hold, inReview, missingNames, proposedValue, QUEUE, valueToCheck, waitsOnOthers,
+  beforeReview, BROKER_REQUESTS, handoffStatus, inReview, missingNames, proposedValue, QUEUE, valueToCheck, waitsOnOthers,
   type Step, type StepLink,
 } from "@/lib/next-step";
 import { useTopicLink } from "@/lib/url-state";
@@ -165,7 +165,7 @@ function Next({ submission: s, claim, can, decided }: PanelProps) {
               <h3 className="type-subheading">Waiting on {w.party_words}</h3>
               <p>{w.thing && `${w.thing} · `}Since {formatDate(w.since)}
                 {w.due_on && ` · Due ${formatDate(w.due_on)}`}{w.overdue && " (overdue)"}</p>
-              <Link className="link" {...manage("waiting")}>Manage wait</Link>
+              {can("set_waiting_on") && <Link className="link" {...manage("waiting")}>Manage wait</Link>}
             </div>
           )}
           {!!suggestions?.length && (
@@ -178,7 +178,7 @@ function Next({ submission: s, claim, can, decided }: PanelProps) {
               ))}
             </div>
           )}
-          {!hold(s) && <p className="type-meta">Open items do not stop the hand-off.</p>}
+          {handoffStatus(s).clear && <p className="type-meta">Open items do not stop the hand-off.</p>}
         </>
       )}
     </>
@@ -192,7 +192,8 @@ export function Ended({ submission: s, can, triage }: PanelProps & { triage?: bo
   const clearance = useTopicLink("clearance");
   if (activity.isError) return <Failed verb="find out" what="who did this" error={activity.error} retry={activity.refetch} />;
   const event = stageChange(activity.data, s.stage);
-  if (!event) return activity.isPending ? <Working>Loading…</Working> : null;
+  if (activity.isPending) return <Working>Loading…</Working>;
+  if (!event) return s.stage === "declined" || s.stage === "withdrawn" ? <p>On {formatDateTime(s.stage_entered_at)}.</p> : null;
   const name = actor(event);
   const mine = s.assigned_underwriter?.id === user?.id;
   const when = formatDateTime(event.occurred_at);
