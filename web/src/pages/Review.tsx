@@ -64,7 +64,7 @@ export function ReviewPage() {
   );
   const listRef = useRef<HTMLDivElement>(null);
   const scrolledTo = useRef<string | null>(null);
-  const [choice, setChoice] = useState<{ field: string | null; id: string | null }>();
+  const [choice, setChoice] = useState<{ field: string | null; id: string | null; fromLink: boolean }>();
   const [done, setDone] = useState<{ id: string; words: string }>();
   const [documentId, setDocumentId] = useState<string | null>(null);
   const [filter, setFilter] = useState<Filter>("all");
@@ -114,7 +114,8 @@ export function ReviewPage() {
 
   const all = useMemo(() => facts.data?.facts ?? [], [facts.data]);
   const linked = field ? all.find((f) => f.field === field && f.status === "proposed") : null;
-  const selectedId = choice?.field === field ? choice.id : linked?.id;
+  const selection = choice?.field === field ? choice : linked && { id: linked.id, fromLink: true };
+  const selectedId = selection?.id;
   const selected = all.find((fact) => fact.id === selectedId) ?? null;
   const active =
     documents.data?.find((d) => d.id === documentId) ??
@@ -212,7 +213,7 @@ export function ReviewPage() {
   const pointsAtActive = selected && selected.document_id === active?.id ? selected : null;
 
   function select(fact: Fact) {
-    setChoice({ field, id: fact.id === selectedId ? null : fact.id });
+    setChoice({ field, id: fact.id === selectedId ? null : fact.id, fromLink: false });
     setDone(undefined);
     if (fact.document_id) setDocumentId(fact.document_id);
   }
@@ -309,7 +310,7 @@ export function ReviewPage() {
             )}
             <div
               className="min-h-0 flex-1 overflow-auto border-t"
-              data-linked-source={linked && choice?.field !== field ? "" : undefined}
+              data-linked-source={selection?.fromLink ? "" : undefined}
             >
               {active && (
                 <DocumentView
@@ -402,7 +403,7 @@ export function ReviewPage() {
                       document={documents.data.find((d) => d.id === fact.document_id) ?? null}
                       onSelect={() => select(fact)}
                       onReviewed={(updated, words) => {
-                        setChoice({ field, id: fact.id });
+                        setChoice({ field, id: fact.id, fromLink: !!selection?.fromLink });
                         setDone({ id: fact.id, words });
                         reviewed(updated);
                       }}

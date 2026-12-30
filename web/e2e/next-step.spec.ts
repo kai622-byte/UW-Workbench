@@ -52,8 +52,12 @@ async function clickScrolled(page: Page, element: Locator, twice = false) {
     const top = node.getBoundingClientRect().top + window.scrollY;
     window.scrollTo(0, Math.max(12, top - window.innerHeight / 2));
   });
-  await expect(element).toBeInViewport({ ratio: 1 });
   expect(await page.evaluate(() => window.scrollY)).toBeGreaterThan(0);
+  await clickInView(page, element, twice);
+}
+
+async function clickInView(page: Page, element: Locator, twice = false) {
+  await expect(element).toBeInViewport({ ratio: 1 });
   const { x, y, width, height } = (await element.boundingBox())!;
   if (twice) await page.mouse.dblclick(x + width / 2, y + height / 2);
   else await page.mouse.click(x + width / 2, y + height / 2);
@@ -233,12 +237,7 @@ for (const size of [{ width: 768, height: 900 }, { width: 390, height: 844 }]) {
     await page.setViewportSize(size);
     await signIn(page, "Dexter Lindgren");
     await page.goto(path);
-    let release!: () => void;
-    const pending = new Promise<void>((resolve) => { release = resolve; });
-    await page.route("**/documents/*/content", async (route) => {
-      await pending;
-      await route.continue();
-    });
+    const release = await holdDocument(page);
     const row = page.getByRole("button", { name: /^SIC code .*7642/ });
     const confirm = page.getByRole("button", { name: "Confirm", exact: true });
     let position: number;
@@ -257,13 +256,7 @@ for (const size of [{ width: 768, height: 900 }, { width: 390, height: 844 }]) {
       release();
     }
 
-    const mark = page.getByTestId("source-highlight").first();
-    await expect(mark).toBeVisible();
-    await expect.poll(() => mark.evaluate((element) => {
-      const box = element.getBoundingClientRect();
-      const pane = element.closest("section")!.lastElementChild!.getBoundingClientRect();
-      return box.top >= pane.top && box.bottom <= pane.bottom;
-    })).toBe(true);
+    const mark = await passageInView(page);
     expect(await page.evaluate(() => window.scrollY)).toBe(position);
     await expect(row).toBeInViewport({ ratio: 1 });
     await expect(confirm).toBeInViewport({ ratio: 1 });
@@ -274,4 +267,95 @@ for (const size of [{ width: 768, height: 900 }, { width: 390, height: 844 }]) {
     await clickScrolled(page, row);
     await expect(mark).toBeInViewport({ ratio: 1 });
   });
+
+  for (const action of ["Confirm", "Correct"]) {
+    for (const late of [false, true]) {
+      test(`at ${size.width} ${action} keeps the linked row in view with a ${late ? "late" : "drawn"} PDF`, async ({ page }) => {
+        const path = await deliverWithSource(page);
+        const manager = await sessionOf(page, "Constance Achterberg");
+        const { version } = await (await page.request.get("/api" + path, { headers: manager })).json();
+        const start = await page.request.post(`/api${path}/triage/move-to-review`, {
+          headers: { ...manager, "X-Submission-Version": String(version) }, data: {},
+        });
+        expect(start.ok(), await start.text()).toBeTruthy();
+        await page.setViewportSize(size);
+        await signIn(page, "Dexter Lindgren");
+        await page.goto(path);
+        const release = late ? await holdDocument(page) : undefined;
+        const row = page.getByRole("button", { name: /^SIC code /, expanded: true });
+        const back = page.getByRole("link", { name: "Back to the review" });
+        try {
+          await clickScrolled(page, page.getByRole("link", { name: "Check the value and its source" }));
+          await expect(row).toBeFocused();
+          const position = await page.evaluate(() => window.scrollY);
+          if (!late) await passageInView(page);
+          await expectPageHeld(page, position);
+          await clickInView(page, page.getByRole("button", { name: action, exact: true }));
+          if (action === "Correct") {
+            const input = page.getByLabel("Correct value");
+            await expect(input).toBeVisible();
+            await expectPageHeld(page, position);
+            await clickInView(page, input);
+            await expect(input).toBeFocused();
+            await page.keyboard.press("ControlOrMeta+a");
+            await page.keyboard.insertText("7643");
+            await expect(input).toHaveValue("7643");
+            await expectPageHeld(page, position);
+            const reason = page.getByLabel("Reason for the correction");
+            await clickInView(page, reason);
+            await expect(reason).toBeFocused();
+            await page.keyboard.insertText("Corrected on the application");
+            await expect(reason).toHaveValue("Corrected on the application");
+            await expectPageHeld(page, position);
+            await clickInView(page, page.getByRole("button", { name: "Save correction" }));
+          }
+          await expect(page.getByText(action === "Confirm" ? "Confirmed by you." : "Corrected by you.")).toBeVisible();
+          await expect(back).toBeFocused();
+          await expectPageHeld(page, position);
+          release?.();
+          await passageInView(page);
+          await expectPageHeld(page, position);
+          await expect(row).toBeInViewport({ ratio: 1 });
+          await clickInView(page, back);
+          await expect(page.getByRole("heading", { name: "Continue review" })).toBeVisible();
+        } finally {
+          release?.();
+        }
+      });
+    }
+  }
+}
+
+async function holdDocument(page: Page) {
+  let release!: () => void;
+  const pending = new Promise<void>((resolve) => { release = resolve; });
+  await page.route("**/documents/*/content", async (route) => {
+    await pending;
+    await route.continue();
+  });
+  return release;
+}
+
+async function passageInView(page: Page) {
+  const mark = page.getByTestId("source-highlight").first();
+  await expect(mark).toBeVisible();
+  await expect.poll(() => mark.evaluate((element) => {
+    const box = element.getBoundingClientRect();
+    const pane = element.closest("section")!.lastElementChild!.getBoundingClientRect();
+    return box.top >= pane.top && box.bottom <= pane.bottom;
+  })).toBe(true);
+  return mark;
+}
+
+// A smooth scroll may start on the next paint, after the target is visible.
+async function expectPageHeld(page: Page, position: number) {
+  const positions = await page.evaluate(async () => {
+    const samples = [window.scrollY];
+    for (let paint = 0; paint < 3; paint++) {
+      await new Promise(requestAnimationFrame);
+      samples.push(window.scrollY);
+    }
+    return samples;
+  });
+  expect(positions).toEqual([position, position, position, position]);
 }

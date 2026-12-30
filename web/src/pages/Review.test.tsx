@@ -633,6 +633,28 @@ describe("ReviewPage", () => {
       expect(client.getQueryData(["findings", "s2"])).toEqual({ needs_attention: 8 });
     });
 
+    it("keeps the linked source in its pane while editing and after a refused correction", async () => {
+      on = { stage: "in_review", assigned_underwriter: priya };
+      renderReview(link);
+      const source = await screen.findByTestId("pdf");
+      const edit = async () => {
+        await userEvent.click(screen.getByRole("button", { name: "Correct" }));
+        const value = screen.getByLabelText("Correct value");
+        await userEvent.clear(value);
+        await userEvent.type(value, "1400000");
+        await userEvent.type(screen.getByLabelText("Reason for the correction"), "Typing error");
+        vi.mocked(fetch).mockResolvedValueOnce(Response.json({ detail: "Not saved" }, { status: 409 }));
+        await userEvent.click(screen.getByRole("button", { name: "Save correction" }));
+        expect(await screen.findByRole("alert")).toHaveTextContent("Not saved");
+        expect(source.closest("[data-linked-source]")).not.toBeNull();
+        await userEvent.click(screen.getByRole("button", { name: "Cancel" }));
+      };
+      await edit();
+      await userEvent.click(screen.getByRole("button", { name: "Confirm" }));
+      await screen.findByText("Confirmed by you.");
+      await edit();
+    });
+
     it("once corrected says so too, and only there", async () => {
       on = { stage: "in_review", assigned_underwriter: priya };
       const client = renderReview(link);
