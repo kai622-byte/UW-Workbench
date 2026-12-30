@@ -1,4 +1,4 @@
-import { expect, type Browser, type Page } from "@playwright/test";
+import { expect, type Browser, type Locator, type Page } from "@playwright/test";
 
 import type { DevUser } from "../src/lib/api/account";
 
@@ -120,30 +120,6 @@ export function everyonesQueue(query: string): string {
   return `/queue?underwriter=anyone&${query}`;
 }
 
-/** The claim description uw_synth's `_plant_claim` writes for the playbook to find. */
-const PLANTED_CLAIM_TEXT = "Visitor assaulted in parking lot; gate broken";
-
-/**
- * The seeded open submission whose claim carries the playbook's planted text, found
- * through the API. Which insured it is depends on the day the book was seeded (the loss
- * draws count back from that day), so it is looked up, never named: the plant goes on a
- * habitational file with general liability, so only those are read.
- */
-export async function plantedClaimFile(page: Page): Promise<{ id: string; insured: string }> {
-  const headers = await sessionOf(page, "Priya Venkataraman");
-  const list = await page.request.get(
-    "/api/submissions?underwriter=anyone&open=true&industry_type=habitational&line=general_liability&page_size=200",
-    { headers },
-  );
-  expect(list.ok(), await list.text()).toBeTruthy();
-  const { items } = (await list.json()) as { items: { id: string; insured: { legal_name: string } }[] };
-  for (const item of items) {
-    const losses = await page.request.get(`/api/submissions/${item.id}/losses`, { headers });
-    if ((await losses.text()).includes(PLANTED_CLAIM_TEXT)) return { id: item.id, insured: item.insured.legal_name };
-  }
-  throw new Error("no open submission carries the planted claim");
-}
-
 type OtherLine = "excess" | "property";
 
 async function post(page: Page, path: string, headers: Record<string, string>, data: unknown) {
@@ -220,4 +196,25 @@ export async function fileToWork(page: Page, name: string, ...more: OtherLine[])
     version = file.version;
   }).toPass({ timeout: 60_000 });
   return { id: id as string, version };
+}
+
+// The topic enters from 2 px above its final position. A trial click can see two
+// identical frames there, and the font can still change the button's width.
+export async function waitForEntrance(inside: Locator) {
+  await inside.evaluate(async (element) => {
+    await document.fonts.ready;
+    const entrance = element.closest(".animate-enter")?.getAnimations() ?? [];
+    await Promise.all(entrance.map((animation) => animation.finished));
+  });
+}
+
+// Playwright sends the repeat flag on each subsequent down, but doesn't generate repeats itself.
+export async function hold(page: Page, key: "Enter" | "Space") {
+  const end = Date.now() + 1_500;
+  await page.keyboard.down(key);
+  while (Date.now() < end) {
+    await page.waitForTimeout(100);
+    await page.keyboard.down(key);
+  }
+  await page.keyboard.up(key);
 }

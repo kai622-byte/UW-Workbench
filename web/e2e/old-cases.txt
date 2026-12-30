@@ -1,4 +1,3 @@
-agent.spec.ts › the agent's topic offers the run, and with no model it is refused in words
 brief.spec.ts › follow-ups to one contact, copied twice, then none: the owner's path
 clearance-depth.spec.ts › a broker of record letter is recorded and takes effect when today moves on
 clearance-depth.spec.ts › a possible match from OFAC screening, on the stand-in, is decided by a person and ends nothing
@@ -7,7 +6,6 @@ clearance.spec.ts › resolving a competing-broker flag changes both submissions
 depth-machinery.spec.ts › an action on a file that changed since it was opened is refused and reloaded
 handoff-depth.spec.ts › an indication is drafted, copied and recorded; it stays open and nothing is sent
 handoff-depth.spec.ts › an outcome file's rows wait for a person: one settled, one dismissed with a reason
-playbook.spec.ts › the Triage topic offers to read the planted submission for the playbook
 property.spec.ts › a premises added by hand, removed with a reason and restored
 property.spec.ts › a premises' link to the review screen opens at its buildings' values
 property.spec.ts › a rule on a premises' grade fires on the premises with that grade

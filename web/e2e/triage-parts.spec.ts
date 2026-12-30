@@ -124,7 +124,8 @@ test("the readings fit the box at phone, tablet and desktop widths, including bo
     await page.goto(`/submissions/${id}?topic=triage`);
     const readings = page.locator("#topic-triage header > div").first();
     await expect(readings.getByText(label, { exact: true })).toBeVisible();
-    await expect(readings.getByText(/Documents haven’t been checked/)).toBeVisible();
+    if (state === "scored") await expect(readings.getByText(/Preliminary$/)).toBeVisible();
+    await expect(readings.getByText("The AI check is not available here.")).toHaveCount(state === "scored" ? 1 : 0);
     await page.evaluate(() => document.fonts.ready);
     for (const width of [390, 768, 800, 1024, 1210, 1440, 2500]) {
       await page.setViewportSize({ width, height: 900 });
@@ -139,7 +140,7 @@ test("the readings fit the box at phone, tablet and desktop widths, including bo
           return {
             headings: rects(".type-label"),
             results: rects("[data-tier], .type-metric, span:has(> svg), .type-value"),
-            note: rects("span.text-xs.text-muted-foreground")[0]!,
+            note: rects("p.text-xs.text-muted-foreground")[0] ?? null,
             overflow: document.documentElement.scrollWidth - window.innerWidth,
             right: box.getBoundingClientRect().right,
           };
@@ -157,8 +158,8 @@ test("the readings fit the box at phone, tablet and desktop widths, including bo
         }
         if (width < 1024) {
           expect.soft(headings[1]!.top, at).toBeGreaterThan(results[0]!.bottom);
-          expect.soft(note.top, at).toBeGreaterThanOrEqual(results[1]!.bottom);
-          expect.soft(headings[2]!.top, at).toBeGreaterThanOrEqual(note.bottom);
+          if (note) expect.soft(note.top, at).toBeGreaterThanOrEqual(results[1]!.bottom);
+          if (note) expect.soft(headings[2]!.top, at).toBeGreaterThanOrEqual(note.bottom);
         } else {
           for (const row of [headings, results]) {
             const tops = row.map((r) => r.top);

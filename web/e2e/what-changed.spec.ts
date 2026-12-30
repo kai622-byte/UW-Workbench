@@ -1,7 +1,7 @@
 /** What a click changed: the old value crossed out, the new one beside it, said once (docs/screens.md, "What a click changed"). */
 import { expect, test, type Locator, type Page } from "@playwright/test";
 
-import { asPerson, assignTo, fileInReview, fileToWork, openTopic, sessionOf, signIn, topic } from "./helpers";
+import { asPerson, assignTo, fileInReview, fileToWork, hold, openTopic, sessionOf, signIn, topic, waitForEntrance } from "./helpers";
 
 const row = (page: Page) => page.locator("[data-changed]").filter({ visible: true });
 /** The row as a person reads it: ~~old~~ **new**, without the words only a screen reader hears. */
@@ -18,16 +18,6 @@ const header = (page: Page) => page.locator("header").filter({ has: page.getByRo
 /** The topics in the list, each with its size: a mark at one of them moves none. */
 const topics = (page: Page) => page.getByRole("navigation", { name: "Topics" }).locator("[data-topic]:visible").evaluateAll((all) =>
   all.map((one) => `${one.getAttribute("data-topic")} ${(one as HTMLElement).offsetWidth} × ${(one as HTMLElement).offsetHeight}`));
-
-// The topic enters from 2 px above its final position. A trial click can see two
-// identical frames there, and the font can still change the button's width.
-async function waitForEntrance(button: Locator) {
-  await button.evaluate(async (element) => {
-    await document.fonts.ready;
-    const entrance = element.closest(".animate-enter")?.getAnimations() ?? [];
-    await Promise.all(entrance.map((animation) => animation.finished));
-  });
-}
 
 async function readyToScore(page: Page) {
   // The comparison also needs the opening count of items to review.
@@ -65,7 +55,7 @@ test("each click of a review says what it changed, to this person in this window
 
   // The start: the stage, and the results as they come.
   await expect.poll(() => read(page)).toEqual([expect.stringMatching(
-    /^What changed ?You started the review\. Stage: ~~Triaged~~ \*\*In review\*\*\. In the work queue it is now under In review\. New: \*\*\d+ endorsements? recommended\.\*\*/)]);
+    /^What changed ?You started the review\. Stage: ~~Triaged~~ \*\*In review\*\*\. In the work queue it is now under In review\. New: \*\*\d+ endorsements? recommended\.\*\* No AI was started and nothing was charged\./)]);
   await expect(page.getByRole("heading", { name: "Continue review" })).toBeFocused();
   await expect(header(page).locator("del")).toHaveText("Triaged");
   await expect(topic(page, "Endorsements")).toContainText("New");
@@ -335,17 +325,6 @@ async function answerInView(page: Page) {
     const box = answer.getBoundingClientRect();
     return Math.min(box.top - top, bottom - box.bottom);
   }), { timeout: 3_000 }).toBeGreaterThanOrEqual(0);
-}
-
-// Playwright sends the repeat flag on each subsequent down, but doesn't generate repeats itself.
-async function hold(page: Page, key: "Enter" | "Space") {
-  const end = Date.now() + 1_500;
-  await page.keyboard.down(key);
-  while (Date.now() < end) {
-    await page.waitForTimeout(100);
-    await page.keyboard.down(key);
-  }
-  await page.keyboard.up(key);
 }
 
 for (const width of [390, 1440]) {

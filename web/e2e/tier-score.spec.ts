@@ -19,7 +19,7 @@ interface Row {
   structure?: number | null;
   line_tiers?: { line: string; label: string; tier: string }[];
   likelihood_to_bind?: string | null;
-  flags_read?: boolean | null;
+  score_label?: string | null;
 }
 
 const TIER_WORDS: Record<string, string> = {
@@ -85,9 +85,10 @@ test("the queue shows the tier, each line in its tier's colour, the score and th
     await expect(mark).not.toContainText(TIER_WORDS[line.tier] ?? line.tier);
     expect((await paintOf(mark)).fill).toBe(NO_FILL);
   }
-  // The score, with "not read yet" when no reading stands behind it, and the likelihood to bind.
+  // The score, preliminary until the AI check stands behind it, and the likelihood to bind.
   await expect(row.locator("td").first()).toContainText(/\d+/);
-  if (file.flags_read === false) await expect(row.getByText("Playbook unchecked")).toBeVisible();
+  expect(file.score_label).toBe("preliminary");
+  await expect(row.getByText("Preliminary", { exact: true })).toBeVisible();
   await expect(row.getByText(file.likelihood_to_bind ?? "unknown", { exact: true })).toBeVisible();
 });
 
