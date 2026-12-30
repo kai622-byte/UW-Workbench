@@ -1,5 +1,5 @@
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { render, screen, waitFor, within } from "@testing-library/react";
+import { act, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { MemoryRouter, Route, Routes } from "react-router";
 import { beforeEach, describe, expect, it, vi } from "vitest";
@@ -670,6 +670,26 @@ describe("ReviewPage", () => {
       await userEvent.click(row(/Paid/));
       expect(nexts()).toEqual([]);
       expect(frame()).not.toHaveClass("border");
+    });
+
+    it("points nowhere during confirmation of all verified values or after a failed read", async () => {
+      on = { stage: "in_review", assigned_underwriter: priya };
+      actions = [...ACTIONS, allowed("adjust_endorsements")];
+      const client = renderReview(link);
+      await screen.findByRole("button", { name: "Confirm" });
+      expect(nexts()).toEqual(["Confirm, Correct"]);
+      const usual = vi.mocked(fetch).getMockImplementation()!;
+      vi.mocked(fetch).mockImplementation(async (input, init) =>
+        String(input).endsWith("/facts") ? new Response("", { status: 503 }) : usual(input, init));
+      await act(() => client.refetchQueries({ queryKey: ["facts", "s1"] }));
+      await screen.findByRole("alert");
+      expect(nexts()).toEqual([]);
+      vi.mocked(fetch).mockImplementation(usual);
+      await act(() => client.refetchQueries({ queryKey: ["facts", "s1"] }));
+      await waitFor(() => expect(nexts()).toEqual(["Confirm, Correct"]));
+      vi.mocked(fetch).mockReturnValue(new Promise(() => {}));
+      await userEvent.click(screen.getByRole("button", { name: "Confirm 4 verified, unflagged" }));
+      expect(nexts()).toEqual([]);
     });
 
     it("points at nothing while the confirmation is on its way", async () => {

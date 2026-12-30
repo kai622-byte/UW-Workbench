@@ -102,6 +102,7 @@ describe("the hand-off", () => {
 
   it.each([
     ["at the hand-off, when the recommendations come after all", {}, recommended, ["Hand off ready for rating"]],
+    ["at the run on my file when nothing has arrived", {}, { ...recommended, ...never }, ["Run the recommendations"]],
     ["nowhere on somebody else's file", other, { ...recommended, ...never }, []],
   ])("twenty seconds later it stands %s", async (_where, more, then, expected) => {
     vi.useFakeTimers({ shouldAdvanceTime: true });

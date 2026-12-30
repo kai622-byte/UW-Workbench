@@ -725,6 +725,42 @@ describe("WorkQueuePage", () => {
       }
     });
 
+    it("stays put when a manager reaches the checkbox of another eligible row", async () => {
+      currentMe = manager;
+      rows.push(row(6, { assigned_underwriter: rows[0]!.assigned_underwriter }));
+      renderQueue();
+      const name = await screen.findByText("Insured 6 LLC");
+      const chooseRow = within(name.closest("tr")!).getByRole("checkbox");
+      vi.useFakeTimers();
+      try {
+        act(() => chooseRow.focus());
+        await act(() => vi.advanceTimersByTimeAsync(150));
+        expect(nexts()).toEqual(["Insured 1 LLC"]);
+      } finally {
+        vi.useRealTimers();
+      }
+    });
+
+    it("uses the right to hand off, not to start, for the In review tab", async () => {
+      currentMe = manager;
+      rows.push(row(7, { stage: "in_review", assigned_underwriter: rows[0]!.assigned_underwriter }));
+      renderQueue("/queue?tab=in_review");
+      await screen.findByText("Insured 7 LLC");
+      expect(nexts()).toEqual([]);
+    });
+
+    it("does not offer a row from the previous queue as the next file", async () => {
+      renderQueue("/queue?tab=to_work");
+      await screen.findByText(choose);
+      const usual = vi.mocked(fetch).getMockImplementation()!;
+      vi.mocked(fetch).mockImplementation((input, init) =>
+        String(input).includes("/submissions/queue") ? new Promise(() => {}) : usual(input, init));
+      await userEvent.click(screen.getByRole("button", { name: "Insured" }));
+      expect(screen.getByText("Insured 1 LLC")).toBeVisible();
+      expect(screen.queryByText(choose)).toBeNull();
+      expect(nexts()).toEqual([]);
+    });
+
     it("is back in the first row when the one that was pointed at is no longer there", async () => {
       rows.push(row(6, { assigned_underwriter: rows[0]!.assigned_underwriter }));
       renderQueue();

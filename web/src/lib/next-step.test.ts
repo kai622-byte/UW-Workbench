@@ -54,6 +54,20 @@ it("says whose decision it is from the actions the API allows, and names no role
   expect(whose(file("yours", "in_review", { held: "A sanctions match is open" }), "priya")).toBe("yours");
 });
 
+it("takes an unassigned file before a decision or a wait, even when both are possible", () => {
+  const s = file("open", "triaged");
+  const take = file("take", "triaged").allowed_actions.find((a) => a.name === "claim")!;
+  s.allowed_actions = [take, ...s.allowed_actions.filter((a) => a.name !== "claim")];
+  expect(whose(s, "priya")).toBe("take");
+  expect(menuLabel(s, "priya", "coverages", { isPending: true, isError: false })).toBe("triage");
+  expect(beforeReview(s, "priya", { ...none, wait: BROKER }).claim).toBe(true);
+});
+
+it("returns to Triage from Drafts when the wait cannot be read", () => {
+  const s = file("yours", "triaged", { score_state: "needs_information" });
+  expect(menuLabel(s, "priya", "drafts", { isPending: false, isError: true })).toBe("triage");
+});
+
 it("keeps abbreviations when naming the missing values in a sentence", () => {
   const missing = ["SIC code", "ZIP code", "Industry type"].map((label) => ({ label, blocks_decline: true }));
   expect(missingNames({ missing } as Triage)).toBe("SIC code, ZIP code, industry type");
