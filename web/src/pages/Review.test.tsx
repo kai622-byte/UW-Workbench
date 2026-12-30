@@ -14,6 +14,7 @@ import type {
   Triage,
 } from "@/lib/api";
 import { session } from "@/lib/api";
+import { ResultsSoFar } from "@/pages/submission/results";
 import { ReviewPage } from "@/pages/Review";
 import { lastChange } from "@/lib/what-changed";
 import { changes, marked } from "@/test/changed";
@@ -305,14 +306,14 @@ beforeEach(() => {
   );
 });
 
-function renderReview(address = "/submissions/s1/review") {
+function renderReview(address = "/submissions/s1/review", overview = <p>The file's overview</p>) {
   const client = new QueryClient({ defaultOptions: { queries: { retry: false, staleTime: 15_000 } } });
   render(
     <QueryClientProvider client={client}>
       <MemoryRouter initialEntries={[address]}>
         <Routes>
           <Route path="/submissions/:id/review" element={<ReviewPage />} />
-          <Route path="/submissions/:id" element={<p>The file's overview</p>} />
+          <Route path="/submissions/:id" element={overview} />
         </Routes>
       </MemoryRouter>
     </QueryClientProvider>,
@@ -811,6 +812,28 @@ describe("ReviewPage", () => {
       expect(await screen.findByText("Confirmed by you")).toBeVisible();
       expect(screen.getByRole("link", { name: "Back to the review" })).toHaveFocus();
       expect(nexts()).toEqual([]);
+    });
+
+    it("brings back the fresh warning about the selection after correcting a value with the old answer in memory", async () => {
+      on = { stage: "in_review", assigned_underwriter: priya };
+      actions = [...ACTIONS, allowed("adjust_endorsements")];
+      const warning = "Annual revenue has changed since the endorsement selection: the decision may no longer hold";
+      const before = { version_number: 2, lines: [], stale: [] };
+      const usual = vi.mocked(fetch).getMockImplementation()!;
+      const read = vi.fn(() => new Response(JSON.stringify({ ...before, stale: [warning] })));
+      vi.mocked(fetch).mockImplementation(async (url, options) =>
+        String(url).endsWith("/s1/handoff") ? read() : usual(url, options));
+      const client = renderReview(link, <ResultsSoFar submission={{ id: "s1" } as SubmissionDetail} />);
+      client.setQueryData(["handoff", "s1"], before);
+      await userEvent.click(await screen.findByRole("button", { name: "Correct" }));
+      await userEvent.clear(screen.getByLabelText("Correct value"));
+      await userEvent.type(screen.getByLabelText("Correct value"), "1400000");
+      await userEvent.type(screen.getByLabelText("Reason for the correction"), "Typing error");
+      await userEvent.click(screen.getByRole("button", { name: "Save correction" }));
+      await waitFor(() => expect(read).toHaveBeenCalledTimes(1));
+      await userEvent.click(screen.getByRole("link", { name: "Back to the review" }));
+      expect(await screen.findByText(warning)).toBeVisible();
+      expect(read).toHaveBeenCalledTimes(1);
     });
 
     it("once corrected says so too, and only there", async () => {

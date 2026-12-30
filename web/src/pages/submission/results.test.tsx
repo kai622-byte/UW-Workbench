@@ -171,6 +171,27 @@ describe("results so far", () => {
     expect((await screen.findByRole("heading", { name: "Results so far" })).parentElement).toHaveTextContent(`Results so far${words} Refresh`);
   });
 
+  it.each([
+    [handoff(3), "3 endorsements recommended on 1 line."],
+    [handoff(null), "Endorsements: not run yet."],
+    [handoff(1, { lines: [{ ...handoff(1).lines[0], could_not_evaluate: ["sic_code"], could_not_evaluate_labels: ["SIC code"] }] }),
+      "1 endorsement recommended on 1 line; incomplete for Excess: SIC code missing."],
+  ])("keeps every warning after the results, even when incomplete: %#", async (answer, words) => {
+    const stale = ["Sic code has changed since the endorsement selection: the decision may no longer hold", "Another value changed"];
+    vi.mocked(api.handoff).mockResolvedValue({ ...answer, stale });
+    show(<ResultsSoFar submission={file} />);
+    const warnings = await screen.findByRole("list", { name: "Decisions that may no longer hold" });
+    expect(warnings.previousElementSibling).toHaveTextContent(words);
+    expect(Array.from(warnings.querySelectorAll('[data-notice="waiting"]'), (item) => item.textContent)).toEqual(stale);
+  });
+
+  it("adds nothing to the results for a current selection", async () => {
+    vi.mocked(api.handoff).mockResolvedValue(handoff(3, { stale: [] }));
+    show(<ResultsSoFar submission={file} />);
+    await screen.findByText(/^3 endorsements recommended/);
+    expect(screen.queryByRole("list")).toBeNull();
+  });
+
   it("says why when they cannot be loaded, and reads them again", async () => {
     vi.mocked(api.handoff).mockRejectedValueOnce(new TypeError("Failed to fetch"));
     show(<ResultsSoFar submission={file} />);

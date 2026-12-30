@@ -1,7 +1,7 @@
 import { useQuery } from "@tanstack/react-query";
 import { useEffect, useState } from "react";
 
-import { Notice, Working } from "@/components/ui/marks";
+import { Notice, NoticeList, Working } from "@/components/ui/marks";
 import { Value } from "@/components/what-changed";
 import { api, failureWords, type ActivityEvent, type Handoff, type SubmissionDetail } from "@/lib/api";
 import { useAuth } from "@/lib/auth";
@@ -103,6 +103,9 @@ export function ResultsSoFar({ submission }: Props) {
     <h3 className="type-subheading">Results so far</h3>
     {result.isError ? <Notice kind="failed">Could not load endorsements. {failureWords(result.error)} {refresh}</Notice>
       : <p>{recommendations(result.data)} {refresh}</p>}
+    {!result.isError && !!result.data.stale?.length && (
+      <NoticeList aria-label="Decisions that may no longer hold" items={result.data.stale.map((text) => ({ kind: "waiting", text }))} />
+    )}
   </div>;
 }
 
