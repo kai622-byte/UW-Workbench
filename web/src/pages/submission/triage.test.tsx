@@ -4,8 +4,9 @@ import userEvent from "@testing-library/user-event";
 import { createMemoryRouter, MemoryRouter, RouterProvider } from "react-router";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
-import { session, type SpottedFlag, type SpottedFlags, type Me, type Reason, type ReasonMark, type RuleApplied, type SubmissionDetail, type Triage } from "@/lib/api";
+import { session, type AiCheck, type SpottedFlag, type SpottedFlags, type Me, type Reason, type ReasonMark, type RuleApplied, type SubmissionDetail, type Triage } from "@/lib/api";
 import { AuthProvider } from "@/lib/auth";
+import { aiCheck, doneCheck, part as checked } from "@/test/ai-check";
 import { nexts } from "@/test/next";
 
 import { SubmissionPage } from "./index";
@@ -202,6 +203,8 @@ const kept: Triage = {
 
 let answer: Triage = triage;
 let live: SpottedFlags;
+let check: AiCheck;
+const askedForCheck = () => sent.some(({ url }) => url.endsWith("/ai-check"));
 const reading = { version_number: 1, at: "2026-11-18T10:00:00Z", summary: "Read" };
 
 function flag(id: string, status: SpottedFlag["status"]): SpottedFlag {
@@ -231,7 +234,8 @@ const sent: { method: string; url: string; body: unknown }[] = [];
 beforeEach(() => {
   sent.length = 0;
   installed = false;
-  live = { flags: [], last_reading: null, current_version_number: 1, can_read_again: true };
+  live = { flags: [], last_reading: null, current_version_number: 1 };
+  check = aiCheck();
   answer = triage;
   session.set("test-token");
   vi.stubGlobal(
@@ -241,6 +245,7 @@ beforeEach(() => {
       sent.push({ method: init?.method ?? "GET", url, body: init?.body ? JSON.parse(String(init.body)) : null });
       if (url.endsWith("/api/me")) return new Response(JSON.stringify(me), { status: 200 });
       if (url.endsWith("/flags")) return Response.json(live);
+      if (url.endsWith("/ai-check")) return Response.json(check);
       if (url.endsWith("/values")) return new Response(JSON.stringify(answer), { status: 200 });
       const body = url.endsWith("/triage") ? answer : { ...submission, stage: "declined" };
       return new Response(JSON.stringify(body), { status: 200 });
@@ -332,7 +337,8 @@ describe("the Triage topic", () => {
     // The score: its components, one counting as 50 with why, two not available yet.
     const score = within(document.getElementById("score")!);
     expect(screen.getByText("40")).toBeInTheDocument();
-    expect(screen.getByText("Documents haven’t been checked against the playbook.")).toBeInTheDocument();
+    expect(await screen.findByText("Preliminary")).toBeInTheDocument();
+    expect(screen.getByText("The AI check has not run yet.")).toBeInTheDocument();
     const hit = within(score.getByText("Hit ratio").closest("tr")!);
     expect(hit.getByText(/not enough history: 3 of the 10 quotes needed/)).toBeInTheDocument();
     expect(within(score.getByText("Likelihood to bind").closest("tr")!).getByText("Not available yet")).toBeInTheDocument();
@@ -470,6 +476,10 @@ describe("the Triage topic", () => {
     };
     renderPanel([]);
     const message = await screen.findByText(/Ranking is on hold/);
+    // No score, so nothing to call preliminary, once the check is there.
+    await vi.waitFor(() => expect(askedForCheck()).toBe(true));
+    await act(async () => undefined);
+    expect(screen.queryByText(/^Preliminary$|The AI check has not run yet/)).toBeNull();
     expect(message).toHaveTextContent("Ranking is on hold: years in business is missing.");
     expect(message).not.toHaveTextContent("annual revenue");
   });
@@ -745,11 +755,28 @@ describe("Triage in two parts", () => {
     await ready();
     expect(title("tier")).toHaveTextContent("1 line");
     expect(title("tier")).not.toHaveTextContent("missing");
-    expect(title("score")).toHaveTextContent("from 50, no flag counted");
+    expect(title("score")).toHaveTextContent("from 50");
+    expect(title("score")).not.toHaveTextContent("no flag counted");
     expect(title("likelihood_to_bind")).toHaveTextContent("8 of 20 quotes bound");
     expect(await within(title("playbook-flags")).findByText("no approved playbook yet")).toBeVisible();
     expect(screen.queryByText("By line")).not.toBeInTheDocument();
     expect(screen.queryByText(/has no expiring premium\. It only/)).not.toBeInTheDocument();
+  });
+
+  it.each([
+    ["never checked", null, 1, "documents not checked yet", "from 50"],
+    ["read, no flags", reading, 1, "no flag counted", "from 50, no flag counted"],
+    ["a new playbook", reading, 2, "not checked for playbook v2 yet", "from 50"],
+  ] as const)("the score and flags headings share the current reading: %s", async (_state, last, version, hint, words) => {
+    answer = { ...triage, flags: { ...triage.flags!, passages: [], read_at: last ? null : reading.at } };
+    live.last_reading = last;
+    live.current_version_number = version;
+    check = last ? doneCheck({ red: 0, undecided: 0 }) : aiCheck();
+    renderPanel([]);
+    await ready();
+    expect(await within(title("playbook-flags")).findByText(hint)).toBeVisible();
+    expect(await within(title("score")).findByText(words)).toBeVisible();
+    if (words === "from 50") expect(title("score")).not.toHaveTextContent("no flag counted");
   });
 
   it("leaves a line outside the average out of the missing premium count", async () => {
@@ -768,6 +795,7 @@ describe("Triage in two parts", () => {
     [3, 0, "3 flags, all confirmed"],
     [3, 2, "3 flags, 2 not yet confirmed"],
   ] as const)("once the documents are read, says how many of the flags (%i) wait for a person (%i)", async (count, waiting, words) => {
+    check = doneCheck();
     live.last_reading = reading;
     live.flags = [
       ...Array.from({ length: count }, (_, i) => flag(String(i), i < waiting ? "recorded" : "confirmed")),
@@ -804,6 +832,35 @@ describe("Triage in two parts", () => {
     expect(title("playbook-flags")).toHaveTextContent(/^Flags from the playbook$/);
   });
 
+  it("does not say that no flag was counted when a document came after the check", async () => {
+    check = doneCheck({ gap: "documents", parts: [checked("casualty"), checked("playbook"), checked("summary", "done")] });
+    live.last_reading = reading;
+    renderPanel([]);
+    await ready();
+    expect(await within(title("playbook-flags")).findByText("not checked since the file changed")).toBeVisible();
+  });
+
+  it.each([["Decline", "Declining"], ["Withdraw", "Withdrawing"]])("says in the form that %s stops a running AI check, and only there", async (name, what) => {
+    check = aiCheck({ id: "c1", running: true });
+    renderPanel(["send_on_to_review", "decline", "withdraw"]);
+    await ready();
+    expect(await screen.findByText("The AI check is running.")).toBeVisible();
+    expect(screen.queryByText(/still running/)).toBeNull();
+    await userEvent.click(screen.getByRole("button", { name: "Send on to review…" }));
+    expect(screen.queryByText(/still running/)).toBeNull();
+    await userEvent.click(screen.getByRole("button", { name: "Cancel" }));
+    await userEvent.click(screen.getByRole("button", { name: `${name}…` }));
+    expect(screen.getByText(`The AI check is still running. ${what} stops it, and what it has cost so far is still charged.`)).toBeVisible();
+  });
+
+  it("says nothing of an AI check in the form while none runs", async () => {
+    renderPanel(["decline"]);
+    await ready();
+    await screen.findByText("The AI check has not run yet.");
+    await userEvent.click(screen.getByRole("button", { name: "Decline…" }));
+    expect(screen.queryByText(/still running/)).toBeNull();
+  });
+
   it("explains the reason to someone who can send on but cannot decline", async () => {
     renderPanel(["send_on_to_review", "rescore"]);
     await ready();
@@ -821,9 +878,9 @@ describe("Triage in two parts", () => {
     renderPanel(["move_to_review", "decline", "withdraw"]);
     await ready();
     expect(screen.getByText("Your decision: review this file, decline it or withdraw it.")).toBeInTheDocument();
-    expect(screen.getByText("Start risk review records your decision to continue. It starts document checks, a summary and endorsement recommendations where available. Open items stay open. Cannot be undone.")).toBeInTheDocument();
+    expect(screen.getByText("Start risk review records your decision to continue and lets the endorsement rules run. No AI runs and nothing is charged. Open items stay open. Cannot be undone.")).toBeInTheDocument();
     expect(screen.getByText("Decline and Withdraw ask for a reason first.")).toBeInTheDocument();
-    expect(screen.queryByText(/Sending on starts/)).not.toBeInTheDocument();
+    expect(screen.queryByText(/Sending on/)).not.toBeInTheDocument();
   });
 
   it("points at the three decisions together, then in the form at the box and at its button", async () => {
@@ -886,7 +943,7 @@ describe("Triage in two parts", () => {
     expect(title("score")).toHaveTextContent("no score yet");
     expect(screen.queryByText(/Your decision|Start risk review/)).not.toBeInTheDocument();
     expect(screen.getByText(send ? "All three ask for a reason first." : "Decline and Withdraw ask for a reason first.")).toBeInTheDocument();
-    const starts = "Sending on starts document checks, a summary and endorsement recommendations where available. Cannot be undone.";
+    const starts = "Sending on lets the endorsement rules run. No AI runs and nothing is charged. Cannot be undone.";
     expect(screen.queryByText(starts)).not.toBeInTheDocument();
     // Who may not send it on asks the broker; the two buttons that are left are not the way.
     expect(nexts()).toEqual([send ? "Send on to review…, Decline…, Withdraw…" : "Review broker requests"]);
@@ -1134,13 +1191,13 @@ describe("the Score card's reasons (plan section 14, point 72)", () => {
   ];
   const withReasons = (given: Reason[]): Triage => ({ ...triage, score: { ...triage.score!, reasons: given } });
 
-  function renderScoreCard() {
+  function renderScoreCard(of = submission) {
     const ScoreCard = SCORE_CARD.card;
     render(
       <QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}>
         <MemoryRouter>
           <AuthProvider>
-            <ScoreCard submission={submission} can={() => false} onChanged={vi.fn()} />
+            <ScoreCard submission={of} can={() => false} onChanged={vi.fn()} />
           </AuthProvider>
         </MemoryRouter>
       </QueryClientProvider>,
@@ -1190,6 +1247,33 @@ describe("the Score card's reasons (plan section 14, point 72)", () => {
     const flag = screen.getByRole("link", { name: FLAG });
     expect(marksIn(flag)).toEqual([]);
     expect(flag.textContent).toBe(FLAG);
+  });
+
+  it.each([
+    ["one of the rules of now", {}, "40"],
+    ["none", { score: { ...triage.score!, state: "needs_information" as const, value: null } }, /^needs information$/i],
+    ["one of the earlier rules", { structure: 1 as const }, /uses earlier scoring rules/],
+  ])("says whether the score is preliminary: %s", async (_which, over, words) => {
+    const labelled = words === "40";
+    answer = { ...withReasons(reasons()), ...over };
+    renderScoreCard();
+    await screen.findByText(words);
+    expect(askedForCheck()).toBe(labelled);
+    if (!labelled) return;
+    expect(await screen.findByText("Preliminary")).toBeVisible();
+    expect(screen.getByText("The AI check has not run yet.")).toBeVisible();
+  });
+
+  it.each([
+    ["in_review", aiCheck(), "Preliminary", ""],
+    ["in_review", doneCheck({ after: "40.00" }), "Recalculated", "50 before the AI check."],
+    ["ready_for_rating", aiCheck(), "Preliminary", "The AI check was not run."],
+  ] as const)("on the Overview says below the score only the numbers while the row beside it says the rest: %s", async (stage, given, label, words) => {
+    answer = withReasons(reasons());
+    check = given;
+    renderScoreCard({ ...submission, stage } as SubmissionDetail);
+    expect(await screen.findByText(label)).toBeVisible();
+    expect(screen.queryAllByText(/AI check/).map((p) => p.textContent)).toEqual(words ? [words] : []);
   });
 
   it("draws a reason with no marks as its plain sentence", async () => {

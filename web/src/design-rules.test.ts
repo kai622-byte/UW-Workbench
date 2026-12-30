@@ -202,6 +202,18 @@ describe("design rules in the source", () => {
     expect(found).toEqual([]);
   });
 
+  it("draw the primary button and the coin on a submission's pages only for what costs money", () => {
+    // An opening tag ends at the first ">" outside its braces.
+    const tags = (text: string) => text.split("<Button").slice(1).map((rest) => {
+      let depth = 0;
+      return rest.slice(0, [...rest].findIndex((c) => (depth += c === "{" ? 1 : c === "}" ? -1 : 0) === 0 && c === ">"));
+    });
+    const pages = FILES.filter(({ name }) => /^pages\/(submission\/|Review\.)/.test(name));
+    const paid = ["pages/submission/ai-check.tsx"];
+    expect(pages.filter(({ text }) => tags(text).some((tag) => !/\bvariant=/.test(tag))).map((f) => f.name)).toEqual(paid);
+    expect(FILES.filter(({ text }) => text.includes("CircleDollarSign")).map((f) => f.name)).toEqual(paid);
+  });
+
   it("keep shadows, gradients and weights above 600 out of the stylesheet", () => {
     expect(CSS).not.toMatch(/box-shadow|gradient\(/);
     expect(CSS).not.toMatch(/font-weight:\s*(bold|bolder|[7-9]00)/);

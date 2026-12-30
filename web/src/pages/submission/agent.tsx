@@ -1,5 +1,5 @@
 /**
- * The Underwriter agent topic (docs/screens.md section 12, depth contract
+ * The agents’ findings (docs/screens.md section 12, depth contract
  * section 17): for each agent the lines call for, its latest run and its earlier ones,
  * the six steps, and what the run found. A finding is worded by code from its sides; the
  * agent's own sentence sits under it as written by AI. The run is offered only as the API
@@ -22,7 +22,6 @@ import { WrittenByAI } from "@/components/ui/written-by-ai";
 import {
   api,
   type AgentFinding,
-  type AgentKind,
   type AgentRun,
   type AgentSection,
   type AgentSide,
@@ -34,7 +33,9 @@ import { formatDateTime, label, plural } from "@/lib/format";
 import { cn } from "@/lib/utils";
 
 import { ReasonForm } from "./risk/pieces";
-import { offered, refusedHere, type PanelProps, type Topic } from "./shared";
+import { AiCheckCard } from "./ai-check";
+import { useCheck } from "@/lib/ai-check";
+import { offered, type PanelProps, type Topic } from "./shared";
 
 const KIND_WORDS: Record<string, string> = {
   disagreement: "Values that disagree",
@@ -445,8 +446,6 @@ function SectionCard({
   canRun,
   canHide,
   canGiveFeedback,
-  onRun,
-  pending,
   onChanged,
 }: {
   section: AgentSection;
@@ -456,8 +455,6 @@ function SectionCard({
   canRun: boolean;
   canHide: boolean;
   canGiveFeedback: boolean;
-  onRun: (agent: AgentKind) => void;
-  pending: boolean;
   onChanged: (next: AgentView) => void;
 }) {
   const [latest, ...earlier] = section.runs;
@@ -475,11 +472,6 @@ function SectionCard({
           <CardTitle>{section.label}</CardTitle>
           <p className="text-xs text-muted-foreground">{section.lines.map(label).join(", ") || "No line of its kind now"}</p>
         </div>
-        {canRun && latest && latest.status !== "working" && (
-          <Button variant="outline" size="sm" disabled={pending} onClick={() => onRun(section.agent)}>
-            Run {section.label.toLowerCase()} again
-          </Button>
-        )}
       </CardHeader>
       <CardContent className="space-y-4">
         {latest ? (
@@ -512,12 +504,9 @@ function SectionCard({
   );
 }
 
-function runLabel(sections: AgentSection[]): string {
-  if (sections.length === 2) return "Run both agents";
-  return `Run ${sections[0]?.label.toLowerCase() ?? "the underwriter agent"}`;
-}
-
-export function AgentPanel({ submission: s, can }: PanelProps) {
+export function AgentPanel(props: PanelProps) {
+  const { submission: s, can } = props;
+  const check = useCheck(s.id);
   const queryClient = useQueryClient();
   const { user } = useAuth();
   const view = useQuery({
@@ -538,39 +527,21 @@ export function AgentPanel({ submission: s, can }: PanelProps) {
     seen.set(s.id, next.has_runs);
     queryClient.setQueryData(["agent", s.id], next);
     void queryClient.invalidateQueries({ queryKey: ["activity", s.id] });
+    void queryClient.invalidateQueries({ queryKey: ["ai-check", s.id] });
   };
-  const run = useMutation({ mutationFn: (agent?: AgentKind) => api.runAgent(s.id, agent), onSuccess: set });
-  if (view.isError) return <Failed what="the underwriter agent" error={view.error} />;
-  if (!view.data) return <Loading what="the underwriter agent" />;
   const data = view.data;
+  const runs = data?.agents.filter(a => a.runs.length) ?? [];
   const canRun = can("run_agent");
   const canHide = can("hide_agent_finding");
   const canGiveFeedback = user?.permissions.includes("feedback:give") ?? false;
-  const refused = refusedHere(s, ["run_agent"]);
   return (
     <div className="space-y-4">
-      <div className="flex flex-wrap items-center gap-3">
-        {canRun && (
-          <Button onClick={() => run.mutate(undefined)} disabled={run.isPending || working(data)}>
-            {runLabel(data.agents)}
-          </Button>
-        )}
-        {run.isPending && <Working>Starting</Working>}
-        {refused && <span className="text-sm text-muted-foreground">{refused}</span>}
-        <span className="text-xs text-muted-foreground">The agent reads, reconciles and records findings. It decides nothing and changes no value.</span>
-      </div>
-      {run.error && (
-        <Notice kind="failed" role="alert">
-          {run.error.message}
-        </Notice>
-      )}
-      {data.not_started.map((n) => (
-        <Notice key={n.agent} kind="held">
-          {label(n.agent)} agent not started: {n.reason}
-        </Notice>
-      ))}
-      <div className={cn(data.agents.length > 1 && "columns-[560px] gap-4", "[&>*]:mb-4 [&>*]:break-inside-avoid")}>
-        {data.agents.map((section) => (
+      <AiCheckCard {...props} />
+      {view.isError ? <Failed what="what the agents found" error={view.error} retry={() => void view.refetch()} />
+        : !data && check.data?.id && <Loading what="what the agents found" />}
+      {runs.length > 0 && <h2 className="type-section-header">What the agents found</h2>}
+      <div className={cn(runs.length > 1 && "columns-[560px] gap-4", "[&>*]:mb-4 [&>*]:break-inside-avoid")}>
+        {data && runs.map((section) => (
           <SectionCard
             key={section.agent}
             section={section}
@@ -580,8 +551,6 @@ export function AgentPanel({ submission: s, can }: PanelProps) {
             canRun={canRun}
             canHide={canHide}
             canGiveFeedback={canGiveFeedback}
-            onRun={(agent) => run.mutate(agent)}
-            pending={run.isPending}
             onChanged={set}
           />
         ))}
@@ -594,11 +563,8 @@ AgentPanel.queries = (id: string) => [{ queryKey: ["agent", id] as const, queryF
 
 export const AGENT_TOPIC: Topic = {
   key: "agent",
-  label: "Underwriter agent",
+  label: "AI check",
   content: AgentPanel,
-  // Greyed until a run can exist: a run is started only once triaged, so a file still
-  // before triage has none. After that the topic stays open, for the runs it holds or
-  // the run it offers (a reload knows nothing of what was seen before).
   hasData: (s) => offered(s, "run_agent") || seen.get(s.id) === true || !BEFORE_TRIAGE.includes(s.stage),
 };
 

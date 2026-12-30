@@ -1,7 +1,7 @@
 import { useMutation, useQueryClient, type QueryClient } from "@tanstack/react-query";
 import { useRef } from "react";
 
-import { api, ApiError, failureWords, FILE_CHANGED, FILE_CHANGED_MESSAGE, openFile, type ActivityEvent, type Findings, type Handoff, type SubmissionDetail, type SummaryView, type Triage } from "@/lib/api";
+import { api, ApiError, failureWords, FILE_CHANGED, FILE_CHANGED_MESSAGE, openFile, type ActivityEvent, type Findings, type Handoff, type SubmissionDetail, type Triage } from "@/lib/api";
 import { useAuth } from "@/lib/auth";
 import { changed, figures, followed, lastChange, type Change, type Seen } from "@/lib/what-changed";
 import { loadFindings } from "@/pages/submission/risk/pieces";
@@ -22,7 +22,6 @@ export function seen(client: QueryClient, file: string): Seen {
   }
   return {
     triage: read<Triage>("triage"),
-    summary: read<SummaryView>("summary")?.summary?.id,
     open: read<Findings>("findings")?.needs_attention,
     endorsements: count(read<Handoff>("handoff")),
   };

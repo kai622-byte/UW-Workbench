@@ -231,6 +231,18 @@ it("leads to the first button in a group", () => {
   expect(screen.getByText("Start")).toHaveFocus();
 });
 
+it("leads to the box itself where it takes the focus, so that a second Enter presses nothing in it", () => {
+  render(<main>
+    <Next on bar={{ sentence: "It costs money.", go: "See its button" }}>
+      {({ thing: { ref } }) => <div ref={ref} tabIndex={-1}><button>Pay</button></div>}
+    </Next>
+    <NextBar />
+  </main>);
+  see(0, 5000);
+  fireEvent.click(screen.getByRole("button", { name: "See its button" }));
+  expect(screen.getByText("Pay").parentElement).toHaveFocus();
+});
+
 it("forgets a bar as soon as its target goes, even if the observer has no new entry", () => {
   const { rerender } = render(tree());
   see(0, 5000);

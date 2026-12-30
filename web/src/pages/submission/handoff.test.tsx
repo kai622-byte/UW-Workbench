@@ -4,8 +4,9 @@ import userEvent from "@testing-library/user-event";
 import { MemoryRouter } from "react-router";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
-import { api, type Findings, type Handoff, type SubmissionDetail } from "@/lib/api";
+import { api, type Findings, type Handoff, type SubmissionDetail, type Triage } from "@/lib/api";
 
+import { aiCheck, doneCheck } from "@/test/ai-check";
 import { nexts } from "@/test/next";
 
 import { HANDOFF_TOPICS } from "./handoff";
@@ -38,6 +39,8 @@ const open = (needs_attention: number) => vi.spyOn(api, "findings").mockResolved
 
 beforeEach(() => {
   open(2);
+  vi.spyOn(api, "aiCheck").mockResolvedValue(doneCheck());
+  vi.spyOn(api, "triage").mockResolvedValue({ structure: 2, score: { state: "scored", value: "50.00" }, missing: [] } as unknown as Triage);
   vi.spyOn(api, "handoff").mockResolvedValue(recommended);
 });
 afterEach(() => {
@@ -59,6 +62,19 @@ describe("the hand-off", () => {
       expect(api.findings).toHaveBeenCalled();
       expect(screen.queryByText(/still open/)).toBeNull();
     }
+  });
+
+  it.each([
+    ["not run", aiCheck(), 4, "4 items are still open and the score of 50 is preliminary. You can hand off anyway."],
+    ["not run, nothing open", aiCheck(), 0, "The score of 50 is preliminary. You can hand off anyway."],
+    ["running", aiCheck({ id: "c1", running: true }), 1, "The AI check is still running. Handing off stops it, and what it has cost so far is still charged."],
+  ])("says that the score is preliminary and what the click stops, and holds nothing up: %s", async (_state, check, count, words) => {
+    open(count);
+    vi.mocked(api.aiCheck).mockResolvedValue(check);
+    show();
+    expect(await screen.findByText(words)).toBeVisible();
+    expect(screen.getByRole("button", { name: "Hand off ready for rating" })).toBeEnabled();
+    if (!check.running) expect(screen.queryByText(/still running/)).toBeNull();
   });
 
   const other = { assigned_underwriter: { id: "halima", name: "Halima Osei" } };

@@ -37,7 +37,8 @@ import {
 import { formatAsReported, formatDate, formatDateTime, label, plural } from "@/lib/format";
 
 import { useAuth } from "@/lib/auth";
-import { goesOn, lookThrough, recommendedCount, stillOpen, whose } from "@/lib/next-step";
+import { Preliminary, StopsCheck } from "./ai-check";
+import { goesOn, lookThrough, recommendedCount, whose } from "@/lib/next-step";
 import { useTopicLink } from "@/lib/url-state";
 
 import { useDecision } from "./decide";
@@ -291,7 +292,6 @@ function HandOff(props: PanelProps & { unavailable: boolean; next: boolean; hand
   const [note, setNote] = useState("");
   const activity = useTopicLink("activity");
   const findings = useQuery({ queryKey: ["findings", s.id], queryFn: () => loadFindings(s.id) });
-  const open = stillOpen(findings.data?.needs_attention);
   const handOff = useDecision({
     ...props,
     onChanged: (updated) => {
@@ -303,7 +303,8 @@ function HandOff(props: PanelProps & { unavailable: boolean; next: boolean; hand
   return (
     <div className="flex flex-wrap items-end gap-2">
       {findings.isError ? <Failed what="findings" error={findings.error} retry={findings.refetch} />
-        : open && <p className="w-full">{open}</p>}
+        : <Preliminary file={s.id} open={findings.data?.needs_attention} />}
+      <StopsCheck file={s.id} action="Handing off" />
       <label className="block min-w-0 max-w-[560px] flex-1 basis-64 text-xs">
         <span className="mb-1 block text-muted-foreground">Note for the log (optional)</span>
         <Input value={note} onChange={(event) => setNote(event.target.value)} maxLength={4000} />

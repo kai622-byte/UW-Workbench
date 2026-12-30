@@ -18,6 +18,7 @@ import { useTopicLink } from "@/lib/url-state";
 import { cn } from "@/lib/utils";
 
 import { stageChange } from "./decide";
+import { AiCheckRow } from "./ai-check";
 import { Arrived, EarlierWork, ResultsSoFar } from "./results";
 import { reviewItems } from "./overview-attention";
 import { loadFindings } from "./risk/pieces";
@@ -115,25 +116,20 @@ function OpenItems({ findings, omit, ask }: { findings: Findings; omit: Findings
   );
 }
 
-function Next({ submission: s, claim, can, decided }: PanelProps) {
+function Next(props: PanelProps) {
+  const { submission: s, claim, can, decided } = props;
   const { user } = useAuth();
   const [opened] = useState(Date.now);
   const review = s.stage === "in_review";
   const since = decided?.started ? decided.at : null;
-  // The listeners write independently. An answer that is ready must not wait on the others.
   const again = (start: number | null, pending: boolean) =>
     start !== null && pending && Date.now() - start + 1500 <= 20_000 ? 1500 : false;
   const triage = useQuery({
     queryKey: ["triage", s.id], queryFn: () => api.triage(s.id),
-    refetchInterval: ({ state: { data } }) => again(since, !!data?.flags?.playbook_version && !data.flags.read_at),
   });
   const handoff = useQuery({
     queryKey: ["handoff", s.id], queryFn: () => api.handoff(s.id), enabled: review,
     refetchInterval: ({ state: { data } }) => again(since ?? opened, data?.version_number === null && !data.waiting),
-  });
-  useQuery({
-    queryKey: ["summary", s.id], queryFn: () => api.summary(s.id), enabled: review,
-    refetchInterval: ({ state: { data } }) => again(since, !!data?.model_configured && !data.summary),
   });
   const activity = useQuery({ ...activityQuery(s.id), enabled: review });
   const findings = useQuery({ queryKey: ["findings", s.id], queryFn: () => loadFindings(s.id) });
@@ -184,6 +180,7 @@ function Next({ submission: s, claim, can, decided }: PanelProps) {
               ))}
             </div>
           )}
+          <AiCheckRow {...props} />
           {handoffStatus(s).clear && <p className="type-meta">Open items do not stop the hand-off.</p>}
           <ResultsSoFar submission={s} />
           <EarlierWork submission={s} since={stageChange(activity.data, s.stage)} />

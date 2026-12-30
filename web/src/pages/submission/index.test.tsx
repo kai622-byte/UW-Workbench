@@ -8,6 +8,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { openFile, session, type Findings, type Me, type SubmissionDetail } from "@/lib/api";
 import { showNextStep } from "@/lib/knows-way";
 import { lastChange } from "@/lib/what-changed";
+import { aiCheck } from "@/test/ai-check";
 import { changes, marked } from "@/test/changed";
 import { nexts } from "@/test/next";
 import { SubmissionPage } from "@/pages/submission";
@@ -195,7 +196,7 @@ beforeEach(() => {
         url.pathname === "/api/submissions/s1"
           ? shown
           : url.pathname.endsWith("/overview")
-            ? { submission: shown, key_figures: keyFigures, findings, waiting, triage: noTriage }
+            ? { submission: shown, key_figures: keyFigures, findings, waiting, triage: noTriage, ai_check: aiCheck() }
             : url.pathname.endsWith("/clearance")
               ? { findings: [], earlier: [], cleared_at: null, cleared_by: null }
               : url.pathname.endsWith("/waiting-on")
@@ -208,6 +209,8 @@ beforeEach(() => {
               ? namedInsureds
               : url.pathname.endsWith("/findings")
               ? findings
+              : url.pathname.endsWith("/ai-check")
+              ? aiCheck()
               : nothingYet[url.pathname.split("/").pop()!] ?? [];
       return new Response(JSON.stringify(body), { status: 200 });
     }),
@@ -544,13 +547,20 @@ describe("the submission file", () => {
       await screen.findByRole("heading", { name: "Key figures" });
       expect(asked()).not.toContain("/api/submissions/s1/activity");
       expect(asked()).toContain("/api/submissions/s1/overview");
-      for (const path of ["", "/key-figures", "/findings", "/triage", "/waiting-on", "/renewal", "/property/grades"]) {
+      for (const path of ["", "/key-figures", "/findings", "/triage", "/ai-check", "/waiting-on", "/renewal", "/property/grades"]) {
         expect(asked()).not.toContain(`/api/submissions/s1${path}`);
       }
       await user.click(screen.getByRole("button", { name: /^More topics/ }));
       await user.click(within(screen.getByRole("navigation", { name: "Topics" })).getByRole("button", { name: "Activity" }));
       await waitFor(() => expect(asked()).toContain("/api/submissions/s1/activity"));
     });
+  });
+
+  it.each([["cleared", false], ["in_review", true]])("reads the AI check of a file from triage on: %s", async (stage, read) => {
+    shown = { ...submission, stage } as SubmissionDetail;
+    renderFile("/submissions/s1?topic=activity");
+    await screen.findByRole("navigation", { name: "Topics" });
+    expect(vi.mocked(fetch).mock.calls.some(([input]) => String(input).endsWith("/ai-check"))).toBe(read);
   });
 
   it("joins the current topic's name to its band only while the band lies straight beside it", async () => {

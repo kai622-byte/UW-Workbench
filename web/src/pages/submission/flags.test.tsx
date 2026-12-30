@@ -1,12 +1,15 @@
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { render, screen, within } from "@testing-library/react";
+import { render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { MemoryRouter } from "react-router";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
-import { session, type SpottedFlag, type SpottedFlags as Flags, type SubmissionDetail } from "@/lib/api";
+import { session, type AiCheck, type SpottedFlag, type SpottedFlags as Flags, type SubmissionDetail } from "@/lib/api";
+import { formatDateTime } from "@/lib/format";
 
-import { SpottedFlags } from "./flags";
+import { aiCheck, doneCheck, part } from "@/test/ai-check";
+
+import { FlagsHint, SpottedFlags } from "./flags";
 
 vi.mock("@/lib/auth", () => ({ useAuth: () => ({ user: { id: "priya", name: "Priya Venkataraman" } }) }));
 
@@ -45,16 +48,17 @@ const flag = (id: string, over: Partial<SpottedFlag> = {}): SpottedFlag => ({
 });
 
 let answer: Flags;
+let check: AiCheck;
 const sent: { method: string; url: string; body: unknown }[] = [];
 
 beforeEach(() => {
   sent.length = 0;
   session.set("test-token");
+  check = doneCheck();
   answer = {
     flags: [flag("f1"), flag("f2", { evidence: "not_found", counts: false, quote: "Armed robbery" })],
     last_reading: { at: "2026-11-20T09:00:00Z", summary: "Read", version_number: 1 },
     current_version_number: 1,
-    can_read_again: true,
   };
   vi.stubGlobal(
     "fetch",
@@ -62,6 +66,7 @@ beforeEach(() => {
       const url = String(input);
       const body = init?.body ? JSON.parse(String(init.body)) : null;
       sent.push({ method: init?.method ?? "GET", url, body });
+      if (url.endsWith("/ai-check")) return Response.json(check);
       if (url.endsWith("/f1/dismiss")) {
         answer = { ...answer, flags: [flag("f1", { status: "dismissed", counts: false, reason: body.reason }), answer.flags[1]!] };
       }
@@ -70,12 +75,12 @@ beforeEach(() => {
   );
 });
 
-function renderFlags(allowed: string[]) {
+function renderFlags(allowed: string[], stage = submission.stage) {
   const onChanged = vi.fn();
   render(
     <QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}>
       <MemoryRouter>
-        <SpottedFlags submission={submission} can={(name) => allowed.includes(name)} onChanged={onChanged} />
+        <SpottedFlags submission={{ ...submission, stage }} can={(name) => allowed.includes(name)} onChanged={onChanged} />
       </MemoryRouter>
     </QueryClientProvider>,
   );
@@ -83,6 +88,87 @@ function renderFlags(allowed: string[]) {
 }
 
 describe("flags from the playbook", () => {
+  it("says that nobody has looked, never that nothing was found, and offers no button of its own", async () => {
+    answer = { ...answer, flags: [], last_reading: null };
+    check = aiCheck();
+    renderFlags(["run_agent"]);
+    expect(await screen.findByText(/^The documents have not been checked against the playbook\. That is part of the AI check/)).toBeVisible();
+    expect(screen.getByRole("link", { name: "See what it does and costs" })).toHaveAttribute("href", "/?topic=agent");
+    expect(screen.queryByRole("button")).toBeNull();
+  });
+
+  it("before the review says when it can be run, and leads nowhere yet", async () => {
+    answer = { ...answer, flags: [], last_reading: null };
+    renderFlags(["run_agent"], "triaged");
+    expect(await screen.findByText(/That is part of the AI check, which can run after the review has started\.$/)).toBeVisible();
+    expect(screen.queryByRole("link")).toBeNull();
+  });
+
+  it.each([
+    ["no playbook is approved", { current_version_number: null, last_reading: null }, "in_review", "There is no approved playbook yet."],
+    ["the review has ended", { last_reading: null }, "ready_for_rating", "The documents have not been checked against the playbook."],
+    ["one flag counts", {}, "in_review", /^Read for the playbook v1 .*: 1 flag with its words on the page, not dismissed\.$/],
+    ["none counts, read under a version since gone", { flags: [], last_reading: { at: "2026-11-20T09:00:00Z", summary: "Read", version_number: null } }, "in_review", /^Read for the playbook [^v].*: 0 flags with their words on the page, not dismissed\.$/],
+  ])("says no more than that when %s", async (_when, over, stage, words) => {
+    answer = { ...answer, ...over } as Flags;
+    // Nothing is missing where nothing can be checked.
+    if (stage === "in_review") check = doneCheck();
+    renderFlags(["run_agent"], stage as SubmissionDetail["stage"]);
+    const line = (await screen.findByRole("region", { name: "Flags from the playbook" })).querySelector("p")!;
+    if (typeof words === "string") expect(line.textContent!.trim()).toBe(words);
+    else expect(line.textContent!.trim()).toMatch(words);
+  });
+
+  it("says that the check no longer covers the file when a document came after it", async () => {
+    check = doneCheck({ gap: "documents", parts: [part("casualty", "done"), part("playbook"), part("summary", "done")] });
+    renderFlags([]);
+    expect(await screen.findByText(/That does not cover the file as it is now\. That is part of the AI check/)).toBeVisible();
+    // Who may not start it is not sent there.
+    expect(screen.queryByRole("link", { name: "See what it does and costs" })).toBeNull();
+  });
+
+  const checked = (over: Parameters<typeof aiCheck>[0], playbook: AiCheck["parts"][number]) => aiCheck({ ...over, parts: [part("casualty"), playbook, part("summary")] });
+  const RUNS = { id: "c1", running: true };
+  const READ = `Read for the playbook v1 ${formatDateTime("2026-11-20T09:00:00Z")}: 0 flags with their words on the page, not dismissed.`;
+  it.each([
+    ["it waits", checked(RUNS, part("playbook", "waiting")), false, "The documents have not been checked against the playbook yet. The AI check is running."],
+    ["it reads", checked(RUNS, part("playbook", "working")), false, "The documents have not been checked against the playbook yet. The AI check is running."],
+    ["it runs after a change", checked({ ...RUNS, gap: "documents" }, part("playbook", "waiting")), true, `${READ} That does not cover the file as it is now. The AI check is running.`],
+    ["only the summary runs after a change", checked({ ...RUNS, gap: "documents" }, part("playbook")), true, `${READ} That does not cover the file as it is now. The AI check is running.`],
+    ["it reads once more without a change", checked({ ...RUNS, gap: null }, part("playbook", "working")), true, `${READ} The AI check is running.`],
+    ["it reads once more after another part failed", checked({ ...RUNS, gap: "incomplete" }, part("playbook", "working")), true, `${READ} The AI check is running.`],
+    ["the summary alone is written again", checked({ ...RUNS, gap: null }, part("playbook", "done")), true, READ],
+    ["nothing can run here", checked({}, part("playbook", "unavailable", { reason: "not available here" })), false, "The documents have not been checked against the playbook. Not available here."],
+    ["there is nothing to look at", checked({ unchecked: "no_documents" }, part("playbook", "empty", { reason: "this file has no documents" })), false, "The documents have not been checked against the playbook. This file has no documents."],
+    ["the playbook looks for nothing", checked({}, part("playbook", "unavailable", { reason: "the playbook looks for nothing in a file like this" })), false, "The documents have not been checked against the playbook. The playbook looks for nothing in a file like this."],
+    ["it was read before and cannot run now", checked({}, part("playbook", "unavailable", { reason: "not available here" })), true, READ],
+  ])("says that the check is running, and why it cannot run, without a way to start it: %s", async (_when, now, read, words) => {
+    answer = { ...answer, flags: [], ...(!read && { last_reading: null }) };
+    check = now;
+    renderFlags(["run_agent"]);
+    const line = (await screen.findByRole("region", { name: "Flags from the playbook" })).querySelector("p")!;
+    await waitFor(() => expect(line.textContent!.trim()).toBe(words));
+    expect(screen.queryByRole("link")).toBeNull();
+  });
+
+  it("speaks of what was found outside where the file has no document", async () => {
+    answer = { ...answer, flags: [], last_reading: null };
+    check = aiCheck({ unchecked: "no_documents" });
+    renderFlags(["run_agent"]);
+    expect(await screen.findByText(/^What outside sources found has not been checked against the playbook\. That is part of the AI check/)).toBeVisible();
+    expect(screen.getByRole("link", { name: "See what it does and costs" })).toBeVisible();
+  });
+
+  it.each([["waiting", "documents", "not checked since the file changed"], ["waiting", null, "no flag counted"], ["missing", "insured", "not checked since the file changed"]] as const)(
+    "names it beside the closed part: %s, %s", async (state, gap, words) => {
+      answer = { ...answer, flags: [] };
+      check = checked({ id: "c1", gap, running: state === "waiting" }, part("playbook", state));
+      const client = new QueryClient();
+      client.setQueryData(["playbook-flags", "s1"], answer);
+      render(<QueryClientProvider client={client}><MemoryRouter><FlagsHint id="s1" /></MemoryRouter></QueryClientProvider>);
+      expect(await screen.findByText(words)).toBeVisible();
+    });
+
   it("shows each flag as written by AI with its page and words, and says it is not yet confirmed", async () => {
     renderFlags([]);
     const [first] = await screen.findAllByRole("listitem", { name: /Flag: A claim tells/ });

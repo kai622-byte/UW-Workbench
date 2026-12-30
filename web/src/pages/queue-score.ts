@@ -6,12 +6,17 @@ import { TIER_WORDS, wholeScore } from "./submission/triage";
 /** A score kept from the earlier structure is never set beside the new ones unmarked. */
 export const EARLIER = "earlier structure";
 
+export function queueLabel(row: SubmissionListItem) {
+  return row.score_state === "scored" && row.structure !== 1 && row.score_label
+    ? row.score_label.replace(/^./, c => c.toUpperCase()) : "";
+}
+
 /** The score column of the work queue's export, in the words the column shows. */
 export function scoreExportText(r: SubmissionListItem): string {
   if (r.score_state === null) return "";
   const shown =
     r.score_state === "scored"
-      ? `${wholeScore(r.score)}${r.flags_read === false ? " (Playbook unchecked)" : ""}`
+      ? `${wholeScore(r.score)}${queueLabel(r) ? ` (${queueLabel(r)})` : ""}`
       : label(r.score_state);
   return r.structure === 1 ? `${shown} (${EARLIER})` : shown;
 }

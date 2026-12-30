@@ -1,6 +1,15 @@
-import type { AiCheck, AiCheckPart as Part, CheckPart } from "./api";
+import { useQuery } from "@tanstack/react-query";
+
+import { api, type AiCheck, type AiCheckPart as Part, type CheckPart } from "./api";
 import { formatDateTime, plural } from "./format";
 import { pair, type Words, type MarksByName } from "./what-changed";
+
+export function useCheck(file: string, watch = false) {
+  return useQuery({
+    queryKey: ["ai-check", file], queryFn: () => api.aiCheck(file),
+    refetchInterval: q => watch && q.state.data?.running ? 3_000 : false,
+  });
+}
 
 const upper = (text: string) => text[0]!.toUpperCase() + text.slice(1);
 const sentence = (text: string) => upper(text) + (/[.!?]$/.test(text) ? "" : ".");

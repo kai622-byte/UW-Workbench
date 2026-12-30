@@ -6,13 +6,14 @@ import { firstLower, label, lineCode } from "@/lib/format";
 export type Mark = { was?: string; now: string; why?: string };
 export type Words = (string | Mark)[];
 export type MarksByName = Record<string, Mark>;
-export type Seen = { triage?: Triage; open?: number; endorsements?: number | null; summary?: string };
+export type Seen = { triage?: Triage; open?: number; endorsements?: number | null };
 export type Change = {
   file: string; version?: number; time: number; at: string; did: Words; seen: Seen;
   marks: MarksByName; followed: Words | "waiting" | "failed" | "unscored"; entry?: RegExp; by?: string;
+  bar?: string;
   trigger?: WeakRef<HTMLButtonElement>;
   consequence?: (event: ActivityEvent) => boolean;
-  started?: boolean; results?: { endorsements?: Words; summary?: Words; checks?: Words; open?: Words; pending?: Words };
+  started?: boolean; results?: { endorsements?: Words; cost?: Words; open?: Words; pending?: Words };
 };
 
 export const fullStop = (value: string) => value.endsWith(".") ? "" : ".";

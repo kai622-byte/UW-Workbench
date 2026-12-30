@@ -145,6 +145,11 @@ function renderIntake() {
 }
 
 describe("IntakePage", () => {
+  it("names the cost of reading each new email before an upload", async () => {
+    renderIntake();
+    expect(await screen.findByText(/is held for review\. AI reads each new email, which costs a little each time\.$/)).toBeVisible();
+  });
+
   it("lists emails with what they became and why any is waiting", async () => {
     renderIntake();
     expect(await screen.findByText("New submission: Insured 1 LLC")).toBeInTheDocument();

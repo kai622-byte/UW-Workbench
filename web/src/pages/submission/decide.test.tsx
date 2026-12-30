@@ -312,19 +312,18 @@ it("does not count a change by the system even when the name matches", async () 
   expect(counted()).toEqual([]);
 });
 
-it("a start remembers the summary it showed and drops even a reading still under way before the save", async () => {
+it("a start drops even a reading still under way before the save", async () => {
   answers = { [PATH.start]: json(file("in_review", 8)) };
   const { run, client } = mount();
   const keys = ["triage", "summary", "findings", "handoff"];
   for (const key of keys) {
-    client.setQueryData([key, "s1"], { summary: { id: "old" }, lines: [], missing: [] });
+    client.setQueryData([key, "s1"], { lines: [], missing: [] });
     void client.fetchQuery({ queryKey: [key, "s1"], queryFn: () => new Promise(() => {}), staleTime: 0 }).catch(() => {});
   }
   client.setQueryData(["findings", "s2"], { needs_attention: 3 });
   await run("start");
   expect(client.getQueryState(["findings", "s2"])?.isInvalidated).toBe(false);
   expect(client.getQueryState(["submission", "s1"])?.isInvalidated).toBe(false);
-  expect(lastChange.get()?.seen.summary).toBe("old");
   for (const key of keys) {
     expect(client.getQueryState([key, "s1"])?.fetchStatus).toBe("idle");
     expect(client.getQueryState([key, "s1"])?.isInvalidated).toBe(true);

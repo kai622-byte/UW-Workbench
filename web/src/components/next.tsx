@@ -21,7 +21,7 @@ export function NextTag({ points, hidden, moving }: { points: Direction; hidden?
 // The topic says whether it is shown, because the observer cannot: hiding something that is
 // already out of the window changes nothing it reports, and a bar would stay behind on the
 // next topic. A stand-in observer in a unit test does not show this.
-const NextVisible = createContext(true);
+export const NextVisible = createContext(true);
 
 export function NextScope({ visible, children }: { visible: boolean; children: ReactNode }) {
   return <NextVisible value={visible}>{children}</NextVisible>;
@@ -106,9 +106,10 @@ function watch(element: HTMLElement, report: (place: Place) => void) {
   };
 }
 
-export function Next({ on, bar, behind, once, still, reserve, children }: {
+export function Next({ on, bar, paid, behind, once, still, reserve, children }: {
   on: boolean;
   bar?: { sentence: string; go?: string };
+  paid?: boolean;
   behind?: boolean;
   once?: boolean;
   still?: boolean;
@@ -133,9 +134,9 @@ export function Next({ on, bar, behind, once, still, reserve, children }: {
     };
   }, [target]);
 
-  const active = useContext(NextVisible) && labels && on;
+  const active = useContext(NextVisible) && (labels || paid) && on;
   const here = active && place === "here";
-  const away = active && bar && (place === "up" || place === "down");
+  const away = active && bar && (place === "down" || (!paid && place === "up"));
   // A single scroll can skip over the target without changing its intersection.
   useEffect(() => {
     if (!away || !target) return;
@@ -159,26 +160,26 @@ export function Next({ on, bar, behind, once, still, reserve, children }: {
   function lead() {
     const node = target!;
     node.scrollIntoView({ block: "center" });
-    (node.querySelector<HTMLElement>("button") ?? node).focus({ preventScroll: true });
+    (node.hasAttribute("tabindex") ? node : node.querySelector<HTMLElement>("button") ?? node).focus({ preventScroll: true });
   }
 
   const moving: Moving = play ? once ? "once" : true : undefined;
   const mark = { "aria-describedby": "next-step", "data-moving": moving };
   const slot = away && document.getElementById("next-bar");
-  const arrow = away && <NextTag points={place} moving={moving} />;
+  const arrow = away && !paid && <NextTag points={place} moving={moving} />;
   return (
     <>
       {children({
         tag: labels && (on || reserve) && (
           <NextTag points={behind ? "left" : "right"} hidden={!here} moving={here ? moving : undefined} />
         ),
-        thing: { ref: active ? ref : undefined, ...here && mark },
+        thing: { ref: active ? ref : undefined, ...here && !paid && mark },
       })}
       {slot && createPortal(
-        <div className="flex flex-wrap items-center gap-x-5 gap-y-1 rounded-lg border bg-card px-3 py-2">
+        <div className={cn("flex flex-wrap items-center gap-x-5 gap-y-1 rounded-lg border bg-card px-3 py-2", paid && "absolute inset-x-0 bottom-0")}>
           <span>{bar.sentence}</span>
           {bar.go
-            ? <button type="button" className={nextLink} onClick={lead} {...mark}>{arrow}{bar.go}</button>
+            ? <button type="button" className={nextLink} onClick={lead} {...!paid && mark}>{arrow}{bar.go}</button>
             : children({ tag: arrow, thing: mark })}
         </div>,
         slot,

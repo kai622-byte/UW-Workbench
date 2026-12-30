@@ -6,6 +6,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { api, ApiError, type ActivityEvent, type Findings, type Handoff, type SubmissionDetail, type Triage } from "@/lib/api";
 import { formatDateTime } from "@/lib/format";
+import { aiCheck } from "@/test/ai-check";
 import { nexts } from "@/test/next";
 
 import { FirstCard } from "./first-card";
@@ -77,7 +78,7 @@ beforeEach(() => {
   vi.spyOn(api, "findings").mockResolvedValue(findings);
   vi.spyOn(api, "waitingOn").mockResolvedValue({ current: null, parties: [] });
   vi.spyOn(api, "handoff").mockResolvedValue(recommended(9));
-  vi.spyOn(api, "summary").mockResolvedValue({ summary: null, model_configured: false } as never);
+  vi.spyOn(api, "aiCheck").mockResolvedValue(aiCheck());
   vi.spyOn(api, "triage").mockResolvedValue({ lines: [], missing: [], flags: null } as unknown as Triage);
 });
 afterEach(() => vi.restoreAllMocks());
@@ -357,42 +358,18 @@ describe("Continue review", () => {
     expect(links(card)).toEqual([]);
   });
 
-  it("after a start made here asks until each result is there, and otherwise once", async () => {
+  it("after a start made here asks for the recommendations until they are there, and for nothing else twice", async () => {
     vi.useFakeTimers({ shouldAdvanceTime: true, now: new Date(AT) });
     try {
       const notYet = { version_number: null, waiting: null, ran_at: null, lines: [] } as unknown as Handoff;
       vi.mocked(api.handoff).mockResolvedValueOnce(notYet).mockResolvedValueOnce(notYet).mockResolvedValue(recommended(2));
-      vi.mocked(api.triage).mockResolvedValue({ lines: [], missing: [], flags: { playbook_version: 1, read_at: null } } as unknown as Triage);
       const card = await show(file("in_review"), { decided: { at: Date.now(), started: true, already: false } });
       await vi.advanceTimersByTimeAsync(3_100);
       expect(api.handoff).toHaveBeenCalledTimes(3);
       expect(card).toHaveTextContent("Still open");
       await vi.advanceTimersByTimeAsync(60_000);
-      // There: not asked for again. Never there: asked for within 20 seconds, then left.
       expect(api.handoff).toHaveBeenCalledTimes(3);
-      expect(api.summary).toHaveBeenCalledTimes(1);
-      expect(vi.mocked(api.triage).mock.calls.length).toBeGreaterThan(10);
-      expect(vi.mocked(api.triage).mock.calls.length).toBeLessThanOrEqual(15);
-    } finally {
-      vi.useRealTimers();
-    }
-  });
-
-  it("after a start asks for the summary and playbook reading until each arrives", async () => {
-    vi.useFakeTimers({ shouldAdvanceTime: true, now: new Date(AT) });
-    try {
-      const flags = (read_at: string | null) => ({ lines: [], missing: [], flags: { playbook_version: 1, read_at } }) as unknown as Triage;
-      vi.mocked(api.triage).mockResolvedValueOnce(flags(null)).mockResolvedValue(flags(AT));
-      const pending = { model_configured: true, summary: null } as const;
-      vi.mocked(api.summary).mockResolvedValueOnce(pending as never).mockResolvedValueOnce(pending as never)
-        .mockResolvedValue({ ...pending, summary: { text: "A summary" } } as never);
-      await show(file("in_review"), { decided: { at: Date.now(), started: true, already: false } });
-      await vi.advanceTimersByTimeAsync(3_200);
-      expect(api.triage).toHaveBeenCalledTimes(2);
-      expect(api.summary).toHaveBeenCalledTimes(3);
-      await vi.advanceTimersByTimeAsync(12_000);
-      expect(api.triage).toHaveBeenCalledTimes(2);
-      expect(api.summary).toHaveBeenCalledTimes(3);
+      for (const read of [api.triage, api.aiCheck]) expect(read).toHaveBeenCalledTimes(1);
     } finally {
       vi.useRealTimers();
     }
@@ -411,13 +388,30 @@ describe("Continue review", () => {
     }
   });
 
+  it("does not ask again for recommendations that cannot run yet, or long after the start", async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    try {
+      const none = { version_number: null, waiting: null, ran_at: null, lines: [] } as unknown as Handoff;
+      vi.mocked(api.handoff).mockResolvedValue({ ...none, waiting: "No endorsement rules are approved" });
+      await show(file("in_review"));
+      await vi.advanceTimersByTimeAsync(5_000);
+      expect(api.handoff).toHaveBeenCalledTimes(1);
+      cleanup();
+      vi.mocked(api.handoff).mockResolvedValue(none);
+      await show(file("in_review"), { decided: { at: Date.now() - 60_000, started: true, already: false } });
+      await vi.advanceTimersByTimeAsync(5_000);
+      expect(api.handoff).toHaveBeenCalledTimes(2);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
   it("opened from the queue asks for nothing twice", async () => {
     vi.useFakeTimers({ shouldAdvanceTime: true });
     try {
-      vi.mocked(api.triage).mockResolvedValue({ lines: [], missing: [], flags: { playbook_version: 1, read_at: null } } as unknown as Triage);
       await show(file("in_review"));
       await vi.advanceTimersByTimeAsync(30_000);
-      for (const read of [api.activity, api.handoff, api.summary, api.triage, api.findings, api.waitingOn]) expect(read).toHaveBeenCalledTimes(1);
+      for (const read of [api.activity, api.handoff, api.aiCheck, api.triage, api.findings, api.waitingOn]) expect(read).toHaveBeenCalledTimes(1);
     } finally {
       vi.useRealTimers();
     }

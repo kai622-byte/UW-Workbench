@@ -8,8 +8,12 @@
  * nothing. Shown in the Triage topic (`triage.tsx`).
  */
 
-import { skipToken, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { skipToken, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useState } from "react";
+import { Link } from "react-router";
+
+import { partWords, useCheck } from "@/lib/ai-check";
+import { useTopicLink } from "@/lib/url-state";
 
 import { DocumentView } from "@/components/DocumentView";
 import { Button } from "@/components/ui/button";
@@ -18,7 +22,7 @@ import { Notice, Tag, Working } from "@/components/ui/marks";
 import { WrittenByAI } from "@/components/ui/written-by-ai";
 import { Unsaved, WhatChanged } from "@/components/what-changed";
 import { fromScoring, useChange } from "@/lib/use-change";
-import { api, type SpottedFlag, type SpottedFlags as Flags } from "@/lib/api";
+import { api, type AiCheck, type SpottedFlag, type SpottedFlags as Flags } from "@/lib/api";
 import { formatDateTime } from "@/lib/format";
 
 import type { PanelProps } from "./shared";
@@ -30,14 +34,25 @@ export function openPart(element: HTMLElement | null) {
 
 const key = (id: string) => ["playbook-flags", id];
 
-/** Observe the answer loaded by SpottedFlags, including changes after a person decides a flag. */
+function changedSinceReading(check?: AiCheck) {
+  const part = check?.parts.find(p => p.part === "playbook");
+  return part && !part.stands && (part.state === "missing" || (check?.gap && !["incomplete", "not_run"].includes(check.gap)));
+}
+
+/** Both closed titles use the same reading, even when the previous score predates it. */
+export function useReading(id: string) {
+  return useQuery<Flags>({ queryKey: key(id), queryFn: skipToken });
+}
+
 export function FlagsHint({ id }: { id: string }) {
-  const reading = useQuery<Flags>({ queryKey: key(id), queryFn: skipToken });
+  const check = useCheck(id);
+  const reading = useReading(id);
   if (!reading.isSuccess) return null;
   const { current_version_number: version, last_reading: last, flags } = reading.data;
   if (version === null) return "no approved playbook yet";
   if (!last) return "documents not checked yet";
   if (last.version_number !== version) return `not checked for playbook v${version} yet`;
+  if (changedSinceReading(check.data)) return "not checked since the file changed";
   const spotted = flags.filter((flag) => flag.is_current && flag.counts);
   if (!spotted.length) return "no flag counted";
   const waiting = spotted.filter((flag) => flag.status === "recorded").length;
@@ -54,36 +69,41 @@ export function SpottedFlags({ submission: s, can, onChanged }: PanelProps) {
     void queryClient.invalidateQueries({ queryKey: ["triage", s.id] });
     onChanged();
   };
-  const read = useMutation({ mutationFn: () => api.readForPlaybook(s.id), onSuccess: done });
-
+  const { data: check } = useCheck(s.id);
+  const topic = useTopicLink("agent");
   if (flags.isPending) return <Working>Loading the flags from the playbook…</Working>;
   if (flags.isError) return <Notice kind="failed" ref={openPart}>{flags.error.message}</Notice>;
   const f = flags.data;
   const current = f.flags.filter((x) => x.is_current);
   const earlier = f.flags.filter((x) => !x.is_current);
   const counting = current.filter((x) => x.counts).length;
+  const part = check?.parts.find(p => p.part === "playbook");
+  const unavailable = part?.state === "unavailable" || part?.state === "empty";
+  const last = f.last_reading;
+  const stale = last && changedSinceReading(check);
+  const outside = check?.unchecked === "no_documents" && !unavailable;
+  const runs = check?.running && (stale || part?.state === "waiting" || part?.state === "working");
+  let words = last
+    ? `Read for the playbook${last.version_number ? ` v${last.version_number}` : ""} ${formatDateTime(last.at)}: ${counting} ${counting === 1 ? "flag with its" : "flags with their"} words on the page, not dismissed.`
+    : (outside ? "What outside sources found has" : "The documents have") + " not been checked against the playbook" + (runs ? " yet." : ".");
+  let link = false;
+  if (f.current_version_number === null) words = "There is no approved playbook yet.";
+  else {
+    if (stale) words += " That does not cover the file as it is now.";
+    if (runs) words += " The AI check is running.";
+    else if (!last || stale) {
+      if (unavailable && check) words += " " + partWords(check, part);
+      else if (s.stage === "triaged") words += " That is part of the AI check, which can run after the review has started.";
+      else if (s.stage === "in_review") {
+        words += " That is part of the AI check, which is optional and costs money.";
+        link = !!check?.ai_on && can("run_agent") && !check.running;
+      }
+    }
+  }
   return (
     <section aria-label="Flags from the playbook" className="space-y-2">
-      <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
-        <p className="text-muted-foreground">
-          {f.current_version_number === null
-            ? "There is no approved playbook yet."
-            : f.last_reading
-              ? `Read for the playbook${f.last_reading.version_number ? ` v${f.last_reading.version_number}` : ""} ${formatDateTime(f.last_reading.at)}: ${counting} ${counting === 1 ? "flag" : "flags"} with ${counting === 1 ? "its" : "their"} words on the page, not dismissed.`
-              : "Not read for the playbook yet."}
-        </p>
-        {f.can_read_again && (
-          <Button variant="outline" size="sm" disabled={read.isPending} onClick={() => read.mutate()}>
-            {read.isPending
-              ? "Reading…"
-              : f.last_reading
-                ? `Read again under playbook v${f.current_version_number}`
-                : "Read for the playbook"}
-          </Button>
-        )}
-        {read.isPending && <Working>Reading the documents</Working>}
-      </div>
-      {read.error && <Notice kind="failed" ref={openPart}>{read.error.message}</Notice>}
+      <p className="text-muted-foreground">{words}</p>
+      {link && <Link className="link" {...topic()}>See what it does and costs</Link>}
       {current.length > 0 && (
         <ul className="space-y-3">
           {current.map((flag) => (

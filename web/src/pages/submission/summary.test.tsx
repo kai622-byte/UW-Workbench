@@ -1,11 +1,12 @@
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { render, screen } from "@testing-library/react";
+import { act, cleanup, render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { MemoryRouter } from "react-router";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
-import { session, type Me, type SubmissionDetail, type SummaryView } from "@/lib/api";
+import { session, type AiCheck, type Me, type SubmissionDetail, type SummaryView } from "@/lib/api";
 import { AuthProvider } from "@/lib/auth";
+import { aiCheck, part } from "@/test/ai-check";
 
 import { SentenceText, SUMMARY_CARD } from "./summary";
 
@@ -19,7 +20,7 @@ const me: Me = {
   roles: [{ key: "underwriter", name: "Underwriter" }],
   authority_limits: [],
   organisation: { id: "o1", name: "Test Carrier" },
-  permissions: ["submission:read", "feedback:give", "summary:write"],
+  permissions: ["submission:read", "feedback:give"],
 };
 
 const written: SummaryView = {
@@ -58,26 +59,29 @@ const written: SummaryView = {
 };
 
 let answer: SummaryView = written;
+let check: AiCheck;
 
 beforeEach(() => {
+  check = aiCheck();
   session.set("test-token");
   vi.stubGlobal(
     "fetch",
     vi.fn(async (input: RequestInfo | URL) => {
       const url = String(input);
       if (url.endsWith("/api/me")) return new Response(JSON.stringify(me), { status: 200 });
+      if (url.endsWith("/ai-check")) return Response.json(check);
       return new Response(JSON.stringify(answer), { status: 200 });
     }),
   );
 });
 
-function renderCard(allowed: string[]) {
+function renderCard(allowed: string[], stage = "in_review") {
   const Card = SUMMARY_CARD.card;
   render(
     <QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}>
       <MemoryRouter>
         <AuthProvider>
-          <Card submission={submission} can={(name) => allowed.includes(name)} onChanged={vi.fn()} />
+          <Card submission={{ ...submission, stage } as SubmissionDetail} can={(name) => allowed.includes(name)} onChanged={vi.fn()} />
         </AuthProvider>
       </MemoryRouter>
     </QueryClientProvider>,
@@ -88,7 +92,7 @@ describe("the summary card", () => {
   it("labels the text as written by AI, opens each sentence's sources, and says when it is stale", async () => {
     answer = written;
     const user = userEvent.setup();
-    renderCard(["write_summary"]);
+    renderCard(["run_agent"]);
     expect(await screen.findByText("A golf club asking for general liability.")).toBeInTheDocument();
     expect(screen.getByRole("region", { name: "Written by AI" })).toHaveTextContent(
       /Written by AI · claude-opus-5-5/,
@@ -98,14 +102,14 @@ describe("the summary card", () => {
     expect(screen.getByText("2 claims in 5 years.")).toBeInTheDocument();
     await user.click(screen.getAllByRole("button", { name: "1 source" })[0]!);
     expect(screen.getByRole("link", { name: "Lines requested" })).toHaveAttribute("href", "/submissions/s1/review");
-    expect(screen.getByRole("button", { name: "Write it again" })).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: /Write/ })).toBeNull();
     await user.click(screen.getByText(/About this summary/));
     expect(screen.getByText(/Each section has a length limit/)).toBeVisible();
   });
 
   it("does not say a summary kept before the limits was kept within them (K12)", async () => {
     answer = { ...written, summary: { ...written.summary!, sections: { ...written.summary!.sections, limited: false } } };
-    renderCard(["write_summary"]);
+    renderCard([]);
     await userEvent.click(await screen.findByText(/1 sentence was dropped/));
     expect(screen.getByText(/figures match the source/)).toBeVisible();
     expect(screen.queryByText(/Each section has a length limit/)).not.toBeInTheDocument();
@@ -113,10 +117,76 @@ describe("the summary card", () => {
 
   it("with no model configured says so and shows nothing else", async () => {
     answer = { model_configured: false, summary: null, requested_by: null, my_feedback: null, earlier: 0 };
-    renderCard(["write_summary"]);
+    renderCard(["run_agent"]);
     expect(await screen.findByText("AI summary unavailable here. See Key figures and Findings.")).toBeInTheDocument();
     expect(screen.queryByRole("button", { name: /Write/ })).not.toBeInTheDocument();
     expect(screen.queryByRole("region", { name: "Written by AI" })).not.toBeInTheDocument();
+  });
+});
+
+describe("the summary as a part of the AI check", () => {
+  const nothing: SummaryView = { model_configured: true, summary: null, requested_by: null, my_feedback: null, earlier: 0 };
+
+  it("before it says what writes it, and leaves the way there to the row beside it", async () => {
+    answer = nothing;
+    renderCard(["run_agent"]);
+    expect(await screen.findByText("Not written yet. It is part of the AI check.")).toBeVisible();
+    expect(screen.queryByRole("link")).toBeNull();
+  });
+
+  const AGAIN = /It can be written again on the page “AI check”, which costs money\.$/;
+  it.each([
+    ["whoever may start it", ["run_agent"], "in_review", {}, true, true],
+    ["nobody else", [], "in_review", {}, true, false],
+    ["after the review", ["run_agent"], "ready_for_rating", {}, true, false],
+    ["while a check runs", ["run_agent"], "in_review", { running: true }, true, false],
+    ["where no summary can be written", ["run_agent"], "in_review", {}, false, false],
+  ] as const)("says of one that has fallen behind where it is written again: %s", async (_who, allowed, stage, over, model_configured, said) => {
+    answer = { ...written, model_configured };
+    check = aiCheck({ id: "c1", ...over, parts: [part("summary", "done")] });
+    renderCard([...allowed], stage);
+    const notice = await screen.findByText(/^A value it cites has changed since it was written \(/);
+    if (said) {
+      await waitFor(() => expect(notice).toHaveTextContent(AGAIN));
+      return;
+    }
+    // The state of the check has been read and drawn, and still nothing is said.
+    await waitFor(() => expect(vi.mocked(fetch).mock.calls.some(([url]) => String(url).endsWith("/ai-check"))).toBe(true));
+    await act(() => new Promise((later) => setTimeout(later, 20)));
+    expect(notice).not.toHaveTextContent(/written again/);
+  });
+
+  it("says that it is being written while its check runs, and not that there is none", async () => {
+    answer = nothing;
+    check = aiCheck({ id: "c1", running: true, parts: [part("casualty", "working"), part("playbook", "waiting"), part("summary", "waiting")] });
+    renderCard([]);
+    expect(await screen.findByText("The summary is being written.")).toBeVisible();
+    expect(screen.queryByText(/^Not written yet/)).toBeNull();
+    cleanup();
+    check = aiCheck({ id: "c1", running: true, parts: [part("casualty", "done"), part("playbook", "done"), part("summary", "working")] });
+    renderCard([]);
+    expect(await screen.findByText("The summary is being written.")).toBeVisible();
+    cleanup();
+    // The playbook alone runs again: this summary is not touched.
+    check = aiCheck({ id: "c1", running: true, parts: [part("casualty", "done"), part("playbook", "working"), part("summary", "done")] });
+    answer = written;
+    renderCard([]);
+    await userEvent.click(await screen.findByText(/About this summary/));
+    expect(screen.queryByText("The summary is being written.")).toBeNull();
+    expect(screen.getByText(/^Written when review began\./)).toBeVisible();
+  });
+
+  it("names who started the check that wrote it", async () => {
+    answer = { ...written, requested_by: "Halima Osei" };
+    renderCard([]);
+    await userEvent.click(await screen.findByText(/About this summary/));
+    expect(screen.getByText(/^Written by the AI check that Halima Osei started\./)).toBeVisible();
+  });
+
+  it("says after the review that none was written", async () => {
+    answer = nothing;
+    renderCard([], "ready_for_rating");
+    expect(await screen.findByText("No summary was written.")).toBeVisible();
   });
 });
 

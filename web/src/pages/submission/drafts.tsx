@@ -300,7 +300,7 @@ function DraftsTopic({ submission: s, can }: PanelProps) {
             {template === "follow_up" && d.model_configured && (
               <label className="inline-flex items-center gap-2 text-xs">
                 <input type="checkbox" checked={byModel} onChange={(event) => setByModel(event.target.checked)} />
-                Use AI for the greeting and closing
+                Use AI for the greeting and closing (paid, about 2 cents)
               </label>
             )}
             <Button type="submit" variant="outline" disabled={needsReason || write.isPending}>

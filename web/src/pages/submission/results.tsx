@@ -7,7 +7,7 @@ import { api, failureWords, type ActivityEvent, type Handoff, type SubmissionDet
 import { useAuth } from "@/lib/auth";
 import { firstLower, formatDateTime, plural } from "@/lib/format";
 import { recommendedCount } from "@/lib/next-step";
-import { changed, figures, followed, lastChange, openWords, useLastChange, type Change, type Words } from "@/lib/what-changed";
+import { lastChange, openWords, useLastChange, type Change } from "@/lib/what-changed";
 
 import { loadFindings } from "./risk/pieces";
 import { activityQuery } from "./submission";
@@ -21,7 +21,7 @@ export function Arrived({ submission }: Props) {
   return change?.started ? <ReadResults submission={submission} change={change} /> : null;
 }
 
-function ReadResults({ submission: { id, document_count }, change }: Props & { change: Change }) {
+function ReadResults({ submission: { id }, change }: Props & { change: Change }) {
   const { time, seen } = change;
   const [late, setLate] = useState(false);
   useEffect(() => {
@@ -31,58 +31,27 @@ function ReadResults({ submission: { id, document_count }, change }: Props & { c
 
   // Observe the same readings as Continue review, including its existing retry intervals.
   const handoff = useQuery(endorsements(id));
-  const summary = useQuery({ queryKey: ["summary", id], queryFn: () => api.summary(id) });
   const triage = useQuery({ queryKey: ["triage", id], queryFn: () => api.triage(id) });
   const findings = useQuery({ queryKey: ["findings", id], queryFn: () => loadFindings(id) });
   const h = handoff.dataUpdatedAt >= time ? handoff.data : undefined;
-  const s = summary.dataUpdatedAt >= time ? summary.data : undefined;
   const t = triage.dataUpdatedAt >= time ? triage.data : undefined;
   const open = findings.dataUpdatedAt >= time ? findings.data?.needs_attention : undefined;
   const count = recommendedCount(h);
-  const flags = t?.flags;
-  const waiting: string[] = [];
-  if (s?.model_configured) {
-    if (document_count && flags?.playbook_version && !flags.read_at) waiting.push("document checks");
-    if (!s.summary) waiting.push("a summary");
-  }
-  if (h && count === null && !h.waiting) waiting.push("endorsement recommendations");
-  const pending = list.format(waiting);
+  const pending = h && count === null && !h.waiting;
 
   useEffect(() => {
     const results: Change["results"] = {};
-    let marks = change.marks;
     if (count !== null) results.endorsements = count
       ? [" ", { now: `${plural(count, "endorsement")} recommended.` }] : [" No endorsement is recommended."];
-    if (s?.summary && s.summary.id !== seen.summary) results.summary = [" ", { now: "a summary." }];
-    if (flags?.read_at && flags.read_at !== seen.triage?.flags?.read_at) {
-      const prior = new Set(seen.triage?.flags?.passages.filter((p) => p.counted).map((p) => p.key));
-      const added = flags.passages.filter((p) => p.counted && !prior.has(p.key) && p.spotted.some((s) => s.counts));
-      const counts = ["red", "green"].flatMap((colour) => {
-        const n = added.filter((p) => p.colour === colour).length;
-        return n ? [plural(n, colour + " flag")] : [];
-      });
-      const checks: Words = [` Documents checked against the playbook: ${list.format(counts) || "no flag"} counted.`];
-      if (counts.length && t?.earlier[0]?.id === seen.triage?.score?.id && t?.score) {
-        const [values, more] = figures(seen, { triage: t });
-        const moved = changed(values);
-        checks.push(...followed(moved, more));
-        marks = { ...marks, ...moved };
-      }
-      results.checks = checks;
+    results.cost = [" No AI was started and nothing was charged."];
+    if (open != null && t) {
+      const same = seen.open === open && !!t.score && t.score.id === seen.triage?.score?.id;
+      results.open = [same ? " Tier, score and open items are unchanged." : " " + openWords(open)];
     }
-    if (open != null) results.open = [" " + openWords(open)];
-    if (pending) results.pending = [late ? ` Not there yet: ${pending}.`
-      : ` ${pending[0]!.toUpperCase()}${pending.slice(1)} ${pending === "a summary" ? "has" : "have"} been started.`];
-    if (JSON.stringify(results) !== JSON.stringify(change.results)) lastChange.add(change, { results, marks });
-  }, [change, count, flags, late, open, pending, s, seen, t]);
-
-  function refresh() {
-    void handoff.refetch();
-    void summary.refetch();
-    void triage.refetch();
-    void findings.refetch();
-  }
-  return late && pending ? <> <button className="link" onClick={refresh}>Refresh</button></> : null;
+    if (pending) results.pending = [late ? " Not there yet: endorsement recommendations." : " Endorsement recommendations have been started."];
+    if (JSON.stringify(results) !== JSON.stringify(change.results)) lastChange.add(change, { results });
+  }, [change, count, late, open, pending, seen, t]);
+  return null;
 }
 
 function recommendations(h: Handoff) {
@@ -119,7 +88,7 @@ export function EarlierWork({ submission: s, since }: Props & { since?: Activity
   if (!activity.data) return null;
   const start = Date.parse(since?.occurred_at ?? s.stage_entered_at);
   const entries = activity.data.filter((e) => e.actor_type === "user" && Date.parse(e.occurred_at) > start
-    && e.action !== "rules.evaluated" && e.action !== "feedback.given"
+    && e.action !== "rules.evaluated" && e.action !== "feedback.given" && e.action !== "agent.run_started"
     && (e.action !== "triage.scored" && e.action !== "handoff.recommended" || e.details.trigger === "rescore"));
   const latest = change && activity.dataUpdatedAt >= change.time
     ? entries.find((e) => e.actor_name === user?.name && change.entry?.test(e.action)) : undefined;

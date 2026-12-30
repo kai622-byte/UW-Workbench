@@ -67,8 +67,9 @@ export function WhatChanged({ file, page, at, children, className }: {
   const change = useLastChange(file);
   if (!change?.did.length) return null;
   const inPlace = (at ?? page) === change.at;
+  if (change.bar && !inPlace && page !== "overview") return null;
   if (!inPlace && (!page || change.at === "header" || page === change.at.split("/")[0])) return null;
-  return <Row key={change.time} change={change} here={inPlace} className={className}>{children}</Row>;
+  return <Row key={change.time} change={change} here={inPlace && !change.bar} className={className}>{children}</Row>;
 }
 
 function Row({ change, here, children, className }: { change: Change; here: boolean; children?: ReactNode; className?: string }) {
