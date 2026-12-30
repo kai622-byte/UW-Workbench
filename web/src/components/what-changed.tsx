@@ -113,14 +113,14 @@ function Row({ change, here, children, className }: { change: Change; here: bool
   );
 }
 
-export function Unsaved({ error }: { error: NotSaved | null }) {
+export function Unsaved({ error, focus = true }: { error: NotSaved | null; focus?: boolean }) {
   const ref = useRef<HTMLDivElement>(null);
   useEffect(() => {
     if (!error) return;
     const part = ref.current?.closest("details");
     if (part) part.open = true;
-    ref.current?.focus();
-  }, [error]);
+    if (focus) ref.current?.focus();
+  }, [error, focus]);
   return error && <Notice kind="failed" role="alert" ref={ref} tabIndex={-1}>
     {error.message}
     {error.again && <> <button type="button" className="link" onClick={error.again}>Try again</button></>}

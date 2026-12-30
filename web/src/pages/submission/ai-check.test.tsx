@@ -538,3 +538,27 @@ describe("the row in “Continue review”", () => {
     expect(await screen.findByText(/Industry type is missing, so there is no score/)).toBeVisible();
   });
 });
+
+it("reports a refused start without taking the keyboard from the next field", async () => {
+  show(<>{page()}<input aria-label="A note" /></>);
+  let refuse!: (error: unknown) => void;
+  vi.mocked(api.startAiCheck).mockReturnValue(new Promise((_, reject) => { refuse = reject; }));
+  click(await screen.findByRole("button", PAID), 0);
+  const note = screen.getByLabelText("A note");
+  act(() => note.focus());
+  await act(async () => refuse(new ApiError(409, "The review has ended")));
+  expect(await screen.findByRole("alert")).toHaveTextContent("Nothing was started.");
+  expect(note).toHaveFocus();
+});
+
+it("announces a check that ended before the answer came back once across the file", async () => {
+  const changed = vi.spyOn(lastChange, "set");
+  vi.mocked(api.startAiCheck).mockRejectedValue(new TypeError("No answer"));
+  show(<><AiCheckWatch submission={file()} shown="agent" />{page()}</>);
+  const button = await screen.findByRole("button", PAID);
+  vi.mocked(api.aiCheck).mockResolvedValue(doneCheck());
+  click(button, 0);
+  await waitFor(() => expect(changes()).toHaveLength(1));
+  await settled();
+  expect(changed.mock.calls.filter(([change]) => change?.at === "agent/check")).toHaveLength(1);
+});

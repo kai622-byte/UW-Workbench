@@ -140,7 +140,9 @@ function refresh(client: QueryClient, id: string) {
 }
 
 function announce(file: string, before: AiCheck, current: AiCheck) {
-  lastChange.set({ file, version: current.version, time: Date.now(), at: "agent/check", followed: [], seen: {}, ...checkChanged(before, current) });
+  // A recovered response and the file watcher can see the same finish.
+  if (!current.id || lastChange.get()?.check === current.id) return;
+  lastChange.set({ file, check: current.id, version: current.version, time: Date.now(), at: "agent/check", followed: [], seen: {}, ...checkChanged(before, current) });
 }
 
 export function AiCheckCard({ submission: s, can }: PanelProps) {
@@ -150,7 +152,7 @@ export function AiCheckCard({ submission: s, can }: PanelProps) {
   const heading = useRef<HTMLHeadingElement>(null);
   const locked = useRef(false);
   const [busy, setBusy] = useState(false);
-  const [error, setError] = useState<NotSaved | null>(null);
+  const [error, setError] = useState<{ failure: NotSaved; focus: boolean } | null>(null);
   if (query.isError) return <Failed what="the AI check" error={query.error} retry={() => void query.refetch()} />;
   const c = query.data;
   if (!c) return <Loading what="the AI check" />;
@@ -195,8 +197,9 @@ export function AiCheckCard({ submission: s, can }: PanelProps) {
     }
     locked.current = false;
     setBusy(false);
-    if (message) setError(new NotSaved(message));
-    else if (result && (document.activeElement === document.body || document.activeElement === button)) heading.current?.focus({ preventScroll: true });
+    const focus = document.activeElement === document.body || document.activeElement === button;
+    if (message) setError({ failure: new NotSaved(message), focus });
+    else if (result && focus) heading.current?.focus({ preventScroll: true });
   };
   return <Card>
     <CardHeader><CardTitle ref={heading} tabIndex={-1}>AI check</CardTitle></CardHeader>
@@ -205,7 +208,7 @@ export function AiCheckCard({ submission: s, can }: PanelProps) {
       {c.running ? <p>Running. You can go on working.</p> : refusal && <p>{refusal}</p>}
       <Parts check={c} offer={offer} />
       <WhatChanged at="agent/check" file={s.id} />
-      <Unsaved error={error} />
+      <Unsaved error={error?.failure ?? null} focus={error?.focus} />
       {busy && <Working>Starting</Working>}
       {offer && <Offer check={c} score={score} disabled={busy} start={start} />}
       {review && <Link className="link inline-block" {...overview()}>Back to the review</Link>}
