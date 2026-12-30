@@ -117,12 +117,12 @@ describe("what the start of the review has brought", () => {
       expect(changes()[0]).toContain("have been started.");
       act(() => vi.advanceTimersByTime(1));
       expect(changes()[0]).toContain("Not there yet: endorsement recommendations.");
+      vi.mocked(api.handoff).mockResolvedValue(handoff(9));
+      await userEvent.setup({ advanceTimers: vi.advanceTimersByTime }).click(screen.getByRole("button", { name: "Refresh" }));
+      await row(` New: **9 endorsements recommended.**${NO_AI}${SAME}`);
     } finally {
       vi.useRealTimers();
     }
-    vi.mocked(api.handoff).mockResolvedValue(handoff(9));
-    await userEvent.click(screen.getByRole("button", { name: "Refresh" }));
-    await row(` New: **9 endorsements recommended.**${NO_AI}${SAME}`);
   });
 
   it("does not wait for recommendations that cannot run", async () => {
