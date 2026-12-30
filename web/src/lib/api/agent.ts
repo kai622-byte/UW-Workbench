@@ -161,7 +161,39 @@ export interface AgentView {
   agents: AgentSection[];
   has_runs: boolean;
   not_available_steps: number[];
-  not_started: { agent: AgentKind; reason: string }[];
+}
+
+export type CheckPart = AgentKind | "playbook" | "summary";
+export interface AiCheckPart {
+  part: CheckPart;
+  state: "working" | "waiting" | "failed" | "review" | "limit" | "done" | "missing" | "unavailable" | "empty";
+  reason: string | null;
+  latest: boolean;
+  stands: boolean;
+  findings: number | null;
+}
+
+export interface AiCheck {
+  version: number;
+  running: boolean;
+  id: string | null;
+  started_by: UserSummary | null;
+  started_at: string | null;
+  finished_at: string | null;
+  parts: AiCheckPart[];
+  gap: string | null;
+  gap_words: string | null;
+  unchecked: string | null;
+  before_first: string | null;
+  before: string | null;
+  after: string | null;
+  red_moved: number;
+  green_moved: number;
+  red: number;
+  green: number;
+  undecided: number;
+  run_cap: string;
+  ai_on: boolean;
 }
 
 const base = (id: string) => `/submissions/${id}/agent`;
@@ -181,7 +213,9 @@ export const agentApi = {
   agentView: (id: string) => request<AgentView>(base(id)),
   reviewRun: (id: string, run: string, decision: "accept" | "cancel", version: number) =>
     post<AgentView>(`${base(id)}/runs/${run}/review`, { decision }, version),
-  runAgent: (id: string, agent?: AgentKind) => post<AgentView>(`${base(id)}/runs`, agent ? { agent } : {}),
+  aiCheck: (id: string) => request<AiCheck>(`/submissions/${id}/ai-check`),
+  startAiCheck: (id: string, parts: CheckPart[], seen: string | null, again: boolean) =>
+    post<AiCheck>(`/submissions/${id}/ai-check`, { parts, seen, again }),
   hideAgentFinding: (id: string, findingId: string, hidden: boolean, reason: string) =>
     post<AgentView>(`${base(id)}/findings/${findingId}/hide`, { hidden, reason }),
 };

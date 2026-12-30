@@ -605,7 +605,7 @@ export const riskApi = {
   hideFinding: (id: string, findingId: string, hidden: boolean, reason: string) =>
     post<WorkplaceSafety>(`${base(id)}/outside/findings/${findingId}/hide`, { hidden, reason }),
   summary: (id: string) => request<SummaryView>(`${base(id)}/summary`),
-  writeSummary: (id: string) => post<SummaryView>(`${base(id)}/summary`),
+
   exposure: (id: string) => request<ExposureView>(`${base(id)}/exposure`),
   developed: (id: string, measures: Record<string, string> = {}) =>
     request<Developed>(
