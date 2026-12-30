@@ -156,6 +156,7 @@ def _dates_in(quote: str) -> set[date]:
     return found
 
 
+_ROW_NAMES = {"vehicle_list": "vehicles", "underlying": "underlying policies"}
 _ANSWERS = {"boolean": "answer", "choice": "choice", "lines": "line", "date": "date"}
 
 
@@ -203,7 +204,7 @@ def check_result(
                 )
             )
             continue
-        if raw.value is None and raw.cell:
+        if kind is not None and raw.value is None and raw.cell:
             findings.append(
                 Finding(
                     "cell_not_read",
@@ -249,9 +250,10 @@ def check_result(
                         if path.spec.type == "boolean"
                         else f"is not a valid {label}"
                     )
+                    prefix = path.group.prefix
+                    rows = _ROW_NAMES.get(prefix, prefix.replace("_", " "))
                     first.message = (
-                        f"{column}: {shown} {why}, so it is unknown for "
-                        f"{len(first.fields)} {path.group.prefix.replace('_', ' ')}"
+                        f"{column}: {shown} {why}, so it is unknown for {len(first.fields)} {rows}"
                     )
                     continue
             findings.append(invalid)

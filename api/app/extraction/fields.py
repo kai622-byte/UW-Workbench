@@ -581,13 +581,14 @@ _SYNONYMS: dict[str, dict[str, str]] = {
         "gl": "general_liability", "cgl": "general_liability", "liability": "general_liability",
         "commercial_general_liability": "general_liability",
         "auto": "commercial_auto", "ca": "commercial_auto", "business_auto": "commercial_auto",
-        "commercial_automobile": "commercial_auto",
+        "commercial_automobile": "commercial_auto", "auto_liability": "commercial_auto",
         "wc": "workers_compensation", "workers_comp": "workers_compensation",
+        "work_comp": "workers_compensation",
         "workers_compensation_and_employers_liability": "workers_compensation",
         "workers_compensation_payroll": "workers_compensation",
         "workers_compensation_supplemental": "workers_compensation",
         "umbrella": "excess", "umbrella_excess": "excess", "excess_liability": "excess",
-        "xs": "excess", "umbrella_liability": "excess",
+        "xs": "excess", "umbrella_liability": "excess", "commercial_umbrella": "excess",
     },
     "vehicle_type": {
         "truck": "trucks_tractors_trailers", "trucks": "trucks_tractors_trailers",
@@ -689,32 +690,42 @@ def _held(number: Decimal, value: Any) -> Decimal:
     return cents if cents else abs(cents)  # "(0)" is 0, not -0
 
 
+def _line_text(text: str) -> str:
+    """The slash in W/C and G/L belongs to the name, even in a list separated by slashes."""
+    return re.sub(r"(?i)\b(?:w/c|g/l)\b", lambda m: m[0].replace("/", ""), text)
+
+
 def _line_key(text: str) -> str:
     key = match_key(text.replace("\u2019", "").replace("'", ""))
-    if re.fullmatch(r"(wc|workers_comp(?:ensation)?)_(?:and_)?(?:employers_liability|el)", key):
+    if re.fullmatch(
+        r"(wc|work_comp|workers_comp(?:ensation)?)_(?:and_)?(?:employers_liability|e_?l)", key
+    ):
         return "workers_compensation"
     return _SYNONYMS["line"].get(key, key)
 
 
 def read(spec: FieldSpec, value: Any) -> tuple[Any, list[str]]:
     """Only a reader may give a partial list. Return every omitted line for the finding."""
-    if spec.type != "lines":
+    if spec.type != "lines" or value is None:
         return coerce(spec, value), []
     lines: set[str] = set()
     unknown: list[str] = []
+    previous = ""
     for item in value if isinstance(value, list) else [value]:
-        text = str(item)
+        text = _line_text(str(item))
         if (whole := _line_key(text)) in spec.choices:
             lines.add(whole)
+            previous = whole
             continue
-        previous = ""
         for part in re.split(r"[,;&/+\n\r()\[\]]|\band\b", text, flags=re.IGNORECASE):
             key = _line_key(part)
             if not key:
                 continue
             if key in spec.choices:
                 lines.add(key)
-            elif not (previous == "workers_compensation" and key in ("el", "employers_liability")):
+            elif not (
+                previous == "workers_compensation" and key in ("el", "e_l", "employers_liability")
+            ):
                 unknown.append(part.strip())
             previous = key
     if not lines:
@@ -777,7 +788,7 @@ def coerce(spec: FieldSpec, value: Any) -> Any:
     if spec.type == "choice":
         key = match_key(str(value))
         key = (
-            _line_key(str(value))
+            _line_key(_line_text(str(value)))
             if spec.name == "line"
             else _SYNONYMS.get(spec.name, {}).get(key, key)
         )

@@ -6,6 +6,7 @@ it was read from, and one part that cannot be read does not take the others with
 
 from __future__ import annotations
 
+import base64
 import io
 import json
 import re
@@ -22,7 +23,13 @@ from app.extraction import fields, sheets
 from app.extraction.builtin import submission_documents
 from app.extraction.interface import ExtractedValue, ExtractionResult, PageText, StoredDocument
 from app.intake import checks
+from fastapi.testclient import TestClient
 from openpyxl import Workbook
+from sqlalchemy.orm import Session
+from test_ingestion import _post, _small, _submission
+from test_ingestion import key as key
+from uw_synth import Dataset
+from uw_synth.deliver import PRODUCT
 
 ROOT = Path(__file__).resolve().parents[2]
 FIELDS = {
@@ -267,6 +274,67 @@ def test_an_empty_cell_is_passed_over(monkeypatch: pytest.MonkeyPatch) -> None:
     assert set(values) == {"insured.legal_name"} and findings == []
 
 
+@pytest.mark.parametrize(
+    ("path", "label"),
+    [("submission.effective_date", "effective date"), ("submission.lines", "lines requested")],
+)
+def test_an_empty_delivered_value_with_a_cell_is_named_on_the_submission(
+    client: TestClient, db: Session, key: str, dataset: Dataset, path: str, label: str
+) -> None:
+    book = _form(merged=False)
+    body = _small(
+        "empty-date",
+        dataset.brokers[0].producers[0].email,
+        [
+            {"path": "insured.legal_name", "value": "Alder Fabrication LLC"},
+            {
+                "path": path,
+                "value": None,
+                "evidence": {"document": book.filename, "cell": "Application!C2", "quote": ""},
+            },
+        ],
+    )
+    body["documents"] = [
+        {
+            "name": book.filename,
+            "content_type": book.content_type,
+            "content_base64": base64.b64encode(book.data).decode(),
+        }
+    ]
+    out = _post(client, key, body).json()
+    message = f"{path}: None is not a valid {label} (empty)"
+    (problem,) = [f for f in out["findings"] if f["severity"] == "error"]
+    assert (problem["code"], problem["message"]) == ("invalid_value", message)
+    (note,) = [a for a in _submission(db, out).attention if a["code"] == "delivery_unreadable"]
+    assert note["fields"] == [path]
+    assert note["message"] == f"{PRODUCT} 2.1 delivered something that was not stored: {message}"
+
+
+@pytest.mark.parametrize(
+    ("group", "field", "plural"),
+    [
+        ("vehicle_list", "model_year", "vehicles"),
+        ("underlying", "limit_each", "underlying policies"),
+    ],
+)
+def test_one_mark_in_a_delivered_column_names_the_rows(
+    client: TestClient, key: str, dataset: Dataset, group: str, field: str, plural: str
+) -> None:
+    paths = [f"{group}[{i}].{field}" for i in range(2)]
+    body = _small(
+        "two-marks",
+        dataset.brokers[0].producers[0].email,
+        [
+            {"path": "insured.legal_name", "value": "Alder Fabrication LLC"},
+            *({"path": path, "value": "-"} for path in paths),
+        ],
+    )
+    out = _post(client, key, body).json()
+    (problem,) = [f for f in out["findings"] if f["code"] == "invalid_value"]
+    assert problem["fields"] == paths
+    assert problem["message"].endswith(f"unknown for 2 {plural}")
+
+
 # -- the lines asked for -----------------------------------------------------------
 
 GL, AUTO, WC, XS, PROPERTY = (
@@ -302,6 +370,39 @@ def test_lines_are_read_however_they_are_joined(printed: Any, lines: set[str]) -
         ExtractedValue(field="submission.lines", value=printed, quote=str(printed), page=1),
     )
     assert set(values["submission.lines"].value) == lines and findings == []
+
+
+@pytest.mark.parametrize(
+    ("printed", "lines"),
+    [
+        ("W/C + G/L", [GL, WC]),
+        ("Work Comp", [WC]),
+        ("Auto Liability", [AUTO]),
+        ("Commercial Umbrella", [XS]),
+        ("Workers\u2019 Compensation & E.L.", [WC]),
+        (["Workers' Comp", "Employers' Liability"], [WC]),
+        (["W/C", "E.L.", "Auto Liability"], [AUTO, WC]),
+    ],
+)
+def test_a_delivery_keeps_the_lines_brokers_ask_for(
+    client: TestClient,
+    db: Session,
+    key: str,
+    dataset: Dataset,
+    printed: str | list[str],
+    lines: list[str],
+) -> None:
+    body = _small(
+        "requested-lines",
+        dataset.brokers[0].producers[0].email,
+        [
+            {"path": "insured.legal_name", "value": "Alder Fabrication LLC"},
+            {"path": "submission.lines", "value": printed},
+        ],
+    )
+    out = _post(client, key, body).json()
+    assert [f for f in out["findings"] if f["code"] != "unevidenced"] == []
+    assert _submission(db, out).lines == lines
 
 
 def test_a_line_we_do_not_take_leaves_the_others_and_is_named() -> None:
