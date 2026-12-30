@@ -1,5 +1,5 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { useState, type FormEvent } from "react";
+import { Fragment, useState, type FormEvent } from "react";
 import { ArrowLeft, Download, Eye, Trash2 } from "lucide-react";
 import { Link, useNavigate, useParams } from "react-router";
 
@@ -28,6 +28,7 @@ import {
   formatDuration,
   label,
   readingIssueWords,
+  together,
 } from "@/lib/format";
 
 /** One broker email: what it was read as, its attachments and how far each has got. */
@@ -337,14 +338,20 @@ function DeleteEmail({
   const [open, setOpen] = useState(false);
   const [refused, setRefused] = useState(false);
   const [reason, setReason] = useState("");
+  const kept = deletion.submissions_changed;
+  const again = kept.some(s => s.score === "again");
+  const decided = kept.some(s => s.score === "stays");
   const remove = useMutation({
     mutationFn: () => api.deleteEmail(emailId, reason.trim()),
-    onSuccess: () => {
+    onSuccess: (result) => {
       queryClient.removeQueries({ queryKey: ["email", emailId] });
       void queryClient.invalidateQueries({ queryKey: ["emails"] });
       void queryClient.invalidateQueries({ queryKey: ["submissions"] });
       void queryClient.invalidateQueries({ queryKey: ["submission"] });
-      navigate("/intake", { state: { deleted: true } });
+      const documents = result.documents_deleted > 0;
+      const changed = kept.filter(s => documents && result.submissions_changed.includes(s.reference))
+        .map(({ id, reference }) => ({ id, reference }));
+      navigate("/intake", { state: { deleted: true, documents, changed } });
     },
   });
   if (!open) {
@@ -388,11 +395,19 @@ function DeleteEmail({
                 read for it;
               </li>
             ))}
-            {deletion.submissions_changed.map((s) => (
-              <li key={s.id}>
-                from submission {s.reference} ({s.insured_name}): the documents
-                this email added and the values read from them;
-              </li>
+            {kept.map(s => (
+              <Fragment key={s.id}>
+                <li>
+                  from submission {s.reference} ({s.insured_name}): the documents this email added and every value read from them
+                  {s.reviewed > 0 && `, also ${s.reviewed} that a person confirmed or corrected`};
+                </li>
+                {s.written.length > 0 && (
+                  <li>
+                    that submission's {together(s.written)}, because {s.written.length === 1 && ["summary", "AI check"].includes(s.written[0]!) ? "it" : "they"} may quote the documents
+                    {s.written.includes("AI check") && ". A new AI check costs money"};
+                  </li>
+                )}
+              </Fragment>
             ))}
             {deletion.other_emails > 0 && (
               <li>
@@ -402,10 +417,19 @@ function DeleteEmail({
               </li>
             )}
             <li>
-              what the activity history says about them. The history keeps who
-              did what and when, and records this deletion with your reason.
+              {kept.length
+                ? "most of what the activity history says about them. What stays: who did what and when, some lines about flags and insureds, and this deletion with your reason."
+                : "what the activity history says about them. The history keeps who did what and when, and records this deletion with your reason."}
             </li>
           </ul>
+          {kept.length > 0 && (
+            <p className="measure">
+              {kept.map(s => s.name_after && `${s.reference} is then called ${s.name_after === "Unknown insured" ? '"Unknown insured", because nothing else names it' : s.name_after}${s.name_after.endsWith(".") ? "" : "."} `)}
+              What a person typed for the insured or the submission stays. The other documents and emails fill in the rest; what none of them says is unknown.
+              {again && decided ? " The score is worked out again, except on a submission that is already decided."
+                : again ? " The score is worked out again." : decided && " The stage and the score stay as they were decided."}
+            </p>
+          )}
           <Input
             aria-label="Reason for deleting"
             placeholder="Why is it being deleted? (required)"

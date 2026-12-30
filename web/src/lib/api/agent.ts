@@ -166,7 +166,7 @@ export interface AgentView {
 export type CheckPart = AgentKind | "playbook" | "summary";
 export interface AiCheckPart {
   part: CheckPart;
-  state: "working" | "waiting" | "failed" | "review" | "limit" | "done" | "missing" | "unavailable" | "empty";
+  state: "working" | "waiting" | "failed" | "review" | "limit" | "done" | "missing" | "unavailable" | "empty" | "deleted";
   reason: string | null;
   unavailable: string | null;
   latest: boolean;

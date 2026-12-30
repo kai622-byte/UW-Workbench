@@ -351,6 +351,8 @@ The same words stand on every page. No row for notes, thumbs, copying a draft, h
 
 ### The AI check
 
+On a decided submission the check against the playbook shows the count of flags while every document that remains was among those checked. Beside an agent or summary whose result went with an email, show “Its result was removed when an email was deleted.”
+
 The one primary button in a submission file is **Run the AI check (paid)**, with a coin. Only a person who can start it sees it, in review, on AI check. The page names what will run above the button and what it will cost below, including anything that may follow. It offers only the missing work. Completed parts are under “Run a part again”. A second press does nothing, as does a mouse click in the first 600 milliseconds. On a phone the bar leads to the box, never to the paid button. “Next” never points to the button.
 
 The label belongs to a number under the current score rules. It stays preliminary until every agent needed has finished and the documents have been checked against the approved playbook. A change that leaves something unchecked makes it preliminary again. Without documents or an approved playbook the page warns before the click. The label holds while work runs and is fixed when review ends. Say what is unchecked wherever nobody has looked.
@@ -770,6 +772,14 @@ Every count opens the queue with the same filters. Premium appears only as a lis
 ## 11. Intake, email and review screens
 
 Intake shows whether automatic reading is available. Expand “How documents are read” to see the reader for each document type and model details. The review screen shows the SIC code, each line's governing state, vehicles and loss periods. The Loss runs topic reuses its document view.
+
+### Deleting a received email
+
+Under **Delete this email?**, name each submission that stays. List the documents and every value read from them, including how many a person confirmed or corrected. Name only the work that goes (summary, all drafts, AI check and agent findings). When the AI check goes, say “A new AI check costs money”. The last item says “most of what the activity history says about them. What stays: who did what and when, some lines about flags and insureds, and this deletion with your reason.”
+
+Before the reason, give each changed name, including “Unknown insured” if nothing else names it. Explain that what a person typed for the insured or submission stays and the other documents and emails fill in the rest. In triage or review the score is worked out again. On a decided submission the stage and score stay as decided. Say nothing about a score before triage.
+
+Intake says “The email was deleted, with its documents and every value read from it.” Without documents it says “The email was deleted, with every value read from it.” With documents, link each changed submission by number in “[SUB-2026-00063] has changed: its other documents and emails count now.”
 
 ### Deciding an email, and adding a broker (27 November 2026; plan section 14, points 56 to 58)
 

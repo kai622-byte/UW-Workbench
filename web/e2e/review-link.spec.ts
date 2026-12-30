@@ -227,7 +227,7 @@ test("an uploaded email is stored and, with no model, waits for a person", async
   await page.getByLabel("Reason for deleting").fill("Browser test clean-up");
   await page.getByRole("button", { name: "Delete for good" }).click();
   await expect(
-    page.getByText("The email was deleted, with everything read from it."),
+    page.getByText("The email was deleted, with its documents and every value read from it."),
   ).toBeVisible();
   await expect(
     page.getByRole("row").filter({ hasText: "Netherby Supply Co." }),

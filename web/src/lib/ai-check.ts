@@ -62,6 +62,7 @@ export function flagWords({ red, green, undecided }: Pick<AiCheck, "red" | "gree
 export function partWords(c: AiCheck, p: Part) {
   const why = p.reason || "not available here";
   switch (p.state) {
+    case "deleted": return "Its result was removed when an email was deleted.";
     case "missing": return changedSince(c) && p.part !== "summary" ? "No longer covers the whole file." : "Not done yet.";
     case "waiting": return "Waiting";
     case "working": return "Working";

@@ -23,12 +23,15 @@ from app.enums import (
     FactSource,
     FactStatus,
     FindingStatus,
+    OutcomeKind,
+    OutcomeSource,
     RoleKey,
     SpottedFlagStatus,
     Stage,
     WrittenBy,
 )
 from app.guide import playbook
+from app.handoff import snapshot
 from app.intake.reading import JUDGED_CONFIDENCE
 from app.models import (
     AiCheck,
@@ -41,7 +44,9 @@ from app.models import (
     Location,
     Loss,
     NamedInsured,
+    Outcome,
     Producer,
+    QuoteSnapshot,
     Score,
     SpottedFlag,
     Submission,
@@ -187,6 +192,11 @@ class Office:
         assert found.status_code == 200, found.text
         return found.json()  # type: ignore[no-any-return]
 
+    def told(self, email: uuid.UUID) -> dict[str, Any]:
+        """What the confirmation says of the submission that stays."""
+        (submission,) = self.shown(email)["deletion"]["submissions_changed"]
+        return submission  # type: ignore[no-any-return]
+
     def deletes(self, email: uuid.UUID) -> None:
         self.db.commit()
         done = self.client.post(
@@ -287,6 +297,42 @@ def test_what_only_the_deleted_email_said_goes_and_the_first_email_counts_again(
     assert (submission.lines, submission.effective_date) == (["property"], date(2027, 2, 1))
     assert submission.requested_coverage == {"property": {"expiring_premium": "48000"}}
     assert {k: (f.value, f.provider) for k, f in office.facts(submission).items()} == before
+
+
+@pytest.mark.parametrize("named_by", ["a document that stays", "the first email", "nothing"])
+def test_the_confirmation_says_what_the_submission_is_called_then(
+    office: Office, named_by: str
+) -> None:
+    submission = office.opens(name=ALDER if named_by == "the first email" else "")
+    added = office.adds(submission, office.application(insured__legal_name=BIRCH))
+    if named_by == "a document that stays":
+        office.adds(submission, office.application(insured__legal_name=ALDER))
+    told = office.told(added)
+    assert told["insured_name"] == BIRCH
+    assert told["name_after"] == ("Unknown insured" if named_by == "nothing" else ALDER)
+    office.deletes(added)
+    assert office.db.get_one(Submission, submission.id).insured.legal_name == told["name_after"]
+
+
+def test_no_document_on_the_email_can_supply_the_name_afterwards(office: Office) -> None:
+    submission = office.opens(name=ALDER)
+    added = office.adds(
+        submission,
+        office.application(insured__legal_name=BIRCH),
+        office.application(insured__legal_name="Elm Works, Inc."),
+    )
+    assert office.told(added)["name_after"] == ALDER
+    office.deletes(added)
+    assert office.page(submission)["insured"]["legal_name"] == ALDER
+
+
+def test_the_confirmation_names_no_name_where_it_stays(office: Office) -> None:
+    submission = office.opens(name="")
+    added = office.adds(submission, office.application(insured__legal_name=BIRCH))
+    office.corrects(submission, "legal_name", ALDER)
+    assert (office.told(added)["insured_name"], office.told(added)["name_after"]) == (ALDER, None)
+    other = office.adds(submission, office.values({"building_value": 500_000}))
+    assert office.told(other)["name_after"] is None
 
 
 def test_with_no_other_name_the_insured_is_unknown_and_a_person_can_name_it(
@@ -441,6 +487,7 @@ def test_a_building_only_the_deleted_email_listed_goes_with_the_correction_on_it
     )
     office.corrects(submission, "year_built", 1995)
     office.corrects(submission, "stories", 4)
+    assert office.told(added)["reviewed"] == 1
     office.deletes(added)
 
     (building,) = office.buildings(submission).values()
@@ -455,6 +502,17 @@ def _of_buildings(office: Office, submission: Submission) -> list[Fact]:
             select(Fact).where(Fact.submission_id == submission.id, Fact.subject_type == "building")
         )
     )
+
+
+def test_the_confirmation_counts_what_a_person_confirmed(office: Office) -> None:
+    submission = office.opens(office.values({"building_value": 500_000}))
+    added = office.adds(
+        submission, office.values({"building_value": 500_000, "stories": 3, "year_built": 1980})
+    )
+    assert office.told(added)["reviewed"] == 0
+    for field in ("stories", "year_built", "building_value"):
+        office.confirms(submission, field)  # the last one was read from the first email
+    assert office.told(added)["reviewed"] == 2
 
 
 def test_a_premises_stays_with_a_building_another_document_lists(office: Office) -> None:
@@ -732,6 +790,7 @@ def test_a_flag_found_in_the_deleted_document_no_longer_counts(
 ) -> None:
     submission, added = flagged()
     before = _red(office.db, submission)
+    assert office.told(added)["score"] == "again"
     office.deletes(added)
     submission = office.db.get_one(Submission, submission.id)
     assert _red(office.db, submission) == before - 1
@@ -776,11 +835,15 @@ def test_a_decided_submission_keeps_its_stage_and_score(
     submission, added = flagged()
     office.adds(submission, office.application(insured__legal_name=ALDER))
     submission = office.db.get_one(Submission, submission.id)
-    written(submission)
+    check = written(submission).id
+    assert office.told(added)["written"] == ["summary", "all drafts", "AI check"]
     submission = office.db.get_one(Submission, submission.id)
     submission.stage = ended
     scores = select(Score.id).where(Score.submission_id == submission.id)
     before, red = set(office.db.scalars(scores)), _red(office.db, submission)
+    told = office.told(added)
+    # The check stays with the score it explains.
+    assert (told["score"], told["written"]) == ("stays", ["summary", "all drafts"])
     office.deletes(added)
     submission = office.db.get_one(Submission, submission.id)
     assert (submission.stage, submission.insured.legal_name) == (ended, ALDER)
@@ -789,6 +852,12 @@ def test_a_decided_submission_keeps_its_stage_and_score(
     assert (
         _deleted(office, submission) == SAID + "the stage and the score stay as they were decided"
     )
+    view = office.client.get(
+        f"/api/submissions/{submission.id}/ai-check", headers=office.headers
+    ).json()
+    assert (view["id"], view["gap"], view["red"]) == (str(check), None, red)
+    states = {part["part"]: part["state"] for part in view["parts"]}
+    assert (states["property"], states["summary"]) == ("deleted", "deleted")
 
 
 @pytest.mark.parametrize("stage", [Stage.IN_REVIEW, Stage.READY_FOR_RATING])
@@ -800,6 +869,33 @@ def test_a_check_still_at_work_goes_so_that_it_writes_nothing_afterwards(
     key = written(submission, finished=False).id
     office.deletes(added)
     assert office.db.get(AiCheck, key) is None
+
+
+def test_no_stored_score_quotes_the_deleted_document(
+    office: Office, flagged: Flagged, person: Callable[..., User]
+) -> None:
+    submission, added = flagged()
+    submission.stage = Stage.READY_FOR_RATING
+    outcome = Outcome(
+        organisation_id=submission.organisation_id, submission_id=submission.id,
+        kind=OutcomeKind.QUOTED, occurred_on=date(2026, 12, 16), source=OutcomeSource.PERSON,
+        recorded_by_user_id=person(RoleKey.UNDERWRITER).id,
+    )  # fmt: skip
+    office.db.add(outcome)
+    office.db.flush()
+    known = snapshot.take(office.db, submission, outcome, reconstructed=False)
+    scores = select(Score).where(Score.submission_id == submission.id)
+    stored = [s.factors for s in office.db.scalars(scores)] + [known.known["score"]["factors"]]
+    points = [[f["points"] for f in factors["playbook_flags"]] for factors in stored]
+    assert "Old wiring" in str(stored) and "Frayed wiring" in str(stored)
+    office.deletes(added)
+
+    kept = office.db.get_one(QuoteSnapshot, known.id).known["score"]["factors"]
+    stored = [s.factors for s in office.db.scalars(scores)] + [kept]
+    assert "Old wiring" not in str(stored) and "Frayed wiring" not in str(stored)
+    assert [[f["points"] for f in factors["playbook_flags"]] for factors in stored] == points
+    (reason,) = [r["text"] for r in kept["reasons"] if "deleted" in r["text"]]
+    assert reason.startswith("Red flag from a document that was deleted (playbook passage ")
 
 
 def test_a_note_on_an_office_only_the_deleted_email_named_goes_with_it(office: Office) -> None:
@@ -929,3 +1025,60 @@ def test_only_the_claim_listed_again_gets_its_other_amount(office: Office) -> No
     kept = {c["claim_number"]: c for c in office.page(submission)["losses"]}
     assert Decimal(kept["A-1"]["paid"]) == 20
     assert kept["A-2"]["id"] == str(other)
+
+
+@pytest.mark.parametrize("late", [False, True])
+def test_the_handed_off_check_covers_only_documents_it_read(
+    office: Office,
+    sign_in: SignIn,
+    agent_replay: Callable[..., Any],
+    monkeypatch: pytest.MonkeyPatch,
+    late: bool,
+) -> None:
+    from test_ai_check import Model, Page, _labels
+    from uw_evals.agent_replay import skill_files
+
+    office.headers = sign_in("constance")
+    application = office.application(
+        insured__sic_code="6517",
+        insured__street="48 Wren Hollow",
+        insured__city="Canton",
+        insured__state="OH",
+        insured__postal_code="44702",
+    )
+    submission = office.opens(application, lines=("general_liability",))
+    root = f"/api/submissions/{submission.id}"
+
+    def action(path: str) -> None:
+        response = office.client.post(root + path, headers=office.headers, json={})
+        assert response.is_success, response.text
+
+    engine.run(office.db, submission)
+    triage.triage(office.db, submission)
+    action("/triage/move-to-review")
+    added = office.adds(submission, office.table("other", {"note": "An assault on the premises"}))
+    skill_files(office.db)
+    agent_replay("main.json")
+    page = Page(office.client, office.headers, submission)
+    monkeypatch.setattr(llm, "status", lambda: "configured")
+    with monkeypatch.context() as patch:
+        model = Model()
+        patch.setattr(llm, "get_client", lambda: model)
+        pressed = page.press()
+        assert pressed.status_code == 202, pressed.text
+    before = page.view()
+    assert before["gap"] is None and before["red"] == 1, before
+    (flag,) = office.client.get(root + "/flags", headers=office.headers).json()["flags"]
+    action(f"/flags/{flag['id']}/confirm")
+    action("/endorsements/run-again")
+    action("/hand-off")
+    _labels(page, None)
+    if late:
+        office.adds(submission, office.table("other", {"note": "Additional information"}))
+    office.deletes(added)
+
+    _labels(page, "documents" if late else None)
+    after = page.view()
+    assert after["red"] == 1 and after["undecided"] == 0
+    assert after["before_first"] == before["before_first"] and after["after"] == before["after"]
+    assert page.states()["playbook"] == ("missing" if late else "done")

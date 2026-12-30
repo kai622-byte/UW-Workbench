@@ -1086,7 +1086,7 @@ function FlagPassages({ flags }: { flags: FlagScore }) {
         return (
           <li key={f.key} id={f.passage ? `playbook-${f.passage.id}` : undefined} className="scroll-mt-20">
             <Marked kind={f.counted && f.colour === "red" ? "waiting" : null} className={cn(!f.counted && "text-muted-foreground")}>
-              {f.colour_words}: {f.statement || "a flag"}
+              {f.colour_words}{f.statement && `: ${f.statement}`}
               {f.counted && points !== null && (
                 <span className="tabular-nums text-muted-foreground">
                   {" "}

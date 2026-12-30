@@ -27,6 +27,7 @@ import uuid
 from collections.abc import Callable, Iterator, Sequence
 from contextlib import contextmanager
 from contextvars import ContextVar
+from copy import deepcopy
 from dataclasses import dataclass
 from datetime import UTC, date, datetime
 from decimal import ROUND_HALF_UP, Decimal
@@ -1551,6 +1552,25 @@ def _reasons(
     if declines:
         return [*declines, likelihood_reason, *rest]
     return [*rest[:2], likelihood_reason, *rest[2:]]
+
+
+def without_words_of(factors: dict[str, Any], documents: set[str]) -> dict[str, Any]:
+    kept = deepcopy(factors)
+    for flag in kept.get("playbook_flags", []):
+        gone = [s for s in flag.get("spotted", []) if s.get("document_id") in documents]
+        if not gone:
+            continue
+        flag["spotted"] = [s for s in flag["spotted"] if s not in gone]
+        if not any(s["statement"] == flag["statement"] for s in gone):
+            continue
+        flag["statement"] = ""
+        flag["colour_words"] += " from a document that was deleted"
+        for reason in kept.get("reasons", []):
+            if reason.get("link") == flag["key"]:
+                reason["text"] = (
+                    f"{flag['colour_words']} ({flag['passage_words']}), {flag['confirmation']}"
+                )
+    return kept
 
 
 def store(

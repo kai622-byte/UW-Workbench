@@ -269,6 +269,16 @@ function renderPanel(allowed: string[], onChanged = vi.fn(), on: SubmissionDetai
 }
 
 describe("the Triage topic", () => {
+  it("shows a flag whose document was deleted by its words alone, with its points", async () => {
+    const flags = triage.flags!;
+    const forgotten = { ...flags.passages[0]!, colour_words: "Red flag from a document that was deleted", statement: "", spotted: [] };
+    answer = { ...triage, flags: { ...flags, passages: [forgotten] } };
+    renderPanel([]);
+    await screen.findByRole("heading", { name: "How the score was worked out", level: 4 });
+    const row = document.getElementById("playbook-pb4")!;
+    expect(row).toHaveTextContent("Red flag from a document that was deleted (−15 points)passage B4 · not yet confirmed", { normalizeWhitespace: true });
+  });
+
   it("shows the three readings apart: the tier as an average, the score from 50, the likelihood to bind", async () => {
     renderPanel([]);
     const tier = await screen.findByRole("heading", { name: "How the tier was worked out", level: 4 });
