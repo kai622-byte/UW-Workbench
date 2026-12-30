@@ -789,6 +789,25 @@ describe("ReviewPage", () => {
       await waitFor(() => expect(changes()).toHaveLength(1));
     });
 
+    it("keeps both the correction and its reason through a refusal and an unanswered read", async () => {
+      renderReview(link);
+      await userEvent.click(await screen.findByRole("button", { name: "Correct" }));
+      const value = screen.getByLabelText("Correct value");
+      await userEvent.clear(value);
+      await userEvent.type(value, "1400000");
+      await userEvent.type(screen.getByLabelText("Reason for the correction"), "Typing error");
+      const lost = new TypeError("Failed to fetch");
+      vi.mocked(fetch).mockResolvedValueOnce(Response.json({ detail: "Not saved" }, { status: 409 }))
+        .mockRejectedValueOnce(lost).mockRejectedValueOnce(lost);
+      for (const message of ["Not saved", "Could not confirm"]) {
+        await userEvent.click(screen.getByRole("button", { name: "Save correction" }));
+        await waitFor(() => expect(screen.getByRole("alert")).toHaveTextContent(message));
+        expect(screen.getByLabelText("Correct value")).toHaveValue("1400000");
+        expect(screen.getByLabelText("Reason for the correction")).toHaveValue("Typing error");
+        expect(changes()).toEqual([]);
+      }
+    });
+
     it("keeps the linked source in its pane while editing and after a refused correction", async () => {
       on = { stage: "in_review", assigned_underwriter: priya };
       renderReview(link);
