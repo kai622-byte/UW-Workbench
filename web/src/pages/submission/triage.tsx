@@ -1369,7 +1369,7 @@ export function TriagePanel(props: PanelProps) {
       <div className="space-y-3">
         <Notice kind="waiting">{t.waiting ?? "Triage has not run on this submission yet."}</Notice>
         <PremiumEntries submission={s} triage={t} can={can} />
-        <WhatChanged file={s.id} at="triage/premium" />
+        <WhatChanged file={s.id} at="triage/premium" className="scroll-mb-40" />
         <Decisions {...props} failure={failure} />
       </div>
     );
@@ -1471,7 +1471,7 @@ export function TriagePanel(props: PanelProps) {
       )}
       <Detail id="tier" title="How the tier was worked out" hint={lineCounts.join(" · ")}>
         <TierSection {...props} triage={t} />
-        <WhatChanged file={s.id} at="triage/premium" />
+        <WhatChanged file={s.id} at="triage/premium" className="scroll-mb-40" />
       </Detail>
       <Detail id="score" title="How the score was worked out" hint={scoreHint(t)}>
         <ScoreSection triage={t} />

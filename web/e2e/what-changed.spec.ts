@@ -1,7 +1,7 @@
 /** What a click changed: the old value crossed out, the new one beside it, said once (docs/screens.md, "What a click changed"). */
 import { expect, test, type Locator, type Page } from "@playwright/test";
 
-import { asPerson, assignTo, fileToWork, openTopic, signIn, topic } from "./helpers";
+import { asPerson, assignTo, fileToWork, openTopic, sessionOf, signIn, topic } from "./helpers";
 
 const row = (page: Page) => page.locator("[data-changed]").filter({ visible: true });
 /** The row as a person reads it: ~~old~~ **new**, without the words only a screen reader hears. */
@@ -234,3 +234,78 @@ test("on a phone the whole answer stays above the bar after Start and Remove", a
   await expect(row(page)).toHaveAttribute("data-changed", "");
   await expect.poll(clearance).toBeGreaterThanOrEqual(0);
 });
+
+test("the keyboard stays with Re-score and with the button to run recommendations again", async ({ page }) => {
+  await signIn(page, "Constance Achterberg");
+  const { id } = await fileToWork(page, "Northmere Timber", "property", "excess");
+  await page.goto(`/submissions/${id}?topic=triage`);
+  const score = page.getByRole("button", { name: "Re-score" });
+  await score.evaluate((button) => button.scrollIntoView({ block: "center" }));
+  await score.click({ trial: true });
+  await score.focus();
+  const position = await score.boundingBox();
+  await page.keyboard.press("Enter");
+  await expect(row(page)).toContainText("Tier, score and open items are unchanged.");
+  await expect(score).toBeFocused();
+  await expect.poll(() => score.boundingBox()).toEqual(position);
+  await page.getByRole("button", { name: "Start risk review" }).click();
+  await expect(row(page)).toContainText("endorsements recommended");
+  await expect(page.locator("[data-settling]")).toHaveCount(0);
+  await openTopic(page, "Endorsements");
+  const again = page.getByRole("button", { name: "Run the recommendations again" });
+  await again.focus();
+  await page.keyboard.press("Enter");
+  await expect(row(page)).toContainText("Ran again under endorsement rules");
+  await expect(again).toBeFocused();
+});
+
+test("clearing a wait on Overview leaves the keyboard on the answer", async ({ page }) => {
+  const who = "Constance Achterberg";
+  await signIn(page, who);
+  const { id, version } = await fileToWork(page, "Mosswater Garden Centre");
+  const wait = await page.request.post(`/api/submissions/${id}/waiting-on`, {
+    headers: { ...await sessionOf(page, who), "X-Submission-Version": String(version) },
+    data: { party: "broker", thing: "Plans", due_on: null },
+  });
+  expect(wait.ok(), await wait.text()).toBeTruthy();
+  await page.goto(`/submissions/${id}`);
+  const clear = page.getByRole("button", { name: "Clear wait" });
+  await clear.evaluate((e) => e.scrollIntoView({ block: "center" }));
+  await press(page, clear);
+  await expect(row(page)).toContainText("The wait on the broker has ended.");
+  await expect(row(page).getByRole("heading")).toBeFocused();
+  await expect(row(page)).toBeInViewport({ ratio: 1 });
+});
+
+for (const values of [false, true]) {
+  test(`a premium leaves its answer clear of the ${values ? "values panel border" : "bar on a laptop"}`, async ({ page }) => {
+    await signIn(page, "Constance Achterberg");
+    const { id } = await fileToWork(page, "Westlake Works", "excess", "property");
+    await page.goto(`/submissions/${id}${values ? "/review" : "?topic=triage"}`);
+    if (!values) await page.getByRole("heading", { name: "How the tier was worked out" }).click();
+    const input = page.getByRole("form", { name: /expiring premium/ }).first().getByRole("textbox");
+    await input.fill("12500.75");
+    if (!values) await input.evaluate((box) => window.scrollBy(0, box.getBoundingClientRect().top - 700));
+    await page.keyboard.press("Enter");
+    const answer = row(page);
+    await expect(answer).toContainText("$12,500.75");
+    await expect(answer.getByRole("heading")).toBeFocused();
+    await expect(answer).toHaveAttribute("data-changed", "");
+    if (values) {
+      await expect.poll(() => answer.evaluate((e) => {
+        const panel = e.closest("section")!.getBoundingClientRect();
+        const heading = e.querySelector("h3")!;
+        const style = getComputedStyle(heading);
+        const frame = parseFloat(style.outlineWidth) + parseFloat(style.outlineOffset);
+        return Math.min(e.getBoundingClientRect().left - panel.left, panel.right - heading.getBoundingClientRect().right - frame);
+      })).toBeGreaterThan(1);
+    } else {
+      const bar = page.locator("#next-bar");
+      await expect(bar.getByRole("button")).toBeVisible();
+      await expect.poll(async () => {
+        const text = (await answer.boundingBox())!;
+        return (await bar.boundingBox())!.y - (text.y + text.height);
+      }).toBeGreaterThanOrEqual(0);
+    }
+  });
+}

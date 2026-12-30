@@ -10,6 +10,7 @@ export type Seen = { triage?: Triage; open?: number; endorsements?: number | nul
 export type Change = {
   file: string; version?: number; time: number; at: string; did: Words; seen: Seen;
   marks: MarksByName; followed: Words | "waiting" | "failed" | "unscored"; entry?: RegExp; by?: string;
+  trigger?: WeakRef<HTMLButtonElement>;
   consequence?: (event: ActivityEvent) => boolean;
   started?: boolean; results?: { endorsements?: Words; summary?: Words; checks?: Words; open?: Words; pending?: Words };
 };

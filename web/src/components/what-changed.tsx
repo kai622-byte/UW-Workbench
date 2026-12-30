@@ -73,24 +73,32 @@ export function WhatChanged({ file, page, at, children, className }: {
 
 function Row({ change, here, children, className }: { change: Change; here: boolean; children?: ReactNode; className?: string }) {
   const client = useQueryClient();
-  const { followed, time } = change;
+  const { followed, time, trigger } = change;
   const heading = useRef<HTMLHeadingElement>(null);
   const [moving, setMoving] = useState(() => Date.now() - time < 700);
   useLayoutEffect(() => {
     if (!moving) return;
     const timer = window.setTimeout(() => setMoving(false), 700);
-    const frame = requestAnimationFrame(() => {
+    let frame = requestAnimationFrame(focus);
+    function focus() {
       const node = heading.current;
       if (!here || !node || node.closest("[hidden]")) return;
       const part = node.closest("details");
       if (part) part.open = true;
       if (document.activeElement === document.body) {
+        // Disabling a button while saving drops focus even when the button stays.
+        const button = trigger?.deref();
+        if (button?.isConnected && !button.closest("[hidden]")) {
+          if (button.disabled) frame = requestAnimationFrame(focus);
+          else button.focus({ preventScroll: true });
+          return;
+        }
         node.focus({ preventScroll: true });
         node.parentElement!.scrollIntoView({ block: "nearest" });
       }
-    });
+    }
     return () => { clearTimeout(timer); cancelAnimationFrame(frame); };
-  }, [here, moving]);
+  }, [here, moving, trigger]);
   return (
     <div data-changed={moving ? "moving" : ""} className={`type-body w-full min-w-0 border-l-[3px] border-link py-1 pl-3 wrap-anywhere ${className ?? ""}`}>
       <h3 className="type-subheading" ref={heading} tabIndex={-1}>What changed</h3>

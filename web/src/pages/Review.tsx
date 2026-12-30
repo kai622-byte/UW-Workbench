@@ -393,7 +393,9 @@ export function ReviewPage() {
             )}
           </div>
           <Unsaved error={confirmAll.error} />
-          {change?.at.startsWith("review/") && change.at !== place && <WhatChanged file={id} at={change.at} />}
+          {change?.at.startsWith("review/") && change.at !== place && (
+            <div className="px-3 py-2"><WhatChanged file={id} at={change.at} /></div>
+          )}
           <div ref={listRef} className="relative min-h-0 flex-1 overflow-auto">
             {s.attention.length > 0 && <Findings title="Across documents" items={s.attention} />}
             <PremiumEntries submission={s} triage={triage.data} can={can} className="border-b px-3 py-2" />

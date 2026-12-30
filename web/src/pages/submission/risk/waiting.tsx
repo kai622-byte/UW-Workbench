@@ -56,6 +56,7 @@ export function WaitingControl({ submission: s, can, onChanged }: PanelProps) {
     onChanged(updated);
   };
   const w = view.data?.current ?? null;
+  const inFindings = useContext(UrlScope) === "findings";
   const wait = useChange(s.id, {
     send: (end: boolean) => end ? api.clearWaitingOn(s.id) : api.setWaitingOn(s.id, party, thing.trim(), due || null),
     read: (file) => file, entry: /^submission\.(waiting_on(_broker)?|broker_replied|waiting_ended)$/, done,
@@ -69,13 +70,12 @@ export function WaitingControl({ submission: s, can, onChanged }: PanelProps) {
       const name = view.data?.parties.find((p) => p.value === party)?.label ?? "the broker";
       const moved = movedInQueue(s, file);
       const need = thing.trim() + (due ? ", until " + formatDay(due) : "");
-      return { at: "findings/wait", version: file.version, did: end
+      return { at: inFindings ? "findings/wait" : "overview", version: file.version, did: end
         ? [`The wait on ${w?.party_words} has ended.`, moved && ` In the work queue the file is under ${inQueue(file)} again.`]
         : [{ now: `the file waits on ${name} for ${need}${fullStop(need)}` }, moved] };
     },
   });
   const allowed = can("set_waiting_on");
-  const inFindings = useContext(UrlScope) === "findings";
   const { hash } = useLocation();
   const place = useRef<HTMLDivElement>(null);
   useEffect(() => {

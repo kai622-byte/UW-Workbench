@@ -6,7 +6,7 @@ import { useAuth } from "@/lib/auth";
 import { changed, figures, followed, lastChange, type Change, type Seen } from "@/lib/what-changed";
 import { loadFindings } from "@/pages/submission/risk/pieces";
 
-type Saved = Pick<Change, "at" | "did"> & Partial<Pick<Change, "marks" | "started" | "by" | "entry" | "version">> & { follows?: boolean | "unscored" };
+type Saved = Pick<Change, "at" | "did"> & Partial<Pick<Change, "marks" | "started" | "by" | "entry" | "version" | "trigger">> & { follows?: boolean | "unscored" };
 
 function count(h?: Handoff) {
   // A known, pending run still needs a fresh read for warnings, but has no count.
@@ -118,7 +118,9 @@ export function useChange<Input, Answer>(file: string, action: Action<Input, Ans
   }
   function mutate(input: Input) {
     const before = seen(client, file);
-    const log = { entry, by, consequence: action.consequence?.(input) };
+    const active = document.activeElement;
+    const trigger = active instanceof HTMLButtonElement ? new WeakRef(active) : undefined;
+    const log = { entry, by, trigger, consequence: action.consequence?.(input) };
     const version = openFile.current?.version;
     async function saved(answer: Answer) {
       const result = action.saved(answer, input, before);
