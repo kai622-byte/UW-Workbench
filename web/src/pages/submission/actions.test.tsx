@@ -333,7 +333,7 @@ describe("Triage", () => {
   });
 
   it("recovers a lost answer for each flag by its own identity and decision", async () => {
-    const flag = (status: string) => ({ flags: [{ id: "f1", status, is_current: true, counts: status !== "dismissed", evidence: "verified", statement: "A gate is broken", quote: "gate broken", page: 1, document_id: null, passage: { id: "p", locator: "D1", text: "Gates" }, version_number: 1, model: "test", spotted_at: "2026-12-20T09:00:00Z" }], last_reading: null, current_version_number: 1, can_read_again: false }) as unknown as Flags;
+    const flag = (status: string) => ({ flags: [{ id: "f1", status, is_current: true, counts: status !== "dismissed", evidence: "verified", statement: "A gate is broken", quote: "gate broken", page: 1, document_id: null, passage: { id: "p", locator: "D1", text: "Gates" }, version_number: 1, model: "test", spotted_at: "2026-12-20T09:00:00Z" }], last_reading: null, current_version_number: 1 }) as unknown as Flags;
     vi.mocked(api.spottedFlags).mockResolvedValue(flag("recorded"));
     vi.spyOn(api, "confirmFlag").mockResolvedValue(flag("confirmed"));
     vi.spyOn(api, "dismissFlag").mockResolvedValue(flag("dismissed"));

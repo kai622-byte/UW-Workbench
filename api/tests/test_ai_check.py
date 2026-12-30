@@ -1000,3 +1000,107 @@ def test_a_result_waiting_for_acceptance_can_be_run_again_only_by_request(
     assert earlier["id"] == str(first.id) and earlier["findings"]
     assert latest["id"] != earlier["id"]
     assert len(_runs(db, file)) == 2 and page.label() == "preliminary"
+
+
+def test_a_repeat_names_only_its_own_work_and_keeps_its_flag_counts(
+    db: Session, ai: Model, page: Page, file: Submission
+) -> None:
+    assert page.press().status_code == 202
+    assert _logged(db, file) == "The AI check is done"
+    assert page.press(["summary"], again=True).status_code == 202
+    row = coverage.checks_of(db, file)[0]
+    assert "summary" not in row.inputs["follow"]
+    # The click's counts and the totals shown now can all differ.
+    row.flags_before = {"red": 1, "green": 3}
+    row.flags_after = {"red": 1, "green": 1}
+    db.flush()
+    shown = page.view()
+    assert shown["started_at"] and shown["finished_at"]
+    assert [p["part"] for p in shown["parts"] if p["latest"]] == ["summary"]
+    assert (shown["green_moved"], shown["green"]) == (-2, 0)
+    reading = playbook.current(db, file.organisation_id)
+    assert reading and triage.read_since(db, file, None) == reading
+
+
+def test_the_installed_run_counts_only_once_accepted(
+    db: Session, ai: Model, page: Page, file: Submission, person: Person
+) -> None:
+    assert page.press().status_code == 202
+    (run,) = _runs(db, file)
+    run.input_digest = "1" * 64
+    db.flush()
+    assert page.states()["casualty"] == "review"
+    assert not next(p for p in page.view()["parts"] if p["part"] == "casualty")["stands"]
+    run.accepted_at, run.accepted_by = datetime.now(UTC), person(RoleKey.UNDERWRITER).id
+    db.flush()
+    assert page.states()["casualty"] == "done"
+
+
+def test_a_summary_marked_stale_is_offered_by_itself(
+    db: Session, ai: Model, page: Page, file: Submission
+) -> None:
+    assert page.press().status_code == 202
+    saved = summaries.current(db, file)
+    assert saved is not None
+    saved.stale_since = datetime.now(UTC)
+    db.flush()
+    assert page.missing() == ["summary"]
+    assert page.label() == "recalculated"
+
+
+def test_a_review_that_ends_before_the_file_lock_refuses_the_click(
+    db: Session, ai: Model, page: Page, file: Submission, person: Person
+) -> None:
+    body = check.Start.model_validate({"parts": page.missing(), "seen": None})
+    file.stage = Stage.READY_FOR_RATING
+    db.flush()
+    with pytest.raises(work.Refused, match=check.CHANGED):
+        check.start(db, file, person(RoleKey.UNDERWRITER), body)
+    assert not _runs(db, file) and ai.asked == []
+
+
+def test_a_repeat_that_failed_cannot_run_with_the_model_off(
+    ai: Model, page: Page, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    assert page.press().status_code == 202
+    ai.fails = {SUMMARY_TASK}
+    assert page.press(["summary"], again=True).status_code == 202
+    assert page.states()["summary"] == "failed"
+    monkeypatch.setattr(llm, "status", lambda: "not_configured")
+    assert page.states()["summary"] == "unavailable"
+    assert page.press(["summary"], again=True).status_code == 409
+
+
+def test_a_second_agent_that_the_file_does_not_need_cannot_be_requested(
+    ai: Model, page: Page
+) -> None:
+    assert "property" not in page.states()
+    answer = page.press(["property"], again=True)
+    assert answer.status_code == 409 and answer.json()["detail"] == check.CHANGED
+    assert page.view()["id"] is None and not ai.asked
+
+
+def test_the_model_can_read_and_write_even_when_the_agents_are_off(
+    ai: Model, page: Page, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    def off() -> None:
+        raise llm.ModelUnavailable("not configured")
+
+    monkeypatch.setattr(work, "get_runner", off)
+    assert page.view()["ai_on"] and page.missing() == ["playbook", "summary"]
+    assert page.press().status_code == 202
+    assert ai.asked == [PLAYBOOK_TASK, SUMMARY_TASK] and page.label() == "preliminary"
+
+
+def test_the_limit_is_in_the_log_in_the_workbenchs_name(
+    db: Session, ai: Model, page: Page, file: Submission, agent_replay: Callable[..., Any]
+) -> None:
+    agent_replay("cap.json")
+    assert page.press().status_code == 202
+    assert _logged(db, file) == "The AI check is not complete: the casualty agent did not finish"
+    ended = db.scalars(
+        select(ActivityEvent).where(
+            ActivityEvent.submission_id == file.id, ActivityEvent.action == "ai_check.finished"
+        )
+    ).one()
+    assert ended.actor_type == ActorType.SYSTEM and ended.actor_label == "workbench"
