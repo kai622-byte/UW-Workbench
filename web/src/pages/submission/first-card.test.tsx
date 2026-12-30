@@ -8,13 +8,15 @@ import { api, ApiError, type ActivityEvent, type Findings, type Handoff, type Su
 import { formatDateTime } from "@/lib/format";
 
 import { FirstCard } from "./first-card";
+import { RISK_TOPICS } from "./risk";
 import type { Decided } from "./shared";
 
-vi.mock("@/lib/auth", () => ({ useAuth: () => ({ user: { id: "priya", name: "Priya Venkataraman" } }) }));
+vi.mock("@/lib/auth", () => ({ useAuth: () => ({ user: reader }) }));
 
 const AT = "2026-12-29T15:00:00Z";
 const WHEN = formatDateTime(AT);
 const PRIYA = { id: "priya", name: "Priya Venkataraman" };
+let reader = PRIYA;
 const HALIMA = { id: "halima", name: "Halima Osei" };
 
 const moved = (to: string, by: string | null = PRIYA.name, details: object = {}): ActivityEvent => ({
@@ -67,6 +69,7 @@ async function show(s: SubmissionDetail, { decided = null, may = [] as string[] 
 const links = (card: HTMLElement) => within(card).queryAllByRole("link").map((link) => link.textContent);
 
 beforeEach(() => {
+  reader = PRIYA;
   vi.spyOn(api, "activity").mockResolvedValue([]);
   vi.spyOn(api, "findings").mockResolvedValue(findings);
   vi.spyOn(api, "waitingOn").mockResolvedValue({ current: null, parties: [] });
@@ -93,6 +96,83 @@ describe("Continue review", () => {
     // A link inside the file keeps what the other topics hold in the address.
     await userEvent.click(within(card).getByRole("link", { name: "Review broker requests" }));
     expect(screen.getByTestId("address")).toHaveTextContent("/submissions/s1?loss_runs.page=2&topic=drafts");
+  });
+
+  const value = findings.missing[0]!;
+  const onlyValue = { ...findings, missing: [value], unevaluated: [], notes: [], documents: [], needs_attention: 1 };
+  const action = (name: string, allowed: boolean, role_allows = allowed, reason = allowed ? null : "Your role does not allow this") =>
+    ({ name, allowed, role_allows, reason });
+
+  for (const count of [1, 4]) {
+    it.each([
+      ["can take it", "claim", "This file is assigned to nobody. Assign it to yourself, then go on with the review."],
+      ["can assign it", "assign", "Assign this file to an underwriter, at the top of this page."],
+      ["cannot take it", "nobody", "Somebody who can assign files gives this one to an underwriter."],
+      ["waiting", "wait", "This file waits on the broker."],
+      ["held", "hold", "This file cannot be handed off yet. Clearance needs a check."],
+      ["endorsements", "handoff", "Look through the 9 recommended endorsements, then hand the file off."],
+    ])(`keeps the value in the list of ${count} when the row is about something else: %s`, async (_why, kind, sentence) => {
+      const unassigned = ["claim", "assign", "nobody"].includes(kind);
+      // A proposed value without a field cannot be a destination. The wait, hold or hand-off leads.
+      const proposed = unassigned ? value : { ...value, field: null };
+      const data = count === 1 ? onlyValue : { ...findings, documents: [], needs_attention: 4 };
+      vi.mocked(api.findings).mockResolvedValue({ ...data, missing: [proposed, ...data.missing.slice(1)] });
+      if (kind === "wait") vi.mocked(api.waitingOn).mockResolvedValue({
+        current: { party: "broker", party_words: "the broker", since: "2026-12-10", due_on: null, thing: null, set_by: null, overdue: false }, parties: [],
+      });
+      const s = file("in_review", {
+        assigned_underwriter: unassigned ? null : PRIYA,
+        allowed_actions: [
+          action("claim", kind === "claim"), action("assign", kind === "assign"),
+          action("review_facts", kind !== "assign"), action("adjust_endorsements", !unassigned, kind !== "assign", unassigned ? "Not assigned yet" : null),
+          action("hand_off", !unassigned && kind !== "hold", kind !== "assign", kind === "hold" ? "Clearance needs a check" : null),
+        ],
+      });
+      const card = await show(s);
+      expect(await within(card).findByText(sentence)).toBeVisible();
+      const menu = RISK_TOPICS.find((topic) => topic.key === "findings")!.attention!(s);
+      expect(menu).toBe(count === 1 ? "1 item to review" : "4 items to review");
+      expect(card).toHaveTextContent(`Still open (${count})`);
+      const items = within(card).getAllByRole("listitem");
+      expect(items).toHaveLength(count);
+      expect(items[0]).toHaveTextContent("SIC code is unconfirmed");
+      expect(card).not.toHaveTextContent(/Nothing else is open|No open findings/);
+    });
+  }
+
+  it("keeps the only value listed until the next step actually names it", async () => {
+    let ready!: () => void;
+    vi.mocked(api.waitingOn).mockReturnValue(new Promise((resolve) => {
+      ready = () => resolve({ current: null, parties: [] });
+    }));
+    vi.mocked(api.findings).mockResolvedValue(onlyValue);
+    const card = await show(file("in_review"));
+    await within(card).findByText("In review since " + formatDateTime("2026-12-27T11:30:00Z"));
+    expect(await within(card).findByText(/Still open|Nothing else is open/)).toHaveTextContent("Still open (1)");
+    expect(within(card).getByRole("listitem")).toHaveTextContent(value.label);
+    ready();
+    expect(await within(card).findByText("Nothing else is open.")).toBeVisible();
+    expect(within(card).queryByRole("listitem")).toBeNull();
+    expect(within(card).getByText(value.label)).toBeVisible();
+  });
+
+  it.each([
+    ["Priya", true, true, false, "Start here", true],
+    ["Constance", true, true, true, "Next step for Priya Venkataraman", false],
+    ["Dexter", true, false, false, "Start here", true],
+    ["Margarethe", false, false, true, "Next step for Priya Venkataraman", false],
+    ["Ignatius", false, false, false, "Next step for Priya Venkataraman", false],
+  ] as const)("names the same open value for %s and links only for the person who should check it", async (name, check, decide, assign, heading, link) => {
+    reader = { id: name.toLowerCase(), name };
+    vi.mocked(api.findings).mockResolvedValue(onlyValue);
+    const card = await show(file("in_review", { allowed_actions: [
+      action("review_facts", check), action("assign", assign), action("adjust_endorsements", decide), action("hand_off", decide),
+    ] }));
+    const title = await within(card).findByRole("heading", { name: heading });
+    expect(title.parentElement).toHaveTextContent(value.label);
+    expect(links(card)).toEqual(link ? ["Check the value and its source"] : []);
+    expect(card).not.toHaveTextContent(/Your role does not allow this|recommended endorsements/);
+    expect(card).toHaveTextContent("Nothing else is open.");
   });
 
   it("then leads to the endorsements, by their number", async () => {

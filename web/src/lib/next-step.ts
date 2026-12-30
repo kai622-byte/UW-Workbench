@@ -41,9 +41,12 @@ export function missingNames(t?: Triage) {
     .map((m) => firstLower(m.label.split(" (")[0]!)).join(", ") ?? "";
 }
 
-export function valueToCheck(s: SubmissionDetail, findings?: Findings) {
-  if (!action(s, "review_facts")?.allowed) return null;
+export function proposedValue(findings?: Findings) {
   return findings?.missing.find((m): m is typeof m & Value => m.kind === "proposed_value" && !!m.field) ?? null;
+}
+
+export function valueToCheck(s: SubmissionDetail, findings?: Findings) {
+  return action(s, "review_facts")?.allowed ? proposedValue(findings) : null;
 }
 
 export const QUEUE = { words: "Back to the work queue", path: "/queue" };
@@ -129,7 +132,8 @@ export function hold(s: SubmissionDetail) {
 export function inReview(s: SubmissionDetail, me: string | undefined, { value, wait, recommended }: Known & { recommended: number | null }): Step {
   const who = whose(s, me);
   const other = s.assigned_underwriter && who !== "yours";
-  if (value && (!decision(s)?.role_allows || who === "yours" || who === "open")) return check(s, value);
+  if (value && action(s, "review_facts")?.allowed && (!decision(s)?.role_allows || who === "yours" || who === "open"))
+    return check(s, value);
   const assign = unassigned(s, who);
   if (assign) return assign;
   const why = hold(s);
@@ -138,7 +142,8 @@ export function inReview(s: SubmissionDetail, me: string | undefined, { value, w
     : lookThrough(recommended));
   if (other) return {
     heading: `Next step for ${s.assigned_underwriter!.name}`, sentence,
-    note: who === "manage" ? "You can do this too, because you can assign files." : decision(s)?.reason,
+    note: who === "manage" ? "You can do this too, because you can assign files."
+      : value && who === "role" ? null : decision(s)?.reason,
   };
   if (wait) return { heading: "Next step", sentence, link: QUEUE };
   if (why) return { heading: "On hold", sentence, link: { words: "Clearance", topic: "clearance" }, held: true };

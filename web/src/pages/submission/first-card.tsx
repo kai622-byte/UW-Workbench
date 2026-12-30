@@ -9,7 +9,7 @@ import { api, type ActivityEvent, type Findings, type SubmissionDetail } from "@
 import { useAuth } from "@/lib/auth";
 import { formatDate, formatDateTime, lineCode } from "@/lib/format";
 import {
-  beforeReview, BROKER_REQUESTS, hold, inReview, missingNames, QUEUE, valueToCheck, waitsOnOthers,
+  beforeReview, BROKER_REQUESTS, hold, inReview, missingNames, proposedValue, QUEUE, valueToCheck, waitsOnOthers,
   type Step, type StepLink,
 } from "@/lib/next-step";
 import { useTopicLink } from "@/lib/url-state";
@@ -131,11 +131,11 @@ function Next({ submission: s, claim, can, decided }: PanelProps) {
   const waiting = useQuery(waitingQuery(s.id));
   const w = waiting.data?.current;
   const wait = waitsOnOthers(waiting.data);
-  const value = valueToCheck(s, findings.data);
+  const value = review ? proposedValue(findings.data) : valueToCheck(s, findings.data);
   const h = handoff.data;
   const recommended = h?.version_number == null ? null
     : h.lines.flatMap((line) => line.selections).filter(({ selection }) => selection.recommended).length;
-  const step = review
+  const step = waiting.isPending || findings.isPending || triage.isPending ? null : review
     ? inReview(s, user?.id, { value, wait, recommended })
     : beforeReview(s, user?.id, { value, wait, missing: missingNames(triage.data) });
   const triageLink = useTopicLink("triage");
@@ -152,14 +152,13 @@ function Next({ submission: s, claim, can, decided }: PanelProps) {
         </div>
       )}
       {review && findings.isError ? <Failed what="findings" error={findings.error} retry={findings.refetch} />
-        : waiting.isPending || findings.isPending || triage.isPending ? <Working>Loading…</Working>
-        : <Row step={step} claim={claim} first={!review} />}
+        : step ? <Row step={step} claim={claim} first={!review} /> : <Working>Loading…</Working>}
       {waiting.isError && <Failed verb="check" what="whether this file waits on somebody" error={waiting.error} retry={waiting.refetch} />}
       {review && (
         <>
           {handoff.isError && <Failed what="the endorsements" error={handoff.error} retry={handoff.refetch} />}
           {findings.data && !findings.isError && (
-            <OpenItems findings={findings.data} omit={value} ask={can("copy_draft")} />
+            <OpenItems findings={findings.data} omit={value && step?.sentence === value.label ? value : null} ask={can("copy_draft")} />
           )}
           {w && (
             <div>
