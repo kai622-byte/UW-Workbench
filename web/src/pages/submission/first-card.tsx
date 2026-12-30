@@ -2,6 +2,7 @@ import { useQuery } from "@tanstack/react-query";
 import { useLayoutEffect, useRef, useState } from "react";
 import { Link, useSearchParams } from "react-router";
 
+import { WhatChanged } from "@/components/what-changed";
 import { Next as NextLabel, nextLink } from "@/components/next";
 import { Card } from "@/components/ui/card";
 import { Working } from "@/components/ui/marks";
@@ -233,6 +234,7 @@ export function FirstCard(props: PanelProps) {
   const heading = stage === "blocked" ? "Blocked at clearance" : stage_label;
   return (
     <Card aria-label="Next step" className="space-y-3 wrap-anywhere p-4">
+      <WhatChanged file={props.submission.id} page="overview" at="overview" />
       {stage === "triaged" || stage === "in_review" ? <Next {...props} /> : (
         <>
           <h2 tabIndex={-1} className="type-section-header">{heading}</h2>

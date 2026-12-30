@@ -1,0 +1,349 @@
+/** What each action on a file says it changed, in the row at the control that was used. */
+
+import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
+import type { ComponentType } from "react";
+import { MemoryRouter } from "react-router";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+
+import { api, ApiError, type Handoff, type SpottedFlags as Flags, type SubmissionDetail, type Triage } from "@/lib/api";
+import { UrlScope } from "@/lib/url-state";
+import { lastChange } from "@/lib/what-changed";
+import { changes } from "@/test/changed";
+
+import { SpottedFlags } from "./flags";
+import { HANDOFF_TOPICS } from "./handoff";
+import { WaitingControl } from "./risk/waiting";
+import type { PanelProps } from "./shared";
+import { TriagePanel } from "./triage";
+
+const PRIYA = { id: "priya", name: "Priya Venkataraman" };
+vi.mock("@/lib/auth", () => ({ useAuth: () => ({ user: { ...PRIYA, organisation: { id: "o1" }, permissions: [] } }) }));
+
+const [ENDORSEMENTS, OUTCOMES] = HANDOFF_TOPICS.map((topic) => topic.content);
+const file = (more: object = {}) =>
+  ({ id: "s1", stage: "triaged", stage_label: "Triaged", version: 7, lines: ["general_liability", "excess"], assigned_underwriter: PRIYA,
+    allowed_actions: [{ name: "decline", allowed: true, role_allows: true, reason: null }], ...more }) as unknown as SubmissionDetail;
+
+const score = (id: string, value: string | null, tier = "considered", state = "scored") => ({ id, value, tier, state, computed_at: "2026-12-29T15:00:00Z", appetite_version_id: "v1", settings_version_id: "v2", components: [], factors: { lines: [] }, reasons: [], structure: 2 });
+const line = (name: string, label: string) => ({ line: name, label, tier: "considered", word: "Considered", rules: [], decline_suggested: false, governing_state: null, governing_state_facts: [], value: "2", weight: "1", left_out: null, premium: null });
+const GL = line("general_liability", "General liability");
+const XS = line("excess", "Excess");
+const premium = { path: "coverage.excess.expiring_premium", label: "Excess: expiring premium", kind: "money", hint: null, choices: [], has_value: false, value: null, may_be_estimated: true };
+const sic = { path: "insured.sic_code", label: "Industry type", kind: "text", hint: null, choices: [], has_value: false, value: null, may_be_estimated: false };
+const triage = (now: object | null, more: object = {}) => ({
+  score: now, tier: null, earlier: [], lines: [GL, XS], dropped: [], missing: [], enterable: [], submission_rules: [], reasons: [], waiting: null,
+  flags: null, likelihood_to_bind: null, appetite_version: 3, appetite_is_current: true, settings_version: 1, settings_is_current: true, my_feedback: null,
+  structure: 2, earlier_structure: null, unevaluated: [], notes: [], facts_read: {}, industry: null, industry_missing: null, how_worked_out: [], assigned_by: null, playbook_version: 1, ...more,
+}) as unknown as Triage;
+
+let client: QueryClient;
+let before: Triage;
+function show(Panel: ComponentType<PanelProps>, s = file(), may: string[] = [], scope = "triage") {
+  client = new QueryClient({ defaultOptions: { queries: { retry: false, staleTime: 60_000 } } });
+  client.setQueryData(["triage", "s1"], before);
+  client.setQueryData(["findings", "s1"], { needs_attention: 5, missing: [], documents: [] });
+  render(
+    <QueryClientProvider client={client}><MemoryRouter><UrlScope value={scope}>
+      <Panel submission={s} can={(name) => may.includes(name)} onChanged={vi.fn()} />
+    </UrlScope></MemoryRouter></QueryClientProvider>,
+  );
+}
+/** What the pages read after the click. */
+function then(now: Triage, open = 5) {
+  vi.mocked(api.triage).mockResolvedValue(now);
+  vi.mocked(api.findings).mockResolvedValue({ needs_attention: open, missing: [], documents: [] } as never);
+}
+const row = (words: string) => waitFor(() => expect(changes()).toEqual([words]));
+type Sent = "dropLine" | "restoreLine" | "enterValue" | "confirmFlag" | "adjustEndorsement";
+const lost = (send: Sent) => vi.mocked(api[send]).mockRejectedValueOnce(new TypeError("Failed to fetch"));
+/** The answer is lost, and the newest entry of the kind is from the time before: nothing is claimed. */
+async function lostFirst(send: Sent, action: string, button: () => HTMLElement) {
+  lost(send);
+  vi.spyOn(api, "submission").mockResolvedValue({ version: 8 } as never);
+  vi.mocked(api.activity).mockResolvedValue([{ action, actor_type: "user", actor_name: PRIYA.name }] as never);
+  act(() => lastChange.set(null));
+  const known = ["triage", "findings"].map((key) => [[key, "s1"], client.getQueryData([key, "s1"])] as const);
+  await userEvent.click(button());
+  const refused = expect.stringMatching(/^Nothing changed\. This file has changed since you opened it/);
+  await waitFor(() => expect(screen.getAllByRole("alert").map((alert) => alert.textContent)).toContainEqual(refused));
+  expect(changes()).toEqual([]);
+  // The rest of the page reads them again.
+  act(() => { for (const [key, data] of known) client.setQueryData(key, data); });
+}
+const open = (title: string) => userEvent.click(screen.getByRole("heading", { name: new RegExp(title) }));
+
+beforeEach(() => {
+  before = triage(score("a", "50"));
+  vi.spyOn(api, "triage").mockResolvedValue(before);
+  vi.spyOn(api, "findings").mockResolvedValue({ needs_attention: 5 } as never);
+  vi.spyOn(api, "spottedFlags").mockResolvedValue({ flags: [], last_reading: null, current_version_number: 1, can_read_again: false } as Flags);
+  vi.spyOn(api, "activity").mockResolvedValue([]);
+});
+afterEach(() => { act(() => lastChange.set(null)); vi.restoreAllMocks(); });
+
+describe("Triage", () => {
+  it("scored again: what moved, the guide's version, and nothing twice", async () => {
+    const now = triage(score("b", "45"), { earlier: [score("a", "50")], appetite_version: 4 });
+    vi.spyOn(api, "rescore").mockResolvedValue(now);
+    then(now);
+    show(TriagePanel, file(), ["rescore"]);
+    await userEvent.click(await screen.findByRole("button", { name: "Re-score" }));
+    await row("The file was scored again. Appetite guide: ~~v3~~ **v4**. Score: ~~50~~ **45**. The tier is still Considered and 5 items are still open.");
+    // The number in the box carries the same mark.
+    expect(screen.getAllByText("50", { selector: "del" })).toHaveLength(2);
+  });
+
+  it("scored again with nothing different says so once", async () => {
+    vi.spyOn(api, "rescore").mockResolvedValue(before);
+    show(TriagePanel, file(), ["rescore"]);
+    await userEvent.click(await screen.findByRole("button", { name: "Re-score" }));
+    await row("The file was scored again. Tier, score and open items are unchanged.");
+    expect(document.querySelectorAll("del")).toHaveLength(0);
+  });
+
+  it("a dropped line, and the line back again", async () => {
+    const less = triage(score("b", null, "undesirable", "decline_suggested"), { earlier: [score("a", "50")], lines: [GL], dropped: [{ line: "excess", label: "Excess", reason: "Elsewhere", user: PRIYA.name, at: null }] });
+    vi.spyOn(api, "dropLine").mockResolvedValue(less);
+    show(TriagePanel, file(), ["drop_line", "restore_line"]);
+    await open("How the tier was worked out");
+    await userEvent.click(await screen.findByRole("button", { name: "Drop a line…" }));
+    await userEvent.selectOptions(screen.getByRole("combobox", { name: "Line to drop" }), "excess");
+    await userEvent.type(screen.getByPlaceholderText("Why, for the log"), "Elsewhere");
+    const confirm = () => screen.getByRole("button", { name: "Drop the line" });
+    await lostFirst("dropLine", "triage.line_dropped", confirm);
+    then(less, 4);
+    // Lost once more, but this time it was saved: the same row.
+    lost("dropLine");
+    await userEvent.click(confirm());
+    await row("You dropped excess. Lines: ~~2~~ **1**. Tier: ~~Considered~~ **Undesirable**. Score: ~~50~~ **decline suggested**. Open items: ~~5~~ **4**.");
+    expect(api.dropLine).toHaveBeenLastCalledWith("s1", "excess", "Elsewhere");
+
+    const back = triage(score("c", "50"), { earlier: [score("b", null, "undesirable", "decline_suggested")] });
+    vi.spyOn(api, "restoreLine").mockResolvedValue(back);
+    act(() => client.setQueryData(["triage", "s1"], less));
+    const restore = await screen.findByRole("button", { name: "Restore excess" });
+    await lostFirst("restoreLine", "triage.line_restored", () => restore);
+    then(back, 5);
+    await userEvent.click(restore);
+    await row("You restored excess. Lines: ~~1~~ **2**. Tier: ~~Undesirable~~ **Considered**. Score: ~~decline suggested~~ **50**. Open items: ~~4~~ **5**.");
+    expect(api.restoreLine).toHaveBeenLastCalledWith("s1", "excess");
+  });
+
+  it("an expiring premium, as typed and marked as an estimate", async () => {
+    before = triage(score("a", "50"), { enterable: [premium] });
+    vi.spyOn(api, "enterValue").mockResolvedValue(triage(score("a", "50")));
+    show(TriagePanel, file(), ["enter_value"]);
+    await open("How the tier was worked out");
+    const form = screen.getByRole("form", { name: "Excess: expiring premium" });
+    await userEvent.type(within(form).getByRole("textbox"), "$12,000");
+    await userEvent.click(within(form).getByRole("checkbox"));
+    await userEvent.click(within(form).getByRole("button", { name: "Enter" }));
+    await row("Excess: expiring premium: ~~unknown~~ **$12,000, estimated**. Tier, score and open items are unchanged.");
+  });
+
+  const halima = { id: "halima", name: "Halima Osei" };
+  it.each([
+    [[], " You can start the review now.", {}],
+    [[], "", { assigned_underwriter: halima }],
+    [[], "", { stage: "in_review", stage_entered_at: "2026-12-29T14:00:00Z", allowed_actions: [{ name: "adjust_endorsements", allowed: true, role_allows: true, reason: null }] }],
+    // The score still lacks something that is not asked for by name.
+    [[{ field: "insured.employee_count", label: "Number of employees", blocks_decline: false }], "", {}],
+    [[{ field: "insured.employee_count", label: "Number of employees", blocks_decline: true }], " Still missing: number of employees.", {}],
+  ])("the value that was missing, and what that opens, for whom", async (missing, end, more) => {
+    const needs = score("a", null, "none", "needs_information");
+    before = triage(needs, { enterable: [sic], missing: [{ field: "insured.sic_code", label: "Industry type", blocks_decline: true }] });
+    // It can still be corrected there, and another value can still be entered.
+    const enterable = [{ ...sic, has_value: true }, premium];
+    const now = missing.length ? triage(needs, { missing, enterable }) : triage(score("b", "50"), { earlier: [needs], enterable });
+    vi.spyOn(api, "enterValue").mockResolvedValue(now);
+    show(TriagePanel, file(more), ["enter_value"]);
+    await open("What is missing");
+    await userEvent.type(screen.getByRole("textbox"), "Bars, small");
+    const enter = screen.getByRole("button", { name: "Enter" });
+    vi.mocked(api.triage).mockResolvedValue(before);
+    await lostFirst("enterValue", "fact.entered", () => enter);
+    then(now, 4);
+    lost("enterValue");
+    await userEvent.click(enter);
+    await row(`Industry type: ~~unknown~~ **Bars, small**.${end}` + (missing.length ? " Open items: ~~5~~ **4**. The tier is still unknown and the score is still “needs information”."
+      : " Tier: ~~unknown~~ **Considered**. Score: ~~needs information~~ **50**. Open items: ~~5~~ **4**."));
+  });
+
+  it("a flag confirmed, and one dismissed", async () => {
+    const flag = (status: string) => ({ flags: [{ id: "f1", status, is_current: true, counts: status !== "dismissed", evidence: "verified", statement: "A gate is broken", quote: "gate broken", page: 1, document_id: null, passage: { id: "p", locator: "D1", text: "Gates" }, version_number: 1, model: "test", spotted_at: "2026-12-20T09:00:00Z" }], last_reading: null, current_version_number: 1, can_read_again: false }) as unknown as Flags;
+    vi.mocked(api.spottedFlags).mockResolvedValue(flag("recorded"));
+    vi.spyOn(api, "confirmFlag").mockResolvedValue(flag("confirmed"));
+    vi.spyOn(api, "dismissFlag").mockResolvedValue(flag("dismissed"));
+    show(({ submission, can, onChanged }) => <SpottedFlags submission={submission} can={can} onChanged={onChanged} />, file(), ["confirm_flag", "dismiss_flag"]);
+    const confirm = await screen.findByRole("button", { name: /^Confirm/ });
+    await lostFirst("confirmFlag", "flag.decided", () => confirm);
+    await userEvent.click(confirm);
+    await row("You confirmed the flag. Tier, score and open items are unchanged.");
+    const now = triage(score("b", "65"), { earlier: [score("a", "50")] });
+    then(now);
+    await userEvent.click(await screen.findByRole("button", { name: /^Dismiss/ }));
+    await userEvent.type(screen.getByRole("textbox"), "Repaired since");
+    await userEvent.click(screen.getAllByRole("button", { name: /^Dismiss/ }).at(-1)!);
+    await row("You dismissed the flag; it no longer counts. Score: ~~50~~ **65**. The tier is still Considered and 5 items are still open.");
+    expect(api.confirmFlag).toHaveBeenCalledTimes(2);
+  });
+});
+
+describe("the endorsements and the outcome", () => {
+  const pick = (code: string, selected: boolean, recommended = true) => ({ selection: { endorsement: { id: code, code }, selected, recommended, reason: null, line: "excess" }, name: `Endorsement ${code}`, rule: null, changed_by: null });
+  const handoff = (...selections: object[]) => ({
+    version_number: 3, current_version_number: 3, version_is_current: true, ran_at: "2026-12-29T15:00:00Z", waiting: null, stale: [], handed_off: null, outcomes: [], quote_snapshot: null,
+    lines: [{ line: "excess", label: "Excess", selections, could_not_evaluate: [], could_not_evaluate_labels: [] }], catalogue: [{ id: "9", code: "9" }],
+  }) as unknown as Handoff;
+  const review = file({ stage: "in_review", stage_label: "In review" });
+
+  it("one endorsement less, and the number on its line", async () => {
+    vi.spyOn(api, "handoff").mockResolvedValue(handoff(pick("1", true), pick("4", true)));
+    vi.spyOn(api, "adjustEndorsement").mockResolvedValue(handoff(pick("1", true), pick("4", false)));
+    show(ENDORSEMENTS!, review, ["adjust_endorsements"], "endorsements");
+    await userEvent.click((await screen.findAllByRole("button", { name: "Remove…" }))[1]!);
+    await userEvent.type(screen.getByPlaceholderText("Why, for the log"), "Not needed");
+    await lostFirst("adjustEndorsement", "handoff.endorsement_removed", () => screen.getByRole("button", { name: "Remove" }));
+    await userEvent.click((await screen.findAllByRole("button", { name: "Remove…" }))[1]!);
+    await userEvent.type(screen.getByPlaceholderText("Why, for the log"), "Not needed");
+    lost("adjustEndorsement");
+    vi.mocked(api.handoff).mockResolvedValue(handoff(pick("1", true), pick("4", false)));
+    await userEvent.click(screen.getByRole("button", { name: "Remove" }));
+    await row("You removed “Endorsement 4”. Excess: ~~2~~ **1** endorsement.");
+    vi.mocked(api.adjustEndorsement).mockResolvedValue(handoff(pick("1", true), pick("4", true)));
+    await userEvent.click(await screen.findByRole("button", { name: "Add back…" }));
+    await userEvent.type(screen.getByPlaceholderText("Why, for the log"), "After all");
+    await userEvent.click(screen.getByRole("button", { name: "Add back" }));
+    await row("You added back “Endorsement 4”. Excess: ~~1~~ **2** endorsements.");
+    vi.mocked(api.adjustEndorsement).mockResolvedValue(handoff(pick("1", true), pick("4", true), pick("9", true, false)));
+    await userEvent.click(screen.getByRole("button", { name: "Add an endorsement…" }));
+    await userEvent.selectOptions(screen.getByRole("combobox"), "9");
+    await userEvent.type(screen.getByPlaceholderText("Why, for the log"), "Asked for");
+    await userEvent.click(screen.getByRole("button", { name: "Add" }));
+    await row("You added “Endorsement 9”. Excess: ~~2~~ **3** endorsements.");
+  });
+
+  it.each([
+    [{ newly_recommended: [{ words: "Endorsement 7 on excess" }], no_longer_recommended: [{ words: "Endorsement 1 on excess" }] },
+      "Newly recommended: Endorsement 7 on excess. No longer recommended: Endorsement 1 on excess."],
+    [{ newly_recommended: [{ words: "Endorsement 7 on excess" }], no_longer_recommended: [] }, "Newly recommended: Endorsement 7 on excess."],
+    [{ newly_recommended: [], no_longer_recommended: [{ words: "Endorsement 1 on excess" }] }, "No longer recommended: Endorsement 1 on excess."],
+    [{ newly_recommended: [], no_longer_recommended: [] }, "Nothing changed: the same endorsements are recommended."],
+  ])("run again: what came and went, and what was kept", async (differs, words) => {
+    vi.spyOn(api, "handoff").mockResolvedValue(handoff(pick("1", true)));
+    vi.spyOn(api, "runEndorsementsAgain").mockResolvedValue({ version_number: 4, kept: [{ words: "Endorsement 4 on excess" }], ...differs, handoff: handoff(pick("1", true)) } as never);
+    show(ENDORSEMENTS!, review, ["adjust_endorsements"], "endorsements");
+    await userEvent.click(await screen.findByRole("button", { name: "Run the recommendations again" }));
+    await row(`Ran again under endorsement rules v4. ${words} Your changes, kept: Endorsement 4 on excess.`);
+  });
+
+  it("run again: refused says why, and without an answer, but saved, says only that", async () => {
+    vi.spyOn(api, "handoff").mockResolvedValue(handoff(pick("1", true)));
+    vi.spyOn(api, "runEndorsementsAgain").mockRejectedValueOnce(new ApiError(409, "The rules are being replaced"))
+      .mockRejectedValue(new TypeError("Failed to fetch"));
+    vi.spyOn(api, "submission").mockResolvedValue({ version: 8 } as never);
+    vi.mocked(api.activity).mockResolvedValue([{ action: "handoff.recommended", actor_type: "user", actor_name: PRIYA.name }] as never);
+    show(ENDORSEMENTS!, review, ["adjust_endorsements"], "endorsements");
+    await userEvent.click(await screen.findByRole("button", { name: "Run the recommendations again" }));
+    expect(await screen.findByRole("alert")).toHaveTextContent("Nothing changed. The rules are being replaced.");
+    expect(changes()).toEqual([]);
+    await userEvent.click(screen.getByRole("button", { name: "Run the recommendations again" }));
+    await row("The recommendations were run again.");
+  });
+
+  it("an outcome, and where the file went by it", async () => {
+    const ready = file({ stage: "ready_for_rating", stage_label: "Ready for rating" });
+    vi.spyOn(api, "handoff").mockResolvedValue(handoff(pick("1", true)));
+    vi.spyOn(api, "recordOutcome").mockResolvedValue(file({ stage: "bound", stage_label: "Bound" }));
+    show(OUTCOMES!, ready, ["record_outcome"], "outcomes");
+    const form = await screen.findByRole("form", { name: "Record an outcome" });
+    await userEvent.selectOptions(within(form).getAllByRole("combobox")[0]!, "bound");
+    await userEvent.click(within(form).getByRole("button", { name: "Record bound" }));
+    await waitFor(() => expect(changes()).toEqual([expect.stringMatching(
+      /^New: \*\*bound on [A-Z][a-z]+ \d+, 2026\.\*\* Stage: ~~Ready for rating~~ \*\*Bound\*\*\. In the work queue it is now under Bound, in “History and all files”\.$/)]));
+    expect(lastChange.get()?.marks).toEqual({ stage: { was: "Ready for rating", now: "Bound" } });
+  });
+
+  it("after an outcome nothing typed for the next one is lost: it is said, and the form is free, only with the new list", async () => {
+    const ready = file({ stage: "ready_for_rating", stage_label: "Ready for rating" });
+    const quoted = { id: "q1", kind: "quoted", occurred_on: "2026-12-29", occurred_at: null, premium: "18450.00", line_premiums: [], source: "user", recorded_by: null, note: null };
+    vi.spyOn(api, "handoff").mockResolvedValue(handoff(pick("1", true)));
+    vi.spyOn(api, "recordOutcome").mockResolvedValue(ready);
+    show(OUTCOMES!, ready, ["record_outcome"], "outcomes");
+    let arrived!: () => void;
+    const save = await screen.findByRole("button", { name: "Record quoted" });
+    await userEvent.type(screen.getAllByRole("textbox")[0]!, "18450");
+    vi.mocked(api.handoff).mockReturnValue(new Promise((resolve) => { arrived = () => resolve({ ...handoff(pick("1", true)), outcomes: [quoted] } as never); }));
+    await userEvent.click(save);
+    await waitFor(() => expect(api.handoff).toHaveBeenCalledTimes(2));
+    expect(changes()).toEqual([]);
+    expect(save).toBeDisabled();
+    act(() => arrived());
+    await waitFor(() => expect(changes()).toEqual([expect.stringMatching(/^New: \*\*quoted on [A-Z][a-z]+ \d+, 2026, \$18,450\.\*\*$/)]));
+    expect(lastChange.get()?.marks).toEqual({});
+    const premium = screen.getAllByRole("textbox")[0]!;
+    await userEvent.type(premium, "42375.50");
+    await new Promise((done) => setTimeout(done, 50));
+    expect(premium).toBeInTheDocument();
+    expect(premium).toHaveValue("42375.50");
+  });
+});
+
+describe("a wait", () => {
+  it("recorded and ended, and where the file is in the queue only when that moved", async () => {
+    const wait = { party: "broker", party_words: "the broker", thing: "loss runs", since: "2026-12-29", due_on: "2027-01-06", overdue: false };
+    const parties = [{ value: "broker", label: "the broker" }, { value: "insured", label: "the insured" }];
+    vi.spyOn(api, "waitingOn").mockResolvedValue({ current: null, parties } as never);
+    const review = file({ stage: "in_review", stage_label: "In review" });
+    const held = file({ stage: "in_review", stage_label: "In review", waiting_on_broker_since: "2026-12-29" });
+    vi.spyOn(api, "setWaitingOn").mockResolvedValue(held);
+    show(({ submission, can, onChanged }) => <WaitingControl submission={submission} can={can} onChanged={onChanged} />, review, ["set_waiting_on"], "findings");
+    await userEvent.click(await screen.findByRole("button", { name: "Record who you’re waiting for" }));
+    await userEvent.type(screen.getByLabelText("What do you need? (required)"), "loss runs");
+    fireEvent.change(screen.getByLabelText("Due date"), { target: { value: "2027-01-06" } });
+    vi.mocked(api.waitingOn).mockResolvedValue({ current: wait, parties } as never);
+    await userEvent.click(within(screen.getByRole("form", { name: "Record a wait" })).getAllByRole("button")[0]!);
+    expect(api.setWaitingOn).toHaveBeenCalledWith("s1", "broker", "loss runs", "2027-01-06");
+    await row("New: **the file waits on the broker for loss runs, until Jan 6.** In the work queue it is now under Waiting on broker.");
+    vi.spyOn(api, "clearWaitingOn").mockRejectedValueOnce(new ApiError(409, "This wait has ended")).mockResolvedValue(review);
+    await userEvent.click(await screen.findByRole("button", { name: "Clear wait" }));
+    expect(await screen.findByRole("alert")).toHaveTextContent("Nothing changed. This wait has ended.");
+    await userEvent.click(screen.getByRole("button", { name: "Clear wait" }));
+    // On this page the file was never under "Waiting on broker": nothing is said about the queue.
+    await row("The wait on the broker has ended.");
+    act(() => lastChange.set(null));
+    cleanup();
+    show(({ submission, can, onChanged }) => <WaitingControl submission={submission} can={can} onChanged={onChanged} />, held, ["set_waiting_on"], "findings");
+    const clear = await screen.findByRole("button", { name: "Clear wait" });
+    vi.mocked(api.waitingOn).mockResolvedValue({ current: null, parties } as never);
+    await userEvent.click(clear);
+    await row("The wait on the broker has ended. In the work queue the file is under In review again.");
+    await userEvent.click(await screen.findByRole("button", { name: "Record who you’re waiting for" }));
+    await userEvent.type(screen.getByLabelText("What do you need? (required)"), "photos");
+    await userEvent.click(within(screen.getByRole("form", { name: "Record a wait" })).getAllByRole("button")[0]!);
+    expect(api.setWaitingOn).toHaveBeenLastCalledWith("s1", "broker", "photos", null);
+  });
+
+  it("a refusal of the one goes when the other is saved", async () => {
+    const held = file({ stage: "in_review", stage_label: "In review", waiting_on_broker_since: "2026-12-29" });
+    const wait = { party: "broker", party_words: "the broker", thing: "loss runs", since: "2026-12-29", due_on: null, overdue: false };
+    vi.spyOn(api, "waitingOn").mockResolvedValue({ current: wait, parties: [{ value: "broker", label: "the broker" }] } as never);
+    const no = () => new ApiError(409, "Not now");
+    vi.spyOn(api, "clearWaitingOn").mockRejectedValueOnce(no()).mockResolvedValue(held);
+    vi.spyOn(api, "setWaitingOn").mockResolvedValueOnce(held).mockRejectedValue(no());
+    show(({ submission, can, onChanged }) => <WaitingControl submission={submission} can={can} onChanged={onChanged} />, held, ["set_waiting_on"], "findings");
+    const end = async () => userEvent.click(await screen.findByRole("button", { name: "Clear wait" }));
+    const record = async () => {
+      await userEvent.click(await screen.findByRole("button", { name: "Wait on someone else" }));
+      await userEvent.type(screen.getByLabelText("What do you need? (required)"), "photos{Enter}");
+    };
+    for (const [first, second] of [[end, record], [record, end]]) {
+      await first!();
+      expect(await screen.findByRole("alert")).toHaveTextContent("Nothing changed. Not now.");
+      await second!();
+      await waitFor(() => expect(screen.queryByRole("alert")).toBeNull());
+    }
+  });
+});

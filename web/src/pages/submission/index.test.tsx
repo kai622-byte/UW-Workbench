@@ -7,6 +7,8 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { openFile, session, type Findings, type Me, type SubmissionDetail } from "@/lib/api";
 import { showNextStep } from "@/lib/knows-way";
+import { lastChange } from "@/lib/what-changed";
+import { changes, marked } from "@/test/changed";
 import { nexts } from "@/test/next";
 import { SubmissionPage } from "@/pages/submission";
 
@@ -99,6 +101,9 @@ const submission: SubmissionDetail = {
   document_count: 2,
   allowed_actions: [],
 };
+
+// The shell forgets it when the person leaves the file; these tests have none.
+afterEach(() => act(() => lastChange.set(null)));
 
 /** What the API answers for the file; a test may change it. */
 let shown: SubmissionDetail;
@@ -1058,7 +1063,7 @@ describe("what comes next, on the page", () => {
     const usual = vi.mocked(fetch).getMockImplementation()!;
     vi.mocked(fetch).mockImplementation((input, init) => {
       const path = new URL(String(input), "http://localhost").pathname;
-      if (init?.method === "POST" && /(move-to-review|decline|claim)$/.test(path)) return decision();
+      if (init?.method === "POST" && /(move-to-review|decline|claim|assign)$/.test(path)) return decision();
       return usual(input, init);
     });
   }
@@ -1213,7 +1218,7 @@ describe("what comes next, on the page", () => {
     const heading = await screen.findByRole("heading", { name: "Continue review" });
     expect(topicInAddress()).toBeNull();
     await waitFor(() => expect(heading).toHaveFocus());
-    expect(screen.getAllByText("Risk review started.")).toHaveLength(1);
+    expect(changes()).toEqual([expect.stringMatching(/^You started the review\. Stage: /)]);
     // For a moment a click lands on nothing, or the second one of a double click would open this.
     const link = await screen.findByRole("link", { name: "Check the value and its source" });
     const page = link.closest("[data-settling]")!;
@@ -1310,7 +1315,9 @@ describe("what comes next, on the page", () => {
     expect(topicInAddress()).toBe("triage");
     expect(await screen.findByText("Reason: Outside the appetite")).toBeVisible();
     expect(screen.getByRole("link", { name: "Back to the work queue" })).toBeVisible();
-    expect(screen.queryByText("Risk review started.")).toBeNull();
+    expect(changes()).toEqual([expect.stringMatching(/^You declined this file\. Stage: /)]);
+    // The form is gone: the keyboard goes on from the row that says what changed.
+    await waitFor(() => expect(document.activeElement).toHaveTextContent(/^What changed$/));
     expect(screen.getByText(/Declined by Priya/)).toBeVisible();
     expect(topicInAddress()).toBe("triage");
     expect(document.querySelector("[data-settling]")).toBeNull();
@@ -1414,6 +1421,144 @@ describe("what comes next, on the page", () => {
     expect(words.parentElement!.querySelector("p:empty")).toBeNull();
   });
 
+  it("marks what the start changed in the header and in the topic list, and nothing once the file has moved on", async () => {
+    shown = mine;
+    answering(answer(started));
+    const client = renderFile("/submissions/s1?topic=triage");
+    await userEvent.click(await screen.findByRole("button", { name: "Start risk review" }));
+    await screen.findByRole("heading", { name: "Continue review" });
+    const header = screen.getByRole("heading", { level: 1 }).closest("header")!;
+    const topics = screen.getByRole("navigation", { name: "Topics" });
+    expect(marked(header)).toContain("~~Triaged~~ **In review**");
+    expect(within(topics).getByRole("button", { name: /^Endorsements/ })).toHaveTextContent(/New$/);
+    expect(within(topics).getByRole("button", { name: /^Coverages/ })).not.toHaveTextContent("New");
+    // A reason to look says more, and there is one line for either.
+    shown = { ...started, attention: [{ code: "endorsement_unplaced", severity: "warning", message: "", fields: [] }] };
+    await client.invalidateQueries({ queryKey: ["submission", "s1"] });
+    await waitFor(() => expect(within(topics).getByRole("button", { name: /^Endorsements/ })).toHaveTextContent(/hand-off ?A recommendation names no line$/));
+    // A colleague hands it off meanwhile: that is not what this person's click led to.
+    shown = { ...started, version: 3, stage: "ready_for_rating", stage_label: "Ready for rating" } as SubmissionDetail;
+    await client.invalidateQueries({ queryKey: ["submission", "s1"] });
+    await waitFor(() => expect(header).toHaveTextContent("Ready for rating"));
+    expect(marked(header)).not.toMatch(/~~|\*\*/);
+    expect(changes()).toEqual([]);
+  });
+
+  it("marks the open items in the topic list while their number is the one the click led to", async () => {
+    shown = { ...mine, waiting_on_broker_since: null, waiting_reason: null };
+    renderFile();
+    const topics = await screen.findByRole("navigation", { name: "Topics" });
+    const findings = within(topics).getByRole("button", { name: /^Findings/ });
+    await waitFor(() => expect(findings).toHaveTextContent("2 items to review"));
+    const change = (now: string) => act(() => lastChange.set({ file: "s1", at: "review/f1", time: 1, did: [], followed: [], seen: {}, marks: { open: { was: "5", now } } }));
+    change("2");
+    expect(marked(findings)).toMatch(/~~5~~ \*\*2 items to review\*\*$/);
+    change("1");
+    expect(marked(findings)).not.toContain("~~");
+  });
+
+  it.each([
+    ["nobody's file, on another topic", "coverages", null, false],
+    ["a colleague's file", "overview", { id: "u2", name: "Halima Osei" }, false],
+    ["nobody's file, and the row could not be read", "overview", null, true],
+  ])("“Assign to me” in the header says so there, marks the name, and the keyboard goes on from there: %s", async (_where, topic, owner, unread) => {
+    shown = { ...started, assigned_underwriter: owner, allowed_actions: [action("claim")] } as unknown as SubmissionDetail;
+    answering(answer({ ...started, version: 3 } as SubmissionDetail));
+    const usual = vi.mocked(fetch).getMockImplementation()!;
+    vi.mocked(fetch).mockImplementation(async (input, init) =>
+      unread && /\/(overview|findings)$/.test(String(input)) ? new Response("", { status: 503 }) : usual(input, init));
+    renderFile("/submissions/s1?topic=" + topic);
+    const button = await screen.findByRole("button", { name: "Assign to me" });
+    const header = screen.getByRole("heading", { level: 1 }).closest("header")!;
+    expect(header).toContainElement(button);
+    await userEvent.click(button);
+    await waitFor(() => expect(changes()).toEqual([`This file is assigned to you now${owner ? ", no longer to Halima Osei" : ""}. In the work queue it is under “Assigned to me”.`]));
+    expect(header.querySelector("[data-changed]")).not.toBeNull();
+    expect(marked(header)).toContain(`Assigned to ~~${owner?.name ?? "nobody"}~~ **Priya Venkataraman**`);
+    // The button is gone.
+    await waitFor(() => expect(document.activeElement).toHaveTextContent(/^What changed$/));
+    expect(header).toContainElement(document.activeElement as HTMLElement);
+  });
+
+  it.each(["overview", "triage"])("“Assign to me” in the next step says so there, and not in the header: %s", async (topic) => {
+    shown = { ...mine, assigned_underwriter: null, allowed_actions: [action("claim"), { ...action("decline"), allowed: false }] } as unknown as SubmissionDetail;
+    answering(answer({ ...shown, version: 2, assigned_underwriter: { id: "u1", name: "Priya Venkataraman" } } as SubmissionDetail));
+    renderFile("/submissions/s1?topic=" + topic);
+    const button = await screen.findByRole("button", { name: "Assign to me" });
+    const header = screen.getByRole("heading", { level: 1 }).closest("header")!;
+    expect(header).toHaveTextContent("Unassigned");
+    expect(header).not.toHaveTextContent("Assigned to");
+    expect(header).not.toContainElement(button);
+    await userEvent.click(button);
+    await waitFor(() => expect(changes()).toEqual(["This file is assigned to you now. In the work queue it is under “Assigned to me”."]));
+    expect(header.querySelector("[data-changed]")).toBeNull();
+    expect(lastChange.get()?.at).toBe(topic === "triage" ? "triage/decisions" : "overview");
+  });
+
+  it("offers “Assign to me” in the header before the file is triaged, where no next step holds it", async () => {
+    shown = { ...mine, stage: "cleared", stage_label: "Cleared", assigned_underwriter: null, allowed_actions: [action("claim")] } as unknown as SubmissionDetail;
+    renderFile();
+    expect((await screen.findByRole("button", { name: "Assign to me" })).closest("header")).not.toBeNull();
+    expect(document.querySelector("[aria-label='Next step']")).toBeNull();
+  });
+
+  it("another underwriter chosen in the header is marked there, without a row, and the keyboard stays in the list", async () => {
+    shown = { ...mine, allowed_actions: [action("assign")] } as unknown as SubmissionDetail;
+    let release!: () => void;
+    const saved = answer({ ...shown, version: 2, assigned_underwriter: { id: "u2", name: "Halima Osei" } } as SubmissionDetail);
+    answering(() => new Promise<void>((resolve) => { release = resolve; }).then(saved));
+    const client = renderFile();
+    client.setQueryData(["queue-filters"], { underwriters: [{ id: "u1", name: "Priya Venkataraman" }, { id: "u2", name: "Halima Osei" }] });
+    const list = await screen.findByRole("combobox", { name: "Assign underwriter" });
+    await waitFor(() => expect(list).toBeEnabled());
+    await userEvent.selectOptions(list, "Halima Osei");
+    const header = screen.getByRole("heading", { level: 1 }).closest("header")!;
+    // A list that is switched off while it is saved would lose the keyboard's place.
+    await waitFor(() => expect(release).toBeDefined());
+    expect(list).toBeEnabled();
+    await userEvent.selectOptions(list, "Unassigned");
+    expect(marked(header)).not.toContain("~~");
+    release();
+    await waitFor(() => expect(marked(header)).toContain("Assigned to ~~Priya Venkataraman~~ **Halima Osei**"));
+    expect(changes()).toEqual([]);
+    expect(list).toHaveFocus();
+    await userEvent.selectOptions(list, "Unassigned");
+    const sent = () => vi.mocked(fetch).mock.calls.filter(([path]) => String(path).endsWith("/assign")).map(([, init]) => JSON.parse(String(init!.body)));
+    await waitFor(() => expect(sent()).toEqual([{ underwriter_id: "u2" }, { underwriter_id: null }]));
+  });
+
+  it("refused, says why in the header and marks nothing", async () => {
+    shown = { ...mine, allowed_actions: [action("assign")] } as unknown as SubmissionDetail;
+    answering(() => Promise.resolve(Response.json({ detail: "This underwriter has left" }, { status: 409 })));
+    const client = renderFile();
+    client.setQueryData(["queue-filters"], { underwriters: [{ id: "u1", name: "Priya Venkataraman" }, { id: "u2", name: "Halima Osei" }] });
+    const list = await screen.findByRole("combobox", { name: "Assign underwriter" });
+    await waitFor(() => expect(list).toBeEnabled());
+    await userEvent.selectOptions(list, "Halima Osei");
+    expect(await screen.findByRole("alert")).toHaveTextContent("Nothing changed. This underwriter has left.");
+    expect(marked(screen.getByRole("heading", { level: 1 }).closest("header")!)).not.toContain("~~");
+    expect(list).toHaveValue("u1");
+  });
+
+  it("a refusal beside “Assign underwriter” goes when the file is taken instead, and the other way round", async () => {
+    shown = { ...mine, assigned_underwriter: { id: "u2", name: "Halima Osei" }, allowed_actions: [action("assign"), action("claim")] } as unknown as SubmissionDetail;
+    let times = 0;
+    const saved = answer({ ...shown, version: 2 } as SubmissionDetail);
+    answering(() => times++ % 2 ? saved() : Promise.resolve(Response.json({ detail: "Not now" }, { status: 409 })));
+    const client = renderFile();
+    client.setQueryData(["queue-filters"], { underwriters: [{ id: "u1", name: "Priya Venkataraman" }, { id: "u2", name: "Halima Osei" }] });
+    const list = await screen.findByRole("combobox", { name: "Assign underwriter" });
+    await waitFor(() => expect(list).toBeEnabled());
+    const assign = () => userEvent.selectOptions(list, "Unassigned");
+    const take = () => userEvent.click(screen.getByRole("button", { name: "Assign to me" }));
+    for (const [first, second] of [[take, assign], [assign, take]]) {
+      await first!();
+      expect(await screen.findByRole("alert")).toHaveTextContent("Nothing changed. Not now.");
+      await second!();
+      await waitFor(() => expect(screen.queryByRole("alert")).toBeNull());
+    }
+  });
+
   it("offers “Assign to me” once: on the card, or in the header where the page does not", async () => {
     shown = { ...submission, allowed_actions: [action("claim")] } as unknown as SubmissionDetail;
     answering(answer(started));
@@ -1423,6 +1568,18 @@ describe("what comes next, on the page", () => {
     await userEvent.click(screen.getByRole("button", { name: /^Findings/ }));
     const inHeader = await screen.findByRole("button", { name: "Assign to me" });
     expect(inHeader.closest("section")).toBeNull();
+  });
+
+  it.each(["Decline", "Withdraw"])("leads nowhere while the form of “%s” is open in review", async (what) => {
+    shown = { ...started, allowed_actions: ["decline", "withdraw", "adjust_endorsements", "hand_off", "review_facts"].map(action) } as unknown as SubmissionDetail;
+    renderFile("/submissions/s1?topic=triage");
+    await userEvent.click(await screen.findByRole("button", { name: `${what}…` }));
+    const box = screen.getByPlaceholderText("Why, for the log");
+    expect(nexts()).toEqual([]);
+    await userEvent.type(box, "Outside");
+    expect(nexts()).toEqual([]);
+    await userEvent.click(screen.getByRole("button", { name: "Cancel" }));
+    expect(nexts()).toEqual(["Overview"]);
   });
 
   it("in review, nobody’s file offers Assign to me once, in the header on Triage and in the row on Overview", async () => {
@@ -1680,12 +1837,17 @@ describe("the way back from another topic before review", () => {
     await waitFor(() => expect(nexts()).toEqual(["Triage"]));
     await userEvent.click(await screen.findByRole("button", { name: "Record who you’re waiting for" }));
     await userEvent.type(screen.getByPlaceholderText(/For example: loss runs/), "Loss runs");
-    for (const [name, current, next] of [["Save", broker, "Overview"], ["Clear wait", null, "Triage"]] as const) {
+    for (const [name, current, next, row] of [
+      ["Save", broker, "Overview", "New: **the file waits on the broker for Loss runs.**"],
+      ["Clear wait", null, "Triage", "The wait on the broker has ended."],
+    ] as const) {
       fresh = new Promise<Response>((resolve) => { answer = resolve; });
       await userEvent.click(await screen.findByRole("button", { name }));
       await waitFor(() => expect(nexts()).toEqual([]));
       answer(Response.json(waits(current)));
       await waitFor(() => expect(nexts()).toEqual([next]));
+      // What changed is said here, while the label already leads on.
+      expect(changes()).toEqual([row]);
     }
   });
 
@@ -1757,6 +1919,21 @@ describe("the way back from another topic before review", () => {
     open("triage", async () => Response.json(waits(broker)));
     await screen.findByRole("link", { name: "Review broker requests" });
     await waitFor(() => expect(nexts()).toEqual(["Overview"]));
+  });
+
+  it.each([
+    ["the decisions", [...missing.allowed_actions, action("send_on_to_review")]],
+    ["the link to the broker", missing.allowed_actions],
+  ])("does not play the movement of %s again after “Cancel” in Triage", async (_what, allowed_actions) => {
+    shown = { ...missing, allowed_actions } as SubmissionDetail;
+    open("triage", async () => Response.json(waits(null)));
+    const moving = () => document.querySelectorAll("[data-moving]").length;
+    await waitFor(() => expect(moving()).toBeGreaterThan(0));
+    const before = nexts();
+    await userEvent.click(screen.getByRole("button", { name: "Decline…" }));
+    await userEvent.click(screen.getByRole("button", { name: "Cancel" }));
+    expect(nexts()).toEqual(before);
+    expect(moving()).toBe(0);
   });
 
   it.each([

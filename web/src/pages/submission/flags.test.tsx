@@ -8,6 +8,8 @@ import { session, type SpottedFlag, type SpottedFlags as Flags, type SubmissionD
 
 import { SpottedFlags } from "./flags";
 
+vi.mock("@/lib/auth", () => ({ useAuth: () => ({ user: { id: "priya", name: "Priya Venkataraman" } }) }));
+
 const submission = { id: "s1", version: 1, stage: "in_review" } as unknown as SubmissionDetail;
 
 const flag = (id: string, over: Partial<SpottedFlag> = {}): SpottedFlag => ({

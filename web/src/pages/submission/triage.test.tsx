@@ -930,6 +930,22 @@ describe("Triage in two parts", () => {
     expect(screen.getByRole("link", { name: "Review broker requests" })).not.toHaveAttribute("data-moving");
   });
 
+  it("stays still after a refused re-score though no form was opened", async () => {
+    renderPanel(["decline", "withdraw", "rescore"]);
+    await ready();
+    expect(screen.getByRole("link", { name: "Review broker requests" })).toHaveAttribute("data-moving", "true");
+    let refuse!: () => void;
+    vi.mocked(fetch).mockImplementationOnce(() => new Promise((resolve) => {
+      refuse = () => resolve(Response.json({ detail: "Already running" }, { status: 409 }));
+    }));
+    await userEvent.click(screen.getByRole("button", { name: "Re-score" }));
+    expect(nexts()).toEqual([]);
+    refuse();
+    await screen.findByRole("alert");
+    expect(nexts()).toEqual(["Review broker requests"]);
+    expect(screen.getByRole("link", { name: "Review broker requests" })).not.toHaveAttribute("data-moving");
+  });
+
   it("tells a manager to ask the broker for somebody else's file, and points at nothing", async () => {
     answer = { ...triage, missing: [{ field: "years_in_business", label: "Years in business", rules: 1, blocks_decline: true }] };
     renderPanel(["decline", "withdraw"], vi.fn(), { ...submission, assigned_underwriter: { id: "u2", name: "Halima Osei" } } as SubmissionDetail);
@@ -1088,7 +1104,7 @@ describe("Triage in two parts", () => {
     await user.click(title("tier"));
     expect(part("tier")).not.toHaveAttribute("open");
     reply(new Response(JSON.stringify({ detail: "Check the amount" }), { status: 422 }));
-    expect(await screen.findByText("Check the amount")).toBeVisible();
+    expect(await screen.findByText("Nothing changed. Check the amount.")).toBeVisible();
     expect(part("tier")).toHaveAttribute("open");
   });
 });

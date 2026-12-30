@@ -9,7 +9,10 @@
  * allow. The premium is shown exactly as it was entered and never worked on.
  */
 
-import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { Unsaved, WhatChanged } from "@/components/what-changed";
+import { useChange } from "@/lib/use-change";
+import { pair, stageChange, type Words } from "@/lib/what-changed";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { Link } from "react-router";
 import { useState, type FormEvent, type ReactNode } from "react";
 
@@ -31,7 +34,7 @@ import {
   type SelectionView,
   type SubmissionDetail,
 } from "@/lib/api";
-import { formatAsReported, formatDate, formatDateTime, label, plural } from "@/lib/format";
+import { formatAsReported, formatDate, formatDateTime, formatValue, label, plural } from "@/lib/format";
 
 import { useAuth } from "@/lib/auth";
 import { goesOn, lookThrough, recommendedCount, stillOpen, whose } from "@/lib/next-step";
@@ -176,15 +179,26 @@ function LineCard({
   const onLine = new Set(line.selections.map((v) => v.selection.endorsement.code));
   const addable = handoff.catalogue.filter((e) => !onLine.has(e.code));
   const [code, setCode] = useState("");
-  const change = useMutation({
-    mutationFn: (args: { code: string; selected: boolean; reason: string }) =>
+  const at = "endorsements/" + line.line;
+  const selections = (h: Handoff) => h.lines.find((l) => l.line === line.line)!.selections;
+  const pick = (h: Handoff, code: string) => selections(h).find((v) => v.selection.endorsement.code === code);
+  const change = useChange(submissionId, {
+    read: () => api.handoff(submissionId), entry: /^handoff\.endorsement_(added|removed)$/,
+    shows: (answer, args) => pick(answer, args.code)?.selection.selected === args.selected,
+    saved: (answer, args) => {
+      const verb = !args.selected ? "removed" : onLine.has(args.code) ? "added back" : "added";
+      const now = selections(answer).filter((v) => v.selection.selected).length;
+      return { at, did: [`You ${verb} “${pick(answer, args.code)!.name}”. ${line.label}: `,
+        pair(selected, now), now === 1 ? " endorsement." : " endorsements."] };
+    },
+    send: (args: { code: string; selected: boolean; reason: string }) =>
       api.adjustEndorsement(submissionId, {
         line: line.line,
         endorsement_code: args.code,
         selected: args.selected,
         reason: args.reason,
       }),
-    onSuccess: (updated) => {
+    done: (updated) => {
       queryClient.setQueryData(handoffKey(submissionId), updated);
       void queryClient.invalidateQueries({ queryKey: ["activity", submissionId] });
       setAdding(false);
@@ -257,35 +271,20 @@ function LineCard({
           </ReasonForm>
         </div>
       )}
-      {change.error && (
-        <Notice kind="failed" role="alert" className="mt-2">
-          {change.error.message}
-        </Notice>
-      )}
+      <Unsaved error={change.error} />
+      <WhatChanged file={submissionId} at={at} />
     </div>
   );
 }
 
-function RerunWords({ rerun }: { rerun: Rerun }) {
-  const parts: [string, string[]][] = [
-    ["Newly recommended", rerun.newly_recommended.map((c) => c.words)],
-    ["No longer recommended", rerun.no_longer_recommended.map((c) => c.words)],
-    ["Your changes, kept", rerun.kept.map((c) => c.words)],
-  ];
-  const any = parts.some(([, items]) => items.length > 0);
-  return (
-    <div className="space-y-1 rounded-lg border p-3 animate-enter" role="status">
-      <p>Ran again under endorsement rules v{rerun.version_number}.</p>
-      {!any && <p className="text-muted-foreground">Nothing differs.</p>}
-      {parts
-        .filter(([, items]) => items.length > 0)
-        .map(([title, items]) => (
-          <p key={title} className="text-muted-foreground">
-            {title}: {items.join("; ")}
-          </p>
-        ))}
-    </div>
-  );
+function recommendations(answer: Rerun | Handoff) {
+  if (!("handoff" in answer)) return "The recommendations were run again.";
+  const { newly_recommended: added, no_longer_recommended: removed, kept } = answer;
+  const words = (name: string, changes: typeof added) =>
+    changes.length ? ` ${name}: ${changes.map((c) => c.words).join("; ")}.` : "";
+  const diff = words("Newly recommended", added) + words("No longer recommended", removed);
+  return `Ran again under endorsement rules v${answer.version_number}.`
+    + (diff || " Nothing changed: the same endorsements are recommended.") + words("Your changes, kept", kept);
 }
 
 function HandOff(props: PanelProps & { unavailable: boolean; next: boolean; handoff: Handoff }) {
@@ -356,12 +355,11 @@ function EndorsementsPanel(props: PanelProps) {
       return expecting && Date.now() - openedAt < EXPECT_FOR_MS ? 1500 : false;
     },
   });
-  const [rerun, setRerun] = useState<Rerun | null>(null);
-  const again = useMutation({
-    mutationFn: () => api.runEndorsementsAgain(s.id),
-    onSuccess: (result) => {
-      setRerun(result);
-      queryClient.setQueryData(handoffKey(s.id), result.handoff);
+  const again = useChange<void, Rerun | Handoff>(s.id, {
+    send: () => api.runEndorsementsAgain(s.id), read: () => api.handoff(s.id), entry: /^handoff\.recommended$/,
+    saved: (result) => ({ at: "endorsements/run", did: [recommendations(result)] }),
+    done: (result) => {
+      queryClient.setQueryData(handoffKey(s.id), "handoff" in result ? result.handoff : result);
       void queryClient.invalidateQueries({ queryKey: ["submission", s.id] });
       void queryClient.invalidateQueries({ queryKey: ["activity", s.id] });
     },
@@ -411,12 +409,8 @@ function EndorsementsPanel(props: PanelProps) {
         <NoticeList aria-label="Decisions that may no longer hold" items={h.stale.map((text) => ({ kind: "waiting", text }))} />
       )}
       {again.isPending && <Working>Running the recommendations</Working>}
-      {again.error && (
-        <Notice kind="failed" role="alert">
-          {again.error.message}
-        </Notice>
-      )}
-      {rerun && <RerunWords rerun={rerun} />}
+      <Unsaved error={again.error} />
+      <WhatChanged file={s.id} at="endorsements/run" />
       {missing &&
         (expecting ? (
           <p className="text-muted-foreground">
@@ -528,13 +522,17 @@ function RecordOutcome({ submission: s, outcomes, onChanged }: Pick<PanelProps, 
   const [premium, setPremium] = useState("");
   const [byLine, setByLine] = useState<Partial<Record<Line, string>>>({});
   const [note, setNote] = useState("");
-  const record = useMutation({
-    mutationFn: (input: OutcomeInput) => api.recordOutcome(s.id, input),
-    onSuccess: (updated) => {
-      setPremium("");
-      setByLine({});
-      setNote("");
-      void queryClient.invalidateQueries({ queryKey: handoffKey(s.id) });
+  const record = useChange(s.id, {
+    send: (input: OutcomeInput) => api.recordOutcome(s.id, input),
+    read: () => api.submission(s.id), entry: /^outcome\.recorded$/,
+    saved: (file, input) => {
+      const premium = input.premium ? ", " + formatValue(input.premium, "money") : "";
+      const did: Words = [{ now: `${input.kind} on ${formatDate(input.occurred_on)}${premium}.` }];
+      const moved = file.stage !== s.stage ? stageChange(s, file) : undefined;
+      return { at: "outcomes", version: file.version, did: did.concat(moved?.did ?? []), marks: moved?.marks };
+    },
+    done: async (updated) => {
+      await queryClient.invalidateQueries({ queryKey: handoffKey(s.id) });
       onChanged(updated);
     },
   });
@@ -638,11 +636,7 @@ function RecordOutcome({ submission: s, outcomes, onChanged }: Pick<PanelProps, 
           ? "The figure is kept exactly as entered; no rule or score reads it."
           : "Premiums are kept exactly as entered, and never calculated, summed or split."}
       </p>
-      {record.error && (
-        <Notice kind="failed" role="alert">
-          {record.error.message}
-        </Notice>
-      )}
+      <Unsaved error={record.error} />
     </form>
   );
 }
@@ -730,6 +724,7 @@ function OutcomesPanel({ submission: s, can, onChanged }: PanelProps) {
       )}
       <Snapshot handoff={handoff.data} />
       {can("record_outcome") && <RecordOutcome key={list.length} submission={s} outcomes={list} onChanged={onChanged} />}
+      <WhatChanged file={s.id} at="outcomes" />
     </div>
   );
 }

@@ -20,6 +20,8 @@ import {
 } from "react";
 import { Link, useLocation, useNavigate, useSearchParams } from "react-router";
 
+import { useLastChange } from "@/lib/what-changed";
+import { Marks } from "@/components/what-changed";
 import { NextTag } from "@/components/next";
 import { Marked, Notice } from "@/components/ui/marks";
 import { api, ApiError, installed, type Stage } from "@/lib/api";
@@ -461,6 +463,7 @@ function TopicGroup({
 }
 
 export function TopicList(props: {
+  file: string;
   next: string | null;
   stage: Stage;
   topics: Topic[];
@@ -470,6 +473,7 @@ export function TopicList(props: {
   onChoose: (key: string) => void;
   top: number;
 }) {
+  const change = useLastChange(props.file);
   const navRef = useRef<HTMLElement>(null);
   const beside = useBesideBand(props.reading, navRef);
   const priority = ["overview", "findings", "triage", "coverages", "loss_runs", "drafts", "outcomes"];
@@ -491,6 +495,8 @@ export function TopicList(props: {
     const current = enabled && topic.key === props.reading;
     const joined = current && beside;
     const next = enabled && topic.key === props.next;
+    const fresh = !why && change?.marks[`topic:${topic.key}`];
+    const count = topic.key === "findings" && why?.match(/^([0-9]+) items? to review$/)?.[1];
     return (
       <li key={topic.key} className="flex flex-col">
         <button
@@ -522,9 +528,12 @@ export function TopicList(props: {
               </span>
             )}
           </span>
+          {fresh && <span className="relative h-0 w-full -mt-0.5">
+            <span className="type-meta absolute -bottom-2 right-0 bg-accent font-semibold text-foreground">New</span>
+          </span>}
           {why && (
             <Marked kind="waiting" className="text-xs text-muted-foreground">
-              {why}
+              {count ? <Marks file={props.file} of="open" now={count}>{why}</Marks> : why}
             </Marked>
           )}
         </button>

@@ -73,7 +73,7 @@ type Action<Input, Answer> = {
   entry: RegExp;
   shows?: (answer: Answer, input: Input) => boolean;
   done?: (answer: Answer, input: Input) => unknown;
-  saved: (answer: Answer, input: Input) => Saved;
+  saved: (answer: Answer, input: Input, before: Seen) => Saved;
 };
 
 export function useChange<Input, Answer>(file: string, action: Action<Input, Answer>) {
@@ -92,7 +92,7 @@ export function useChange<Input, Answer>(file: string, action: Action<Input, Ans
     const before = seen(client, file);
     const version = openFile.current?.version;
     async function saved(answer: Answer) {
-      const result = action.saved(answer, input);
+      const result = action.saved(answer, input, before);
       await action.done?.(answer, input);
       if (version !== undefined && openFile.current?.id !== file) return;
       showChange(client, file, before, { version: openFile.current?.version ?? undefined, entry, by, ...result });

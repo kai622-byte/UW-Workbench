@@ -5,7 +5,7 @@
  * their own mail.
  */
 
-import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useContext, useEffect, useRef, useState, type FormEvent } from "react";
 import { useLocation } from "react-router";
 
@@ -13,8 +13,12 @@ import { UrlScope } from "@/lib/url-state";
 
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
-import { Marked, Notice, Working } from "@/components/ui/marks";
+import { Marked, Working } from "@/components/ui/marks";
 import { NativeSelect } from "@/components/ui/native-select";
+import { useChange } from "@/lib/use-change";
+import { inQueue, movedInQueue } from "@/lib/what-changed";
+import { formatDay } from "@/lib/format";
+import { WhatChanged, Unsaved } from "@/components/what-changed";
 import { api, type SubmissionDetail } from "@/lib/api";
 import { formatDate } from "@/lib/format";
 
@@ -51,10 +55,18 @@ export function WaitingControl({ submission: s, can, onChanged }: PanelProps) {
     void queryClient.invalidateQueries({ queryKey: ["findings", s.id] });
     onChanged(updated);
   };
-  const set = useMutation({ mutationFn: () => api.setWaitingOn(s.id, party, thing.trim(), due || null), onSuccess: done });
-  const clear = useMutation({ mutationFn: () => api.clearWaitingOn(s.id), onSuccess: done });
-  const error = set.error ?? clear.error;
   const w = view.data?.current ?? null;
+  const wait = useChange(s.id, {
+    send: (end: boolean) => end ? api.clearWaitingOn(s.id) : api.setWaitingOn(s.id, party, thing.trim(), due || null),
+    read: () => api.submission(s.id), entry: /^submission\.(waiting_on(_broker)?|broker_replied|waiting_ended)$/, done,
+    saved: (file, end) => {
+      const name = view.data?.parties.find((p) => p.value === party)?.label ?? "the broker";
+      const moved = movedInQueue(s, file);
+      return { at: "findings/wait", version: file.version, did: end
+        ? [`The wait on ${w?.party_words} has ended.`, moved && ` In the work queue the file is under ${inQueue(file)} again.`]
+        : [{ now: `the file waits on ${name} for ${thing.trim()}${due ? ", until " + formatDay(due) : ""}.` }, moved] };
+    },
+  });
   const allowed = can("set_waiting_on");
   const inFindings = useContext(UrlScope) === "findings";
   const { hash } = useLocation();
@@ -66,7 +78,7 @@ export function WaitingControl({ submission: s, can, onChanged }: PanelProps) {
   }, [inFindings, hash]);
   function submit(event: FormEvent) {
     event.preventDefault();
-    if (thing.trim()) set.mutate();
+    if (thing.trim()) wait.mutate(false);
   }
   return (
     <div className="space-y-2" ref={place} id={inFindings ? "waiting" : undefined} tabIndex={-1}>
@@ -78,7 +90,7 @@ export function WaitingControl({ submission: s, can, onChanged }: PanelProps) {
             {w.overdue ? " (overdue)" : ""}
           </Marked>
           {allowed && (
-            <Button variant="outline" size="sm" onClick={() => clear.mutate()} disabled={clear.isPending}>
+            <Button variant="outline" size="sm" onClick={() => wait.mutate(true)} disabled={wait.isPending}>
               Clear wait
             </Button>
           )}
@@ -112,23 +124,20 @@ export function WaitingControl({ submission: s, can, onChanged }: PanelProps) {
             <span className="mb-1 block text-faint">Due date</span>
             <Input type="date" value={due} onChange={(event) => setDue(event.target.value)} />
           </label>
-          <Button type="submit" variant="outline" disabled={!thing.trim() || set.isPending}>
+          <Button type="submit" variant="outline" disabled={!thing.trim() || wait.isPending}>
             Save
           </Button>
           <Button type="button" variant="ghost" onClick={() => setOpen(false)}>
             Cancel
           </Button>
-          {set.isPending && <Working>Saving</Working>}
+          {wait.isPending && <Working>Saving</Working>}
         </form>
       )}
       <p className="text-xs text-faint">
         Send requests from your own email. A broker’s reply automatically clears a wait on that broker.
       </p>
-      {error && (
-        <Notice kind="failed" role="alert">
-          {error.message}
-        </Notice>
-      )}
+      <Unsaved error={wait.error} />
+      {inFindings && <WhatChanged file={s.id} at="findings/wait" />}
     </div>
   );
 }

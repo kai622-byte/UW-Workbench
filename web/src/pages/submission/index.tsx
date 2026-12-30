@@ -6,7 +6,9 @@ import { Link, useParams } from "react-router";
 import { NextScope } from "@/components/next";
 import { Failed } from "@/components/ui/states";
 import { StageBadge } from "@/components/StageBadge";
-import { Notice, Tag, Working } from "@/components/ui/marks";
+import { Tag, Working } from "@/components/ui/marks";
+import { Marks, Unsaved, WhatChanged } from "@/components/what-changed";
+import { assignee } from "@/lib/what-changed";
 import { api, ApiError, type SubmissionDetail } from "@/lib/api";
 import { formatDate, formatDuration, label, plural } from "@/lib/format";
 import { useAuth } from "@/lib/auth";
@@ -198,7 +200,12 @@ export function SubmissionPage() {
     focused.current = decided;
     heading.focus({ preventScroll: true });
   }, [decided, page.shown, s, boxesRef]);
-  const assignment = useAssignment(id, changed, settle);
+  const inTopic = s && !s.assigned_underwriter && (
+    (page.shown === "overview" && (s.stage === "triaged" || (s.stage === "in_review" && !claimReadFailed)))
+    || (page.shown === "triage" && s.stage === "triaged" && !claimReadFailed)
+  );
+  const at = !inTopic ? "header" : page.shown === "overview" ? "overview" : "triage/decisions";
+  const assignment = useAssignment(id, s?.assigned_underwriter?.name, at, changed, settle);
 
   const top = (
     <div className="flex flex-wrap items-center gap-x-4 gap-y-2">
@@ -231,10 +238,6 @@ export function SubmissionPage() {
   // Only the initial combined read replaces the card's on-mount refresh. A link to
   // another topic may already have older figures in the cache when Overview is chosen.
   const claim = can("claim") ? assignment.claim : undefined;
-  const inTopic = !s.assigned_underwriter && (
-    (page.shown === "overview" && (s.stage === "triaged" || (s.stage === "in_review" && !claimReadFailed)))
-    || (page.shown === "triage" && s.stage === "triaged" && !claimReadFailed)
-  );
   const panel: PanelProps = {
     claim: inTopic ? claim : undefined,
     onTriageForm: setTriageForm,
@@ -257,9 +260,6 @@ export function SubmissionPage() {
 
   return (
     <div data-settling={pause?.id === id || undefined} style={pause?.id === id ? { pointerEvents: "none" } : undefined}>
-      <span role="status" className="sr-only">
-        {decided?.started && !decided.already && s.stage === "in_review" && "Risk review started."}
-      </span>
       <header
         ref={headerRef}
         className="sticky top-0 z-10 -mx-3 -mt-4 space-y-2 border-b bg-background px-3 pt-4 pb-3 md:-mt-6 md:ml-0 md:pt-6 md:pl-0"
@@ -268,15 +268,12 @@ export function SubmissionPage() {
         <div className="flex flex-wrap items-end justify-between gap-x-6 gap-y-3">
           <div className="min-w-0 flex-1 basis-96">
             <p className="type-meta">
-              {[
-                s.reference,
-                s.assigned_underwriter ? `Assigned to ${s.assigned_underwriter.name}` : "Unassigned",
-                `${formatDuration(s.stage_entered_at)} in this stage`,
-              ].join(" · ")}
+              {s.reference} · {s.assigned_underwriter && "Assigned to "}
+              <Marks file={id} of="assigned" now={assignee(s)} /> · {formatDuration(s.stage_entered_at)} in this stage
             </p>
             <div className="mt-1 flex flex-wrap items-center gap-2">
               <h1 className="type-page-title">{s.insured.legal_name}</h1>
-              <StageBadge stage={s.stage} label={s.stage_label} />
+              <Marks file={id} of="stage" now={s.stage_label}><StageBadge stage={s.stage} label={s.stage_label} /></Marks>
               <RequestedLines lines={s.lines} tiers={s.line_tiers ?? []} />
               {s.is_renewal && <Tag>Renewal</Tag>}
               {/* A demonstration case naming a real business (A20): plain words, no mark. */}
@@ -306,16 +303,14 @@ export function SubmissionPage() {
           </div>
         </div>
         <WaitingLine submission={s} /> {/* who the file waits on, for what, by when */}
-        {actionError && (
-          <Notice kind="failed" role="alert">
-            {actionError.message}
-          </Notice>
-        )}
+        <Unsaved error={actionError} />
+        <WhatChanged file={id} at="header" />
       </header>
       {failed}
 
       <div className="mt-4 flex flex-col gap-6 md:flex-row md:items-start md:gap-3">
         <TopicList
+          file={id}
           key={id}
           stage={s.stage}
           next={labels && !error && !(page.shown === "triage" && triageForm)

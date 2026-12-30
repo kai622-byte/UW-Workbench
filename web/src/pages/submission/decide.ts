@@ -1,6 +1,9 @@
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { useRef } from "react";
 
+import { missingNames } from "@/lib/next-step";
+import { seen, showChange } from "@/lib/use-change";
+import { stageChange as stageWords } from "@/lib/what-changed";
 import { api, ApiError, failureWords, FILE_CHANGED, FILE_CHANGED_MESSAGE, type ActivityEvent, type SubmissionDetail } from "@/lib/api";
 import { useAuth } from "@/lib/auth";
 import { decidedOn } from "@/lib/knows-way";
@@ -54,6 +57,7 @@ export function useDecision({ submission: s, onChanged, onDecided }: PanelProps)
       throw changed();
     }
 
+    const before = seen(client, s.id);
     let file: SubmissionDetail;
     let already = false;
     let mine = true;
@@ -90,7 +94,24 @@ export function useDecision({ submission: s, onChanged, onDecided }: PanelProps)
         }
       }
     }
-    if (user && mine && file.stage === target) decidedOn(user, s.id);
+    const own = mine && file.stage === target;
+    if (own && user) decidedOn(user, s.id);
+    if (own) {
+      const missing = missingNames(before.triage);
+      const words = {
+        start: "You started the review.",
+        send_on: missing ? `You sent the file on to review without ${missing}.` : "You sent the file on to review.",
+        decline: "You declined this file.", withdraw: "You withdrew this file.", hand_off: "You handed the file off.",
+      };
+      const open = input.what === "hand_off" && before.open;
+      const extra = !open ? "" : open === 1 ? " The open item stays listed in Findings."
+        : ` The ${open} open items stay listed in Findings.`;
+      const { did, marks } = stageWords(s, file, extra);
+      showChange(client, s.id, before, {
+        version: file.version, at: ["declined", "withdrawn"].includes(target) ? "triage/decisions" : "overview",
+        did: [words[input.what], ...did], marks,
+      });
+    }
     onChanged(file);
     if (here() === from && file.stage !== "declined" && file.stage !== "withdrawn")
       onDecided?.({ started: target === "in_review", already });

@@ -16,6 +16,8 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Notice, Tag, Working } from "@/components/ui/marks";
 import { WrittenByAI } from "@/components/ui/written-by-ai";
+import { Unsaved, WhatChanged } from "@/components/what-changed";
+import { useChange } from "@/lib/use-change";
 import { api, type SpottedFlag, type SpottedFlags as Flags } from "@/lib/api";
 import { formatDateTime } from "@/lib/format";
 
@@ -128,20 +130,16 @@ function FlagItem({
   const [open, setOpen] = useState(false);
   const [dismissing, setDismissing] = useState(false);
   const [reason, setReason] = useState("");
-  const confirm = useMutation({
-    mutationFn: () => api.confirmFlag(submissionId, flag.id),
-    onSuccess: onDone,
-  });
-  const dismiss = useMutation({
-    mutationFn: () => api.dismissFlag(submissionId, flag.id, reason.trim()),
-    onSuccess: (answer) => {
-      setDismissing(false);
-      setReason("");
-      onDone(answer);
-    },
+  const at = "triage/flag/" + flag.id;
+  const decide = useChange(submissionId, {
+    send: (dismiss: boolean) => dismiss ? api.dismissFlag(submissionId, flag.id, reason.trim()) : api.confirmFlag(submissionId, flag.id),
+    read: () => api.spottedFlags(submissionId), entry: /^flag\.decided$/,
+    shows: (answer, dismiss) => answer.flags.some((f) => f.id === flag.id && f.status === (dismiss ? "dismissed" : "confirmed")),
+    done: (answer) => { setDismissing(false); setReason(""); onDone(answer); },
+    saved: (_, dismiss) => ({ at, follows: true, did: [dismiss ? "You dismissed the flag; it no longer counts." : "You confirmed the flag."] }),
   });
   const found = flag.evidence === "verified";
-  const busy = confirm.isPending || dismiss.isPending;
+  const busy = decide.isPending;
   const decided = flag.decided_by ? ` by ${flag.decided_by.name}` : "";
   return (
     <li aria-label={`Flag: ${flag.statement}`} className="space-y-2 rounded-lg border p-3 animate-enter">
@@ -182,7 +180,7 @@ function FlagItem({
           </Button>
         )}
         {can("confirm_flag") && flag.status !== "confirmed" && (
-          <Button variant="outline" size="sm" disabled={busy} onClick={() => confirm.mutate()}>
+          <Button variant="outline" size="sm" disabled={busy} onClick={() => decide.mutate(false)}>
             Confirm
           </Button>
         )}
@@ -197,7 +195,7 @@ function FlagItem({
           className="flex flex-wrap items-center gap-2"
           onSubmit={(event) => {
             event.preventDefault();
-            if (reason.trim()) dismiss.mutate();
+            if (reason.trim()) decide.mutate(true);
           }}
         >
           <Input
@@ -215,9 +213,8 @@ function FlagItem({
           </Button>
         </form>
       )}
-      {(confirm.error ?? dismiss.error) && (
-        <Notice kind="failed" ref={openPart}>{(confirm.error ?? dismiss.error)?.message}</Notice>
-      )}
+      <Unsaved error={decide.error} />
+      <WhatChanged file={submissionId} at={at} />
       {open && flag.document_id && <Source flag={flag} submissionId={submissionId} />}
     </li>
   );

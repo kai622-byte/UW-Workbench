@@ -7,7 +7,10 @@
  * worded by code; every decision is the API's to allow.
  */
 
-import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { Marks, Unsaved, WhatChanged } from "@/components/what-changed";
+import { useChange } from "@/lib/use-change";
+import { pair, scoreText, tierText, useLastChange, type Words } from "@/lib/what-changed";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { ChevronRight } from "lucide-react";
 import { Fragment, useEffect, useLayoutEffect, useRef, useState, type FormEvent, type ReactNode } from "react";
 import { Link, useLocation } from "react-router";
@@ -414,7 +417,17 @@ function Decisions(props: PanelProps & { failure?: ReactNode }) {
     onChanged(updated);
   }
   const act = useDecision({ ...props, onChanged: refresh });
-  const rescore = useMutation({ mutationFn: () => api.rescore(s.id), onSuccess: () => refresh() });
+  const [cancelled, setCancelled] = useState(false);
+  const rescore = useChange<void, Triage>(s.id, {
+    send: () => api.rescore(s.id), read: () => api.triage(s.id), entry: /^triage\.scored$/,
+    done: () => { onChanged(); void client.invalidateQueries({ queryKey: ["submission", s.id] }); },
+    saved: (answer, _, before) => {
+      const did: Words = ["The file was scored again."];
+      const from = before.triage?.appetite_version, to = answer.appetite_version;
+      if (from != null && to != null && from !== to) did.push(" Appetite guide: ", pair("v" + from, "v" + to), ".");
+      return { at: "triage/score", did, follows: true };
+    },
+  });
   const pending = act.isPending || rescore.isPending;
   const forms = (Object.keys(FORMS) as Form[]).filter((name) => can(FORMS[name].action));
   const start = can("move_to_review");
@@ -433,11 +446,12 @@ function Decisions(props: PanelProps & { failure?: ReactNode }) {
   const point = !pending && !inForm;
   return (
     <div className="space-y-2">
-      {props.failure ?? <DecisionWords {...props} ask={mine && point} still={!!error} />}
+      <WhatChanged file={s.id} page="triage" at="triage/decisions" />
+      {props.failure ?? <DecisionWords {...props} ask={mine && point} still={cancelled || !!error} />}
       {!props.failure && (start || forms.length > 0 || can("rescore")) && (
         <div className="flex flex-wrap items-center gap-x-6 gap-y-2">
           {(start || forms.length > 0) && (
-            <Next on={frame && point} reserve={frame} still={!!error}
+            <Next on={frame && point} reserve={frame} still={cancelled || !!error}
               bar={{ sentence: "Review this file, decline it or withdraw it.", go: "Go to your decision" }}>
               {({ tag, thing }) => (
                 <div className="flex min-w-0 items-center gap-2">
@@ -480,12 +494,13 @@ function Decisions(props: PanelProps & { failure?: ReactNode }) {
           confirm={FORMS[open].confirm}
           pending={pending || !!props.failure}
           onSubmit={forms.includes(open) ? (words) => act.mutate({ what: open, words }) : undefined}
-          onCancel={() => setOpen(null)}
+          onCancel={() => { setOpen(null); setCancelled(true); }}
         >
           {open === "send_on" && <p className="w-full type-meta">Sending on {STARTS} Cannot be undone.</p>}
         </ReasonForm>
       )}
-      {error && <Notice kind="failed" role="alert">{error.message}</Notice>}
+      <Unsaved error={error} />
+      <WhatChanged file={s.id} at="triage/score" />
     </div>
   );
 }
@@ -506,11 +521,18 @@ function DroppedLines({ submission: s, can, onChanged, triage: t }: PanelProps &
     void queryClient.invalidateQueries({ queryKey: ["submission", s.id] });
     onChanged();
   };
-  const drop = useMutation({
-    mutationFn: (reason: string) => api.dropLine(s.id, line as Line, reason),
-    onSuccess: done,
+  const drop = useChange(s.id, {
+    send: ({ which, reason }: { which: Line; reason?: string }) =>
+      reason ? api.dropLine(s.id, which, reason) : api.restoreLine(s.id, which),
+    entry: /^triage\.line_(dropped|restored)$/, read: () => api.triage(s.id), done,
+    shows: (now, { which, reason }) => now.dropped.some((d) => d.line === which) === !!reason,
+    saved: (now, { which, reason }) => {
+      const name = [...t.lines, ...t.dropped].find((l) => l.line === which)!.label.toLowerCase();
+      return { at: "triage/lines", follows: true, did: [
+        `You ${reason ? "dropped" : "restored"} ${name}. Lines: `, pair(t.lines.length, now.lines.length), ".",
+      ] };
+    },
   });
-  const restore = useMutation({ mutationFn: (which: Line) => api.restoreLine(s.id, which), onSuccess: done });
   const remaining = t.lines.map((l) => l.line);
   if (t.dropped.length === 0 && !can("drop_line")) return null;
   return (
@@ -529,7 +551,7 @@ function DroppedLines({ submission: s, can, onChanged, triage: t }: PanelProps &
               </span>
               <span className="text-xs text-faint">Not in the tier, the score or what is missing.</span>
               {can("restore_line") && (
-                <Button variant="outline" size="sm" disabled={restore.isPending} onClick={() => restore.mutate(d.line)}>
+                <Button variant="outline" size="sm" disabled={drop.isPending} onClick={() => drop.mutate({ which: d.line })}>
                   Restore {d.label.toLowerCase()}
                 </Button>
               )}
@@ -560,7 +582,7 @@ function DroppedLines({ submission: s, can, onChanged, triage: t }: PanelProps &
               label="Reason for dropping the line"
               confirm="Drop the line"
               pending={drop.isPending}
-              onSubmit={(reason) => drop.mutate(reason)}
+              onSubmit={(reason) => drop.mutate({ which: line as Line, reason })}
               onCancel={() => setOpen(false)}
             />
           )}
@@ -571,11 +593,7 @@ function DroppedLines({ submission: s, can, onChanged, triage: t }: PanelProps &
           )}
         </div>
       )}
-      {(drop.error ?? restore.error) && (
-        <Notice kind="failed" role="alert" ref={openPart}>
-          {(drop.error ?? restore.error)?.message}
-        </Notice>
-      )}
+      <Unsaved error={drop.error} />
     </div>
   );
 }
@@ -822,10 +840,21 @@ function EnterValue({ submission, item, can }: { submission: SubmissionDetail; i
   const queryClient = useQueryClient();
   const [value, setValue] = useState("");
   const [estimated, setEstimated] = useState(false);
-  const enter = useMutation({
-    mutationFn: () =>
+  const { user } = useAuth();
+  const review = useLocation().pathname.endsWith("/review");
+  const enter = useChange<void, Triage>(submission.id, {
+    entry: /^fact\.entered$/, read: () => api.triage(submission.id),
+    shows: (t) => !t.enterable.some((e) => e.path === item.path && !e.has_value),
+    saved: (t) => {
+      const missing = missingNames(t);
+      const canStart = submission.stage === "triaged" && t.score?.state === "scored" && goesOn(whose(submission, user?.id));
+      const end = item.may_be_estimated ? "" : missing ? ` Still missing: ${missing}.` : canStart ? " You can start the review now." : "";
+      return { at: review ? "review/premium" : item.may_be_estimated ? "triage/premium" : "triage/missing",
+        follows: true, did: [item.label + ": ", pair("unknown", value.trim() + (estimated ? ", estimated" : "")), "." + end] };
+    },
+    send: () =>
       api.enterValue(submission.id, item.path, value.trim(), item.may_be_estimated ? estimated : undefined),
-    onSuccess: (triage) => {
+    done: (triage) => {
       queryClient.setQueryData(["triage", submission.id], triage);
       void queryClient.invalidateQueries({ queryKey: ["submission", submission.id] });
       void queryClient.invalidateQueries({ queryKey: ["facts", submission.id] });
@@ -880,7 +909,7 @@ function EnterValue({ submission, item, can }: { submission: SubmissionDetail; i
         Enter
       </Button>
       {enter.isPending && <Working>Saving</Working>}
-      {enter.error && <Notice kind="failed" ref={openPart}>{enter.error.message}</Notice>}
+      <Unsaved error={enter.error} />
     </form>
   );
 }
@@ -1003,6 +1032,7 @@ function TierSection(props: PanelProps & { triage: Triage }) {
         </p>
       )}
       <DroppedLines {...props} triage={t} />
+      <WhatChanged file={s.id} at="triage/lines" />
       {t.submission_rules.length > 0 && (
         <div className="space-y-1">
           <p className="text-xs text-faint">The submission as a whole</p>
@@ -1317,6 +1347,7 @@ export function TriagePanel(props: PanelProps) {
     else focus.scrollIntoView({ block: "start" });
   }, [triage.data, hash, from]);
 
+  const change = useLastChange(s.id);
   if (triage.isPending) return <Working>Loading the score…</Working>;
   const failure = triage.isError ? <Failed what="the score" error={triage.error} retry={triage.refetch} /> : null;
   if (!triage.data) return failure;
@@ -1326,6 +1357,7 @@ export function TriagePanel(props: PanelProps) {
       <div className="space-y-3">
         <Notice kind="waiting">{t.waiting ?? "Triage has not run on this submission yet."}</Notice>
         <PremiumEntries submission={s} triage={t} can={can} />
+        <WhatChanged file={s.id} at="triage/premium" />
         <Decisions {...props} failure={failure} />
       </div>
     );
@@ -1345,15 +1377,19 @@ export function TriagePanel(props: PanelProps) {
           <div className="flex flex-wrap items-center gap-x-6 gap-y-2">
             <div className="flex min-w-0 flex-col items-start justify-items-start gap-1 @min-[400px]:grid @min-[400px]:grid-cols-[auto_auto_auto] @min-[400px]:gap-x-6">
               <p className="type-label">Appetite tier</p>
-              <TierWords tier={t.tier?.tier ?? score.tier} className="col-start-1 row-start-2 @max-[400px]:px-1" />
+              <div className="col-start-1 row-start-2">
+                <Marks file={s.id} of="tier" now={tierText(score)}>
+                  <TierWords tier={t.tier?.tier ?? score.tier} className="@max-[400px]:px-1" />
+                </Marks>
+              </div>
               <p className="type-label">Score</p>
               <div className="col-start-2 row-start-2 flex flex-col items-start gap-1 @min-[400px]:contents @min-[736px]:flex @min-[736px]:flex-row @min-[736px]:items-center @min-[736px]:gap-2">
-                <ScoreWords
-                  state={score.state}
-                  value={score.value}
-                  figure="type-metric"
-                  className={cn("col-start-2 row-start-2", score.state !== "scored" && "@max-[400px]:px-0.5")}
-                />
+                <div className="col-start-2 row-start-2">
+                  <Marks file={s.id} of="score" now={scoreText(score)}>
+                    <ScoreWords state={score.state} value={score.value} figure="type-metric"
+                      className={cn(score.state !== "scored" && "@max-[400px]:px-0.5")} />
+                  </Marks>
+                </div>
                 {unread(t.flags) && <NotReadYet className="col-span-full row-start-3" />}
               </div>
               <p className="type-label">Likelihood to bind</p>
@@ -1399,7 +1435,7 @@ export function TriagePanel(props: PanelProps) {
         <h3 className="type-section-header">Details</h3>
         <p className="type-meta text-muted-foreground">The explanation behind the summary. Open what you want to check.</p>
       </div>
-      {t.missing.length > 0 && (
+      {(t.missing.length > 0 || change?.at === "triage/missing") && (
         <Detail title="What is missing" id="missing" hint={t.missing.length}>
           <ul className="space-y-1">
             {t.missing.map((m) => (
@@ -1418,10 +1454,12 @@ export function TriagePanel(props: PanelProps) {
               ))}
             </div>
           )}
+          <WhatChanged file={s.id} at="triage/missing" />
         </Detail>
       )}
       <Detail id="tier" title="How the tier was worked out" hint={lineCounts.join(" · ")}>
         <TierSection {...props} triage={t} />
+        <WhatChanged file={s.id} at="triage/premium" />
       </Detail>
       <Detail id="score" title="How the score was worked out" hint={scoreHint(t)}>
         <ScoreSection triage={t} />
