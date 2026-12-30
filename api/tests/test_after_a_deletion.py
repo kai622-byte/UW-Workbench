@@ -1474,3 +1474,44 @@ def test_a_reply_without_papers_leaves_agent_work_intact(
     assert get_store().get(key) == record
     assert db.get(OutsideDataResult, web) is not None
     assert set(db.scalars(findings)) == before
+
+
+@pytest.mark.parametrize("replacement", [False, True])
+def test_a_vehicle_group_needs_a_schedule_that_places_the_vehicle_in_it(
+    office: Office, replacement: bool
+) -> None:
+    from app.models import VehicleGroup
+
+    vin = "SYNTHTESTVEHICLE1"
+    submission = office.opens(
+        office.table("vehicle_schedule", {"vin": vin}), lines=("commercial_auto",)
+    )
+    groups = [
+        VehicleGroup(
+            organisation_id=submission.organisation_id,
+            submission_id=submission.id,
+            vehicle_type=kind,
+            count=1,
+        )
+        for kind in ("private_passenger", "public")
+    ]
+    office.db.add_all(groups)
+    office.db.commit()
+
+    def group() -> str | None:
+        (vehicle,) = office.page(submission)["vehicles"]
+        assert vehicle["vin"] == vin
+        key: str | None = vehicle["vehicle_group_id"]
+        return key
+
+    def schedule(kind: str) -> File:
+        return office.table("vehicle_schedule", {"vin": vin, "vehicle_type": kind})
+
+    assert group() is None
+    added = office.adds(submission, schedule("private_passenger"))
+    assert group() == str(groups[0].id)
+    if replacement:
+        office.adds(submission, schedule("public"))
+        assert group() == str(groups[0].id)
+    office.deletes(added)
+    assert group() == (str(groups[1].id) if replacement else None)

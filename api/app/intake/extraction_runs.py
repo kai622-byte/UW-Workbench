@@ -204,7 +204,16 @@ def described_by(document: Document, run: ExtractionRun) -> dict[str, tuple[Any,
 def apply_again(db: Session, submission: Submission, removed: set[uuid.UUID]) -> set[uuid.UUID]:
     """Replay just the affected records. Only the original judge can tell us its doubts."""
     readings = [(d, r, described_by(d, r)) for d, r in read_from(db, submission)]
-    touched = {key for d, _, paths in readings if d.id in removed for key in paths.values()}
+    touched: set[tuple[Any, ...]] = set()
+    placed: set[tuple[Any, ...]] = set()
+    for document, _, paths in readings:
+        if document.id in removed:
+            touched.update(paths.values())
+            placed.update(key for path, key in paths.items() if path.endswith(".vehicle_type"))
+    if placed:
+        for vehicle in submission.vehicles:
+            if ("vin", vehicle.vin) in placed:
+                vehicle.vehicle_group_id = None
     described: set[uuid.UUID] = set()
     for document, run, paths in readings:
         if document.id in removed or touched.isdisjoint(paths.values()):
