@@ -52,7 +52,8 @@ class Returned:
     # The AI check at work: since when, and who started it if not the file's underwriter.
     running: dict[str, Any] | None = None
     assigned_at: datetime | None = None
-    opened: bool = False
+    # Their last look at it: an opening, or the hand-off.
+    looked: datetime | None = None
 
 
 def _mark(kind: str, text: str, at: datetime, **more: Any) -> Mark:
@@ -269,7 +270,7 @@ def returned(
         looks = [file.stage_entered_at] if handed else []
         if opened := last.get((file.id, EventKind.FILE_OPENED)):
             looks.append(opened.Event.occurred_at)
-            out.opened = True
+        out.looked = max(looks, default=None)
         first = []
         if given := last.get((file.id, EventKind.ASSIGNED)):
             at, giver = given.Event.occurred_at, given.Event.actor_user_id

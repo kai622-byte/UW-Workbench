@@ -60,12 +60,17 @@ async function fileOfPriya(page: Page, called: string) {
   return { id, name: (await read()).insured.legal_name, wait };
 }
 
-/** The list itself, without the files of the sample book and of other tests. */
-async function only(page: Page, files: { id: string }[]) {
+/** The list itself, without the files of the sample book and of other tests. `old` was handed
+ * off just now and stands as if that was days ago: not looked at today until this page opens it. */
+async function only(page: Page, files: { id: string }[], old?: { id: string }) {
+  let opened = false;
+  page.on("requestfinished", (request) => { opened ||= request.url().endsWith(`/submissions/${old?.id}/opened`); });
   await page.route("**/api/submissions/needs-you", async (route) => {
     const response = await route.fetch();
-    const answer = (await response.json()) as { files: { id: string }[] };
-    await route.fulfill({ response, json: { ...answer, files: answer.files.filter((f) => files.some(({ id }) => id === f.id)) } });
+    const answer = (await response.json()) as { files: { id: string; looked: boolean }[] };
+    const shown = answer.files.filter((f) => files.some(({ id }) => id === f.id))
+      .map((f) => ({ ...f, looked: f.looked && (f.id !== old?.id || opened) }));
+    await route.fulfill({ response, json: { ...answer, files: shown } });
   });
 }
 
@@ -389,17 +394,19 @@ test("who clicks nothing but Next comes to every file with a step of its own, an
   }
   const files = [handed, waiting, ...others];
   for (const { id } of files) await page.request.post(`/api/submissions/${id}/opened`, { headers: mine });
-  await only(page, files);
+  await only(page, files, handed);
 
   await page.goto("/queue");
   const rows = list(page, "Needs you").getByRole("row").filter({ has: page.getByRole("link") });
   await expect(rows).toHaveText(files.map(({ name }) => new RegExp(name)));
+  await expect(rows.first()).toContainText(/Waiting on you.*Also: (.* · )?handed off on \w+ \d+/);
+  const steps = [handed, ...others];
   const visited = new Set<string>();
   const queue = () => new URL(page.url()).pathname === "/queue";
   for (let clicks = 0; clicks < 30; clicks++) {
     if (queue()) {
       await expect(rows.first()).toBeVisible();
-      if (visited.size === others.length) break;
+      if (visited.size === steps.length) break;
     }
     const stands = async () => `${page.url()} ${(await next(page).allTextContents()).join()}`;
     const before = await stands();
@@ -411,11 +418,24 @@ test("who clicks nothing but Next comes to every file with a step of its own, an
     const [, id] = /submissions\/([^/]+)/.exec(new URL(page.url()).pathname) ?? [];
     if (id) visited.add(id);
   }
-  expect([...visited]).toEqual(others.map(({ id }) => id));
+  // Handed off and with work on it: led to once, for it was not looked at today.
+  expect([...visited]).toEqual(steps.map(({ id }) => id));
   // What is left keeps its row, and nobody is sent round in a circle.
   await expect(rows).toHaveText([handed, waiting].map(({ name }) => new RegExp(name)));
   await expect(next(page)).toHaveCount(0);
-  await handed.wait("/clear", {});
+
+  // Opened once more that day, by the name: the page knows what was looked at, and once it is
+  // settled there, says so at once.
+  const box = page.getByRole("region", { name: "Next step" });
+  await rows.first().getByRole("link", { name: handed.name }).click();
+  await expect(box).toContainText("This file stays in “Needs you”. The next one is in your work queue.");
+  await openTopic(page, "Findings");
+  await page.locator("#waiting").getByRole("button", { name: "Clear wait" }).click();
+  await expect(page.locator("#waiting")).not.toContainText("Waiting on");
+  await follow(page, "Overview");
+  await expect(box).toContainText("This file is done for now. The next one is in your work queue.", { timeout: 3_000 });
+  await follow(page, "Back to the work queue");
+  await expect(rows).toHaveText([new RegExp(waiting.name)]);
   await waiting.wait("/clear", {});
 });
 

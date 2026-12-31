@@ -289,7 +289,7 @@ def file_entry(
     if nothing_moved:
         words = f"nothing has moved for {_days(quiet, 'working day')}"
         looked = [mark for mark in marks if mark["kind"] not in FIRST_LOOK]
-        unopened = {"unopened": True} if len(looked) < len(marks) and not came.opened else {}
+        unopened = {"unopened": True} if len(looked) < len(marks) and not came.looked else {}
         marks = [*looked, {"kind": "nothing_moved", "text": words, **unopened}]
 
     detail: list[str] = []
@@ -402,6 +402,7 @@ def file_entry(
         "marks": marks,
         "running": came.running,
         "assigned_at": came.assigned_at.isoformat() if came.assigned_at else None,
+        "looked": came.looked.isoformat() if came.looked else None,
         "group": group,
         "line": " · ".join(parts),
         "detail": " · ".join(detail),

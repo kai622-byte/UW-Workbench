@@ -1,4 +1,4 @@
-import { useQuery } from "@tanstack/react-query";
+import { skipToken, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useLayoutEffect, useRef, useState } from "react";
 import { Link, useSearchParams } from "react-router";
 
@@ -10,6 +10,7 @@ import { Failed } from "@/components/ui/states";
 import { api, type ActivityEvent, type Findings, type SubmissionDetail } from "@/lib/api";
 import { useAuth } from "@/lib/auth";
 import { formatDate, formatDateTime, lineCode } from "@/lib/format";
+import { useNeedsYou } from "@/lib/needs-you";
 import {
   beforeReview, BROKER_REQUESTS, CAME_IN, handedOff, handoffStatus, inReview, missingNames, proposedValue, QUEUE, recommendedCount, valueToCheck, waitsOnOthers,
   type Step, type StepLink,
@@ -31,7 +32,7 @@ export function Way({ link, sentence, still, onClick }: { link: StepLink; senten
   const topic = useTopicLink("topic" in link ? link.topic : "");
   const [params] = useSearchParams();
   const files = params.get("files");
-  const destination = "topic" in link ? topic() : {
+  const destination = "topic" in link ? topic(link.place) : {
     to: link.path + (files && link.path.includes("/review?") ? "&files=" + encodeURIComponent(files) : ""),
   };
   if (!sentence) return <Link className="link" {...destination}>{link.words}</Link>;
@@ -198,9 +199,31 @@ function Next(props: PanelProps) {
   );
 }
 
+/** What a file handed off still needs of its underwriter, by the reasons of their list, then the way to the next. */
+function AfterHandOff({ submission: s, mine }: { submission: SubmissionDetail; mine: boolean }) {
+  const client = useQueryClient();
+  const came = useLastChange(s.id);
+  const list = useNeedsYou(useAuth().user, false);
+  const row = mine ? list.data?.files.find((f) => f.id === s.id) : undefined;
+  // An answer from before the hand-off names what it has settled.
+  const old = !!row && row.stage !== s.stage;
+  // The pages looked at, kept by this window for the day.
+  const queryKey = ["looked", s.id, list.data?.today];
+  const { data: seen = [] } = useQuery<string[]>({ queryKey, queryFn: skipToken, gcTime: Infinity });
+  const step = handedOff({ ...came, work: old ? [] : row?.work, seen });
+  const { link } = step;
+  if (mine && link === QUEUE && (old || !list.data)) {
+    if (list.isError) return <Failed verb="check" what="whether this file needs you" error={list.error} retry={list.refetch} />;
+    if (old || list.isLoading) return <Working>Loading…</Working>;
+  }
+  return <Row step={step} onFollow={() => {
+    if (came?.value || came?.documents) looked(came);
+    else if ("topic" in link) client.setQueryData(queryKey, [...seen, link.topic]);
+  }} />;
+}
+
 export function Ended({ submission: s, can, triage }: PanelProps & { triage?: boolean }) {
   const { user } = useAuth();
-  const came = useLastChange(s.id);
   const activity = useQuery(activityQuery(s.id));
   const outcomes = useTopicLink("outcomes");
   const clearance = useTopicLink("clearance");
@@ -217,7 +240,7 @@ export function Ended({ submission: s, can, triage }: PanelProps & { triage?: bo
     return (
       <>
         <p>Handed off ready for rating{who}</p>
-        {(mine || name === user?.name) && <Row step={handedOff(came ?? {})} onFollow={() => looked(came)} />}
+        {(mine || name === user?.name) && <AfterHandOff submission={s} mine={mine} />}
         <p>{can("record_outcome") ? <>When you have the outcome, record it under {result}.</> : "The outcome is recorded under Outcomes."}</p>
       </>
     );

@@ -85,6 +85,9 @@ export interface NeedsYouFile extends Pick<SubmissionListItem,
   title: string;
   text: string;
   also: string[];
+  /** What there is to do on it, by kind; and whether its underwriter has looked at it today. */
+  work: string[];
+  looked: boolean;
   /** News, until the reader opens the file; `failed` is work after that too. */
   new: boolean;
   failed: boolean;
@@ -95,6 +98,7 @@ export interface NeedsYouFile extends Pick<SubmissionListItem,
 }
 export interface NeedsYou {
   on: boolean;
+  today: string | null;
   files: NeedsYouFile[];
   tabs: QueueTabCount[];
   unassigned: number;

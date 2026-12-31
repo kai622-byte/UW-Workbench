@@ -453,7 +453,8 @@ def test_switched_off_it_says_so_and_names_no_file(book: Book) -> None:
         "/api/tick/switch", headers=book.sign_in("margarethe"), json={"on": False}
     )
     assert changed.status_code == 200
-    assert book.queue() == {"on": False, "files": [], "unassigned": 0, "quiet_days": 0, "tabs": []}
+    nothing = {"files": [], "unassigned": 0, "quiet_days": 0, "tabs": [], "today": None}
+    assert book.queue() == {"on": False, **nothing}
 
 
 def test_who_cannot_claim_a_file_is_refused(book: Book) -> None:

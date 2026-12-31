@@ -4,8 +4,9 @@ import userEvent from "@testing-library/user-event";
 import { MemoryRouter, useLocation } from "react-router";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
-import { api, ApiError, type ActivityEvent, type Findings, type Handoff, type SubmissionDetail, type Triage } from "@/lib/api";
+import { api, ApiError, type ActivityEvent, type Findings, type Handoff, type NeedsYou, type SubmissionDetail, type Triage } from "@/lib/api";
 import { formatDateTime } from "@/lib/format";
+import { NEEDS_YOU } from "@/lib/needs-you";
 import { lastChange } from "@/lib/what-changed";
 import { aiCheck } from "@/test/ai-check";
 import { changes } from "@/test/changed";
@@ -15,7 +16,7 @@ import { FirstCard } from "./first-card";
 import { RISK_TOPICS } from "./risk";
 import type { Decided } from "./shared";
 
-vi.mock("@/lib/auth", () => ({ useAuth: () => ({ user: { ...reader, organisation: { id: "o1" } } }) }));
+vi.mock("@/lib/auth", () => ({ useAuth: () => ({ user: { ...reader, organisation: { id: "o1" }, permissions: ["submission:claim"] } }) }));
 
 const AT = "2026-12-29T15:00:00Z";
 const WHEN = formatDateTime(AT);
@@ -51,9 +52,13 @@ function file(stage: string, more: object = {}) {
   } as unknown as SubmissionDetail;
 }
 
+/** The reader's list, with this file as it says that it stands. */
+const listed = (work: string[], stage = "ready_for_rating", today = "2026-12-31") =>
+  ({ on: true, today, files: [{ id: "s1", stage, work }] }) as unknown as NeedsYou;
+
 function Address() {
-  const { pathname, search } = useLocation();
-  return <output data-testid="address">{pathname + search}</output>;
+  const { pathname, search, hash } = useLocation();
+  return <output data-testid="address">{pathname + search + hash}</output>;
 }
 
 async function show(s: SubmissionDetail, { decided = null, may = [], files = "" }: { decided?: Decided | null; may?: string[]; files?: string } = {}) {
@@ -67,9 +72,11 @@ async function show(s: SubmissionDetail, { decided = null, may = [], files = "" 
       </MemoryRouter>
     </QueryClientProvider>,
   );
+  asked = client;
   const card = (await screen.findAllByRole("region"))[0]!;
   return card;
 }
+let asked: QueryClient;
 /** The links of the card, in order; the one that carries the label begins with it. */
 const links = (card: HTMLElement) =>
   within(card).queryAllByRole("link").map((link) => link.textContent!.replace(/^Next/, "Next: "));
@@ -80,6 +87,7 @@ beforeEach(() => {
   vi.spyOn(api, "findings").mockResolvedValue(findings);
   vi.spyOn(api, "waitingOn").mockResolvedValue({ current: null, parties: [] });
   vi.spyOn(api, "handoff").mockResolvedValue(recommended(9));
+  vi.spyOn(api, "needsYou").mockResolvedValue(listed([]));
   vi.spyOn(api, "aiCheck").mockResolvedValue(aiCheck());
   vi.spyOn(api, "triage").mockResolvedValue({ lines: [], missing: [], flags: null } as unknown as Triage);
 });
@@ -538,6 +546,93 @@ describe("a file that is done, or ended", () => {
     expect(screen.getByTestId("address")).toHaveTextContent("topic=files");
     await next("Back to the work queue", "This file is done for now. The next one is in your work queue.");
     act(() => lastChange.set(null));
+  });
+
+  describe("with work on it", () => {
+    const DONE = "This file is done for now. The next one is in your work queue.";
+    const STAYS = "This file stays in “Needs you”. The next one is in your work queue.";
+    const step = () => screen.getByRole("heading", { name: "Next step" }).parentElement!.textContent!.replace("Next step", "");
+    const at = async (sentence: string, name: string) => {
+      await waitFor(() => expect(step()).toBe(sentence));
+      expect(nexts()).toEqual([name]);
+      return screen.getByRole("link", { name });
+    };
+    beforeEach(() => { vi.mocked(api.activity).mockResolvedValue([moved("ready_for_rating")]); });
+
+    it.each([
+      ["attention", "This file has a sanctions match. Look at it before the file is rated.", "Look at the match", "clearance"],
+      ["past_due", "The date for this wait has passed. Record a new wait, or clear this one.", "Manage the wait", "findings#waiting"],
+      ["waits_on_you", "This file waits on you. When it is done, clear the wait.", "Manage the wait", "findings#waiting"],
+      ["follow_up_ready", "A follow-up to the broker is ready. Copy it into your email.", "Go to the follow-up", "drafts"],
+      ["follow_ups_unanswered", "The broker has not answered the follow-ups. Call, then mark what you received.", "Review broker requests", "drafts"],
+    ])("leads to it once, and then on: %s", async (reason, sentence, name, place) => {
+      vi.mocked(api.needsYou).mockResolvedValue(listed([reason]));
+      await show(file("ready_for_rating"));
+      await userEvent.click(await at(sentence, name));
+      expect(screen.getByTestId("address").textContent).toMatch(new RegExp(`topic=${place}$`));
+      await at(STAYS, "Back to the work queue");
+      // Settled there: the list says so with its next answer.
+      vi.mocked(api.needsYou).mockResolvedValue(listed([]));
+      await act(() => asked.invalidateQueries({ queryKey: NEEDS_YOU }));
+      await at(DONE, "Back to the work queue");
+    });
+
+    it("takes what is new first, then each page once, and the day after all of it again", async () => {
+      lastChange.set({ file: "s1", time: Date.now(), at: "overview", did: ["An email arrived."], seen: {}, marks: {}, followed: [], documents: true });
+      const work = ["waits_on_you", "past_due", "follow_up_ready"];
+      vi.mocked(api.needsYou).mockResolvedValue(listed(work));
+      await show(file("ready_for_rating"));
+      await userEvent.click(await at("This came after the hand-off. If it changes the rating, enter it in the rating system too.", "Open the documents"));
+      await userEvent.click(await at("The date for this wait has passed. Record a new wait, or clear this one.", "Manage the wait"));
+      await userEvent.click(await at("A follow-up to the broker is ready. Copy it into your email.", "Go to the follow-up"));
+      await at(STAYS, "Back to the work queue");
+      vi.mocked(api.needsYou).mockResolvedValue(listed(work, "ready_for_rating", "2027-01-01"));
+      await act(() => asked.invalidateQueries({ queryKey: NEEDS_YOU }));
+      await at("The date for this wait has passed. Record a new wait, or clear this one.", "Manage the wait");
+    });
+
+    it("says nothing of it before the list has answered, nor from an answer older than the hand-off", async () => {
+      let answers!: (list: NeedsYou) => void;
+      vi.mocked(api.needsYou).mockReturnValue(new Promise((resolve) => { answers = resolve; }));
+      const card = await show(file("ready_for_rating"));
+      const waits = async () => {
+        await waitFor(() => expect(card).toHaveTextContent(/Handed off ready for rating by .*Loading…/));
+        expect(nexts()).toEqual([]);
+      };
+      await waits();
+      await act(async () => answers(listed(["attention", "follow_up_ready"], "in_review")));
+      await waits();
+      vi.mocked(api.needsYou).mockResolvedValue(listed([]));
+      await act(() => asked.invalidateQueries({ queryKey: NEEDS_YOU }));
+      await at(DONE, "Back to the work queue");
+    });
+
+    it("does not say that it is done where the list cannot be read, and reads it again on demand", async () => {
+      vi.mocked(api.needsYou).mockRejectedValueOnce(new TypeError("Failed to fetch"));
+      const card = await show(file("ready_for_rating"));
+      expect(await within(card).findByRole("alert")).toHaveTextContent("Could not check whether this file needs you.");
+      expect(card).not.toHaveTextContent("done for now");
+      await userEvent.click(within(card).getByRole("button", { name: "Try again" }));
+      await at(DONE, "Back to the work queue");
+    });
+
+    it("does not wait for ever for a newer answer that cannot be had", async () => {
+      vi.mocked(api.needsYou).mockResolvedValue(listed(["attention"], "in_review"));
+      const card = await show(file("ready_for_rating"));
+      await waitFor(() => expect(asked.getQueriesData<NeedsYou>({ queryKey: NEEDS_YOU })[0]![1]?.files[0]!.stage).toBe("in_review"));
+      expect(card).toHaveTextContent(/Handed off ready for rating by .*Loading…/);
+      vi.mocked(api.needsYou).mockRejectedValue(new TypeError("Failed to fetch"));
+      await act(() => asked.invalidateQueries({ queryKey: NEEDS_YOU }));
+      expect(await within(card).findByRole("alert")).toHaveTextContent("Could not check whether this file needs you.");
+      expect(card).not.toHaveTextContent("Loading…");
+    });
+
+    it("is said to nobody but its underwriter", async () => {
+      vi.mocked(api.needsYou).mockResolvedValue(listed(["past_due"]));
+      await show(file("ready_for_rating", { assigned_underwriter: HALIMA }));
+      await waitFor(() => expect(asked.getQueriesData({ queryKey: NEEDS_YOU }).some(([, list]) => list)).toBe(true));
+      await at(DONE, "Back to the work queue");
+    });
   });
 
   it.each(["declined", "withdrawn"])("dates a %s file without a stage change and invents no other details", async (stage) => {

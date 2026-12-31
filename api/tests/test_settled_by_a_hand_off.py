@@ -28,6 +28,7 @@ from test_limited_reader import seeded, through_gateway
 from test_needs_you import Book, request_items
 from test_needs_you import book as book
 from test_needs_you import flagged as flagged
+from test_needs_you import words as in_the_list
 
 Row = dict[str, Any]
 
@@ -292,7 +293,9 @@ def test_what_the_click_cannot_settle_stands_first_and_stays_out_of_the_log(desk
         assert page(desk)["warnings"] == []
         assert warned(desk) == [(match["text"].removesuffix(f".{STAYS}"), False)]
         # The match alone calls: the follow-up was ready before the hand-off.
-        assert desk.says()[:2] == ("needs_you", "1 item needs attention")
+        handed = f"handed off on {in_the_list(desk.day)}"
+        assert desk.says() == ("needs_you", "1 item needs attention", [handed])
+        assert desk.book.row(desk.file)["work"] == ["attention"]
 
 
 def test_a_flag_names_no_file_that_the_reader_may_not_open(
