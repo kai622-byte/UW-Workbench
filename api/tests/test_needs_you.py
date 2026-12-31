@@ -1059,3 +1059,20 @@ def test_an_outside_flag_without_a_document_does_not_need_confirmation(
         for f in flags
     )
     assert book.row(file)["group"] == book.entry(file)["group"] == "moving"
+
+
+def test_an_assignment_with_no_recorded_day(book: Book) -> None:
+    from app.enums import EventKind
+    from sqlalchemy.orm import ORMExecuteState, with_loader_criteria
+
+    file = book.assign(30)
+
+    # The file and its owner are known even when the event history starts later.
+    @event.listens_for(book.db, "do_orm_execute")
+    def without_assignment(state: ORMExecuteState) -> None:
+        if state.is_select:
+            state.statement = state.statement.options(
+                with_loader_criteria(Event, Event.kind != EventKind.ASSIGNED)
+            )
+
+    assert book.row(file)["text"] == "Assigned to you"

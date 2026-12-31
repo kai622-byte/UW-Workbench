@@ -36,6 +36,7 @@ const moving = file(5, "moving");
 let me: Me;
 let answer: NeedsYou;
 let fails: boolean;
+let pending: boolean;
 let media: string[];
 let client: QueryClient;
 let asked: URL[];
@@ -53,7 +54,7 @@ const standing = (...files: NeedsYouFile[]): NeedsYou => ({
 beforeEach(() => {
   me = underwriter;
   answer = standing(due, soon, waits, fresh, moving);
-  fails = false;
+  fails = pending = false;
   media = [];
   asked = [];
   session.set("test-token");
@@ -63,12 +64,15 @@ beforeEach(() => {
   vi.stubGlobal("fetch", vi.fn(async (input: RequestInfo | URL) => {
     const url = new URL(String(input), "http://localhost");
     asked.push(url);
+    if (url.pathname === "/api/submissions/needs-you" && pending) return new Promise<Response>(() => {});
     if (url.pathname === "/api/submissions/needs-you" && fails)
       return new Response(JSON.stringify({ detail: "The database does not answer" }), { status: 503 });
     const results = { items: [], total: 0, page: 1, page_size: 50 };
     const body =
       url.pathname === "/api/me" ? me
-      : url.pathname === "/api/views" ? []
+      : url.pathname === "/api/views" ? [{
+        id: "old", name: "Quarries", created_at: "2026-12-01T13:00:00Z", state: { q: "quarry" },
+      }]
       : url.pathname === "/api/submissions/needs-you" ? answer
       : url.pathname === "/api/submissions/queue"
         ? { filters: null, tabs: answer.tabs, tab: url.searchParams.get("tab") ?? "to_work", results, underwriter_id: null, sort: "priority", industries: [] }
@@ -127,7 +131,7 @@ describe("the work queue's first view", () => {
   it("folds what waits on others and what moves, and keeps a group as the reader left it", async () => {
     const first = open();
     const others = await screen.findByRole("button", { name: /^Waiting on others/ });
-    expect(others).toHaveTextContent("Waiting on others 1Nothing for you to do. A file comes up above when its date passes or, before the hand-off, when its effective date is close.");
+    expect(others).toHaveTextContent("Waiting on others 1Nothing for you to do. A file comes up above as soon as it needs you, for example when its date passes.");
     const group = screen.getByRole("button", { name: /^Moving/ });
     expect(group).toHaveTextContent(
       "Moving 2No date is due. New answers from brokers and finished AI checks are in here too. 1 not started yet.",
@@ -171,13 +175,38 @@ describe("the work queue's first view", () => {
     expect(await screen.findByRole("table", { name: "Needs you" })).toBeVisible();
   });
 
-  it("stays in a stage view when its last filter goes", async () => {
+  it.each(["ready", "pending", "failed"])("keeps the stage view when its last filter goes and the first answer is %s", async state => {
+    pending = state === "pending";
+    fails = state === "failed";
     open("/queue?q=quarry");
     const search = await screen.findByRole("textbox", { name: /^Search/ });
     await screen.findByRole("navigation", { name: "Queue tabs" });
     await userEvent.clear(search);
     await waitFor(() => expect(address()).toBe("?tab=to_work"));
     expect(screen.queryByRole("table", { name: "Needs you" })).not.toBeInTheDocument();
+    expect(search).toBeVisible();
+  });
+
+  it("keeps a saved view without a tab selected on To work", async () => {
+    open("/queue?tab=waiting");
+    await userEvent.click(await screen.findByRole("button", { name: "View options" }));
+    const views = screen.getByRole("combobox", { name: "Saved views" });
+    await userEvent.selectOptions(views, await screen.findByRole("option", { name: "Quarries" }));
+    await waitFor(() => expect(address()).toContain("tab=to_work"));
+    expect(views).toHaveValue("old");
+    expect(screen.getByRole("button", { name: "Delete view" })).toBeVisible();
+  });
+
+  it("keeps the folds in memory without asking for them", async () => {
+    const error = vi.spyOn(console, "error");
+    try {
+      open();
+      await userEvent.click(await screen.findByRole("button", { name: /^Moving/ }));
+      expect(screen.getByRole("table", { name: "Moving" })).toBeVisible();
+      expect(error.mock.calls.flat().join(" ")).not.toContain("queue-fold");
+    } finally {
+      error.mockRestore();
+    }
   });
 
   it("searches everybody's files, open and closed", async () => {
@@ -223,7 +252,7 @@ describe("while nothing needs the reader", () => {
 
   it.each([
     [[waits], "Your one file is waiting on others."],
-    [[waits, { ...waits, id: "s9" }], "All 2 of your files are waiting on others."],
+    [[waits, { ...waits, id: "s9" }], "Both of your files are waiting on others."],
   ])("says that all wait on others, and points at nothing", async (files, words) => {
     answer = standing(...files);
     open();

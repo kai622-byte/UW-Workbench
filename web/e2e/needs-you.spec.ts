@@ -48,6 +48,9 @@ test("a file comes up by itself when it waits for the reader, and no row moves u
   await link.hover();
   await waitForEntrance(row);
   const before = (await link.boundingBox())!;
+  const nameTop = await link.locator("span").first().evaluate(e => e.getBoundingClientRect().top);
+  const reasonTop = (await row.getByText("Waiting on you", { exact: true }).boundingBox())!.y;
+  expect(Math.abs(nameTop - reasonTop)).toBeLessThanOrEqual(1);
   await wait("/clear", {});
   await expect(page.getByRole("status").getByText("The list has changed.")).toBeVisible();
   expect(await link.boundingBox()).toEqual(before);

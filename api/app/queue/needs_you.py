@@ -85,8 +85,8 @@ def _reason(
         if wait:
             return f"Waiting on {wait['party_words']}", _wait(wait)[1], []
         if file.stage == Stage.TRIAGED:
-            day = _day(assigned.astimezone(zone).date()) if assigned else "unknown"
-            return "Not started yet", f"Assigned to you on {day}", []
+            when = f" on {_day(assigned.astimezone(zone).date())}" if assigned else ""
+            return "Not started yet", f"Assigned to you{when}", []
         if file.stage == Stage.IN_REVIEW:
             moved = datetime.fromisoformat(entry["last_moved"])
             return "In review", f"Last change on {_day(moved.astimezone(zone).date())}", []

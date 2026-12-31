@@ -1,4 +1,4 @@
-import { useQuery, useQueryClient } from "@tanstack/react-query";
+import { skipToken, useQuery, useQueryClient } from "@tanstack/react-query";
 import { ChevronDown, ChevronRight, Search } from "lucide-react";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Link } from "react-router";
@@ -74,7 +74,7 @@ function Name({ file, next }: { file: NeedsYouFile; next: boolean }) {
   return (
     <Next on={next} behind bar={{ sentence: "Choose a file: click the insured’s name." }}>
       {({ tag, thing }) => (
-        <Link {...thing} className={cn(nextLink, "max-w-full")} to={`/submissions/${file.id}`}>
+        <Link {...thing} className={cn(nextLink, "max-w-full min-[74rem]:items-start")} to={`/submissions/${file.id}`}>
           <span className="wrap-anywhere">{file.insured || "unknown"}</span>{tag}
         </Link>
       )}
@@ -142,7 +142,7 @@ function Files({ files, label }: { files: NeedsYouFile[]; label: string }) {
 function Group({ label, files, words }: { label: string; files: NeedsYouFile[]; words: string }) {
   const client = useQueryClient();
   const key = ["queue-fold", label];
-  const { data } = useQuery({ queryKey: key, enabled: false, initialData: false, gcTime: Infinity });
+  const { data } = useQuery<boolean>({ queryKey: key, queryFn: skipToken, initialData: false, gcTime: Infinity });
   const open = !!files.length && data;
   const Arrow = open ? ChevronDown : ChevronRight;
   return (
@@ -183,11 +183,13 @@ function FileList({ files, days }: { files: NeedsYouFile[]; days: number }) {
         <p className="measure text-body">A file comes up here when a date passes or is close, when it waits for you, or when nothing has moved for {plural(days, "working day")}.</p>
         {first ? (
           <p>You could {first.stage === "triaged" ? "start" : "go on"} with <Name file={first} next /></p>
-        ) : <p>{waiting.length === 1 ? "Your one file is waiting on others." : `All ${waiting.length} of your files are waiting on others.`}</p>}
+        ) : <p>{waiting.length === 1 ? "Your one file is waiting on others."
+          : waiting.length === 2 ? "Both of your files are waiting on others."
+          : `All ${waiting.length} of your files are waiting on others.`}</p>}
       </div>
     )}
     <Group label="Waiting on others" files={waiting}
-      words="Nothing for you to do. A file comes up above when its date passes or, before the hand-off, when its effective date is close." />
+      words="Nothing for you to do. A file comes up above as soon as it needs you, for example when its date passes." />
     <Group label="Moving" files={moving}
       words={`No date is due. New answers from brokers and finished AI checks are in here too. ${fresh} not started yet.`} />
   </>;

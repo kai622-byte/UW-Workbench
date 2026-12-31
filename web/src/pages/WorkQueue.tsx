@@ -532,12 +532,13 @@ export function WorkQueuePage() {
   const { params } = useUrlState();
   const answer = useNeedsYou(user, 10_000);
   const first = answer.data?.on ? needsCount(answer.data.files) : undefined;
-  if (!params.size && user?.permissions.includes("submission:claim") && answer.data?.on !== false)
+  const hasFirstView = !!user?.permissions.includes("submission:claim") && answer.data?.on !== false;
+  if (!params.size && hasFirstView)
     return <NeedsYouPage answer={answer} />;
-  return <Stages needs={first} />;
+  return <Stages needs={first} hasFirstView={hasFirstView} />;
 }
 
-function Stages({ needs }: { needs?: number }) {
+function Stages({ needs, hasFirstView }: { needs?: number; hasFirstView: boolean }) {
   const { user } = useAuth();
   // Tab, filters, sorting, columns and page live in the address bar.
   const url = useUrlState();
@@ -656,6 +657,7 @@ function Stages({ needs }: { needs?: number }) {
     },
   ];
 
+  if (hasFirstView) statedKeys.push({ key: "tab", now: tab, before: "to_work" });
   const filtered = FILTER_KEYS.some((key) => get(key));
   const hiddenActive = MORE_FILTER_KEYS.filter((key) => get(key)).length;
   const [moreOpen, setMoreOpen] = useState(false);
@@ -672,9 +674,9 @@ function Stages({ needs }: { needs?: number }) {
     tab === "all" ? "All" : (tabs?.find((t) => t.key === tab)?.label ?? "");
   const allCount = tabs?.reduce((sum, t) => sum + t.count, 0);
   useEffect(() => {
-    if (needs !== undefined && !chosenTab && view && !queue.isPlaceholderData)
+    if (hasFirstView && !chosenTab && view && !queue.isPlaceholderData)
       update({ tab: view.tab });
-  }, [needs, chosenTab, view, queue.isPlaceholderData, update]);
+  }, [hasFirstView, chosenTab, view, queue.isPlaceholderData, update]);
   const selectTab = (key: string) => update({ tab: key, page: "" });
   const portfolioFilters = PORTFOLIO_KEYS.filter((key) => get(key));
 
