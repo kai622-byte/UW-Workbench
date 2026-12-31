@@ -176,7 +176,7 @@ export function Next({ on, bar, paid, behind, once, still, reserve, children }: 
         thing: { ref: active ? ref : undefined, ...here && !paid && mark },
       })}
       {slot && createPortal(
-        <div className={cn("flex flex-wrap items-center gap-x-5 gap-y-1 rounded-lg border bg-card px-3 py-2", paid && "absolute inset-x-0 bottom-0")}>
+        <div className={cn("flex flex-wrap items-center gap-x-5 gap-y-1 rounded-lg border bg-card px-3 py-2", paid && "absolute inset-x-0 bottom-0 not-only:static")}>
           <span>{bar.sentence}</span>
           {bar.go
             ? <button type="button" className={nextLink} onClick={lead} {...!paid && mark}>{arrow}{bar.go}</button>

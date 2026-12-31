@@ -315,7 +315,7 @@ export function SubmissionPage() {
         <Unsaved error={actionError} />
         <WhatChanged file={id} at="header" />
       </header>
-      {!["received", "extracted", "cleared"].includes(s.stage) && <AiCheckWatch key={id} submission={s} shown={page.shown} />}
+      <AiCheckWatch key={id} submission={s} shown={page.shown} />
       {failed}
 
       <div className="mt-4 flex flex-col gap-6 md:flex-row md:items-start md:gap-3">

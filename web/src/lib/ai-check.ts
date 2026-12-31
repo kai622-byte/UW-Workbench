@@ -4,9 +4,9 @@ import { api, type AiCheck, type AiCheckPart as Part, type CheckPart } from "./a
 import { formatDateTime, plural, together } from "./format";
 import { pair, type Words, type MarksByName } from "./what-changed";
 
-export function useCheck(file: string, watch = false) {
+export function useCheck(file: string, watch = false, enabled = true) {
   return useQuery({
-    queryKey: ["ai-check", file], queryFn: () => api.aiCheck(file),
+    enabled, queryKey: ["ai-check", file], queryFn: () => api.aiCheck(file),
     refetchInterval: q => watch && q.state.data?.running ? 3_000 : false,
   });
 }

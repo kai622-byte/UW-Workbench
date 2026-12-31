@@ -449,6 +449,8 @@ describe("a check that ends while the file is open", () => {
     button.focus();
     click(button);
     expect(changes()).toEqual(previous.did);
+    // Meanwhile its row has come into the window.
+    act(() => lastChange.add(lastChange.get()!, { line: "read" }));
     await act(async () => answer(second));
     await screen.findByText("Running. You can go on working here or leave this file. The check goes on.");
     expect(screen.getByRole("heading", { name: "AI check" })).toHaveFocus();

@@ -86,7 +86,8 @@ def _open_files(context: SeedContext) -> None:
     for file, holder in db.execute(held.order_by(Submission.received_at.desc(), Submission.id)):
         if holder in newest_left:
             events.file_opened(db, organisation_id=org.id, submission_id=file, user_id=holder)
-        newest_left.add(holder)
+        elif holder:
+            newest_left.add(holder)
 
 
 def run(context: SeedContext) -> None:

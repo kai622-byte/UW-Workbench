@@ -10,7 +10,8 @@ export type Seen = { triage?: Triage; open?: number; endorsements?: number | nul
 export type Change = {
   file: string; version?: number; time: number; at: string; did: Words; seen: Seen;
   marks: MarksByName; followed: Words | "waiting" | "failed" | "unscored"; entry?: RegExp; by?: string;
-  bar?: string; check?: string;
+  // What came by itself is said at the lower edge (`bar`) until its row is in the window (`line`).
+  bar?: string; line?: "unread" | "asked" | "read" | "closed"; check?: string;
   trigger?: WeakRef<HTMLButtonElement>;
   consequence?: (event: ActivityEvent) => boolean;
   documents?: boolean; started?: boolean; results?: { endorsements?: Words; cost?: Words; open?: Words; pending?: Words };
@@ -20,18 +21,16 @@ export const fullStop = (value: string) => value.endsWith(".") ? "" : ".";
 
 let current: Change | null = null;
 const listeners = new Set<() => void>();
+const tell = (change: Change | null) => { current = change; listeners.forEach((notify) => notify()); };
 export const lastChange = {
   get: () => current,
   subscribe(notify: () => void) {
     listeners.add(notify);
     return () => { listeners.delete(notify); };
   },
-  set(change: Change | null) {
-    current = change;
-    listeners.forEach((notify) => notify());
-  },
+  set: tell,
   add(change: Change, more: Partial<Change>) {
-    if (current === change) lastChange.set({ ...change, ...more });
+    if (current === change) tell({ ...change, ...more });
   },
   check(file: SubmissionDetail) {
     if (current?.file !== file.id || file.version <= (current.version ?? 0)) return;

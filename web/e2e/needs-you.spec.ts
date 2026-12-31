@@ -1,5 +1,6 @@
-import { expect, test, type Page } from "@playwright/test";
+import { expect, test, type Locator, type Page } from "@playwright/test";
 
+import { aiCheck } from "../src/test/ai-check";
 import { assignTo, fileToWork, sessionOf, signIn, waitForEntrance } from "./helpers";
 
 /** The work queue's first view. Other tests give the same person files, so each test looks
@@ -27,6 +28,12 @@ async function reply(page: Page, id: string) {
   const tied = await page.request.post(`${email}/resolve`, { headers, data: { kind: "follow_up", submission_id: id } });
   expect(tied.ok(), await tied.text()).toBeTruthy();
 }
+
+// A last refresh can still be reading the real response when the assertions finish.
+test.afterEach(async ({ page }) => {
+  await page.unrouteAll({ behavior: "wait" });
+});
+
 /** As when somebody comes back to the window: the list is asked for at once. */
 const look = (page: Page) => page.evaluate(() => window.dispatchEvent(new Event("visibilitychange")));
 
@@ -155,6 +162,70 @@ test("a broker's answer is said wherever its underwriter is, until they open the
   }).toPass({ timeout: 60_000 });
   await row.getByRole("link", { name }).click();
   await expect(said).toContainText("An email arrived with 1 document. Open the documents");
+});
+
+test("what comes in while its file is in front is said on every page of it", async ({ page }) => {
+  await signIn(page, PRIYA);
+  const { id, wait } = await fileOfPriya(page, "Larkmoor Joinery");
+  const line = page.locator("#next-bar");
+  const said = page.locator("[data-changed]").filter({ visible: true });
+  /** Not behind the header or the bar at the lower edge, and not said a second time there. */
+  async function seen() {
+    await expect(said).toBeInViewport({ ratio: 1 });
+    await expect.poll(() => said.evaluate((row) => {
+      const { top, bottom } = row.getBoundingClientRect();
+      return top >= document.querySelector("main header")!.getBoundingClientRect().bottom
+        && bottom <= document.querySelector("#next-bar")!.getBoundingClientRect().top;
+    })).toBe(true);
+    await expect(line).not.toContainText("See what changed");
+  }
+  async function comes(words: string, beside?: Locator) {
+    await expect(async () => {
+      await look(page);
+      await expect(line).toContainText(words, { timeout: 3_000 });
+    }).toPass({ timeout: 60_000 });
+    // What leads on stands under it, not behind it.
+    await beside?.click({ trial: true });
+    await line.getByRole("link", { name: "See what changed" }).click();
+    await expect(said).toContainText(words);
+    await seen();
+  }
+
+  await wait("", { party: "broker", thing: "loss runs" });
+  await page.goto(`/submissions/${id}/review`);
+  await expect(page.getByRole("region", { name: "Extracted values" })).toBeVisible();
+  await reply(page, id);
+  await comes("The broker replied. 1 document arrived.");
+
+  // On a phone the row lies behind the bar with "Next", also when the page has just opened.
+  await page.setViewportSize({ width: 390, height: 664 });
+  await page.goto(`/submissions/${id}`);
+  await expect(line.getByText("Next", { exact: true })).toBeVisible();
+  await reply(page, id);
+  await comes("An email arrived with 1 document.", line.getByRole("link", { name: "Go to Triage" }));
+
+  // The page "AI check" has a bar of its own there, as if AI were on.
+  const manager = await sessionOf(page, "Constance Achterberg");
+  const { version } = (await (await page.request.get(`/api/submissions/${id}`, { headers: manager })).json()) as { version: number };
+  const started = await page.request.post(`/api/submissions/${id}/triage/move-to-review`, { headers: { ...manager, "X-Submission-Version": String(version) }, data: {} });
+  expect(started.ok(), await started.text()).toBeTruthy();
+  await page.route(`**/api/submissions/${id}/ai-check`, (route) => route.fulfill({ json: aiCheck() }));
+  await page.goto(`/submissions/${id}?topic=agent`);
+  const cost = line.getByRole("button", { name: "See its button and what it costs" });
+  await expect(cost).toBeVisible();
+  await reply(page, id);
+  await comes("An email arrived with 1 document.", cost);
+
+  // Where the row can be read when it comes, nothing is said twice.
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await page.goto(`/submissions/${id}`);
+  await expect(page.getByRole("region", { name: "Overview" })).toBeVisible();
+  await reply(page, id);
+  await expect(async () => {
+    await look(page);
+    await expect(said).toContainText("An email arrived with 1 document.", { timeout: 3_000 });
+  }).toPass({ timeout: 60_000 });
+  await seen();
 });
 
 /** The one thing that carries "Next" on the page. */

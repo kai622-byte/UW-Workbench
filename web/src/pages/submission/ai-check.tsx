@@ -204,7 +204,7 @@ export function AiCheckCard({ submission: s, can }: PanelProps) {
       else if (result && result.id === c.id) message = "Nothing was started so far. The workbench did not answer. You can try again: it starts only once.";
     }
     if (result?.id && result.id !== c.id) {
-      if (!refused && previous?.file === s.id && previous.check && lastChange.get() === previous) {
+      if (!refused && previous?.file === s.id && previous.check && lastChange.get()?.time === previous.time) {
         lastChange.set(null);
       }
       await refresh(client, s.id);
@@ -232,13 +232,12 @@ export function AiCheckCard({ submission: s, can }: PanelProps) {
 }
 
 export function AiCheckWatch({ submission: { id, version, stage }, shown }: { submission: SubmissionDetail; shown: string }) {
-  const { data } = useCheck(id, true);
+  // A file still arriving has no check to ask for.
+  const { data } = useCheck(id, true, !["received", "extracted", "cleared"].includes(stage));
   const client = useQueryClient();
   const previous = useRef<AiCheck>(undefined);
   const change = useLastChange(id);
-  const overview = useTopicLink("overview");
-  const [closed, close] = useState<number>();
-  const here = shown === "overview" || shown === "agent";
+  const overview = useTopicLink("overview")();
   useEffect(() => {
     if (!data) return;
     const before = previous.current;
@@ -251,13 +250,15 @@ export function AiCheckWatch({ submission: { id, version, stage }, shown }: { su
   useEffect(() => {
     if (data && version > data.version) void client.invalidateQueries({ queryKey: ["ai-check", id] });
   }, [data, client, id, version]);
-  if (here && change?.bar && closed !== change.time) close(change.time);
-  const slot = !here && change?.bar && closed !== change.time && document.getElementById("next-bar");
+  // On the overview the row itself says first whether it is in the window. The page "AI check" shows the end of a check.
+  const away = change?.line ? change.line === "unread" : shown !== "overview";
+  const slot = change?.bar && away && change.at !== shown + "/check" && document.getElementById("next-bar");
   return <>
     <span role="status" className="sr-only">{data?.running && "The AI check is running."}</span>
-    {slot && createPortal(<div className="absolute inset-x-0 bottom-0 flex flex-wrap items-center gap-x-4 rounded-lg border bg-card px-3 py-2">
-      <span>{change.bar}</span><Link {...overview()} className="link">See what changed</Link>
-      <button className="link" onClick={() => close(change.time)}>Close</button>
+    {slot && createPortal(<div className="absolute inset-x-0 bottom-full flex flex-wrap items-center gap-x-4 rounded-lg border bg-card px-3 py-2">
+      <span>{change.bar}</span><Link {...overview} to={`/submissions/${id}${overview.to}`} className="link"
+        onClick={() => lastChange.add(change, { line: "asked" })}>See what changed</Link>
+      <button className="link" onClick={() => lastChange.add(change, { line: "closed" })}>Close</button>
     </div>, slot)}
   </>;
 }
