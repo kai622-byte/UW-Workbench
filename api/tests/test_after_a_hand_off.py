@@ -8,18 +8,24 @@ from datetime import UTC, datetime, timedelta
 from typing import Any
 
 import pytest
+from app.auth import cases
 from app.clearance.sanctions import ATTENTION as SANCTIONS
 from app.enums import Stage
 from app.extraction import fields
 from app.followups.job import follow_up_job
 from app.intake import notes
-from app.models import Event, Submission
+from app.models import Event, Submission, User
+from app.queue import needs_you
+from app.tick.returned import Returned, returned
 from app.workflow.moves import move_stage
-from sqlalchemy import func, select
+from sqlalchemy import event, func, select
+from sqlalchemy.orm import Session
 from test_after_a_deletion import Office
 from test_after_a_deletion import office as office
-from test_needs_you import Book, request_items
+from test_ingestion import key as key
+from test_needs_you import Book, other_file, ready_messages, request_items
 from test_needs_you import book as book
+from uw_synth import Dataset
 
 Row = dict[str, Any]
 RESTS: tuple[str, str, list[str]] = ("moving", "Ready for rating", [])
@@ -27,6 +33,41 @@ RESTS: tuple[str, str, list[str]] = ("moving", "Ready for rating", [])
 NOTHING: Row = {
     "replied": False, "documents": None, "emails": 0, "email_documents": 0, "changed": [],
 }  # fmt: skip
+
+
+@pytest.fixture(autouse=True)
+def asked_behind_a_gateway_too(monkeypatch: pytest.MonkeyPatch) -> None:
+    """Behind the sign-in of an installed copy a person's session gives them their own files
+    and no email somebody else uploaded. The list and the opening say the same there: in these
+    tests each is asked both ways."""
+    everything = needs_you.needs_you
+
+    def restricted[T](db: Session, person: User, ask: Callable[[], T]) -> T:
+        db.flush()
+        db.expire_all()
+        before = list(db.dispatch.do_orm_execute)
+        cases.restrict(db, person)
+        try:
+            return ask()
+        finally:
+            for listener in list(db.dispatch.do_orm_execute):
+                if listener not in before:
+                    event.remove(db, "do_orm_execute", listener)
+            db.info.pop("case_restricted", None)
+
+    def the_list(db: Session, user: User) -> needs_you.NeedsYou:
+        found = everything(db, user)
+        assert restricted(db, user, lambda: everything(db, user)).files == found.files
+        return found
+
+    def the_opening(db: Session, org: Any, files: list[Submission]) -> dict[Any, Returned]:
+        found, theirs = returned(db, org, files), files[0].assigned_underwriter_id
+        person = db.get_one(User, theirs)
+        assert restricted(db, person, lambda: returned(db, org, files)) == found
+        return found
+
+    monkeypatch.setattr(needs_you, "needs_you", the_list)
+    monkeypatch.setattr("app.routers.unattended.returned", the_opening)
 
 
 class Desk:
@@ -72,8 +113,20 @@ class Desk:
         assert row["group"] == entry["group"]
         assert bool(entry["marks"]) == (row["group"] == "needs_you")
         team = self.book.picture(manager=True)["team"]["underwriters"]
-        needs = next(r["needs_them"] for r in team if r["user_id"] == str(self.book.uw.id))
-        assert needs == sum(f["group"] == "needs_you" for f in self.book.queue()["files"])
+        counts = next(r for r in team if r["user_id"] == str(self.book.uw.id))
+        files = self.book.queue()["files"]
+        assert counts["needs_them"] == sum(f["group"] == "needs_you" for f in files)
+        # A follow-up is offered nowhere that the list does not call for.
+        ready = {
+            f["follow_up"]["follow_up_id"]
+            for f in self.book.picture()["files"]
+            if "follow_up_ready" in {mark["kind"] for mark in f["marks"]}
+        }
+        assert {offer["follow_up_id"] for offer in ready_messages(self.book)} <= ready
+        assert counts["to_copy"] == len(ready)
+        said = {"follow_up_ready": "is ready, not copied", "follow_ups_unanswered": "no reply"}
+        for kind, words in said.items():
+            assert (words in entry["detail"]) == (kind in {mark["kind"] for mark in entry["marks"]})
         return row["group"], row["title"], row["also"]
 
     def text(self) -> str:
@@ -168,6 +221,31 @@ def test_a_follow_up_that_waited_for_the_brokers_day_is_due_after_it(desk: Desk)
     with desk.later(5):
         follow_up_job(book.db, book.org, desk.day)
         assert desk.says() == ("needs_you", "Past its date", ["a follow-up is ready to copy"])
+
+
+def test_a_follow_up_for_two_files_is_offered_for_the_one_that_calls(
+    desk: Desk, dataset: Dataset, key: str
+) -> None:
+    """One letter to the broker's contact asks for both; the file handed off asks no more."""
+    book, first = desk.book, desk.file
+    with desk.later(0):
+        second = other_file(book, key, dataset)
+        first.broker_id, first.producer_id = second.broker_id, second.producer_id
+        book.db.flush()
+        book.db.expire_all()
+        for file in (first, second):
+            request_items(book, file)
+    with desk.later(7):
+        desk.hands_off()
+        follow_up_job(book.db, book.org, desk.day)
+        assert desk.says() == RESTS
+        desk.file = second
+        assert desk.says()[1] == "Follow-up ready to copy"
+        letter = book.client.get(f"/api/submissions/{first.id}/follow-up", headers=book.reader)
+        made = letter.json()["follow_up"]
+        assert len(made["files"]) == 2
+        (offer,) = [o for o in ready_messages(book) if o["follow_up_id"] == made["id"]]
+        assert "ready to copy: 1 file, " in offer["text"]
 
 
 def test_two_follow_ups_without_a_reply_call_only_if_the_wait_for_one_ended_later(

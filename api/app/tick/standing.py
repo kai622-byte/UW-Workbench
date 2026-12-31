@@ -296,10 +296,12 @@ def file_entry(
     open_asks = len(file_steps.items)
     if open_asks:
         detail.append(f"{_days(open_asks, 'thing')} asked")
+    # Without the steps the hand-off settled: neither the list nor the brief offers them.
+    settled = [i for i in file_steps.items if i.since and i.since <= handed_on]
+    live = steps.FileSteps(submission, [i for i in file_steps.items if i not in settled])
     follow_up: dict[str, Any] = {"state": "none", "step": None, "copied_on": None,
                                  "follow_up_id": None, "text": None}  # fmt: skip
-    if ready is not None and file_steps.step is not None and held_until is None:
-        step = file_steps.step
+    if ready and live.step and (step := file_steps.step) and held_until is None:
         follow_up.update(
             state="ready",
             step=step,
@@ -307,17 +309,16 @@ def file_entry(
             due=len(file_steps.due),
             text=f"the {ordinal(step)} follow-up is ready, not copied",
         )
-        if any(i.since > handed_on for i in file_steps.due if i.since):
-            marks.append({"kind": "follow_up_ready", "text": "a follow-up is ready to copy"})
-    elif file_steps.unanswered:
+        marks.append({"kind": "follow_up_ready", "text": "a follow-up is ready to copy"})
+    elif live.unanswered:
         follow_up.update(
             state="unanswered",
             step=file_steps.copied,
             copied_on=file_steps.last_copy.isoformat() if file_steps.last_copy else None,
             text=unanswered_words(settings.follow_up_limit),
         )
-    elif open_asks:
-        if file_steps.step is not None and held_until is not None:
+    elif live.items:
+        if live.step is not None and held_until is not None:
             text = (
                 f"follow-up due, held until {held_until.day} {held_until.strftime('%B')}: "
                 f"{_days(settings.broker_contact_days)} after the last to this contact"
@@ -341,7 +342,7 @@ def file_entry(
         detail.append(str(follow_up["text"]))
     # Said whatever else the file waits for: a follow-up ready for one item does not hold
     # back that the others are unanswered.
-    if any(i.unanswered and i.since and i.since > handed_on for i in file_steps.items):
+    if live.unanswered:
         words = unanswered_words(settings.follow_up_limit)
         marks.append({"kind": "follow_ups_unanswered", "text": words})
 
@@ -543,8 +544,9 @@ def _entries(
         if only is not None:
             entry = by_user[user_id][-1]
             entry["held_until"] = until
-            if entry["follow_up"]["state"] == "ready":
-                entry["prepared"] = ready[submission.id]
+            # The file's own page offers it after a hand-off too.
+            if until is None and by_file[submission.id].step is not None:
+                entry["prepared"] = ready.get(submission.id)
         if person is not None and (current := attention[submission.id]):
             by_user[user_id][-1]["first_note"] = current[0]["message"]
     return by_user
@@ -619,6 +621,11 @@ def standing_job(db: Session, organisation: Organisation, as_of: date) -> dict[s
         is None
     ):
         return {"pictures": 0}
+    if switch.is_on(db, organisation.id):
+        from app.ai_check.check import reap_left  # it loads the queue, which loads this
+
+        reap_left(db, Submission.organisation_id == organisation.id)
+        db.commit()  # else a file stays locked while this waits for the follow-up lock
     # The switch's row as it stood before gathering: if it changed by the time the lock is
     # held (an off and an on meanwhile), the picture is gathered again under the lock.
     stamp = _switch_stamp(db, organisation.id)

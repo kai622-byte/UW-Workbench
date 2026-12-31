@@ -35,6 +35,7 @@ from sqlalchemy import func, select, update
 from test_after_a_deletion import ALDER, BIRCH, File, Office
 from test_after_a_deletion import office as office
 from test_after_a_hand_off import NOTHING, Desk
+from test_after_a_hand_off import asked_behind_a_gateway_too as asked_behind_a_gateway_too
 from test_ai_check import PLAYBOOK_TASK, SUMMARY_TASK, Later, Model, Page
 from test_ai_check import ai as ai
 from test_needs_you import Book
@@ -275,6 +276,72 @@ def test_an_answer_deleted_since_says_nothing_it_cannot_know(reader: Reader) -> 
     reader.office.deletes(email)
     assert reader.news() == ("Broker replied", "")
     assert reader.opens() == NOTHING | {"replied": True}
+
+
+@pytest.mark.parametrize(
+    ("asked", "said"),
+    [
+        (["loss runs", "a statement of values"], "loss runs and a statement of values"),
+        (["loss runs", "payroll", "a drawing"], "loss runs, payroll and a drawing"),
+        (["loss runs", "loss runs"], "loss runs"),
+    ],
+)
+def test_every_answer_since_the_last_look_is_told(
+    reader: Reader, asked: list[str], said: str
+) -> None:
+    before = datetime.now(UTC)
+    for papers, thing in enumerate(asked, 1):
+        reader.waits(thing)
+        before = datetime.now(UTC)
+        reader.comes(*reader.papers(papers))
+    count = sum(range(len(asked) + 1))
+    assert reader.news() == ("Broker replied", f"You waited for {said} · {count} documents arrived")
+    assert reader.also() == []
+    # The time of the newest.
+    assert datetime.fromisoformat(reader.book.row(reader.file)["at"]) > before
+    assert reader.opens() == NOTHING | {"replied": True, "documents": count}
+    assert reader.says() == RESTS
+
+
+def test_an_answer_they_have_seen_is_not_told_with_the_next(reader: Reader) -> None:
+    reader.waits()
+    reader.comes(*reader.papers(2))
+    reader.opens()
+    reader.waits("a drawing")
+    reader.comes(*reader.papers(1))
+    assert reader.news() == ("Broker replied", "You waited for a drawing · 1 document arrived")
+    assert reader.also() == []
+
+
+def test_a_later_wait_hides_no_answer(reader: Reader) -> None:
+    """Even of an email they forwarded themselves, which without the wait is no news."""
+    reader.waits()
+    reader.comes(*reader.papers(1), by="priya")
+    reader.waits("a signature")
+    reader.book.post(reader.file, "waiting-on/clear", note="Signed")
+    assert reader.news() == ("Broker replied", "You waited for loss runs · 1 document arrived")
+    assert reader.opens() == NOTHING | {"replied": True, "documents": 1}
+
+
+def test_an_earlier_answer_read_only_now_is_no_email_nobody_waited_for(reader: Reader) -> None:
+    """Its paper could not be sorted by itself, and the next answer came first."""
+    office = reader.office
+    (paper,) = reader.papers(1)
+    office.read[paper[0]] = ("other", office.read[paper[0]][1])
+    reader.waits()
+    reader.comes(paper)
+    reader.waits("a drawing")
+    reader.comes()
+    reader.opens()
+    found = reader.book.db.scalars(select(Document.id).where(Document.filename == paper[0])).one()
+    done = reader.book.client.post(
+        f"/api/documents/{found}/type",
+        headers=reader.book.sign_in("dexter"),
+        json={"type": "application"},
+    )
+    assert done.status_code == 200, done.text
+    assert reader.news() == ("Broker replied", "You waited for loss runs · 1 document arrived")
+    assert reader.also() == []
 
 
 def test_a_wait_a_person_ended_is_no_news(reader: Reader) -> None:
@@ -550,6 +617,10 @@ def test_a_check_the_workbench_left_is_ended(reader: Reader) -> None:
     with time_machine.travel(datetime.now(UTC) + check.LEFT_AFTER - timedelta(minutes=1)):
         assert reader.says()[1] == "AI check running"
     with time_machine.travel(datetime.now(UTC) + check.LEFT_AFTER + timedelta(minutes=30)):
+        # The brief is written before anybody looks at the list.
+        entry = reader.book.entry(reader.file)
+        assert [mark["kind"] for mark in entry["marks"]] == ["check_failed"]
+        assert (entry["group"], entry["running"]) == ("needs_you", None)
         assert reader.news()[0] == "AI check failed"
 
 
@@ -806,7 +877,7 @@ def test_in_the_sample_book_one_file_of_everybody_is_new_to_them(book: Book) -> 
         Submission.stage.in_(OPEN_STAGES), Submission.assigned_underwriter_id.is_not(None)
     )
     theirs: dict[uuid.UUID, list[str]] = {}
-    for file in book.db.scalars(held.order_by(Submission.received_at.desc())):
+    for file in book.db.scalars(held.order_by(Submission.received_at.desc(), Submission.id)):
         assert file.assigned_underwriter_id
         theirs.setdefault(file.assigned_underwriter_id, []).append(str(file.id))
     assert len(theirs) > 1 and all(len(files) > 1 for files in theirs.values())

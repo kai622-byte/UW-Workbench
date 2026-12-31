@@ -208,17 +208,6 @@ def _reason(
             return title, _capital(" · ".join([*came, *([f"started by {by}"] if by else [])])), also
 
 
-def _entries(db: Session, context: standing.Context, user: User) -> list[dict[str, Any]]:
-    """The brief's rule, asked now. A check that ran too long is first ended if it was left."""
-    entries = standing.of_person(db, context, user.id)
-    long_ago = datetime.now(UTC) - check.LEFT_AFTER
-    left = [e for e in entries if e["running"] and when(e["running"]) < long_ago]
-    ended = [check.reap(db, db.get_one(Submission, uuid.UUID(e["submission_id"]))) for e in left]
-    if any(checks[0].finished_at for checks in ended):
-        entries = standing.of_person(db, context, user.id)
-    return entries
-
-
 def needs_you(db: Session, user: User) -> NeedsYou:
     org = user.organisation_id
     if not switch.is_on(db, org):
@@ -230,8 +219,12 @@ def needs_you(db: Session, user: User) -> NeedsYou:
         numbers.current(db, org),
         clock.zone(db, organisation),
     )
-    entries = _entries(db, context, user)
     mine = [Submission.organisation_id == org, Submission.assigned_underwriter_id == user.id]
+    entries = standing.of_person(db, context, user.id)
+    long_ago = datetime.now(UTC) - check.LEFT_AFTER
+    if any(e["running"] and when(e["running"]) < long_ago for e in entries):
+        check.reap_left(db, *mine)
+        entries = standing.of_person(db, context, user.id)
     ids = [uuid.UUID(e["submission_id"]) for e in entries]
     conditions = [*mine, Submission.id.in_(ids)]
     page = shapes.submission_page(

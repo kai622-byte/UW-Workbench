@@ -8,7 +8,7 @@ from decimal import Decimal
 
 from fastapi import BackgroundTasks
 from pydantic import BaseModel
-from sqlalchemy import func, select
+from sqlalchemy import ColumnElement, func, select
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
@@ -353,6 +353,15 @@ def reap(db: Session, file: Submission) -> list[AiCheck]:
             ):
                 _end(db, pair[1], pair[0], LEFT)
     return checks
+
+
+def reap_left(db: Session, *files: ColumnElement[bool]) -> None:
+    """End the checks the workbench left on these files when it stopped, before anybody says
+    how the files stand."""
+    left = AiCheck.finished_at.is_(None) & (AiCheck.started_at < datetime.now(UTC) - LEFT_AFTER)
+    found = select(Submission).join(AiCheck, AiCheck.submission_id == Submission.id)
+    for file in db.scalars(found.where(left, *files).order_by(Submission.id)).all():
+        reap(db, file)
 
 
 def _summary_current(db: Session, file: Submission) -> bool | None:

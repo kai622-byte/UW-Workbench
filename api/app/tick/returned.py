@@ -18,7 +18,7 @@ from dataclasses import dataclass, field
 from datetime import UTC, datetime
 from typing import Any
 
-from sqlalchemy import String, cast, func, or_, select
+from sqlalchemy import String, case, cast, func, or_, select
 from sqlalchemy.dialects.postgresql import distinct_on
 from sqlalchemy.orm import Session
 
@@ -86,22 +86,34 @@ def _ended(file: Submission, checks: list[AiCheck], runs: dict[str, Any], at: da
     if checks[0].gap and failed:
         if all(_failure(part, runs) for check in checks for part in check.parts.values()):
             return _mark("check_failed", "the AI check failed", at)
-        *others, one = [*failed, f"{WORDS['summary']} failed"] if unwritten else failed
-        words = f"{', '.join(others)} and {one}" if others else one
+        words = _and([*failed, f"{WORDS['summary']} failed"] if unwritten else failed)
         return _mark("check_incomplete", "the AI check is not complete", at, parts=words)
     before = None if checks[0].score_before is None else str(checks[0].score_before)
     return _mark("check_done", "the AI check is done", at, before=before, unwritten=unwritten)
 
 
-def _reply(ended: Any, emails: dict[str, Any]) -> Mark:
-    """The answer that ended a wait. It is there for them once its documents are read, which
-    can be minutes after the wait ended; what it brought is not known once it is deleted."""
-    said, at = ended.details, ended.Event.occurred_at
-    # Taken out: an email that ended a wait is not said a second time.
-    email = emails.pop(said.get("inbound_email_id", ""), None)
-    documents = email.documents if email else None
-    at = max(at, email.at) if email else at
-    return _mark("reply", "the broker replied", at, thing=said.get("asked"), documents=documents)
+def _and(words: list[str]) -> str:
+    *others, last = words
+    return f"{', '.join(others)} and {last}" if others else last
+
+
+def _reply(ended: list[Any], emails: dict[str, Any], seen: datetime) -> list[Mark]:
+    """The broker's answers since `seen`, as one piece of news. An answer is there for them once
+    its documents are read, which can be minutes after the wait ended; what it brought is not
+    known once it is deleted."""
+    came = []
+    for row in sorted(ended, key=lambda row: row.Event.occurred_at):
+        # Taken out, seen or not: an email that ended a wait is not said a second time.
+        email = emails.pop(row.details.get("inbound_email_id", ""), None)
+        at = max(row.Event.occurred_at, email.at) if email else row.Event.occurred_at
+        if at > seen:
+            came.append((at, row.details.get("asked"), email))
+    if not came:
+        return []
+    things = list(dict.fromkeys(thing for _, thing, _ in came if thing))
+    known = [email.documents for *_, email in came if email]
+    said = {"thing": _and(things) if things else None, "documents": sum(known) if known else None}
+    return [_mark("reply", "the broker replied", max(at for at, *_ in came), **said)]
 
 
 def _emails(came: list[Any]) -> Mark:
@@ -127,13 +139,17 @@ def _changed(file: Submission, after: datetime) -> list[Mark]:
 
 def _last_events(
     db: Session, organisation_id: uuid.UUID, ids: list[uuid.UUID]
-) -> dict[tuple[uuid.UUID, EventKind], Any]:
-    """The last of each kind on each file, with who did it, what the log keeps of it and, for
-    the coming to triage, what the score is and lacks."""
+) -> tuple[dict[tuple[uuid.UUID, EventKind], Any], dict[uuid.UUID, list[Any]]]:
+    """The last of each kind on each file, with who did it and, for the coming to triage, what
+    the score is and lacks. Beside it every answer of the broker that ended a wait, with what
+    the log keeps of it."""
     theirs = Event.actor_user_id == Submission.assigned_underwriter_id
     triaged = (Event.kind == EventKind.TRIAGED) & (Submission.stage == Stage.TRIAGED)
     lacks = Score.factors["missing"].label("lacks")
-    found = db.execute(
+    answered = Event.measures.contains({"party": "broker", "ended_by": "reply"})
+    each = case((Event.kind == EventKind.WAITING_ENDED, Event.id))
+    last, answers = {}, defaultdict(list)
+    for row in db.execute(
         select(Event, User.name, ActivityEvent.details, Score.state, lacks)
         .join(Submission, Submission.id == Event.submission_id)
         .outerjoin(User, User.id == Event.actor_user_id)
@@ -142,14 +158,18 @@ def _last_events(
         .where(
             Event.organisation_id == organisation_id,
             Event.submission_id.in_(ids),
-            Event.kind.in_([EventKind.ASSIGNED, EventKind.WAITING_ENDED])
+            (Event.kind == EventKind.ASSIGNED)
+            | (Event.kind == EventKind.WAITING_ENDED) & answered
             | (Event.kind == EventKind.FILE_OPENED) & theirs
             | triaged,
         )
-        .ext(distinct_on(Event.submission_id, Event.kind))
-        .order_by(Event.submission_id, Event.kind, Event.occurred_at.desc())
-    )
-    return {(row.Event.submission_id, row.Event.kind): row for row in found}
+        .ext(distinct_on(Event.submission_id, Event.kind, each))
+        .order_by(Event.submission_id, Event.kind, each, Event.occurred_at.desc(), Event.id.desc())
+    ):
+        if row.Event.kind == EventKind.WAITING_ENDED:
+            answers[row.Event.submission_id].append(row)
+        last[row.Event.submission_id, row.Event.kind] = row
+    return last, answers
 
 
 def _later_emails(
@@ -157,11 +177,16 @@ def _later_emails(
 ) -> dict[uuid.UUID, dict[str, Any]]:
     """The emails added to each file after the one that started it: when each was there to be
     seen, how many documents it brought for this file, and whether its underwriter knows of it."""
-    # What the file's own log says of the email: a person placed it, or it brought documents.
+    # Read as columns: a restricted session hides an email somebody else uploaded
+    # (`app.auth.cases`). Nothing of it is read but its times and who brought it.
+    mail = InboundEmail.__table__.alias()
+    # When a person placed it here, its papers were added or its answer ended a wait.
+    placing = ("email.resolved", "submission.document_added", "submission.broker_replied")
     placed = select(func.max(ActivityEvent.occurred_at)).where(
         ActivityEvent.submission_id == Submission.id,
-        (ActivityEvent.subject_id == InboundEmail.id)
-        | (ActivityEvent.details["inbound_email_id"].astext == cast(InboundEmail.id, String)),
+        ActivityEvent.action.in_(placing),
+        (ActivityEvent.subject_id == mail.c.id)
+        | (ActivityEvent.details["inbound_email_id"].astext == cast(mail.c.id, String)),
     )
     # When it was first read, to the last look at its values: a second reading is no news.
     read = select(func.min(ActivityEvent.occurred_at)).where(
@@ -169,36 +194,36 @@ def _later_emails(
         ActivityEvent.subject_id == Document.id,
         ActivityEvent.action.in_(("document.extracted", "document.extraction_failed")),
     )
-    at = func.coalesce(placed.scalar_subquery(), InboundEmail.created_at)
+    at = func.coalesce(placed.scalar_subquery(), mail.c.created_at)
     # Whoever uploaded, forwarded or sorted it.
     knows = or_(
-        InboundEmail.uploaded_by_user_id == User.id,
-        InboundEmail.forwarded_by == func.lower(User.email),
-        InboundEmail.reading["user_id"].astext == cast(User.id, String),
+        mail.c.uploaded_by_user_id == User.id,
+        mail.c.forwarded_by == func.lower(User.email),
+        mail.c.reading["user_id"].astext == cast(User.id, String),
     )
     found: dict[uuid.UUID, dict[str, Any]] = defaultdict(dict)
     for row in db.execute(
         select(
             EmailSubmission.submission_id,
-            InboundEmail.id,
+            mail.c.id,
             func.greatest(at, func.max(read.scalar_subquery())).label("at"),
             func.count(Document.id).label("documents"),
             func.coalesce(knows, False).label("known"),
         )
         .join(Submission, Submission.id == EmailSubmission.submission_id)
-        .join(InboundEmail, InboundEmail.id == EmailSubmission.inbound_email_id)
+        .join(mail, mail.c.id == EmailSubmission.inbound_email_id)
         .join(User, User.id == Submission.assigned_underwriter_id)
         .outerjoin(
             Document,
-            (Document.inbound_email_id == InboundEmail.id)
-            & (Document.submission_id == Submission.id),
+            (Document.inbound_email_id == mail.c.id) & (Document.submission_id == Submission.id),
         )
         .where(
             Submission.organisation_id == organisation_id,
             Submission.id.in_(ids),
+            mail.c.organisation_id == organisation_id,
             EmailSubmission.role == EmailLinkRole.FOLLOW_UP,
         )
-        .group_by(EmailSubmission.submission_id, Submission.id, InboundEmail.id, User.id)
+        .group_by(EmailSubmission.submission_id, Submission.id, mail.c.id, User.id)
     ):
         found[row.submission_id][str(row.id)] = row
     return found
@@ -209,7 +234,7 @@ def returned(
 ) -> dict[uuid.UUID, Returned]:
     """What has come back on each of these files to the underwriter it is assigned to."""
     ids = [s.id for s in files]
-    last = _last_events(db, organisation_id, ids)
+    last, answers = _last_events(db, organisation_id, ids)
     emails = _later_emails(db, organisation_id, ids)
     checks: dict[uuid.UUID, list[AiCheck]] = defaultdict(list)
     names: dict[uuid.UUID, str] = {}
@@ -253,10 +278,8 @@ def returned(
                     lacks = [v["label"] for v in came.lacks or [] if v["blocks_decline"]]
                     first = [_mark("missing", "information is missing", at, names=lacks)]
         # Without any of the three nothing is new: nobody knows since when it is theirs.
-        seen, news = max(looks, default=datetime.max.replace(tzinfo=UTC)), []
-        ended = last.get((file.id, EventKind.WAITING_ENDED))
-        if ended and ended.Event.measures == {"party": "broker", "ended_by": "reply"}:
-            news.append(_reply(ended, emails[file.id]))
+        seen = max(looks, default=datetime.max.replace(tzinfo=UTC))
+        news = _reply(answers[file.id], emails[file.id], seen)
         if theirs := checks.get(file.id):
             check = theirs[0]
             by_other = check.started_by_user_id != file.assigned_underwriter_id
