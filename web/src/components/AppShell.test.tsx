@@ -29,9 +29,11 @@ const underwriter: Me = {
 let me: Me;
 let brief: { written: boolean; opened_at: string | null };
 let requested: string[];
+let needing: number;
 
 beforeEach(() => {
   requested = [];
+  needing = 0;
   brief = { written: true, opened_at: null };
   session.set("test-token");
   vi.stubGlobal(
@@ -44,6 +46,10 @@ beforeEach(() => {
       const path = new URL(String(input), "http://localhost").pathname;
       requested.push(path);
       if (path === "/api/me") return new Response(JSON.stringify(me));
+      if (path === "/api/submissions/needs-you") {
+        const files = Array.from({ length: needing + 1 }, (_, n) => ({ id: `s${n}`, group: n < needing ? "needs_you" : "moving" }));
+        return new Response(JSON.stringify({ on: true, files, unassigned: 0, quiet_days: 5, tabs: [] }));
+      }
       if (path === "/api/clearance/waiting-count") return new Response("3");
       if (path === "/api/brief") {
         return new Response(
@@ -72,7 +78,7 @@ afterEach(() => vi.unstubAllGlobals());
 
 function renderShell() {
   const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
-  render(
+  return render(
     <QueryClientProvider client={client}>
       <MemoryRouter initialEntries={["/brief"]}>
         <AuthProvider>
@@ -160,6 +166,36 @@ describe("the shell", () => {
     renderShell();
     const link = await screen.findByRole("link", { name: /Brief/ });
     await waitFor(() => expect(within(link).getByLabelText("1 waiting")).toBeInTheDocument());
+  });
+
+  it.each([[1, "1 file needs you"], [3, "3 files need you"]])("says beside Work queue how many files need who takes files: %i", async (count, words) => {
+    me = { ...underwriter, permissions: [...underwriter.permissions, "submission:claim"] };
+    needing = count;
+    renderShell();
+    expect(await within(await screen.findByRole("link", { name: /^Work queue/ })).findByLabelText(words)).toHaveTextContent(String(count));
+  });
+
+  it("asks again by itself, puts no zero there, and asks nothing for who takes no files", async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    try {
+      const asked = () => requested.filter((path) => path === "/api/submissions/needs-you").length;
+      me = { ...underwriter, permissions: [...underwriter.permissions, "submission:claim"] };
+      const { unmount } = renderShell();
+      expect(await screen.findByRole("link", { name: "Work queue" })).toBeVisible();
+      await waitFor(() => expect(asked()).toBe(1));
+      needing = 2;
+      await act(() => vi.advanceTimersByTimeAsync(30_000));
+      expect(await screen.findByLabelText("2 files need you")).toBeVisible();
+      expect(asked()).toBe(2);
+      unmount();
+      me = underwriter;
+      renderShell();
+      expect(await screen.findByRole("link", { name: "Work queue" })).toBeVisible();
+      await act(() => vi.advanceTimersByTimeAsync(60_000));
+      expect(asked()).toBe(2);
+    } finally {
+      vi.useRealTimers();
+    }
   });
 
   it("has no count once the brief is opened", async () => {

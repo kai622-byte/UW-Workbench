@@ -26,7 +26,7 @@ export function useAssignment(
     saved: (file, to) => ({
       at, version: file.version, marks: { assigned: pair(owner ?? "nobody", assignee(file)) },
       did: to === "claim" ? [
-        `This file is assigned to you now${owner ? ", no longer to " + owner + fullStop(owner) : "."} In the work queue it is under “Assigned to me”.`,
+        `This file is assigned to you now${owner ? ", no longer to " + owner + fullStop(owner) : "."} In the work queue it is now one of your open files.`,
       ] : [],
     }),
   });

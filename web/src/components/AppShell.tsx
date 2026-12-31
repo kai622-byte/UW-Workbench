@@ -13,6 +13,7 @@ import { Switch } from "@/components/ui/switch";
 import { api, type Me, type ThemeChoice } from "@/lib/api";
 import { useAuth } from "@/lib/auth";
 import { showNextStep, useKnowsWay } from "@/lib/knows-way";
+import { NEEDS_YOU, needsCount, useNeedsYou } from "@/lib/needs-you";
 import { saveStartPage, startPage, startPages } from "@/lib/start-page";
 import { THEME_CHOICES, useTheme } from "@/lib/theme";
 import { FILE_CHANGED_MESSAGE } from "@/lib/api";
@@ -69,14 +70,20 @@ export function AppShell() {
     enabled: readsSubmissions,
     refetchInterval: 30_000,
   });
+  const needs = useNeedsYou(user);
   // Today's brief, written and not yet opened, waits on the reader.
   const brief = useTodaysBrief(user !== null);
   if (!user) return null;
   const counts: Record<string, number | undefined> = {
+    "/queue": needs.data?.on ? needsCount(needs.data.files) : undefined,
     "/intake": waiting.data?.needs_review,
     "/clearance": flags.data,
     "/brief": briefWaits(brief.data) ? 1 : undefined,
   };
+  function countWords(to: string, count: number) {
+    if (to === "/queue") return count === 1 ? "1 file needs you" : `${count} files need you`;
+    return `${count} waiting`;
+  }
   const canSuggest = user.permissions.includes("suggestion:give");
   // Controls on the top bar: chrome text with the muted chrome outline. no token yet:
   // their hover is the chrome text at 10% (hover:bg-chrome-foreground/10).
@@ -140,7 +147,7 @@ export function AppShell() {
                 }
               >
                 <span>{label}</span>
-                {counts[to] ? <WaitingCount count={counts[to]} aria-label={`${counts[to]} waiting`} /> : null}
+                {counts[to] ? <WaitingCount count={counts[to]} aria-label={countWords(to, counts[to])} /> : null}
               </NavLink>
             ))}
           </nav>
@@ -285,7 +292,7 @@ function StandingSwitchControl() {
     onSuccess: (next) => {
       setAsking(false);
       queryClient.setQueryData(STANDING_SWITCH, next);
-      for (const key of [["brief"], ["follow-ups"], ["follow-up"], ["file-follow-up"], ["tick", "settings"]]) {
+      for (const key of [NEEDS_YOU, ["brief"], ["follow-ups"], ["follow-up"], ["file-follow-up"], ["tick", "settings"]]) {
         void queryClient.invalidateQueries({ queryKey: key });
       }
       control.current?.focus();

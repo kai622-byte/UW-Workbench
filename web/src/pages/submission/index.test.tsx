@@ -1536,7 +1536,7 @@ describe("what comes next, on the page", () => {
     expect(header).toContainElement(button);
     await userEvent.click(button);
     await waitFor(() => expect(vi.mocked(fetch).mock.calls.some(([url]) => String(url).endsWith("/claim"))).toBe(true));
-    await waitFor(() => expect(changes()).toEqual([`This file is assigned to you now${owner ? ", no longer to Halima Osei" : ""}. In the work queue it is under “Assigned to me”.`]));
+    await waitFor(() => expect(changes()).toEqual([`This file is assigned to you now${owner ? ", no longer to Halima Osei" : ""}. In the work queue it is now one of your open files.`]));
     expect(header.querySelector("[data-changed]")).not.toBeNull();
     expect(marked(header)).toContain(`Assigned to ~~${owner?.name ?? "nobody"}~~ **Priya Venkataraman**`);
     // The button is gone.
@@ -1554,7 +1554,7 @@ describe("what comes next, on the page", () => {
     expect(header).not.toHaveTextContent("Assigned to");
     expect(header).not.toContainElement(button);
     await userEvent.click(button);
-    await waitFor(() => expect(changes()).toEqual(["This file is assigned to you now. In the work queue it is under “Assigned to me”."]));
+    await waitFor(() => expect(changes()).toEqual(["This file is assigned to you now. In the work queue it is now one of your open files."]));
     expect(header.querySelector("[data-changed]")).toBeNull();
     expect(lastChange.get()?.at).toBe(topic === "triage" ? "triage/decisions" : "overview");
   });
