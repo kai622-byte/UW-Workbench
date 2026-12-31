@@ -22,7 +22,7 @@ const underwriter: Me = {
 
 const file = (n: number, group: NeedsYouFile["group"], over: Partial<NeedsYouFile> = {}): NeedsYouFile => ({
   id: `s${n}`, reference: `SUB-2026-0000${n}`, insured: `Insured ${n} LLC`, stage: "in_review", group,
-  title: "In review", text: "Last change on Dec 29", also: [], effective_date: "2027-02-01",
+  fresh: false, title: "In review", text: "Last change on Dec 29", also: [], effective_date: "2027-02-01",
   score: "50.00", score_state: "scored", score_label: "preliminary", structure: 2, tier: "considered", ...over,
 });
 const due = file(1, "needs_you", {
@@ -30,7 +30,7 @@ const due = file(1, "needs_you", {
 });
 const soon = file(2, "needs_you", { title: "Effective soon", text: "Effective today", effective_date: null, tier: null, score_state: null });
 const waits = file(3, "waiting", { title: "Waiting on the broker", text: "For loss runs · since Dec 21 · due Jan 6" });
-const fresh = file(4, "moving", { stage: "triaged", title: "Not started yet", text: "Assigned to you on Dec 29" });
+const fresh = file(4, "moving", { stage: "triaged", fresh: true, title: "Not started yet", text: "Assigned to you on Dec 29" });
 const moving = file(5, "moving");
 
 let me: Me;
@@ -244,10 +244,14 @@ describe("while nothing needs the reader", () => {
     expect(screen.getByRole("button", { name: "Needs you 0" }).querySelector("svg")).toBeNull();
   });
 
-  it("goes on with a file in hand when none is left to start", async () => {
-    answer = standing(moving);
+  it.each([
+    ["in review", moving, "Insured 5 LLC"],
+    ["to work, with somebody's note", file(6, "moving", { stage: "triaged", title: "To work" }), "Insured 6 LLC"],
+  ])("goes on with a file in hand when none is left to start: %s", async (_, begun, insured) => {
+    answer = standing(begun);
     open();
-    expect(await screen.findByText(/^You could go on with/)).toHaveTextContent("Insured 5 LLC");
+    expect(await screen.findByText(/^You could go on with/)).toHaveTextContent(insured);
+    expect(screen.getByRole("button", { name: /^Moving/ })).toHaveTextContent("0 not started yet.");
   });
 
   it.each([

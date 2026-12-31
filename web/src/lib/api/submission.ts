@@ -78,6 +78,8 @@ export interface NeedsYouFile extends Pick<SubmissionListItem,
 > {
   insured: string | null;
   group: "needs_you" | "waiting" | "moving";
+  /** Under "To work", and nobody has worked on it since it came there. */
+  fresh: boolean;
   title: string;
   text: string;
   also: string[];

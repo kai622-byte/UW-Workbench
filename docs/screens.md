@@ -105,6 +105,7 @@ In the folded groups, give each file its position and date.
 |---|---|
 | Waiting on the broker | The same as "Waiting on you" |
 | Not started yet | "Assigned to you on Dec 29" or "Assigned to you" when the date is unknown |
+| To work | "Last change on Dec 29", once a person has worked on the file since it came to this stage. Opening it, giving it to somebody or taking it away, and scoring it again are not work |
 | In review | "Last change on Dec 29" |
 | Ready for rating or Arriving | "Since Dec 29" |
 

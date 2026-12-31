@@ -13,11 +13,12 @@ import pytest
 from app import listeners
 from app.clearance import engine
 from app.clearance.wording import date_words
+from app.enums import Stage
 from app.followups.job import follow_up_job
 from app.models import AskItem, Document, FollowUp, FollowUpFile, Submission
 from app.triage import run as triage
 from sqlalchemy import event, select, update
-from test_after_a_deletion import GL, File, Office
+from test_after_a_deletion import ALDER, BIRCH, GL, File, Office
 from test_after_a_deletion import every_cell as every_cell
 from test_after_a_deletion import office as office
 from test_drafts import _periods
@@ -436,6 +437,133 @@ def test_the_file_says_that_a_follow_up_is_ready_when_the_list_does(
         copied = book.client.post(f"/api/follow-ups/{found['id']}/copied", headers=book.reader)
         assert copied.status_code == 200
         assert ready() == (False, False)
+
+
+@pytest.fixture
+def cleared(desk: Desk, book: Book) -> Desk:
+    """A file of Priya's that is cleared and waits to be scored."""
+    return clears(desk, book, ALDER, "2027-02-15")
+
+
+def clears(desk: Desk, book: Book, name: str, effective: str) -> Desk:
+    desk.office.headers = book.reader
+    paper = desk.office.application(
+        insured__legal_name=name,
+        insured__street="12 Alder Way",
+        insured__city="Dover",
+        insured__state="DE",
+        insured__postal_code="19901",
+    )
+    desk.file = desk.office.opens(paper, name=name, lines=(GL,), effective=effective)
+    engine.run(desk.office.db, desk.file)
+    book.post(desk.file, "assign", underwriter_id=str(book.uw.id))
+    assert desk.file.stage == Stage.CLEARED
+    return desk
+
+
+def scores_the_book(book: Book) -> None:
+    """The CUO's click. A file that waited comes to triage with it."""
+    headers = book.sign_in("margarethe")
+    assert book.client.post("/api/triage/rescore", headers=headers).is_success
+
+
+def thumbs_up(desk: Desk, book: Book) -> None:
+    score = desk.page("/triage")["score"]["id"]
+    data = {"subject_type": "score", "subject_id": score, "verdict": "up"}
+    assert book.client.put("/api/feedback", headers=book.reader, json=data).is_success
+    assert any(entry["action"] == "feedback.given" for entry in desk.office.log(desk.file))
+
+
+@pytest.mark.parametrize(
+    ("work", "started"),
+    [
+        ("note", True),
+        ("draft", True),
+        ("value", True),
+        ("given back", False),
+        ("scored again", False),
+        ("thumbs up", False),
+        ("opened", False),
+    ],
+)
+def test_a_file_somebody_worked_on_says_to_work(
+    cleared: Desk, book: Book, work: str, started: bool
+) -> None:
+    file = cleared.file
+    arriving = book.row(file)
+    assert (arriving["title"], arriving["fresh"]) == ("Arriving", False)
+    # The click that brings it to triage is somebody's, and is no work on it.
+    scores_the_book(book)
+    new = book.row(file)
+    assert (new["title"], new["fresh"]) == ("Not started yet", True)
+    day = book.today + timedelta(days=1)
+    with book.on(day):
+        cleared.office.headers = book.reader
+        if work == "note":
+            book.post(file, "notes", text="Called about the payroll")
+        elif work == "draft":
+            book.post(file, "drafts", template="missing_information")
+        elif work == "value":
+            cleared.office.confirms(file, "legal_name")
+        elif work == "given back":
+            book.post(file, "assign", underwriter_id=None)
+            book.post(file, "assign", underwriter_id=str(book.uw.id))
+        elif work == "scored again":
+            scores_the_book(book)
+        elif work == "thumbs up":
+            thumbs_up(cleared, book)
+        else:
+            opened = book.client.post(f"/api/submissions/{file.id}/opened", headers=book.reader)
+            assert opened.status_code == 204
+        row = book.row(file)
+    if started:
+        assert (row["fresh"], row["title"], row["text"]) == (
+            False,
+            "To work",
+            f"Last change on {day:%b} {day.day}",
+        )
+    else:
+        given = day if work == "given back" else book.today
+        assert (row["fresh"], row["title"], row["text"]) == (
+            True,
+            "Not started yet",
+            f"Assigned to you on {given:%b} {given.day}",
+        )
+
+
+def test_a_file_in_hand_stands_behind_those_still_to_start(cleared: Desk, book: Book) -> None:
+    sooner = clears(Desk(cleared.office, cleared.arrived), book, BIRCH, "2027-02-01")
+    ids = [str(sooner.file.id), str(cleared.file.id)]
+    scores_the_book(book)
+
+    def order() -> list[str]:
+        book.write()
+        listed = [f["id"] for f in book.queue()["files"] if f["id"] in ids]
+        brief = [f["submission_id"] for f in book.picture()["files"] if f["submission_id"] in ids]
+        assert listed == brief
+        return listed
+
+    assert order() == ids
+    book.post(sooner.file, "notes", text="Called about the payroll")
+    assert order() == ids[::-1]
+
+
+def test_a_thumbs_up_is_no_work_and_asking_about_the_clearance_is(
+    cleared: Desk, book: Book
+) -> None:
+    scores_the_book(book)
+    day = book.today + timedelta(days=8)
+    with book.on(day):
+        cleared.office.headers = book.reader
+        quiet = ("Nothing has moved", "For 6 working days")
+        row = book.row(cleared.file)
+        assert (row["title"], row["text"]) == quiet
+        thumbs_up(cleared, book)
+        row = book.row(cleared.file)
+        assert (row["title"], row["text"]) == quiet
+        book.post(cleared.file, "clearance/escalate", reason="Two replies with nothing in them")
+        row = book.row(cleared.file)
+        assert (row["title"], row["text"]) == ("To work", f"Last change on {day:%b} {day.day}")
 
 
 def test_more_files_with_a_combined_loss_run_ask_the_database_no_more_often(
