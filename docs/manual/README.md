@@ -24,6 +24,8 @@ The folders are named by the role's key (`app/enums.py`, `RoleKey`), since a rol
 
 ## How it was made
 
+On 31 December 2026 the underwriter’s queue and AI check were photographed again for files that come back.
+
 On 30 December 2026 the underwriter’s AI check, queue, Triage and file, the assistant’s file and the manager’s queue and Triage were photographed again for the preliminary score.
 
 On 30 December 2026 the file pictures for the underwriter and underwriting assistant, the underwriter’s review and the manager’s assignment and Triage pictures were taken again.

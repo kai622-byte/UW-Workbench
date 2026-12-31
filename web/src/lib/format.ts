@@ -42,6 +42,18 @@ export function formatDuration(since: string | Date, now: Date = new Date()): st
   return `${minutes}m`;
 }
 
+/** "just now", "5 minutes ago", "3 hours ago", "yesterday", then "Dec 26". */
+export function ago(at: string, now: number): string {
+  const minutes = Math.floor((now - Date.parse(at)) / MINUTE), hours = Math.floor(minutes / 60);
+  if (minutes < 1) return "just now";
+  if (hours < 1) return `${plural(minutes, "minute")} ago`;
+  if (hours < 24) return `${plural(hours, "hour")} ago`;
+  const day = new Date(at), yesterday = new Date(now);
+  yesterday.setDate(yesterday.getDate() - 1);
+  if (day.toDateString() === yesterday.toDateString()) return "yesterday";
+  return day.toLocaleDateString("en-US", { month: "short", day: "numeric" });
+}
+
 const dateFormat = new Intl.DateTimeFormat("en-US", {
   month: "short",
   day: "numeric",

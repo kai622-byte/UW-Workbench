@@ -1,7 +1,7 @@
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { act, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
-import { MemoryRouter, Route, Routes } from "react-router";
+import { MemoryRouter, Route, Routes, useLocation } from "react-router";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import type {
@@ -9,6 +9,7 @@ import type {
   DocumentInfo,
   Fact,
   FactList,
+  Opened,
   Sheet,
   SubmissionDetail,
   Triage,
@@ -17,6 +18,7 @@ import { session } from "@/lib/api";
 import { ResultsSoFar } from "@/pages/submission/results";
 import { ReviewPage } from "@/pages/Review";
 import { lastChange } from "@/lib/what-changed";
+import { aiCheck, doneCheck } from "@/test/ai-check";
 import { changes, marked } from "@/test/changed";
 import { nexts } from "@/test/next";
 
@@ -958,6 +960,42 @@ describe("ReviewPage", () => {
       // The value is closed: the row stays, at the top of the list.
       expect(changes()).toHaveLength(1);
       expect(screen.queryByRole("link", { name: "Back to the review" })).toBeNull();
+    });
+  });
+
+  describe("what comes in while the values are open", () => {
+    let bar: HTMLElement;
+    beforeEach(() => {
+      on = { stage: "in_review" };
+      bar = document.body.appendChild(document.createElement("div"));
+      bar.id = "next-bar";
+    });
+    afterEach(() => bar.remove());
+    const Address = () => <output>{useLocation().pathname + useLocation().search}</output>;
+
+    it.each<[string, Partial<Opened>, string]>([
+      ["the broker's answer", { replied: true, documents: 1 }, "The broker replied. 1 document arrived."],
+      ["an email", { emails: 1 }, "An email arrived. It has no document for this file."],
+      ["a value a colleague changed", { changed: [{ label: "SIC code", was: "5812", now: "1711", by: "Constance Achterberg" }] },
+        "SIC code: 5812, now 1711, changed by Constance Achterberg after the hand-off."],
+    ])("is said at the lower edge, with the way to its row: %s", async (_, what, words) => {
+      const usual = vi.mocked(fetch).getMockImplementation()!;
+      vi.mocked(fetch).mockImplementation(async (input, init) => String(input).endsWith("/opened")
+        ? Response.json({ replied: false, documents: null, emails: 0, email_documents: 0, changed: [], ...what }) : usual(input, init));
+      renderReview("/submissions/s1/review?files=s1,s2", <Address />);
+      await waitFor(() => expect(bar).toHaveTextContent(words + "See what changedClose"));
+      await userEvent.click(within(bar).getByRole("link", { name: "See what changed" }));
+      expect(screen.getByRole("status")).toHaveTextContent("/submissions/s1?files=s1%2Cs2&topic=overview");
+    });
+
+    it("and how the AI check ended", async () => {
+      const client = renderReview();
+      await screen.findByRole("region", { name: "Extracted values" });
+      client.setQueryData(["ai-check", "s1"], aiCheck({ id: "c1", running: true }));
+      expect(await screen.findByText("The AI check is running.")).toBeInTheDocument();
+      expect(bar).toBeEmptyDOMElement();
+      client.setQueryData(["ai-check", "s1"], doneCheck());
+      await waitFor(() => expect(bar).toHaveTextContent("The AI check is done. Score 50, now 35.See what changedClose"));
     });
   });
 

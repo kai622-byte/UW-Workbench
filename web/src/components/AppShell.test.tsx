@@ -1,4 +1,4 @@
-import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
+import { QueryClient, QueryClientProvider, useMutation, useQueryClient } from "@tanstack/react-query";
 import { act, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { MemoryRouter, Route, Routes } from "react-router";
@@ -38,11 +38,13 @@ let me: Me;
 let brief: { written: boolean; opened_at: string | null };
 let requested: string[];
 let needing: number;
+let running: boolean;
 
 beforeEach(() => {
   requested = [];
   changed = false;
   needing = 0;
+  running = false;
   brief = { written: true, opened_at: null };
   session.set("test-token");
   vi.stubGlobal(
@@ -56,7 +58,7 @@ beforeEach(() => {
       requested.push(path);
       if (path === "/api/me") return new Response(JSON.stringify(me));
       if (path === "/api/submissions/needs-you") {
-        const files = Array.from({ length: needing + 1 }, (_, n) => ({ id: `s${n}`, group: n < needing ? "needs_you" : "moving" }));
+        const files = Array.from({ length: needing + 1 }, (_, n) => ({ id: `s${n}`, group: n < needing ? "needs_you" : "moving", running }));
         return new Response(JSON.stringify({ on: true, files, unassigned: 0, quiet_days: 5, tabs: [] }));
       }
       if (path === "/api/clearance/waiting-count") return new Response("3");
@@ -194,6 +196,45 @@ describe("the shell", () => {
     expect(await within(await screen.findByRole("link", { name: /^Work queue/ })).findByLabelText(words)).toHaveTextContent(String(count));
   });
 
+  it("asks three times as often while an AI check runs on a file of theirs", async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    try {
+      me = { ...underwriter, permissions: [...underwriter.permissions, "submission:claim"] };
+      needing = 1;
+      running = true;
+      renderShell();
+      expect(await screen.findByLabelText("1 file needs you")).toBeVisible();
+      needing = 2;
+      running = false;
+      await act(() => vi.advanceTimersByTimeAsync(10_000));
+      expect(await screen.findByLabelText("2 files need you")).toBeVisible();
+      needing = 3;
+      await act(() => vi.advanceTimersByTimeAsync(10_000));
+      expect(screen.getByLabelText("2 files need you")).toBeVisible();
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it("lets the number fade in when it has risen, and not when it is first known or falls", async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    try {
+      me = { ...underwriter, permissions: [...underwriter.permissions, "submission:claim"] };
+      needing = 2;
+      renderShell();
+      const fades = async (words: string) => (await screen.findByLabelText(words)).className.includes("animate-");
+      expect(await fades("2 files need you")).toBe(false);
+      needing = 3;
+      await act(() => vi.advanceTimersByTimeAsync(30_000));
+      expect(await fades("3 files need you")).toBe(true);
+      needing = 1;
+      await act(() => vi.advanceTimersByTimeAsync(30_000));
+      expect(await fades("1 file needs you")).toBe(false);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
   it("asks again by itself, puts no zero there, and asks nothing for who takes no files", async () => {
     vi.useFakeTimers({ shouldAdvanceTime: true });
     try {
@@ -265,6 +306,24 @@ describe("the menu after a change", () => {
       expect(requested).toContain("/api/follow-ups/f1/copied");
       if (changed) await screen.findByText(/This follow-up has changed/);
     }
+    await screen.findByLabelText("2 files need you");
+    expect(asks()).toBe(before + 1);
+  });
+
+  it("asks once for one click, also where the page itself asks for the lists again", async () => {
+    function Page() {
+      const client = useQueryClient();
+      const save = useMutation({
+        mutationFn: () => Promise.resolve(),
+        onSuccess: () => void client.invalidateQueries({ queryKey: ["submissions"] }),
+      });
+      return <button onClick={() => save.mutate()}>Save</button>;
+    }
+    renderShell(<Page />);
+    await screen.findByLabelText("1 file needs you");
+    const before = asks();
+    needing = 2;
+    await userEvent.click(screen.getByRole("button", { name: "Save" }));
     await screen.findByLabelText("2 files need you");
     expect(asks()).toBe(before + 1);
   });

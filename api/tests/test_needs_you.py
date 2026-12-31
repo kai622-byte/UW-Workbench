@@ -10,8 +10,10 @@ from zoneinfo import ZoneInfo
 
 import pytest
 import time_machine
+from app.ai_check import check
 from app.enums import Evidence, FlagColour, Stage
 from app.followups.job import follow_up_job
+from app.main import app
 from app.models import (
     ActivityEvent,
     AiCheck,
@@ -24,11 +26,11 @@ from app.models import (
 )
 from app.tick import brief, standing
 from fastapi.testclient import TestClient
-from sqlalchemy import event, func, select
+from sqlalchemy import event, func, select, update
 from sqlalchemy.orm import Session
 from test_after_a_deletion import Office
 from test_after_a_deletion import office as office
-from test_ai_check import Model, Page
+from test_ai_check import Later, Model, Page
 from test_ai_check import ai as ai
 from test_ingestion import _post, _small, _submission
 from test_ingestion import key as key
@@ -66,7 +68,23 @@ class Book:
         )
         assert response.is_success, response.text
         result: Row = response.json()
+        if path == "assign" and data["underwriter_id"]:
+            self.sees(file)  # else "Assigned to you" stands before all the rest
         return result
+
+    def sees(self, *files: Submission) -> None:
+        """The reader opens the files, after all that has happened on them: the seed ran later
+        than the day these tests stand on."""
+        for file in files:
+            last = self.db.scalar(
+                select(func.max(Event.occurred_at)).where(Event.submission_id == file.id)
+            )
+            assert last
+            with time_machine.travel(max(last, datetime.now(UTC)) + timedelta(seconds=1)):
+                opened = self.client.post(
+                    f"/api/submissions/{file.id}/opened", headers=self.sign_in("priya")
+                )
+                assert opened.is_success, opened.text
 
     def assign(self, number: int) -> Submission:
         file = self.file(number)
@@ -125,6 +143,7 @@ def flagged(book: Book, ai: Model, agent_replay: Callable[..., Any]) -> Submissi
     result = page.press()
     assert result.status_code == 202, result.text
     assert page.view()["undecided"] == 1
+    book.sees(file)
     return file
 
 
@@ -152,6 +171,7 @@ def test_red_flags_wait_until_a_person_decides(
     monkeypatch.setattr(ai, "_spots", PlaybookAnswerKey(extra))
     page = Page(book.client, book.reader, file)
     assert page.press().status_code == 202
+    book.sees(file)
     flags = {
         f.quote: f
         for f in book.db.scalars(select(SpottedFlag).where(SpottedFlag.submission_id == file.id))
@@ -252,7 +272,7 @@ def test_where_the_others_stand(book: Book, undated: Submission) -> None:
     last = datetime.fromisoformat(book.entry(review)["last_moved"]).date() + timedelta(days=1)
     with book.on(last):
         book.post(review, "notes", text="Checked the address")
-    selected = [later, earlier, start, handed, new, review, undated]
+    selected = [later, earlier, start, new, review, undated, handed]
     rows = [f for f in book.queue()["files"] if f["id"] in {str(s.id) for s in selected}]
     assert [f["id"] for f in rows] == [str(s.id) for s in selected]
     day = words(book.today)
@@ -266,10 +286,10 @@ def test_where_the_others_stand(book: Book, undated: Submission) -> None:
         ("waiting", "Waiting on the broker", f"For loss runs · since {day} · due {words(due)}"),
         ("waiting", "Waiting on the broker", f"For loss runs · since {day} · no date given"),
         ("moving", "Not started yet", f"Assigned to you on {words(given)}"),
-        ("moving", "Ready for rating", since(handed)),
         ("moving", "Arriving", since(new)),
         ("moving", "In review", f"Last change on {words(last)}"),
         ("moving", "Arriving", since(undated)),
+        ("moving", "Ready for rating", since(handed)),
     ]
 
 
@@ -387,9 +407,8 @@ def test_a_follow_up_ready_and_two_without_a_reply(
 
 def test_every_open_file_of_the_reader_and_no_other(book: Book, undated: Submission) -> None:
     book.post(undated, "waiting-on", party="underwriter", thing="a date")
-    body = book.queue()
     mine = book.db.scalars(
-        select(Submission.id).where(
+        select(Submission).where(
             Submission.organisation_id == book.org.id,
             Submission.assigned_underwriter_id == book.uw.id,
             Submission.stage.in_(
@@ -397,8 +416,10 @@ def test_every_open_file_of_the_reader_and_no_other(book: Book, undated: Submiss
             ),
         )
     ).all()
+    book.sees(*mine)
+    body = book.queue()
     files = body["files"]
-    assert len(files) == len(mine) and {f["id"] for f in files} == {str(i) for i in mine}
+    assert len(files) == len(mine) and {f["id"] for f in files} == {str(s.id) for s in mine}
     open_tabs = [t["count"] for t in body["tabs"] if t["key"] not in ("bound", "closed")]
     assert sum(open_tabs) == len(files)
     due = [f["effective_date"] for f in files if f["group"] == "needs_you"]
@@ -528,6 +549,42 @@ def test_more_files_ask_the_database_no_more_often(book: Book) -> None:
     assert len(brokers) == 6
     assert max(counts) <= 35
     assert len(set(counts)) == 1
+
+
+@pytest.mark.parametrize(("alive", "more"), [("a part", 1), ("an agent", 7)])
+def test_a_check_that_works_for_long_is_not_worked_out_twice(
+    book: Book, ai: Model, agent_replay: Callable[..., Any], alive: str, more: int
+) -> None:
+    """However long ago it began, one with a sign of life is not over. The list asks whether it
+    is, and is worked out once."""
+    file, db = book.assign(41), book.db
+    skill_files(db)
+    agent_replay("main.json")
+    app.dependency_overrides[check.get_scheduler] = Later
+    assert Page(book.client, book.reader, file).press().status_code == 202
+    began = db.scalars(select(AiCheck.started_at)).one()
+    statements: list[str] = []
+
+    def note(conn: Any, cursor: Any, statement: str, *_: Any) -> None:
+        statements.append(statement)
+
+    connection = db.connection()
+    event.listen(connection, "before_cursor_execute", note)
+    try:
+        asked = []
+        for minutes in (1, 14):
+            at = began + timedelta(minutes=minutes)
+            sign = at - timedelta(seconds=5) if alive == "a part" else began
+            db.execute(update(AiCheck).values(updated_at=sign))
+            db.expire_all()
+            with time_machine.travel(at):
+                book.reader = book.sign_in("priya")
+                statements.clear()
+                assert book.row(file)["title"] == "AI check running"
+                asked.append(len(statements))
+    finally:
+        event.remove(connection, "before_cursor_execute", note)
+    assert asked[0] <= 34 and asked[1] <= asked[0] + more
 
 
 def request_items(book: Book, file: Submission, template: str = "missing_information") -> list[Row]:
@@ -750,7 +807,7 @@ def test_only_work_by_a_person_ends_a_quiet_spell(book: Book, work: str) -> None
         book.today = day
         assert "nothing_moved" in {m["kind"] for m in book.entry(file)["marks"]}
         if work == "opened":
-            assert book.client.post(base + "/opened", headers=book.reader).status_code == 204
+            assert book.client.post(base + "/opened", headers=book.reader).status_code == 200
         elif work == "note":
             book.post(file, "notes", text="Called the broker")
         elif work == "draft":
@@ -1043,6 +1100,7 @@ def test_an_outside_flag_without_a_document_does_not_need_confirmation(
         ]
     }
     assert Page(book.client, book.reader, file).press().status_code == 202
+    book.sees(file)
     flags = book.db.scalars(select(SpottedFlag).where(SpottedFlag.submission_id == file.id)).all()
     assert any(
         f.evidence == Evidence.VERIFIED

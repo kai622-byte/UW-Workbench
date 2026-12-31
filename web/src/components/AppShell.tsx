@@ -72,25 +72,24 @@ export function AppShell() {
   });
   const needs = useNeedsYou(user);
   const client = useQueryClient();
+  // This hears a person's request end, not the job that the request may have started. A page
+  // that watches a job to its end asks for the number itself (`refresh` in
+  // `pages/submission/ai-check.tsx`); without that the number can be 30 seconds old.
   useEffect(() => client.getMutationCache().subscribe(event => {
     if (event.type === "updated" && (event.action.type === "success" || event.action.type === "error")) {
       const refetchType = document.visibilityState === "hidden" ? "none" : "active";
-      void client.invalidateQueries({ queryKey: NEEDS_YOU, refetchType });
+      // The page's own `onSuccess` may have asked already: that request is enough.
+      void client.invalidateQueries({ queryKey: NEEDS_YOU, refetchType }, { cancelRefetch: false });
     }
   }), [client]);
   // Today's brief, written and not yet opened, waits on the reader.
   const brief = useTodaysBrief(user !== null);
   if (!user) return null;
   const counts: Record<string, number | undefined> = {
-    "/queue": needs.data?.on ? needsCount(needs.data.files) : undefined,
     "/intake": waiting.data?.needs_review,
     "/clearance": flags.data,
     "/brief": briefWaits(brief.data) ? 1 : undefined,
   };
-  function countWords(to: string, count: number) {
-    if (to === "/queue") return count === 1 ? "1 file needs you" : `${count} files need you`;
-    return `${count} waiting`;
-  }
   const canSuggest = user.permissions.includes("suggestion:give");
   // Controls on the top bar: chrome text with the muted chrome outline. no token yet:
   // their hover is the chrome text at 10% (hover:bg-chrome-foreground/10).
@@ -154,7 +153,8 @@ export function AppShell() {
                 }
               >
                 <span>{label}</span>
-                {counts[to] ? <WaitingCount count={counts[to]} aria-label={countWords(to, counts[to])} /> : null}
+                {to === "/queue" ? needs.data?.on && <NeedsCount count={needsCount(needs.data.files)} />
+                  : counts[to] ? <WaitingCount count={counts[to]} aria-label={`${counts[to]} waiting`} /> : null}
               </NavLink>
             ))}
           </nav>
@@ -174,6 +174,15 @@ export function AppShell() {
       </div>
     </div>
   );
+}
+
+/** How many files need the reader. When there is one more, the number fades in once. */
+function NeedsCount({ count }: { count: number }) {
+  const [last, setLast] = useState({ count, rose: false });
+  if (count !== last.count) setLast({ count, rose: count > last.count });
+  if (!count) return null;
+  return <WaitingCount key={count} count={count} aria-label={count === 1 ? "1 file needs you" : `${count} files need you`}
+    className={last.rose ? "animate-[appear_700ms_ease-out]" : undefined} />;
 }
 
 function AccountSettings({ user }: { user: Me }) {

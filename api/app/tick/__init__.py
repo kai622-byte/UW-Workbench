@@ -37,6 +37,7 @@ JOBS: tuple[str, ...] = (
     "app.triage.memo:weekly_job",  # the weekly replay and calibration memo
     "app.followups.job:follow_up_job",  # a follow-up per underwriter and contact
     "app.handoff.no_outcome:no_outcome_job",  # quotes with no outcome, in the brief
+    "app.ai_check.check:reap_job",  # AI checks the workbench left when it stopped
     "app.tick.standing:standing_job",  # where the files stand, the last
 )
 

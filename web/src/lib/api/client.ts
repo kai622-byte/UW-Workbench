@@ -240,10 +240,13 @@ async function send(path: string, init: RequestInit, decision = false): Promise<
  * A note that a person read something (a submission file opened). It changes no
  * submission, so the version guard neither sends the version nor fetches the file again.
  */
-export async function postReading(path: string): Promise<void> {
+export async function postReading<T>(path: string): Promise<T> {
   const headers = new Headers();
   if (session.token) headers.set(SESSION_HEADER, session.token);
-  await send(path, { method: "POST", headers });
+  const issued = session.token;
+  const answer = (await (await send(path, { method: "POST", headers })).json()) as T;
+  checkSession(issued);
+  return answer;
 }
 
 /** A stored file, fetched with the session token (an <a href> could not send it). */

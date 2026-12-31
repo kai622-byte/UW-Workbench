@@ -181,6 +181,8 @@ export interface AiCheck {
   started_by: UserSummary | null;
   started_at: string | null;
   finished_at: string | null;
+  /** The underwriter in whose "Needs you" the file stands again when the check ends. */
+  comes_back_to: UserSummary | null;
   parts: AiCheckPart[];
   gap: string | null;
   gap_words: string | null;

@@ -228,12 +228,14 @@ export function Ended({ submission: s, can, triage }: PanelProps & { triage?: bo
 }
 
 export function FirstCard(props: PanelProps) {
-  const { stage, stage_label } = props.submission;
-  if (["received", "extracted", "cleared"].includes(stage)) return null;
+  const { id, stage, stage_label } = props.submission;
+  // A file still arriving has no step here, but the broker's answer can come to it all the same.
+  if (["received", "extracted", "cleared"].includes(stage))
+    return <WhatChanged file={id} at="overview"><Arrived submission={props.submission} /></WhatChanged>;
   const heading = stage === "blocked" ? "Blocked at clearance" : stage_label;
   return (
     <Card aria-label="Next step" className="space-y-3 wrap-anywhere p-4">
-      <WhatChanged file={props.submission.id} page="overview" at="overview">
+      <WhatChanged file={id} page="overview" at="overview">
         <Arrived submission={props.submission} />
       </WhatChanged>
       {stage === "triaged" || stage === "in_review" ? <Next {...props} /> : (

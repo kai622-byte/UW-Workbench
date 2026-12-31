@@ -16,6 +16,7 @@ from __future__ import annotations
 
 import uuid
 from dataclasses import dataclass
+from datetime import UTC, datetime
 from typing import Any
 
 from sqlalchemy import event, inspect, select
@@ -23,6 +24,7 @@ from sqlalchemy.orm import Session
 
 from app import listeners
 from app.enums import DecisionKind
+from app.extraction import fields
 from app.fact_reads import SubmissionFacts
 from app.models import DecisionBasis, Fact, Submission, User
 
@@ -167,7 +169,7 @@ def fact_changed(db: Session, changes: list[tuple[Fact, Any, bool]]) -> None:
     queue the lanes' listeners. Each change is (fact, previous value or None if there
     was none, whether its status changed)."""
     by_submission: dict[uuid.UUID, list[FactChange]] = {}
-    changed_facts: dict[uuid.UUID, list[Fact]] = {}
+    changed_facts: dict[uuid.UUID, list[tuple[Fact, Any]]] = {}
     for fact, previous, status_changed in changes:
         value_changed = previous != fact.value
         if not value_changed and not status_changed:
@@ -184,7 +186,7 @@ def fact_changed(db: Session, changes: list[tuple[Fact, Any, bool]]) -> None:
             )
         )
         if value_changed:
-            changed_facts.setdefault(fact.submission_id, []).append(fact)
+            changed_facts.setdefault(fact.submission_id, []).append((fact, previous))
     if not by_submission:
         return
     with db.no_autoflush:
@@ -217,12 +219,36 @@ def fact_changed(db: Session, changes: list[tuple[Fact, Any, bool]]) -> None:
                 )
 
 
+def _last_change(db: Session, fact: Fact, previous: Any) -> dict[str, Any]:
+    """When, by whom, and from what to what. Nobody is named when a document gave the value,
+    and no figure when it is a premium: that stands only on its own line, with its source."""
+    by = fact.reviewed_by_user_id or fact.source_user_id
+    person = db.get(User, by) if by else None
+    found = fields.spec_for_fact(fact.subject_type, fact.field)
+    was, now = (fields.words(found[1], v) if found else str(v) for v in (previous, fact.value))
+    if fact.field.endswith("premium"):
+        was, now = "one figure", "unknown" if fact.value is None else "another"
+    return {
+        "at": datetime.now(UTC).isoformat(),
+        "user_id": str(by) if by else None,
+        "by": person.name if person else None,
+        "label": found[1].label if found else fact.field.replace("_", " ").capitalize(),
+        "field": fact.field,
+        "subject_id": str(fact.subject_id),
+        "was": was,
+        "now": now,
+    }
+
+
 def _flag_decisions(
-    db: Session, submission: Submission, bases: list[DecisionBasis], facts: list[Fact]
+    db: Session,
+    submission: Submission,
+    bases: list[DecisionBasis],
+    facts: list[tuple[Fact, Any]],
 ) -> None:
     current = None
     items = list(submission.attention or [])
-    for fact in facts:
+    for fact, previous in facts:
         for basis in bases:
             read = next(
                 (
@@ -236,6 +262,15 @@ def _flag_decisions(
             )
             if read is None:
                 continue
+            about = {
+                "code": "decision_may_not_hold",
+                "fields": [fact.field],
+                "decision": str(basis.decision),
+            }
+            earlier = [i for i in items if i.items() >= about.items()]
+            # The last change of each other place where a value of this name stands.
+            changed = [c for i in earlier for c in i.get("changed") or []]
+            changed = [c for c in changed if c["subject_id"] != str(fact.subject_id)]
             if read["value"] == fact.value:
                 others = [r for r in basis.facts if r["field"] == fact.field and r is not read]
                 if others and current is None:
@@ -243,42 +278,26 @@ def _flag_decisions(
                     stored = SubmissionFacts.load(db, submission, Fact.value)
                     current = {
                         (f.subject_type, str(f.subject_id), f.field): f.value
-                        for f in [*stored.rows, *facts]
+                        for f in [*stored.rows, *(changed for changed, _ in facts)]
                     }
                 if current and any(
                     current.get((r["subject_type"], r["subject_id"], fact.field)) != r["value"]
                     for r in others
                 ):
-                    continue
-                items = [
-                    i
-                    for i in items
-                    if not (
-                        i.get("code") == "decision_may_not_hold"
-                        and i.get("decision") == basis.decision
-                        and i.get("fields") == [fact.field]
-                    )
-                ]
+                    items = [i | {"changed": changed} if i in earlier else i for i in items]
+                else:
+                    items = [i for i in items if i not in earlier]
                 continue
             label = DECISION_LABELS[DecisionKind(basis.decision)]
             message = (
                 f"{fact.field.replace('_', ' ').capitalize()} has changed since {label}:"
                 f" the decision may no longer hold"
             )
-            if any(
-                i.get("code") == "decision_may_not_hold" and i.get("message") == message
-                for i in items
-            ):
-                continue
-            items.append(
-                {
-                    "code": "decision_may_not_hold",
-                    "severity": "warning",
-                    "message": message,
-                    "fields": [fact.field],
-                    "decision": str(basis.decision),
-                }
-            )
+            # The sentence reads the same when the value changes again: what comes after a
+            # hand-off is told by the changes (`app.tick.returned`).
+            changed.append(_last_change(db, fact, previous))
+            note = {**about, "severity": "warning", "message": message, "changed": changed}
+            items = [*(i for i in items if i not in earlier), note]
     if items != (submission.attention or []):
         submission.attention = items
 
@@ -293,6 +312,7 @@ class _Removed:
         self.field = fact.field
         self.status = fact.status
         self.value = None
+        self.reviewed_by_user_id = self.source_user_id = None
 
 
 def facts_removed(db: Session, facts: list[Fact]) -> None:

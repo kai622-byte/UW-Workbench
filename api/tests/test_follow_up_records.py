@@ -3,11 +3,13 @@ picture, and one follow-up not yet copied for a user and a broker contact."""
 
 from __future__ import annotations
 
+import uuid
 from datetime import UTC, datetime
 from typing import Any
 
 import pytest
 from app.enums import RoleKey
+from app.followups import records
 from app.models import (
     Broker,
     BrokerOffice,
@@ -63,6 +65,21 @@ def test_one_follow_up_not_yet_copied_for_a_user_and_a_contact(db: Session, pers
     second.removed_at = datetime.now(UTC)
     db.flush()
     _follow_up(db, user, broker)
+
+
+def test_only_its_own_organisation_reads_a_follow_up_that_was_removed(
+    db: Session, person: Any
+) -> None:
+    broker = db.scalars(select(Broker).order_by(Broker.name)).first()
+    assert broker is not None
+    row = _follow_up(db, person(RoleKey.UNDERWRITER), broker, removed_at=datetime.now(UTC))
+
+    def read(org: uuid.UUID) -> list[uuid.UUID]:
+        found = select(FollowUp.id).where(FollowUp.id == row.id, records.readable(org))
+        return list(db.scalars(found))
+
+    assert read(row.organisation_id) == [row.id]
+    assert read(uuid.uuid4()) == []
 
 
 def test_each_office_and_producer_is_a_contact_of_its_own(db: Session, person: Any) -> None:

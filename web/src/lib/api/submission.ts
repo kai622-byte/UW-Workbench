@@ -80,9 +80,18 @@ export interface NeedsYouFile extends Pick<SubmissionListItem,
   group: "needs_you" | "waiting" | "moving";
   /** Under "To work", and nobody has worked on it since it came there. */
   fresh: boolean;
+  /** Waiting on somebody else, and not past the day given. */
+  waits: boolean;
   title: string;
   text: string;
   also: string[];
+  /** News, until the reader opens the file; `failed` is work after that too. */
+  new: boolean;
+  failed: boolean;
+  /** An AI check is at work on it. */
+  running: boolean;
+  /** When the news came or the running check began. */
+  at: string | null;
 }
 export interface NeedsYou {
   on: boolean;

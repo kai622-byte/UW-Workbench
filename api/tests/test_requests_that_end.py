@@ -682,6 +682,7 @@ def test_a_file_somebody_worked_on_says_to_work(
     # on it there.
     book.post(file, "notes", text="The broker calls it urgent")
     scores_the_book(book)
+    book.sees(file)
     new = book.row(file)
     assert (new["title"], new["fresh"]) == ("Not started yet", True)
     day = book.today + timedelta(days=1)
@@ -702,7 +703,7 @@ def test_a_file_somebody_worked_on_says_to_work(
             thumbs_up(cleared, book)
         else:
             opened = book.client.post(f"/api/submissions/{file.id}/opened", headers=book.reader)
-            assert opened.status_code == 204
+            assert opened.status_code == 200
         row = book.row(file)
     if started:
         assert (row["fresh"], row["title"], row["text"]) == (
@@ -723,6 +724,7 @@ def test_a_file_in_hand_stands_behind_those_still_to_start(cleared: Desk, book: 
     sooner = clears(Desk(cleared.office, cleared.arrived), book, BIRCH, "2027-02-01")
     ids = [str(sooner.file.id), str(cleared.file.id)]
     scores_the_book(book)
+    book.sees(sooner.file, cleared.file)
 
     def order() -> list[str]:
         book.write()
@@ -740,6 +742,7 @@ def test_a_thumbs_up_is_no_work_and_asking_about_the_clearance_is(
     cleared: Desk, book: Book
 ) -> None:
     scores_the_book(book)
+    book.sees(cleared.file)
     day = book.today + timedelta(days=8)
     with book.on(day):
         cleared.office.headers = book.reader

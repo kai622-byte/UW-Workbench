@@ -4,7 +4,7 @@ import { Link, useLocation } from "react-router";
 
 import { Notice } from "@/components/ui/marks";
 import { follow, type NotSaved } from "@/lib/use-change";
-import { fullStop, useLastChange, type Change, type Mark, type Words } from "@/lib/what-changed";
+import { fullStop, lastChange, useLastChange, type Change, type Mark, type Words } from "@/lib/what-changed";
 
 export function Value({ mark: { was, now }, children }: { mark: Mark; children?: ReactNode }) {
   return <>
@@ -72,6 +72,14 @@ export function WhatChanged({ file, page, at, children, className }: {
   return <Row key={change.time} change={change} here={inPlace && !change.bar} className={className}>{children}</Row>;
 }
 
+/** Below the header, which stays, and above the bar at the lower edge. */
+function inWindow(row: Element, room = 0) {
+  const { top, bottom } = row.getBoundingClientRect();
+  const header = document.querySelector("main header")?.getBoundingClientRect().bottom ?? 0;
+  const bar = document.getElementById("next-bar")?.getBoundingClientRect().top ?? Infinity;
+  return top >= Math.max(0, header) && bottom <= Math.min(window.innerHeight - room, bar);
+}
+
 function Row({ change, here, children, className }: { change: Change; here: boolean; children?: ReactNode; className?: string }) {
   const client = useQueryClient();
   const { followed, time, trigger } = change;
@@ -100,6 +108,30 @@ function Row({ change, here, children, className }: { change: Change; here: bool
     }
     return () => { clearTimeout(timer); cancelAnimationFrame(frame); };
   }, [here, moving, repeatable, trigger]);
+  const { search } = useLocation();
+  const [mounted] = useState(Date.now);
+  useEffect(() => {
+    if (!change.bar) return;
+    const row = heading.current!.parentElement!;
+    const look = () => {
+      const { line } = change, shown = !row.closest("[hidden]"), settling = shown && Date.now() - mounted < 1000;
+      // With room for the bar. Header and bar can still grow after a page has opened, and cover the row.
+      if (shown && line === "asked" && !inWindow(row, 160)) row.scrollIntoView({ block: "center" });
+      const next = line === "asked" || line === "closed" ? line : shown && inWindow(row) ? "read"
+        : !line || (line === "read" && settling) ? "unread" : line;
+      if (next !== line) lastChange.add(change, { line: next });
+    };
+    look();
+    const layout = new ResizeObserver(look);
+    document.querySelectorAll("main header, #next-bar").forEach((part) => layout.observe(part));
+    const end = new AbortController(), heard = { capture: true, signal: end.signal };
+    window.addEventListener("scroll", look, heard);
+    // The page never moves under the reader's hand.
+    const leave = () => { if (change.line === "asked") lastChange.add(change, { line: "closed" }); };
+    for (const hand of ["pointerdown", "wheel", "touchmove", "keydown"]) window.addEventListener(hand, leave, heard);
+    const settled = setTimeout(leave, 1100);
+    return () => { layout.disconnect(); clearTimeout(settled); end.abort(); };
+  }, [change, mounted, search]);
   return (
     <div data-changed={moving ? "moving" : ""} className={`type-body w-full min-w-0 border-l-[3px] border-link py-1 pl-3 wrap-anywhere ${className ?? "scroll-mb-px"}`}>
       <h3 className="type-subheading" ref={heading} tabIndex={-1}>What changed</h3>

@@ -23,8 +23,10 @@ import { Link, useLocation, useNavigate, useSearchParams } from "react-router";
 import { useLastChange } from "@/lib/what-changed";
 import { Marks } from "@/components/what-changed";
 import { NextTag } from "@/components/next";
-import { Marked, Notice } from "@/components/ui/marks";
+import { Marked, Notice, Working } from "@/components/ui/marks";
 import { api, ApiError, installed, type Stage } from "@/lib/api";
+import { useAuth } from "@/lib/auth";
+import { useNeedsYou } from "@/lib/needs-you";
 import { UrlScope } from "@/lib/url-state";
 import { cn } from "@/lib/utils";
 
@@ -126,6 +128,7 @@ export function FileTabs({ current, tabs }: { current: string; tabs: ReturnType<
     const error = files[i]?.error;
     return id !== current && error instanceof ApiError && (error.status === 404 || error.status === 403);
   });
+  const mine = useNeedsYou(useAuth().user, false).data?.files;
   const { close } = tabs;
   const goneKey = gone.join(",");
   const closeGone = useEffectEvent((ids: string[]) => {
@@ -141,21 +144,29 @@ export function FileTabs({ current, tabs }: { current: string; tabs: ReturnType<
         const file = files[i]?.data;
         const name = file?.insured.legal_name ?? null;
         const shown = id === current;
+        // Of a file open here but not in front: what came back on it, or that its AI check runs.
+        const now = shown ? undefined : mine?.find((f) => f.id === id && (f.new || f.running));
         return (
           <div
             key={id}
             className={cn(
-              "flex max-w-64 items-center rounded-md border text-xs",
+              "flex items-center rounded-md border text-xs",
+              now ? "max-w-72" : "max-w-64",
               shown ? "bg-accent text-foreground" : "text-muted-foreground",
             )}
           >
             <Link
               to={tabs.href(id)}
               aria-current={shown ? "page" : undefined}
-              className="min-w-0 truncate py-1 pl-2.5 pr-1 hover:text-foreground"
+              className="flex min-w-0 items-center gap-2 py-1 pl-2.5 pr-1 hover:text-foreground"
               title={file ? `${name} · ${file.reference}` : undefined}
             >
-              {name ?? <span className="text-faint">Opening…</span>}
+              <span className="truncate">{name ?? <span className="text-faint">Opening…</span>}</span>
+              {now && (
+                <span className="flex h-4 shrink-0 text-foreground">
+                  {now.new ? <Marked kind={now.failed ? "failed" : "waiting"}>{now.title}</Marked> : <Working>AI check running</Working>}
+                </span>
+              )}
             </Link>
             <button
               type="button"

@@ -65,3 +65,22 @@ class EventOut(BaseModel):
     subject_type: str | None
     subject_id: uuid.UUID | None
     measures: dict[str, Any]
+
+
+class ChangedValue(BaseModel):
+    label: str
+    was: str
+    now: str
+    by: str | None  # nobody when a document gave it
+
+
+class OpenedOut(BaseModel):
+    """What a file's underwriter now sees for the first time: the broker's answer, with how
+    many documents it brought, unknown once its email was deleted; any other emails; and
+    what somebody else changed after the hand-off."""
+
+    replied: bool = False
+    documents: int | None = None
+    emails: int = 0
+    email_documents: int = 0
+    changed: list[ChangedValue] = []

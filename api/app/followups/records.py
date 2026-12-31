@@ -56,13 +56,14 @@ def readable(org: uuid.UUID) -> ColumnElement[bool]:
     visible = select(Submission.id).where(Submission.organisation_id == org).correlate(None)
     files = (
         select(FollowUpFile.follow_up_id)
-        .where(FollowUpFile.follow_up_id == FollowUp.id, FollowUp.organisation_id == org)
+        .where(FollowUpFile.follow_up_id == FollowUp.id)
         .correlate(FollowUp)
     )
     hidden = files.where(
         (FollowUpFile.organisation_id != org) | FollowUpFile.submission_id.not_in(visible)
     )
-    return ~hidden.exists() & (files.exists() | FollowUp.removed_at.is_not(None))
+    whole = ~hidden.exists() & (files.exists() | FollowUp.removed_at.is_not(None))
+    return (FollowUp.organisation_id == org) & whole
 
 
 def hidden_references(db: Session, user: User, ids: set[uuid.UUID]) -> set[uuid.UUID]:

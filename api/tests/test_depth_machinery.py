@@ -257,7 +257,7 @@ def test_opening_a_file_is_an_event_and_moves_nothing(
         .where(ActivityEvent.submission_id == submission.id)
     )
     response = client.post(f"/api/submissions/{submission.id}/opened", headers=sign_in("priya"))
-    assert response.status_code == 204
+    assert response.json()["replied"] is False
     db.refresh(submission)
     assert submission.version == version
     assert [e.kind for e in _events(db, submission)][-1] == EventKind.FILE_OPENED

@@ -13,10 +13,12 @@ from app import activity, clock, events, tick
 from app.auth.deps import CurrentUser, DbSession, require
 from app.auth.permissions import Permission
 from app.config import get_settings
+from app.followups import switch
 from app.models import Organisation, User
 from app.routers.common import get_submission_or_404
 from app.tick import shapes
-from app.tick.schemas import BriefOut, ClockIn, ClockOut, EventOut
+from app.tick.returned import returned
+from app.tick.schemas import BriefOut, ChangedValue, ClockIn, ClockOut, EventOut, OpenedOut
 
 router = APIRouter(tags=["unattended"])
 
@@ -94,21 +96,33 @@ def brief_opened(db: DbSession, user: CurrentUser, for_date: date) -> BriefOut:
     return shapes.brief_out(db, user, for_date, brief)
 
 
-@router.post("/submissions/{submission_id}/opened", status_code=status.HTTP_204_NO_CONTENT)
+@router.post("/submissions/{submission_id}/opened")
 def file_opened(
     db: DbSession,
     user: Annotated[User, Depends(require(Permission.SUBMISSION_READ))],
     submission_id: uuid.UUID,
-) -> None:
+) -> OpenedOut:
     """A person opened this submission file (DP4): an event, and nothing in the activity
-    log. Called once per opening, not on each refetch. The file's version does not move."""
+    log. Called once per opening, not on each refetch, and again when something comes back
+    while the file is in front of its underwriter. The file's version does not move. The
+    answer says what of it they now see for the first time."""
     submission = get_submission_or_404(db, user, submission_id)
+    out = OpenedOut()
+    if submission.assigned_underwriter_id == user.id and switch.is_on(db, user.organisation_id):
+        for mark in returned(db, user.organisation_id, [submission])[submission.id].marks:
+            if mark["kind"] == "reply":
+                out.replied, out.documents = True, mark["documents"]
+            elif mark["kind"] == "email":
+                out.emails, out.email_documents = mark["emails"], mark["documents"]
+            elif mark["kind"] == "changed":
+                out.changed = [ChangedValue(**value) for value in mark["values"]]
     events.file_opened(
         db,
         organisation_id=user.organisation_id,
         submission_id=submission.id,
         user_id=user.id,
     )
+    return out
 
 
 @router.get("/submissions/{submission_id}/events")

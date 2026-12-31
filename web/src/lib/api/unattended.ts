@@ -117,12 +117,25 @@ export interface Brief {
   standing: Standing;
 }
 
+/** What a file's underwriter sees for the first time with this opening. */
+export interface Opened {
+  replied: boolean;
+  /** Null once the email was deleted. */
+  documents: number | null;
+  /** Emails nobody waited for, and the documents they brought. */
+  emails: number;
+  email_documents: number;
+  /** What somebody else, or a document, changed after the hand-off. */
+  changed: { label: string; was: string; now: string; by: string | null }[];
+}
+
 export const unattendedApi = {
   clock: () => request<Clock>("/clock"),
   setToday: (today: string) => post<Clock>("/clock", { today }),
   brief: () => request<Brief>("/brief"),
   briefOn: (date: string) => request<Brief>(`/brief/${date}`),
   briefOpened: (date: string) => post<Brief>(`/brief/${date}/opened`),
-  /** A person opened this submission file: once per opening, not on each refetch. */
-  fileOpened: (id: string) => postReading(`/submissions/${id}/opened`),
+  /** A person opened this submission file, or something came back while it was in front of
+   *  them: not on each refetch. */
+  fileOpened: (id: string) => postReading<Opened>(`/submissions/${id}/opened`),
 };

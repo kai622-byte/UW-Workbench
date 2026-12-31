@@ -1,5 +1,6 @@
 import { useQuery } from "@tanstack/react-query";
 import { useEffect, useState } from "react";
+import { Link } from "react-router";
 
 import { Notice, NoticeList, Working } from "@/components/ui/marks";
 import { Value } from "@/components/what-changed";
@@ -7,6 +8,7 @@ import { api, failureWords, type ActivityEvent, type Handoff, type SubmissionDet
 import { useAuth } from "@/lib/auth";
 import { firstLower, formatDateTime, plural } from "@/lib/format";
 import { recommendedCount } from "@/lib/next-step";
+import { useTopicLink } from "@/lib/url-state";
 import { lastChange, openWords, useLastChange, type Change } from "@/lib/what-changed";
 
 import { loadFindings } from "./risk/pieces";
@@ -18,6 +20,8 @@ const list = new Intl.ListFormat("en-GB");
 
 export function Arrived({ submission }: Props) {
   const change = useLastChange(submission.id);
+  const files = useTopicLink("files");
+  if (change?.documents) return <> <Link className="link" {...files()}>Open the documents</Link></>;
   return change?.started ? <ReadResults submission={submission} change={change} /> : null;
 }
 

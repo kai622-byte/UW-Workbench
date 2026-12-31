@@ -32,6 +32,7 @@ import { useOpenFile } from "@/lib/open-file";
 import { attentionMark, findingMark, runMark } from "@/lib/status";
 import { cn } from "@/lib/utils";
 
+import { AiCheckWatch } from "./submission/ai-check";
 import { PremiumEntries } from "./submission/triage";
 
 const confirmed = (list: FactList) => list.counts.confirmed + list.counts.overridden;
@@ -245,6 +246,7 @@ export function ReviewPage() {
   return (
     <div className="flex flex-col gap-3 lg:h-[calc(100vh-2.5rem)]">
       {problem}
+      <AiCheckWatch key={id} submission={s} shown="review" />
       <header className="flex flex-wrap items-center justify-between gap-3">
         <div>
           <Link

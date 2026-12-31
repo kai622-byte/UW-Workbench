@@ -5,8 +5,9 @@ import { StrictMode } from "react";
 import { MemoryRouter, Route, Routes, useLocation } from "react-router";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
-import { openFile, session, type Findings, type Me, type SubmissionDetail } from "@/lib/api";
+import { openFile, session, type Findings, type Me, type Opened, type SubmissionDetail } from "@/lib/api";
 import { showNextStep } from "@/lib/knows-way";
+import { NEEDS_YOU } from "@/lib/needs-you";
 import { lastChange } from "@/lib/what-changed";
 import { aiCheck } from "@/test/ai-check";
 import { changes, marked } from "@/test/changed";
@@ -171,6 +172,7 @@ const nothingYet: Record<string, unknown> = {
   triage: noTriage,
   handoff: { lines: [], waiting: null, version_number: 1, current_version_number: 1, version_is_current: true, ran_at: null, stale: [], handed_off: null, outcomes: [] },
   summary: { summary: null, model_configured: false },
+  agent: { submission_version: 1, agents: [], has_runs: false, not_available_steps: [] },
 };
 
 beforeEach(() => {
@@ -218,7 +220,7 @@ beforeEach(() => {
   );
 });
 
-function renderFile(path = "/submissions/s1") {
+function renderFile(path = "/submissions/s1", container?: HTMLElement) {
   const client = new QueryClient({ defaultOptions: { queries: { retry: false, staleTime: 15_000 } } });
   render(
     <QueryClientProvider client={client}>
@@ -236,6 +238,7 @@ function renderFile(path = "/submissions/s1") {
         </Routes>
       </MemoryRouter>
     </QueryClientProvider>,
+    { container },
   );
   return client;
 }
@@ -1047,6 +1050,241 @@ describe("opening the file", () => {
     expect(openFile.current).toEqual({ id: "s1", version: 1 });
     unmount();
     expect(openFile.current).toBeNull();
+  });
+
+  // On a file still arriving the overview has no card "Next step" to hold the row.
+  it.each(["received", "extracted", "cleared", "triaged", "in_review", "ready_for_rating"])("says once that the broker replied, on a file that is %s", async (stage) => {
+    shown = { ...submission, stage } as SubmissionDetail;
+    const others = vi.mocked(fetch).getMockImplementation()!;
+    vi.mocked(fetch).mockImplementation(async (input, init) => String(input).endsWith("/opened")
+      ? Response.json({ replied: true, documents: 2, emails: 0, email_documents: 0, changed: [] }) : others(input, init));
+    renderFile();
+    await screen.findByRole("heading", { name: "Larchmere Kitchen LLC" });
+    await waitFor(() => expect(changes()).toEqual(["The broker replied. 2 documents arrived. Open the documents"]));
+    act(() => lastChange.set(null));
+    expect(changes()).toEqual([]);
+  });
+
+  it("says at the lower edge of another topic what came back, and moves the page nowhere", async () => {
+    const others = vi.mocked(fetch).getMockImplementation()!;
+    const changed = [{ label: "SIC code", was: "5812", now: "1711", by: "Constance Achterberg" }];
+    vi.mocked(fetch).mockImplementation(async (input, init) => String(input).endsWith("/opened")
+      ? Response.json({ replied: false, documents: null, emails: 1, email_documents: 2, changed }) : others(input, init));
+    const scrolls = vi.spyOn(Element.prototype, "scrollIntoView").mockImplementation(() => {});
+    const bar = document.body.appendChild(document.createElement("div"));
+    bar.id = "next-bar";
+    try {
+      renderFile("/submissions/s1?topic=named_insureds");
+      await waitFor(() => expect(bar).toHaveTextContent(
+        "SIC code: 5812, now 1711, changed by Constance Achterberg after the hand-off. An email arrived with 2 documents.See what changedClose",
+      ));
+      expect(changes()).toEqual([]);
+      await userEvent.click(within(bar).getByRole("link", { name: "See what changed" }));
+      await waitFor(() => expect(changes()).toEqual([
+        "SIC code: ~~5812~~ **1711**, changed by Constance Achterberg after the hand-off. An email arrived with 2 documents. Open the documents",
+      ]));
+      expect(bar).toBeEmptyDOMElement();
+      expect(screen.getByRole("heading", { name: "What changed" })).not.toHaveFocus();
+      expect(scrolls).not.toHaveBeenCalled();
+    } finally {
+      cleanup();
+      bar.remove();
+      scrolls.mockRestore();
+      act(() => lastChange.set(null));
+    }
+  });
+});
+
+describe("news that comes in while the file is in front", () => {
+  const nothing: Opened = { replied: false, documents: null, emails: 0, email_documents: 0, changed: [] };
+  let news: Opened, main: HTMLElement, bar: HTMLElement, layout: (() => void)[], scrolled: Element[];
+  beforeEach(() => {
+    news = nothing;
+    [layout, scrolled] = [[], []];
+    shown = { ...submission, stage: "in_review", stage_label: "In review" };
+    main = document.body.appendChild(document.createElement("main"));
+    bar = document.body.appendChild(document.createElement("div"));
+    bar.id = "next-bar";
+    const others = vi.mocked(fetch).getMockImplementation()!;
+    vi.mocked(fetch).mockImplementation(async (input, init) => String(input).endsWith("/opened") ? Response.json(news) : others(input, init));
+    vi.spyOn(Element.prototype, "scrollIntoView").mockImplementation(function (this: Element) {
+      scrolled.push(this);
+      place(IN_WINDOW);
+    });
+    vi.stubGlobal("ResizeObserver", class {
+      constructor(private report: () => void) { layout.push(report); }
+      observe() {}
+      disconnect() { layout = layout.filter((report) => report !== this.report); }
+    });
+  });
+  afterEach(() => {
+    cleanup();
+    main.remove();
+    bar.remove();
+    vi.restoreAllMocks();
+    vi.unstubAllGlobals();
+  });
+
+  /** jsdom lays nothing out. The header reaches down to 200, the window to 768. */
+  function place(row: [number, number], bar = 768) {
+    vi.spyOn(Element.prototype, "getBoundingClientRect").mockImplementation(function (this: Element) {
+      if (this.tagName === "HEADER") return rect(0, 0, 1000, 200);
+      if (this.id === "next-bar") return rect(0, bar, 1000, 768);
+      return this.matches("[data-changed]") ? rect(0, row[0], 1000, row[1]) : rect(0, 0, 0, 0);
+    });
+  }
+  const IN_WINDOW: [number, number] = [300, 340];
+  async function open(search = "") {
+    const client = renderFile("/submissions/s1" + search, main);
+    await screen.findByRole("heading", { name: "Larchmere Kitchen LLC" });
+    return async (what: Partial<Opened>) => {
+      news = { ...nothing, ...what };
+      await act(async () => {
+        client.setQueryData([...NEEDS_YOU, me.id], { on: true, files: [{ id: "s1", new: true, at: "10:00" }] });
+        await new Promise((answered) => setTimeout(answered, 20));
+      });
+      expect(lastChange.get()?.bar).toBeTruthy();
+    };
+  }
+  /** The header or the bar has another height now. */
+  const grows = () => act(() => layout.forEach((changed) => changed()));
+  const later = () => vi.spyOn(Date, "now").mockReturnValue(Date.now() + 1_500);
+  const scroll = () => act(() => void fireEvent.scroll(window));
+  const REPLY = { replied: true, documents: 1 };
+
+  describe.each<[string, Partial<Opened>, string]>([
+    ["the broker's answer", REPLY, "The broker replied. 1 document arrived."],
+    ["an email", { emails: 1 }, "An email arrived. It has no document for this file."],
+    ["a value a colleague changed", { changed: [{ label: "SIC code", was: "5812", now: "1711", by: "Constance Achterberg" }] },
+      "SIC code: 5812, now 1711, changed by Constance Achterberg after the hand-off."],
+  ])("%s", (_, what, words) => {
+    it.each<[string, string, [number, number], number]>([
+      ["on the topic AI check", "?topic=agent", IN_WINDOW, 768],
+      ["on another topic", "?topic=named_insureds", IN_WINDOW, 768],
+      ["on the overview, scrolled down", "", [-474, -430], 768],
+      ["on the overview, under the header", "", [180, 220], 768],
+      ["on a phone, behind the bar with Next", "", [700, 740], 690],
+    ])("is said at the lower edge where its row is not in the window: %s", async (_, search, row, edge) => {
+      place(row, edge);
+      const arrives = await open(search);
+      expect(bar).toBeEmptyDOMElement();
+      await arrives(what);
+      expect(bar).toHaveTextContent(words + "See what changedClose");
+    });
+  });
+
+  it("is said there on a file that is still arriving too, and asks for no AI check of it", async () => {
+    shown = { ...submission, stage: "extracted" };
+    await (await open("?topic=named_insureds"))(REPLY);
+    expect(bar).toHaveTextContent("The broker replied. 1 document arrived.");
+    expect(vi.mocked(fetch).mock.calls.filter(([url]) => String(url).endsWith("/ai-check"))).toEqual([]);
+  });
+
+  it("is said on another topic also where the overview was open before", async () => {
+    place(IN_WINDOW);
+    const arrives = await open();
+    await userEvent.click(within(screen.getByRole("navigation", { name: "Topics" })).getByRole("button", { name: /^Coverages/ }));
+    await arrives(REPLY);
+    expect(bar).toHaveTextContent("The broker replied. 1 document arrived.");
+  });
+
+  it("is not said twice: where the row is in the window there is no line, also not after a scroll", async () => {
+    place(IN_WINDOW);
+    const arrives = await open();
+    // Not even for a moment.
+    const flash = vi.fn();
+    new MutationObserver(flash).observe(bar, { childList: true });
+    await arrives(REPLY);
+    expect(changes()).toEqual(["The broker replied. 1 document arrived. Open the documents"]);
+    expect(flash).not.toHaveBeenCalled();
+    later();
+    place([-474, -430]);
+    scroll();
+    expect(bar).toBeEmptyDOMElement();
+  });
+
+  it("goes from the lower edge once the row has come into the window, and does not come back", async () => {
+    place([-474, -430]);
+    await (await open())(REPLY);
+    expect(bar).not.toBeEmptyDOMElement();
+    place(IN_WINDOW);
+    scroll();
+    expect(bar).toBeEmptyDOMElement();
+    later();
+    place([-474, -430]);
+    scroll();
+    expect(bar).toBeEmptyDOMElement();
+  });
+
+  it("is said there as well when the bar with Next covers the row a moment after the page", async () => {
+    place([700, 740]);
+    await (await open())(REPLY);
+    expect(bar).toBeEmptyDOMElement();
+    place([700, 740], 690);
+    grows();
+    expect(bar).toHaveTextContent("The broker replied. 1 document arrived.");
+  });
+
+  it.each([
+    ["on the overview", "", 690],
+    ["from another page, before the bar with Next has come", "?topic=agent", 768],
+  ])("See what changed brings the row into the window: %s", async (_, search, edge) => {
+    place([700, 740], edge);
+    await (await open(search))(REPLY);
+    expect(scrolled).toEqual([]);
+    await userEvent.click(within(bar).getByRole("link", { name: "See what changed" }));
+    expect(changes()).toEqual(["The broker replied. 1 document arrived. Open the documents"]);
+    expect(scrolled).toEqual([document.querySelector("[data-changed]")]);
+    expect(bar).toBeEmptyDOMElement();
+  });
+
+  /** The header holds the open files, which come a moment after the page. */
+  async function followed() {
+    place(IN_WINDOW);
+    await (await open("?topic=agent"))(REPLY);
+    await userEvent.click(within(bar).getByRole("link", { name: "See what changed" }));
+    expect(changes()).toEqual(["The broker replied. 1 document arrived. Open the documents"]);
+    expect(scrolled).toEqual([]);
+    return () => {
+      place([150, 190]);
+      grows();
+    };
+  }
+
+  it("the row comes out again from under a header that grows after the page has opened, and then the page is left alone", async () => {
+    const covers = await followed();
+    covers();
+    expect(scrolled).toEqual([document.querySelector("[data-changed]")]);
+    await waitFor(() => expect(lastChange.get()?.line).toBe("closed"), { timeout: 3_000 });
+    covers();
+    const topics = within(screen.getByRole("navigation", { name: "Topics" }));
+    await userEvent.click(topics.getByRole("button", { name: /^Coverages/ }));
+    await userEvent.click(topics.getByRole("button", { name: /^Overview/ }));
+    expect(scrolled).toHaveLength(1);
+    expect(bar).toBeEmptyDOMElement();
+  });
+
+  it.each(["pointerDown", "wheel", "touchMove", "keyDown"] as const)("the page never moves under a hand: %s", async (hand) => {
+    const covers = await followed();
+    act(() => void fireEvent[hand](document.body));
+    covers();
+    expect(scrolled).toEqual([]);
+    expect(bar).toBeEmptyDOMElement();
+  });
+
+  it("closes for good", async () => {
+    place([-474, -430]);
+    await (await open())(REPLY);
+    await userEvent.click(within(bar).getByRole("button", { name: "Close" }));
+    scroll();
+    expect(bar).toBeEmptyDOMElement();
+  });
+
+  it.each([["", true], ["?topic=agent", false]])("how an AI check ended is said there too, but not on its own page: %s", async (search, said) => {
+    place([-474, -430]);
+    await open(search);
+    act(() => lastChange.set({ file: "s1", at: "agent/check", check: "c1", time: Date.now(), did: ["The AI check is done."], bar: "The AI check is done.", followed: [], seen: {}, marks: {} }));
+    expect(bar.textContent).toBe(said ? "The AI check is done.See what changedClose" : "");
   });
 });
 

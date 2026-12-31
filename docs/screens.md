@@ -46,7 +46,7 @@ Choosing a role signs in immediately as its demo account. The top bar shows the 
 └──────────────────────────────────────────────────────────────────────────────────────┘  for roles allowed
 ```
 
-Beside "Work queue", show the count from "Needs you" with the waiting mark. A screen reader hears "1 file needs you" or "2 files need you". Leave it out at zero, for anyone without `submission:claim`, and while "File status and follow-ups" is off.
+Beside "Work queue", show the count from "Needs you" with the waiting mark. A screen reader hears "1 file needs you" or "2 files need you". When the number rises it fades in once. Leave it out at zero, for anyone without `submission:claim`, and while "File status and follow-ups" is off.
 
 The configuration owner's entry is named from that role's title. "Approvals" shows a count when something waits. Since 7 December 2026, for whoever reads submissions, the foot of the menu holds the key to a line's colour (section 12, "The owner's changes of 7 December 2026").
 
@@ -64,7 +64,7 @@ Count each file once when the person starts a review, sends the file on, decline
 
 ### Needs you
 
-For a person with `submission:claim`, open the plain queue here from the menu, the start page, the submission file or the brief. Show all their open files, from received to ready for rating, in three groups. List "Needs you" first by effective date, then fold "Waiting on others" by due date and "Moving" with files still to start first. Unknown dates come last. Keep an opened group open until sign-out or reload. Leave empty groups closed. The unassigned count opens "To work" filtered to "Unassigned". Search opens "All" for "Anyone".
+For a person with `submission:claim`, open the plain queue here from the menu, the start page, the submission file or the brief. Show all their open files, from received to ready for rating, in three groups. List "Needs you" first: what is new with the newest on top, a file somebody gave the person after the other news, then the rest by effective date. Then fold "Waiting on others", a running AI check first and the others by due date, and "Moving", with files still to start first and those handed off last. Unknown dates come last. Keep an opened group open until sign-out or reload. Leave empty groups closed. The unassigned count opens "To work" filtered to "Unassigned". Search opens "All" for "Anyone".
 
 | Where | Words |
 |---|---|
@@ -73,17 +73,39 @@ For a person with `submission:claim`, open the plain queue here from the menu, t
 | Behind it | the link "16 files ready to start are assigned to nobody" ("1 file ready to start is assigned to nobody"), which opens "To work" with "Unassigned"; nothing at zero |
 | Views | "Needs you ⚠ 2" · "By stage" · the five stages with their numbers · "History and all files" |
 | Views on a small window | "Needs you ⚠ 2" and one choice, "Other views", in two groups: "By stage", "History and all files" |
-| Above the list | "Soonest effective date first. A file leaves when its reason is settled, not when you open it." |
-| In its place | "The list has changed." **Update the list** · "Not up to date since 3:12 PM. Trying again." |
+| Above the list | "News leaves when you open the file. Work leaves when it is done." |
+| In its place, one file came back while the list stands still | "**Emberton Climate Services LLC** is back: Broker replied, you waited for loss runs, 4 documents arrived." **Show it** |
+| Several came back | "**2 files are back.** The newest: [insured], AI check failed." **Show them** |
+| Files left, or something else changed | "[Insured] no longer needs you.", "2 files no longer need you.", "The list has changed." **Update the list** |
+| No answer | "Not up to date since 3:12 PM. Trying again." |
 | Heads | "Why it needs you" (for a screen reader in the folded groups: "Where it stands") · "Insured" · "Score" · "Tier" · "Effective" |
-| Folded | "**Waiting on others** 1 · Nothing for you to do. A file comes up above as soon as it needs you, for example when its date passes." |
-| Folded | "**Moving** 5 · No date is due. New answers from brokers and finished AI checks are in here too. 4 not started yet." |
-| Nothing is due | "**Nothing is due on your files right now.** A file comes up here when a date passes or is close, when it waits for you, or when nothing has moved for 5 working days." The number is the setting's |
-| Below it | "You could start with [insured]" for a file not started, "You could go on with [insured]" for another. If all wait: "All 3 of your files are waiting on others.", "Both of your files are waiting on others.", "Your one file is waiting on others." |
+| Folded | "**Waiting on others** 1 · Nothing for you to do. A file comes up above as soon as it needs you, for example when its date passes." While a check runs: "**Waiting on others** 2 · ●●● 1 AI check running · Nothing for you to do. …" |
+| Folded | "**Moving** 5 · In hand, nothing due. 2 not started yet, 3 handed off." Without any handed off: "… 4 not started yet." |
+| Nothing needs the reader | "**None of your files needs you right now.** A file comes up here when the broker replies or another email arrives, when an AI check ends, when a date passes or is close, or when nothing has moved for 5 working days." The number is the setting's |
+| Below it | "You could start with [insured]" for a file not started, "You could go on with [insured]" for another. If all wait: "All 3 of your files are waiting on others.", "Both of your files are waiting on others.", "Your one file is waiting on others." If some are handed off: "2 of your files are waiting on others, 3 handed off." |
+| All are handed off | "**All 5 of your files are handed off.** Nothing to do right now. One comes back here when the broker replies, another email arrives or a value on it changes. When you know an outcome, record it on the file under Outcomes." Two: "**Both of your files are handed off.** …" One: "**Your one file is handed off.** Nothing to do right now. It comes back here when …" |
 | No file at all | "**No open file is assigned to you.** A file comes to you when somebody assigns it to you, or when you upload its email under Intake and choose “Assign to me”." **Show everyone's files** |
 | Not loaded | "Could not load your files: [reason]" **Try again** **Open To work** |
 
-The first applicable reason in this table leads the row. List the remaining reasons after "Also:".
+What came back stands before every other reason, with "New" beside it and the reason in weight 600, until the file's underwriter opens the file. Only a check that failed or is not complete has a mark, the octagon. It stays after the opening, without "New", until another check starts or the review ends.
+
+| What came back | Second line |
+|---|---|
+| Broker replied | "You waited for loss runs · 4 documents arrived · 3 minutes ago", "… · an answer without a document · …". Several answers: "You waited for loss runs and a statement of values · 5 documents arrived · 3 minutes ago", with the time of the newest |
+| Email arrived, 2 emails arrived | "With 2 documents · 20 minutes ago", "No document for this file · …" |
+| AI check done | "Score 50, now 35 · just now", "Score still 50", "Score now 50" when there was none, "The guide still suggests declining", "No score yet: information is missing". Behind it, where it is so: "· the summary could not be written" |
+| AI check not complete | "The property agent failed · the score of 50 stays preliminary · just now", "The property agent reached its limit of $3.00 · …", "The property agent failed and the check against the playbook failed · …" |
+| AI check failed | "The score of 50 stays preliminary · just now", when every part failed. Without a score only the time |
+| Ready for your decision | "Cleared and scored · 10 minutes ago" |
+| Information is missing | "Not known yet: total insured value, construction and 2 more · 10 minutes ago". Name two at most |
+| Assigned to you | "By Constance Achterberg · 2 hours ago", "By the assignment rule · …" |
+| Changed since the hand-off | "SIC code 5812, now 1711 · by Constance Achterberg · 3 minutes ago", "… · by a document · …", "SIC code and 2 more values · by …", the newest first |
+
+A check somebody else started adds "· started by [name]". The times are "just now", "3 minutes ago", "2 hours ago", "yesterday", then "Dec 26". A value reads as a person writes it: "$1,250,000", "Feb 1, 2027", "yes", "unknown". An expiring premium gives no figure: "Expiring premium one figure, now another". A value whose email was deleted is "a deleted value".
+
+A hand-off settles what called before it (depth contract 15, F3). Afterwards only what begins later brings the file back.
+
+The first applicable reason in this table leads the row if nothing is new. List the remaining reasons after "Also:", what came back as "the broker replied", "an email arrived", "the AI check is done", "the AI check failed" or "the AI check is not complete".
 
 | Reason | Second line |
 |---|---|
@@ -95,23 +117,24 @@ The first applicable reason in this table leads the row. List the remaining reas
 | Two follow-ups, no reply | "Call the broker or close the file" |
 | Effective soon | "Effective in 2 days", "Effective today" |
 | Effective date passed | "3 days ago" |
-| Nothing has moved | "For 6 working days" |
+| Nothing has moved | "For 6 working days", for a file never opened "For 6 working days · you have not opened it yet" |
 
-Include an open wait with the other reasons, as in "Also: waiting on the broker for loss runs, due Jan 6".
+Include an open wait with the other reasons, as in "Also: waiting on the broker for loss runs, due Jan 6", and a running check as "AI check running" with its dots.
 
 In the folded groups, give each file its position and date.
 
 | Where it stands | Second line |
 |---|---|
+| ●●● AI check running | "Started by you 2 minutes ago" or "Started by [name] 2 minutes ago" |
 | Waiting on the broker | The same as "Waiting on you" |
 | Not started yet | "Assigned to you on Dec 29" or "Assigned to you" when the date is unknown |
 | To work | "Last change on Dec 29", once a person has worked on the file since it came to this stage. Opening it, giving it to somebody or taking it away, and scoring it again are not work |
 | In review | "Last change on Dec 29" |
 | Ready for rating or Arriving | "Since Dec 29" |
 
-Put “Next” at the first insured under “Needs you”. When nothing is due, put it beside the suggested file from “Moving”. Leave it out if all files are waiting or there are none. Below 1,184 pixels put the five cells together in one. At 390 pixels show the whole first row in the window. Keep the list within 1,180 pixels on wider screens.
+Put “Next” at the first insured under “Needs you” whose own page does not lead straight back to the queue. So pass over a file that is handed off and one that waits on somebody else before the day given, unless something new brought it to "Needs you". Such a file keeps its place. When nothing is due, put “Next” beside the suggested file from “Moving”. Where every file under “Needs you” is passed over, show that suggestion on its own below the list. Leave “Next” out if all files are waiting or handed off, or if there are none. Below 1,184 pixels put the five cells together in one. At 390 pixels show the whole first row in the window. Keep the list within 1,180 pixels on wider screens.
 
-The menu and tab use the same answer. Ask every ten seconds in the queue, every thirty on another page, and immediately on return or after a change. Pause while the tab is hidden. Keep rows still under the pointer or keyboard and on a touch screen. Show the new count and offer "Update the list". Otherwise show the new rows one second after the reader leaves them. A failed refresh keeps the last list with the time of the last answer.
+The menu and tab use the same answer. Ask every ten seconds in the queue, every thirty on another page or every ten there while an AI check runs on one of the person's files, and immediately on return or after a change. One click asks once. Pause while the tab is hidden. Keep rows still under the pointer or keyboard and on a touch screen. Show the new count and say above the list what changed, with "Show it", "Show them" or "Update the list". The line lies over its place and, where it is longer, over the head of the table, so that no row moves. A screen reader hears it, also after the list has moved by itself. Otherwise show the new rows one second after the reader leaves them. A failed refresh keeps the last list with the time of the last answer.
 
 ### Lists by stage
 
@@ -205,7 +228,7 @@ The label and the bar belong to the topic that is open. After a click in the bar
 |---|---|---|
 | Overview, to work or in review | the row's link, or "Assign to me" | the row's sentence and its link; for the button **Go to “Assign to me”** |
 | Overview, in review and on hold | nowhere | |
-| Overview, ready for rating, also for who handed it off | **Back to the work queue** | the same sentence and link |
+| Overview, ready for rating, also for who handed it off | **Back to the work queue**. From there it leads to the next file, never back to one that is handed off (section 2) | the same sentence and link |
 | Triage, to work, with "Start risk review" or "Send on to review…" | the frame around the decisions | "Review this file, decline it or withdraw it." **Go to your decision** |
 | Triage, nobody's and theirs to take | "Assign to me" | "Assign this file to yourself to decide on it." **Go to “Assign to me”** |
 | Triage, information missing, not allowed to send on, and the file waits on nobody else, or the wait is overdue | **Review broker requests** | "Ask the broker for it." and the link |
@@ -333,7 +356,7 @@ The others begin "Not sent on.", "Not declined.", "Not withdrawn.", "Not handed 
 
 The row belongs below the button, form or list the person used. On the other pages of the way through the file it stands above the next step. A page shows it once. The heading is "What changed", with a 3-pixel rule in the link ink on the left. Say what the person did, what changed, what stayed the same and where the work queue now lists the file if it moved.
 
-Cross out the old value in the muted ink. Give the new one weight 600 on the selected surface, keeping the look of a stage, tier or score. Use "New:" for an addition. The crossing and appearance together take 700 milliseconds, once. "Next" starts a second later. With reduced motion both are there at once. A screen reader hears "before 50, now 35" and each result once, as it arrives. If the control has gone, the keyboard goes on from the row’s heading. It does so too where the button stays but pressing it again would ask for something else (“Record quoted” becomes “Record bound”). Of the buttons that save, only Re-score and Run the recommendations again get the keyboard back. A paid button never does. What came by itself, the end of an AI check, moves neither the keyboard nor the page. After a start or a hand-off it goes on from the first heading of the page.
+Cross out the old value in the muted ink. Give the new one weight 600 on the selected surface, keeping the look of a stage, tier or score. Use "New:" for an addition. The crossing and appearance together take 700 milliseconds, once. "Next" starts a second later. With reduced motion both are there at once. A screen reader hears "before 50, now 35" and each result once, as it arrives. If the control has gone, the keyboard goes on from the row’s heading. It does so too where the button stays but pressing it again would ask for something else (“Record quoted” becomes “Record bound”). Of the buttons that save, only Re-score and Run the recommendations again get the keyboard back. A paid button never does. What came by itself, the end of an AI check or what came back (table F), moves neither the keyboard nor the page. After a start or a hand-off it goes on from the first heading of the page.
 
 Only the last saved action in this window carries marks. They stay across topics and the values page. A new saved action replaces them. Leaving the file, reloading or signing out clears them. A second reader or window sees the new state and the activity. A mark goes if the value moves on. A later version with a different stage or underwriter from the one marked clears the row too.
 
@@ -406,6 +429,16 @@ The same words stand on every page. No row for notes, thumbs, copying a draft, h
 
 **E. Marks at the values themselves:** stage and underwriter in the header; tier and score in the box at the top of Triage; "~~0~~ **1** confirmed by a person" on the values page; "~~5~~ **4 items to review**" at Findings in the topic list; "New" there at Endorsements after a start and at Outcomes after a hand-off, small, in the room between two names; where a topic already gives a reason to look, the reason alone.
 
+**F. What came back since its underwriter last looked,** in the same row, once, for them alone. Several stand one after the other: values, the answer, other emails. When something comes back while the file is in front of them, the file is read again and the row says it at once. A window in the background opens nothing.
+
+| What | Words |
+|---|---|
+| The broker's answer | "The broker replied. 4 documents arrived. **Open the documents**", "The broker replied without a document." |
+| Other emails | "An email arrived with 2 documents. **Open the documents**", "An email arrived. It has no document for this file.", "2 emails arrived with 3 documents. **Open the documents**" |
+| A value changed after the hand-off | "SIC code: ~~5812~~ **1711**, changed by Constance Achterberg after the hand-off." |
+
+The same words stand in the bar at the lower edge wherever that row is not in the window when it comes: on every other topic, on the page that shows the values beside their source, on an Overview scrolled away from it, and where the bar with "Next" covers it, as on a phone; there it stands above that bar. "See what changed" leads to the row and brings it into the window, "Close" takes the bar away. The row and the bar never say it at once. A file from received to cleared has no box "Next step" on its Overview. There the row stands by itself above the page.
+
 ### The AI check
 
 On a decided submission the check against the playbook shows the count of flags when the check was complete or only documents were missing and every remaining document was checked. If something else changed before the decision, keep “No longer covers the whole file.” Beside an agent or summary whose result went with an email, show “Its result was removed when an email was deleted.”
@@ -449,7 +482,7 @@ The work queue and its export have the first column only. The export writes "50 
 | Not run, and this person may not start it | "Not run yet. Your access does not include starting it." | none |
 | AI off | "Not available here: AI is off. The score of [50] stays preliminary. That does not hold up the review." | none |
 | Not run, and nothing of it can be started | "Not run yet. [The casualty agent] cannot run yet: the instructions for the agents are not approved. The score of [50] stays preliminary." | none |
-| Running | "Running. You can go on working." | See the progress |
+| Running | the sentence of table C for this reader | See the progress |
 | Done | "Done on [date and time]: [1 red flag counted, not yet confirmed]." or "Done on […]: no flag counted." The same whether the score moved or not; the numbers stand in the Score box | What the agents found |
 | Done, no score | "Done on […]. There is still no score: [industry type] is missing." or "… The guide still suggests declining this submission." | the same |
 | Done, and no summary could be written | the words for "Done", then "The summary could not be written." | See what it does and costs |
@@ -480,7 +513,9 @@ Flags are counted as the score counts them, each passage once: "1 red flag and 2
 | While it starts | "Starting" beside three moving dots |
 | The workbench has refused | "Nothing was started. [The reason of table G]." |
 | No answer, and no new check is there | "Nothing was started so far. The workbench did not answer. You can try again: it starts only once." |
-| While it runs | "Running. You can go on working." and each part with "Waiting", "Working" or its result |
+| While it runs, for the file's underwriter | "Running. You can go on working here or open another file. This one comes back in “Needs you” when the check is done." and each part with "Waiting", "Working" or its result |
+| For everybody else | "Running. You can go on working here or leave this file. The result comes back to [underwriter]." and the same |
+| Nobody has the file, or "File status and follow-ups" is off | "Running. You can go on working here or leave this file. The check goes on." and the same |
 | Each part afterwards | "[2] findings. They change nothing by themselves." · "Nothing found." · "1 red flag counted, not yet confirmed." · "Written." · "Failed. [The reason]." · "Stopped at its limit of [$3.00]. What it found until then is kept below." · "Done. What it found waits below for somebody to accept it." · "No longer covers the whole file." · "Not done yet." · "Not available here." · "No playbook is approved yet." · "This file has no documents." · "The playbook looks for nothing in a file like this." · "Cannot run yet: the instructions for the agents are not approved." |
 | Links there | "See it in Triage" / "See them in Triage", "Read it on the Overview", and at the end "Back to the review" |
 | No button, before the review | "The AI check can run once the review has started." |
@@ -548,7 +583,7 @@ If one agent is in the list and the other is done, "Nothing else runs, …" ends
 | The row, no document was checked | "The AI check is not complete: this file has no documents to check. Still [50], and preliminary. New: **[…].**" The bar carries the same reason. Without an approved playbook the row says “The AI check is not complete: the documents were not checked.” If what was found outside moved the score: "… Score: ~~50~~ **35**, because [1 red flag] counted, and preliminary. New: **[…].**" |
 | The row, something changed while it ran | "The AI check is done. Still [50], and preliminary, because something changed while it ran. New: **[…].**" or "… Score: ~~50~~ **35**, because [1 red flag] counted, and preliminary, because something changed while it ran. New: **[…].**" If a part failed as well, the words for that stand, and nothing is said of the change here; the row "AI check" names it |
 | The row, one part was run again while others are left behind | the same without "because something changed while it ran": it had changed before |
-| The bar, other pages | "The AI check is done. Score [50], now [35]." · "… Still [50]." · "… Score now [35]." · "The AI check is not complete." · "The AI check is not complete. Score [50], now [35]." · if something changed while it ran: "The AI check is done. Score [50], now [35], and preliminary." or "The AI check is done. Still [50], and preliminary." · if a part failed when it was run again: "[The casualty agent] failed. The score stays [35]." or "… reached its limit of [$3.00]. The score stays [35]." ("The check of the documents failed. …", "Writing the summary again failed. …"). With "See what changed" and "Close" |
+| The bar, on other pages and on an Overview whose row is not in the window (table F) | "The AI check is done. Score [50], now [35]." · "… Still [50]." · "… Score now [35]." · "The AI check is not complete." · "The AI check is not complete. Score [50], now [35]." · if something changed while it ran: "The AI check is done. Score [50], now [35], and preliminary." or "The AI check is done. Still [50], and preliminary." · if a part failed when it was run again: "[The casualty agent] failed. The score stays [35]." or "… reached its limit of [$3.00]. The score stays [35]." ("The check of the documents failed. …", "Writing the summary again failed. …"). With "See what changed" and "Close" |
 
 "New: …" stands only when there is something new: a summary this check has written, and what its agents found.
 
@@ -938,7 +973,7 @@ Larchmere Hotels LLC   Renewal   ·   Effective 01 Jan 2027   ·   …   ·   In
 - A topic keeps what a person typed in it while the file is open: going to another topic and back loses nothing.
 - A topic's data is fetched when it is first chosen, so a long file opens as fast as a short one. The count of items to review is read when the file opens so the topic list can mark Findings before a topic is chosen.
 - A topic with nothing for this submission stays greyed under Unavailable and cannot be opened. A topic that needs attention keeps its refer triangle in the list and says why at the top of its part.
-- Each open file is a tab above the header; the open files are part of the address, so a reload keeps them. Closing the last one returns to the queue.
+- Each open file is a tab above the header; the open files are part of the address, so a reload keeps them. Closing the last one returns to the queue. The tab of a file that is not in front says what came back on it, in the words and with the mark of the work queue ("Broker replied", "AI check done"; a failed or incomplete check with its octagon), or "AI check running" with its dots. It says nothing of older work. The name may shorten for it, the reason may not.
 - The owner's name for this view is "UW analysis". Where the view needs a name on screen (the page title, the menu), that is the name; the documents go on calling it the submission file.
 
 ### The owner's changes of 2 December 2026

@@ -6,8 +6,10 @@ a second open file of theirs at one broker contact, beside the one the risk step
 so that one follow-up covers both files once today moves on past the follow-up days.
 The risk step's draft is on a file nobody holds when the book is drawn that way; then the
 pair is the underwriter's own first two open files at one contact with something missing,
-and both get the draft. Then the tick's jobs for follow-ups and the brief run for today,
-as the clearance step runs its own. Nothing is written by hand, and nothing is sent.
+and both get the draft. Everybody then opens the files that are theirs but the last one
+received, so that one of them is new, as on a usual day. Then the tick's jobs for follow-ups
+and the brief run for today, as the clearance step runs its own. Nothing is written by hand,
+and nothing is sent.
 """
 
 from __future__ import annotations
@@ -18,7 +20,7 @@ from collections import defaultdict
 
 from sqlalchemy import select
 
-from app import clock
+from app import clock, events, workflow
 from app.enums import DraftTemplate, RoleKey
 from app.followups import contact as contacts
 from app.followups.job import STAGES, follow_up_job
@@ -72,6 +74,22 @@ def _pair(context: SeedContext, *, include_free: bool = False) -> list[Submissio
     return []
 
 
+def _open_files(context: SeedContext) -> None:
+    """All but the newest of each person, by the code that records a person's opening."""
+    db, org = context.db, context.organisation
+    held = select(Submission.id, Submission.assigned_underwriter_id).where(
+        Submission.organisation_id == org.id,
+        Submission.stage.in_(workflow.OPEN_STAGES),
+        Submission.assigned_underwriter_id.is_not(None),
+    )
+    newest_left: set[uuid.UUID] = set()
+    for file, holder in db.execute(held.order_by(Submission.received_at.desc(), Submission.id)):
+        if holder in newest_left:
+            events.file_opened(db, organisation_id=org.id, submission_id=file, user_id=holder)
+        elif holder:
+            newest_left.add(holder)
+
+
 def run(context: SeedContext) -> None:
     db, org = context.db, context.organisation
     underwriter = context.holder(RoleKey.UNDERWRITER)
@@ -90,6 +108,7 @@ def run(context: SeedContext) -> None:
         held = {d.template for d in drafts.drafts_of(db, submission)}
         if DraftTemplate.MISSING_INFORMATION not in held:
             drafts.write(db, submission, DraftTemplate.MISSING_INFORMATION, underwriter)
+    _open_files(context)
     db.flush()
     today = clock.today(db, org)
     follow_up_job(db, org, today)

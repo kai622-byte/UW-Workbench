@@ -9,7 +9,7 @@ export const part = (name: Part["part"], state: Part["state"] = "missing", more:
 
 /** The AI check of a file nobody has run it on; `over` says what is different. */
 export const aiCheck = (over: Partial<AiCheck> = {}): AiCheck => ({
-  version: 1, running: false, id: null, started_by: null, started_at: null, finished_at: null,
+  version: 1, running: false, id: null, started_by: null, started_at: null, finished_at: null, comes_back_to: null,
   parts: [part("casualty"), part("playbook"), part("summary")],
   gap: "not_run", gap_words: null, unchecked: null, before_first: null, before: null, after: null, red_moved: 0, green_moved: 0,
   red: 0, green: 0, undecided: 0, run_cap: "3.00", ai_on: true, ...over,

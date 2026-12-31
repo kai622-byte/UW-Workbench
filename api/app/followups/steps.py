@@ -45,6 +45,8 @@ class ItemStep:
     copies: list[date] = field(default_factory=list)  # oldest first
     # The step it is due for today, or None.
     due: int | None = None
+    # The day it falls due, or goes unanswered.
+    since: date | None = None
     # Every follow-up allowed was copied, and the days to wait after the last have passed.
     unanswered: bool = False
 
@@ -157,11 +159,14 @@ def file_steps(
             state = ItemStep(item, copies=copied.get(str(item.id), []))
             done = len(state.copies)
             start = state.last_copy if done else item.asked_on
-            passed = start is not None and as_of >= start + days
+            state.since = start + days if start else None
+            passed = state.since is not None and as_of >= state.since
             if done >= settings.follow_up_limit:
                 state.unanswered = passed
             elif passed and not (broker_date is not None and as_of <= broker_date):
                 state.due = done + 1
+                if broker_date and state.since and state.since <= broker_date:
+                    state.since = broker_date + timedelta(days=1)
             steps.append(state)
         out[submission.id] = FileSteps(submission, steps)
     return out

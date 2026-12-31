@@ -4,10 +4,15 @@ import userEvent from "@testing-library/user-event";
 import { MemoryRouter, Route, Routes, useLocation, useParams } from "react-router";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
-import { api, session } from "@/lib/api";
+import { api, session, type NeedsYouFile } from "@/lib/api";
 import { topicSearch, UrlScope, useUrlState } from "@/lib/url-state";
+import { kinds } from "@/test/marks";
 
 import { FileTabs, useFileTabs } from "./layout";
+
+const needs = vi.hoisted(() => ({ files: [] as Partial<NeedsYouFile>[] }));
+vi.mock("@/lib/needs-you", () => ({ useNeedsYou: () => ({ data: needs }) }));
+vi.mock("@/lib/auth", () => ({ useAuth: () => ({ user: null }) }));
 
 const NAMES: Record<string, string> = { a: "Alder Works LLC", b: "Birch Foods Inc.", c: "Cedar Rentals Co." };
 
@@ -38,7 +43,7 @@ function File() {
 
 function renderAt(path: string) {
   const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
-  render(
+  return render(
     <QueryClientProvider client={client}>
       <MemoryRouter initialEntries={[path]}>
         <Routes>
@@ -54,6 +59,7 @@ const tabNames = () => screen.getAllByRole("link").map((link) => link.textConten
 
 beforeEach(() => {
   session.set("test-token");
+  needs.files = [];
   stub();
 });
 
@@ -83,6 +89,22 @@ describe("open files as tabs", () => {
     await user.click(screen.getByRole("button", { name: `Close ${NAMES.a}` }));
     expect(await screen.findByText("The queue")).toBeInTheDocument();
     expect(sessionStorage.getItem("uw.open-files")).toBeNull();
+  });
+
+  it("says of the files behind the one in front what came back, and which AI check runs", async () => {
+    const row = (id: string, over: Partial<NeedsYouFile>) => ({ id, title: "In review", new: false, failed: false, running: false, ...over });
+    needs.files = [
+      row("a", { title: "Broker replied", new: true }), row("b", { title: "AI check failed", new: true, failed: true }), row("c", { running: true }),
+    ];
+    const { unmount } = renderAt("/submissions/a?files=a,b,c");
+    // Nothing on the file in front: the page itself says it.
+    await waitFor(() => expect(tabNames()).toEqual([NAMES.a, `${NAMES.b}AI check failed`, `${NAMES.c}AI check running`]));
+    expect(kinds(screen.getAllByRole("link")[1])).toEqual(["failed"]);
+    unmount();
+    // Work that stands without news is the list's to say, not the tab's.
+    needs.files[1] = row("b", { title: "AI check failed", failed: true });
+    renderAt("/submissions/c?files=a,b,c");
+    await waitFor(() => expect(tabNames()).toEqual([`${NAMES.a}Broker replied`, NAMES.b, NAMES.c]));
   });
 
   it("drops a file the API says is not there, and keeps one that failed for a passing fault", async () => {

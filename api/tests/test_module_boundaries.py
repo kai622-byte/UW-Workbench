@@ -455,6 +455,7 @@ JOB_ORDER = (
     "app.triage.memo:weekly_job",
     "app.followups.job:follow_up_job",
     "app.handoff.no_outcome:no_outcome_job",
+    "app.ai_check.check:reap_job",
     "app.tick.standing:standing_job",
 )
 STAGE_TARGETS = tuple(f"app.workflow.{name}:actions" for name in workflow.STAGE_FILES)

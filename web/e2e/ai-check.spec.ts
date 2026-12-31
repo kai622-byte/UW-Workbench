@@ -113,7 +113,7 @@ for (const width of [1440, 390]) {
     await page.waitForTimeout(700);
     held.check = aiCheck({ id: "c1", running: true, parts: [part("casualty", "working"), part("playbook", "waiting"), part("summary", "waiting")] });
     await button.dblclick();
-    await expect(topic).toContainText("Running. You can go on working.");
+    await expect(topic).toContainText("Running. You can go on working here or leave this file. The check goes on.");
     expect(held.started).toEqual([{ parts: ["casualty", "playbook", "summary"], seen: null, again: false }]);
     await expect(topic.getByRole("button", { name: PAID })).toHaveCount(0);
 
@@ -186,7 +186,7 @@ test("a part that failed: one click starts only what is missing, and a lost answ
   arrives = true;
   await button.focus();
   await hold(page, "Enter");
-  await expect(topic).toContainText("Running. You can go on working.");
+  await expect(topic).toContainText("Running. You can go on working here or leave this file. The check goes on.");
   await expect(topic.getByRole("alert")).toHaveCount(0);
   await expect(topic.getByRole("button", { name: PAID })).toHaveCount(0);
   expect(held.started).toEqual([{ parts: ["property"], seen: "c1", again: false }]);
