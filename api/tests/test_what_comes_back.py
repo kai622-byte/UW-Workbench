@@ -885,20 +885,24 @@ def test_a_file_they_took_themselves_is_not_new(reader: Reader) -> None:
 # -- the order, and the brief ----------------------------------------------------------------
 
 
-def test_the_newest_comes_first_a_file_given_to_them_after_and_then_the_work(
+def test_the_newest_comes_first_and_a_file_given_to_them_stands_with_the_work(
     reader: Reader,
 ) -> None:
     book, names = reader.book, {}
 
-    def another(name: str, number: int) -> None:
+    def another(name: str, number: int, effective: int | None = 30) -> None:
         reader.takes(book.file(number))
         reader.given(book.uw)
         names[str(reader.file.id)] = name
+        day = None if effective is None else reader.day + timedelta(days=effective)
+        reader.file.effective_date = day
+        book.db.flush()
 
     names[str(reader.file.id)] = "Checked"
     checked = reader.file
-    another("Due", 44)
-    reader.file.effective_date = reader.day + timedelta(days=3)
+    another("Due", 44, 3)
+    reader.opens()
+    another("Overdue", 8, -2)
     reader.opens()
     another("Failed, seen", 49)
     reader.checks("error.json", PLAYBOOK_TASK)
@@ -919,8 +923,11 @@ def test_the_newest_comes_first_a_file_given_to_them_after_and_then_the_work(
     another("Emailed", 6)
     reader.opens()
     reader.comes()
-    another("Given", 7)
-    order = ["Emailed", "Checked", "Replied", "Given", "Due", "Failed, seen", "Works", "Waits"]
+    another("Given", 7, 1)
+    another("Given, later", 9, 10)
+    another("Given, no date", 10, None)
+    order = ["Emailed", "Checked", "Replied", "Overdue", "Given", "Due", "Given, later"]
+    order += ["Failed, seen", "Given, no date", "Works", "Waits"]
     assert [names[f["id"]] for f in book.queue()["files"] if f["id"] in names] == order
     book.write()
     files = book.picture()["files"]

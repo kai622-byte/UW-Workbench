@@ -306,7 +306,7 @@ describe("while nothing needs the reader", () => {
     answer = standing(begun);
     open();
     expect(await screen.findByText(/^You could go on with/)).toHaveTextContent(insured);
-    expect(screen.getByRole("button", { name: /^Moving/ })).toHaveTextContent("0 not started yet.");
+    expect(screen.getByRole("button", { name: /^Moving/ })).toHaveTextContent(/^Moving 1In hand, nothing due\.$/);
   });
 
   it.each([
@@ -337,7 +337,18 @@ describe("while nothing needs the reader", () => {
     open();
     expect(await screen.findByText(/^You could go on with/)).toHaveTextContent("Insured 5 LLC");
     expect(nexts()).toEqual(["Insured 5 LLC"]);
-    expect(screen.getByRole("button", { name: /^Moving/ })).toHaveTextContent("Moving 3In hand, nothing due. 0 not started yet, 2 handed off.");
+    expect(screen.getByRole("button", { name: /^Moving/ })).toHaveTextContent("Moving 3In hand, nothing due. 2 handed off.");
+  });
+
+  it.each([
+    ["some of each", [fresh, handed(7), handed(8)], "In hand, nothing due. 1 not started yet, 2 handed off."],
+    ["only not started", [fresh, moving], "In hand, nothing due. 1 not started yet."],
+    ["only handed off", [moving, handed(7)], "In hand, nothing due. 1 handed off."],
+    ["neither", [moving], "In hand, nothing due."],
+  ])("counts in the folded line only what there is: %s", async (_, files, words) => {
+    answer = standing(due, ...files);
+    open();
+    expect((await screen.findByRole("button", { name: /^Moving/ })).textContent).toBe(`Moving ${files.length}${words}`);
   });
 
   it.each([
@@ -562,6 +573,18 @@ describe("what came back and what the workbench is doing", () => {
     await userEvent.click(screen.getByRole("button", { name: button }));
     expect(names().slice(0, more.length)).toEqual(more.map((f) => f.insured));
     expect(offer()).toBeNull();
+  });
+
+  it("names the one that came last, wherever it stands in the list, and leads to it", async () => {
+    media = ["(pointer: coarse)"];
+    const ago = (minutes: number) => new Date(Date.now() - minutes * 60_000).toISOString();
+    const given = (n: number, minutes: number) => replied(n, { title: "Assigned to you", text: "By Halima Osei", at: ago(minutes) });
+    open();
+    await screen.findByRole("table", { name: "Needs you" });
+    await now(due, soon, given(6, 9), given(7, 2), given(9, 5), waits);
+    await waitFor(() => expect(line()).toHaveTextContent("3 files are back. The newest: Insured 7 LLC, Assigned to you."));
+    await userEvent.click(screen.getByRole("button", { name: "Show them" }));
+    await waitFor(() => expect(screen.getByRole("link", { name: "Insured 7 LLC" })).toHaveFocus());
   });
 
   it("leads to the file that is back where another one stands first, and says it once", async () => {

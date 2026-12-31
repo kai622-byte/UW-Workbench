@@ -237,7 +237,9 @@ export function AiCheckWatch({ submission: { id, version, stage }, shown }: { su
   const client = useQueryClient();
   const previous = useRef<AiCheck>(undefined);
   const change = useLastChange(id);
-  const overview = useTopicLink("overview")();
+  // The end of a check is told where it was started; all other news on the overview.
+  const here = change?.at === shown + "/check";
+  const row = useTopicLink(here ? shown : "overview")();
   useEffect(() => {
     if (!data) return;
     const before = previous.current;
@@ -250,13 +252,13 @@ export function AiCheckWatch({ submission: { id, version, stage }, shown }: { su
   useEffect(() => {
     if (data && version > data.version) void client.invalidateQueries({ queryKey: ["ai-check", id] });
   }, [data, client, id, version]);
-  // On the overview the row itself says first whether it is in the window. The page "AI check" shows the end of a check.
-  const away = change?.line ? change.line === "unread" : shown !== "overview";
-  const slot = change?.bar && away && change.at !== shown + "/check" && document.getElementById("next-bar");
+  // Where the row stands, it says first whether it is in the window.
+  const away = change?.line ? change.line === "unread" : shown !== "overview" && !here;
+  const slot = change?.bar && away && document.getElementById("next-bar");
   return <>
     <span role="status" className="sr-only">{data?.running && "The AI check is running."}</span>
-    {slot && createPortal(<div className="absolute inset-x-0 bottom-full flex flex-wrap items-center gap-x-4 rounded-lg border bg-card px-3 py-2">
-      <span>{change.bar}</span><Link {...overview} to={`/submissions/${id}${overview.to}`} className="link"
+    {slot && createPortal(<div className="order-first flex flex-wrap items-center gap-x-4 rounded-lg border bg-card px-3 py-2">
+      <span>{change.bar}</span><Link {...row} to={`/submissions/${id}${row.to}`} className="link"
         onClick={() => lastChange.add(change, { line: "asked" })}>See what changed</Link>
       <button className="link" onClick={() => lastChange.add(change, { line: "closed" })}>Close</button>
     </div>, slot)}

@@ -410,19 +410,20 @@ def file_entry(
 
 
 def _order(entry: dict[str, Any]) -> tuple[Any, ...]:
-    """The groups; what is new first, the newest on top and a file just given to the person
-    after the others; an AI check at work before the other waits; in hand, a file not started
+    """The groups; what is new first, the newest on top, but a file just given to the person
+    with the work; an AI check at work before the other waits; in hand, a file not started
     first and one handed off last; then the soonest day, unknown last: when the wait is due
     for a file waiting on others, else the effective date. A stored brief of an earlier
     version does not say of a file whether it was started."""
-    group, day, place = entry["group"], entry["effective_date"], (1, False, 0.0)
-    if news := next((mark for mark in entry["marks"] if mark.get("new")), None):
-        place = (0, news["kind"] == "assigned", -when(news).timestamp())
+    group, day, place = entry["group"], entry["effective_date"], (1, 0.0)
+    news = next((mark for mark in entry["marks"] if mark.get("new")), None)
+    if news and news["kind"] != "assigned":
+        place = (0, -when(news).timestamp())
     elif group == "waiting":
-        place = (0 if entry.get("running") else 1, False, 0)
+        place = (0 if entry.get("running") else 1, 0)
         day = (entry["wait"] or {}).get("due_on")
     elif group == "moving" and not entry.get("fresh", True):
-        place = (3 if entry["stage"] == Stage.READY_FOR_RATING else 2, False, 0)
+        place = (3 if entry["stage"] == Stage.READY_FOR_RATING else 2, 0)
     return GROUPS.index(group), *place, day or date.max.isoformat(), entry["reference"]
 
 

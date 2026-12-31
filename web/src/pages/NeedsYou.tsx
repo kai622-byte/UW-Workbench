@@ -191,6 +191,7 @@ function FileList({ files, days }: { files: NeedsYouFile[]; days: number }) {
   const fresh = moving.filter(f => f.fresh).length;
   const running = waiting.filter(f => f.running).length;
   const handed = moving.filter(isHandedOff).length;
+  const stands = [fresh && `${fresh} not started yet`, handed && `${handed} handed off`].filter(Boolean).join(", ");
   const first = moving.find(leadsOn);
   const goOn = first && <p>You could {first.fresh ? "start" : "go on"} with <Name file={first} next /></p>;
   if (!files.length) return (
@@ -222,7 +223,7 @@ function FileList({ files, days }: { files: NeedsYouFile[]; days: number }) {
     <Group label="Waiting on others" files={waiting}
       words={<>{running > 0 && <><Working>{plural(running, "AI check")} running</Working> · </>}Nothing for you to do. A file comes up above as soon as it needs you, for example when its date passes.</>} />
     <Group label="Moving" files={moving}
-      words={`In hand, nothing due. ${fresh} not started yet${handed ? `, ${handed} handed off` : ""}.`} />
+      words={["In hand, nothing due.", stands && `${stands}.`].filter(Boolean).join(" ")} />
   </>;
 }
 
@@ -235,7 +236,8 @@ function difference(shown: NeedsYouFile[], newer: NeedsYouFile[]): { words: Reac
   const back = due.filter(f => f.new ? f.at !== before.get(f.id)?.at : !before.has(f.id));
   const gone = [...before.values()].filter(f => !due.some(d => d.id === f.id));
   const name = (file: NeedsYouFile) => file.insured || "unknown";
-  const [first] = back;
+  // A file just given to them stands with the work, so the newest need not be the first.
+  const [first] = [...back].sort((a, b) => Date.parse(b.at ?? "0") - Date.parse(a.at ?? "0"));
   if (first && back.length > 1) return {
     words: <><span className="type-value">{back.length} files are back.</span> The newest: {name(first)}, {first.title}.</>,
     button: "Show them", to: first.id,

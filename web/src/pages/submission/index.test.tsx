@@ -1282,11 +1282,26 @@ describe("news that comes in while the file is in front", () => {
     expect(bar).toBeEmptyDOMElement();
   });
 
-  it.each([["", true], ["?topic=agent", false]])("how an AI check ended is said there too, but not on its own page: %s", async (search, said) => {
+  // On its own page the row stands beside what was started: the way leads to that one.
+  it.each([["", "overview"], ["?topic=named_insureds", "overview"], ["?topic=agent", "agent"]])("how an AI check ended is said there too, and leads to the nearest row: %s", async (search, topic) => {
     place([-474, -430]);
     await open(search);
     act(() => lastChange.set({ file: "s1", at: "agent/check", check: "c1", time: Date.now(), did: ["The AI check is done."], bar: "The AI check is done.", followed: [], seen: {}, marks: {} }));
-    expect(bar.textContent).toBe(said ? "The AI check is done.See what changedClose" : "");
+    expect(bar).toHaveTextContent("The AI check is done.See what changedClose");
+    const way = within(bar).getByRole("link", { name: "See what changed" });
+    expect(way).toHaveAttribute("href", expect.stringContaining("topic=" + topic));
+    await userEvent.click(way);
+    expect(changes()).toEqual(["The AI check is done."]);
+    expect(scrolled.map((row) => row.closest("section[id]")!.id)).toEqual(["topic-" + topic]);
+    expect(bar).toBeEmptyDOMElement();
+  });
+
+  it("how an AI check ended is not said there while its own page shows the row", async () => {
+    place(IN_WINDOW);
+    await open("?topic=agent");
+    act(() => lastChange.set({ file: "s1", at: "agent/check", check: "c1", time: Date.now(), did: ["The AI check is done."], bar: "The AI check is done.", followed: [], seen: {}, marks: {} }));
+    expect(changes()).toEqual(["The AI check is done."]);
+    expect(bar).toBeEmptyDOMElement();
   });
 });
 

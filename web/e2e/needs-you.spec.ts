@@ -1,6 +1,6 @@
 import { expect, test, type Locator, type Page } from "@playwright/test";
 
-import { aiCheck } from "../src/test/ai-check";
+import { aiCheck, doneCheck } from "../src/test/ai-check";
 import { assignTo, fileToWork, openTopic, sessionOf, signIn, topic, waitForEntrance } from "./helpers";
 
 /** The work queue's first view. Other tests give the same person files, so each test looks
@@ -210,9 +210,11 @@ test("what comes in while its file is in front is said on every page of it", asy
       await look(page);
       await expect(line).toContainText(words, { timeout: 3_000 });
     }).toPass({ timeout: 60_000 });
+    const way = line.getByRole("link", { name: "See what changed" });
     // What leads on stands under it, not behind it.
     await beside?.click({ trial: true });
-    await line.getByRole("link", { name: "See what changed" }).click();
+    if (beside) expect((await way.boundingBox())!.y).toBeLessThan((await beside.boundingBox())!.y);
+    await way.click();
     await expect(said).toContainText(words);
     await seen();
   }
@@ -417,7 +419,7 @@ test("who clicks nothing but Next comes to every file with a step of its own, an
   await waiting.wait("/clear", {});
 });
 
-test("documents that come in during a review are looked at once", async ({ page }) => {
+test("documents that come in during a review are looked at once, and what says so covers nothing at the end of a page", async ({ page }) => {
   await signIn(page, PRIYA);
   const { id } = await fileOfPriya(page, "Larkmoor Upholsterer");
   const manager = await sessionOf(page, "Constance Achterberg");
@@ -426,6 +428,17 @@ test("documents that come in during a review are looked at once", async ({ page 
   expect(started.ok(), await started.text()).toBeTruthy();
   const line = page.locator("#next-bar");
   const said = page.locator("[data-changed]").filter({ visible: true });
+  /** At the very end of the page the last of it stands above the line, not behind it. */
+  async function free(last: Locator) {
+    await page.evaluate(() => {
+      window.scrollTo(0, document.documentElement.scrollHeight);
+      for (const part of document.querySelectorAll('[aria-label="Extracted values"] *')) part.scrollTop = part.scrollHeight;
+    });
+    // The line itself, not its frame, which has no height of its own around something that floats.
+    const text = line.getByRole("link", { name: "See what changed" }).locator("..");
+    await expect(text).toBeVisible();
+    await expect.poll(async () => (await last.boundingBox())!.y + (await last.boundingBox())!.height - (await text.boundingBox())!.y).toBeLessThanOrEqual(0);
+  }
   await page.goto(`/submissions/${id}`);
   await expect(next(page)).toHaveAccessibleName(/./);
   const own = (await next(page).innerText()).replace(/^Next\s*/, "");
@@ -438,6 +451,11 @@ test("documents that come in during a review are looked at once", async ({ page 
     await look(page);
     await expect(line).toContainText("An email arrived with 1 document.", { timeout: 3_000 });
   }).toPass({ timeout: 60_000 });
+  for (const [width, height] of [[1440, 900], [390, 664]] as const) {
+    await page.setViewportSize({ width, height });
+    await free(values.locator("[data-group]").last());
+  }
+  await page.setViewportSize({ width: 1440, height: 900 });
   await line.getByRole("link", { name: "See what changed" }).click();
   await expect(said).toContainText("An email arrived with 1 document.");
   // Who opens them from the menu still sees the step, until they follow it.
@@ -448,6 +466,23 @@ test("documents that come in during a review are looked at once", async ({ page 
   await follow(page, "Overview");
   await expect(next(page)).toHaveAccessibleName(own);
   await expect(page.getByRole("link", { name: "Open the documents" })).toHaveCount(0);
+
+  // A check that ends on its own page is told on that page, where its row stands.
+  let check = aiCheck({ running: true, id: "c1", parts: doneCheck().parts });
+  await page.route(`**/api/submissions/${id}/ai-check`, (route) => route.fulfill({ json: check }));
+  await page.setViewportSize({ width: 390, height: 420 });
+  await page.goto(`/submissions/${id}?topic=agent`);
+  const card = page.getByRole("region", { name: "AI check" });
+  await expect(card).toContainText("Running.");
+  await page.evaluate(() => window.scrollTo(0, 0));
+  check = doneCheck({ gap: "incomplete" });
+  await expect(line).toContainText("The AI check is not complete.");
+  await free(card.getByRole("link", { name: "Back to the review" }));
+  await page.evaluate(() => window.scrollTo(0, 0));
+  await line.getByRole("link", { name: "See what changed" }).click();
+  await expect(page).toHaveURL(/topic=agent/);
+  await expect(card.locator("[data-changed]")).toBeInViewport({ ratio: 1 });
+  await expect(line).not.toContainText("See what changed");
 });
 
 test("the first view fits every width, with letters a little wider or narrower too", async ({ page }) => {
