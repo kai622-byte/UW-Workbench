@@ -1,9 +1,11 @@
-"""The first view of the work queue, from the same marks as the brief (F2 to F6)."""
+"""The first view of the work queue, from the same marks as the brief (F2 to F6). Asking
+marks nothing as seen; it only ends an AI check the workbench left when it stopped, as
+opening the file does."""
 
 from __future__ import annotations
 
 import uuid
-from datetime import date, datetime
+from datetime import UTC, date, datetime
 from decimal import Decimal
 from typing import Any
 from zoneinfo import ZoneInfo
@@ -13,14 +15,18 @@ from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
 from app import clock
+from app.ai_check import check
 from app.enums import QueueTab, ScoreState, Stage, Tier
 from app.followups import numbers, switch
 from app.followups.job import ordinal
 from app.models import Organisation, Submission, User
 from app.queue import shapes, tabs
+from app.rules.wording import _label
 from app.schemas import QueueTabCount, SubmissionListItem
 from app.tick import standing
 from app.tick.brief import _capital
+from app.tick.returned import UNFINISHED, when
+from app.triage.score import whole
 
 
 class NeedsYouFile(BaseModel):
@@ -33,6 +39,11 @@ class NeedsYouFile(BaseModel):
     title: str
     text: str
     also: list[str]
+    # News stays until the file is opened; `at` is when it, or the running check, began.
+    new: bool = False
+    failed: bool = False
+    running: bool = False
+    at: datetime | None = None
     effective_date: date | None
     score: Decimal | None
     score_state: ScoreState | None
@@ -49,7 +60,9 @@ class NeedsYou(BaseModel):
     quiet_days: int = 0
 
 
+# What is new comes before all of these.
 _ORDER = (
+    *UNFINISHED,
     "waits_on_you",
     "past_due",
     "red_flags",
@@ -74,19 +87,77 @@ def _wait(wait: dict[str, Any]) -> tuple[str, str, str]:
     return who, f"{text} · {due}", f"waiting on {who}, {due}"
 
 
+def _count(n: int, what: str) -> str:
+    return f"{n} {what}" if n == 1 else f"{n} {what}s"
+
+
+def _score(file: SubmissionListItem, before: str | None) -> str:
+    """The score after an AI check, beside the one before it."""
+    if file.score_state == ScoreState.DECLINE_SUGGESTED:
+        return "the guide still suggests declining"
+    if file.score is None:
+        return "no score yet: information is missing"
+    now, was = whole(file.score), before and whole(Decimal(before))
+    if was == now:
+        return f"score still {now}"
+    return f"score {was}, now {now}" if was else f"score now {now}"
+
+
+def _news(file: SubmissionListItem, mark: dict[str, Any]) -> tuple[str, list[str]]:
+    """What came back: the reason, and what came of it."""
+    kept = file.score is not None
+    stays = [f"the score of {whole(file.score)} stays preliminary"] if kept else []
+    match mark["kind"]:
+        case "changed":
+            first, *more = mark["values"]
+            words = f"{first['label']} {first['was']}, now {first['now']}"
+            if more:
+                words = f"{first['label']} and {_count(len(more), 'more value')}"
+            return "Changed since the hand-off", [words, f"by {first['by'] or 'a document'}"]
+        case "reply":
+            said = [f"you waited for {mark['thing']}"] if mark["thing"] else []
+            if count := mark["documents"]:
+                said.append(f"{_count(count, 'document')} arrived")
+            elif count == 0:
+                said.append("an answer without a document")
+            return "Broker replied", said
+        case "email":
+            count = mark["documents"]
+            came = f"with {_count(count, 'document')}" if count else "no document for this file"
+            return "Email arrived" if mark["emails"] == 1 else _capital(mark["text"]), [came]
+        case "check_done":
+            unwritten = ["the summary could not be written"] if mark["unwritten"] else []
+            return "AI check done", [_score(file, mark["before"]), *unwritten]
+        case "check_failed":
+            return "AI check failed", stays
+        case "check_incomplete":
+            return "AI check not complete", [mark["parts"], *stays]
+        case "ready":
+            return "Ready for your decision", ["cleared and scored"]
+        case "missing":
+            names, more = mark["names"][:2], len(mark["names"]) - 2
+            known = ", ".join(_label(name.split(" (")[0]) for name in names)
+            known += f" and {more} more" if more > 0 else ""
+            return "Information is missing", [f"not known yet: {known}"] if known else []
+        case _:
+            return "Assigned to you", [f"by {mark['by']}"]
+
+
 def _reason(
     entry: dict[str, Any],
     file: SubmissionListItem,
+    marks: list[dict[str, Any]],
     attention: str,
     zone: ZoneInfo,
 ) -> tuple[str, str, list[str]]:
     wait = entry["wait"]
-    # What came back stands before the work.
-    marks = sorted(
-        entry["marks"], key=lambda m: _ORDER.index(m["kind"]) if m["kind"] in _ORDER else -1
-    )
+    also = [str(mark["text"]) for mark in marks[1:]]
+    if wait and not {"waits_on_you", "past_due"} & {mark["kind"] for mark in marks}:
+        also.append(_wait(wait)[2])
     if not marks:
-        if wait and entry["group"] == "waiting":
+        if running := entry["running"]:
+            return "AI check running", f"Started by {running.get('by', 'you')}", also
+        if entry["group"] == "waiting":
             return f"Waiting on {wait['party_words']}", _wait(wait)[1], []
         if entry["fresh"]:
             assigned = entry["assigned_at"] and datetime.fromisoformat(entry["assigned_at"])
@@ -99,10 +170,7 @@ def _reason(
         title = "Ready for rating" if file.stage == Stage.READY_FOR_RATING else "Arriving"
         return title, f"Since {_day(file.stage_entered_at.astimezone(zone).date())}", []
 
-    first, *rest = marks
-    also = [str(mark["text"]) for mark in rest]
-    if wait and not {"waits_on_you", "past_due"} & {mark["kind"] for mark in marks}:
-        also.append(_wait(wait)[2])
+    first = marks[0]
     words = str(first["text"])
     match first["kind"]:
         case "waits_on_you":
@@ -116,8 +184,7 @@ def _reason(
             return words, attention, also
         case "follow_up_ready":
             step = ordinal(entry["follow_up"]["step"])
-            count = entry["follow_up"]["due"]
-            asked = "1 thing" if count == 1 else f"{count} things"
+            asked = _count(entry["follow_up"]["due"], "thing")
             text = f"The {step} follow-up to the broker · {asked} asked"
             return "Follow-up ready to copy", text, also
         case "follow_ups_unanswered":
@@ -132,9 +199,24 @@ def _reason(
                 )
             return "Effective soon", words.capitalize(), also
         case "nothing_moved":
-            return "Nothing has moved", words.removeprefix("nothing has moved ").capitalize(), also
-        case _:
-            return _capital(words), "", also
+            text = words.removeprefix("nothing has moved ").capitalize()
+            text += " · you have not opened it yet" if first.get("unopened") else ""
+            return "Nothing has moved", text, also
+        case kind:
+            title, came = _news(file, first)
+            by = first.get("by") if kind in ("check_done", *UNFINISHED) else None
+            return title, _capital(" · ".join([*came, *([f"started by {by}"] if by else [])])), also
+
+
+def _entries(db: Session, context: standing.Context, user: User) -> list[dict[str, Any]]:
+    """The brief's rule, asked now. A check that ran too long is first ended if it was left."""
+    entries = standing.of_person(db, context, user.id)
+    long_ago = datetime.now(UTC) - check.LEFT_AFTER
+    left = [e for e in entries if e["running"] and when(e["running"]) < long_ago]
+    ended = [check.reap(db, db.get_one(Submission, uuid.UUID(e["submission_id"]))) for e in left]
+    if any(checks[0].finished_at for checks in ended):
+        entries = standing.of_person(db, context, user.id)
+    return entries
 
 
 def needs_you(db: Session, user: User) -> NeedsYou:
@@ -148,7 +230,7 @@ def needs_you(db: Session, user: User) -> NeedsYou:
         numbers.current(db, org),
         clock.zone(db, organisation),
     )
-    entries = standing.of_person(db, context, user.id)
+    entries = _entries(db, context, user)
     mine = [Submission.organisation_id == org, Submission.assigned_underwriter_id == user.id]
     ids = [uuid.UUID(e["submission_id"]) for e in entries]
     conditions = [*mine, Submission.id.in_(ids)]
@@ -161,7 +243,12 @@ def needs_you(db: Session, user: User) -> NeedsYou:
         if sid not in files:
             continue
         file = files[sid]
-        title, text, also = _reason(entry, file, entry.get("first_note") or "unknown", context.zone)
+        marks = sorted(
+            entry["marks"], key=lambda m: -1 if m.get("new") else _ORDER.index(m["kind"])
+        )
+        title, text, also = _reason(
+            entry, file, marks, entry.get("first_note") or "unknown", context.zone
+        )
         result.append(
             NeedsYouFile(
                 id=sid,
@@ -173,6 +260,10 @@ def needs_you(db: Session, user: User) -> NeedsYou:
                 title=title,
                 text=text,
                 also=also,
+                new=bool(marks) and bool(marks[0].get("new")),
+                failed=bool(marks) and marks[0]["kind"] in UNFINISHED,
+                running=bool(entry["running"]),
+                at=(marks[0] if marks else entry["running"] or {}).get("at"),
                 effective_date=file.effective_date,
                 score=file.score,
                 score_state=file.score_state,

@@ -83,6 +83,13 @@ export interface NeedsYouFile extends Pick<SubmissionListItem,
   title: string;
   text: string;
   also: string[];
+  /** News, until the reader opens the file; `failed` is work after that too. */
+  new: boolean;
+  failed: boolean;
+  /** An AI check is at work on it. */
+  running: boolean;
+  /** When the news came or the running check began. */
+  at: string | null;
 }
 export interface NeedsYou {
   on: boolean;

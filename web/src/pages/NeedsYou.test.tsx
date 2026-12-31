@@ -22,7 +22,7 @@ const underwriter: Me = {
 
 const file = (n: number, group: NeedsYouFile["group"], over: Partial<NeedsYouFile> = {}): NeedsYouFile => ({
   id: `s${n}`, reference: `SUB-2026-0000${n}`, insured: `Insured ${n} LLC`, stage: "in_review", group,
-  fresh: false, title: "In review", text: "Last change on Dec 29", also: [], effective_date: "2027-02-01",
+  fresh: false, title: "In review", text: "Last change on Dec 29", also: [], new: false, failed: false, running: false, at: null, effective_date: "2027-02-01",
   score: "50.00", score_state: "scored", score_label: "preliminary", structure: 2, tier: "considered", ...over,
 });
 const due = file(1, "needs_you", {

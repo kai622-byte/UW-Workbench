@@ -4,7 +4,7 @@
 from __future__ import annotations
 
 from collections.abc import Callable
-from datetime import timedelta
+from datetime import UTC, datetime, timedelta
 from typing import Any
 
 import pytest
@@ -67,6 +67,12 @@ class Desk:
         needs = next(r["needs_them"] for r in team if r["user_id"] == str(self.book.uw.id))
         assert needs == sum(f["group"] == "needs_you" for f in self.book.queue()["files"])
         return row["group"], row["title"], row["also"]
+
+    def text(self) -> str:
+        row = self.book.row(self.file)
+        assert (row["title"], row["new"]) == ("Changed since the hand-off", True)
+        assert datetime.fromisoformat(row["at"]) <= datetime.now(UTC)
+        return str(row["text"])
 
 
 @pytest.fixture
@@ -202,11 +208,30 @@ def test_the_row_and_the_note_give_no_figure_of_an_expiring_premium(desk: Desk) 
     with desk.later(0):
         before = desk.office.fact(desk.file, field)
         figure, subject = str(before.value), str(before.subject_id)
+        # Their own estimate first, so that the value is theirs when somebody corrects it.
+        url, mine = f"/api/facts/{before.id}/override", {"value": "51234", "estimated": True}
+        estimate = desk.book.client.post(
+            url, headers=desk.book.reader, json=mine | {"reason": "My estimate"}
+        )
+        assert estimate.is_success, estimate.text
         desk.changes(field, "61234")
         [note] = [n for n in desk.file.attention if n["fields"] == [field]]
         assert (note["changed"]["was"], note["changed"]["now"]) == ("one figure", "another")
-        assert "61234" not in str(note) and figure not in str(note)
+        assert not [f for f in (figure, "51234", "61234") if f in str(note)]
+        assert note["changed"]["by"] == "Constance Achterberg"
         assert (note["changed"]["field"], note["changed"]["subject_id"]) == (field, subject)
+
+
+def test_a_paper_that_changes_a_value_names_nobody(desk: Desk) -> None:
+    book, office = desk.book, desk.office
+    with desk.later(0):
+        desk.hands_off()
+    with desk.later():
+        office.headers = book.sign_in("dexter")
+        paper = office.application(coverage__general_liability__expiring_premium="71234")
+        office.adds(desk.file, paper)
+        assert desk.says() == ("needs_you", "Changed since the hand-off", ["an email arrived"])
+        assert desk.text() == "Expiring premium one figure, now another · by a document"
 
 
 def test_a_possible_sanctions_match_calls_whatever_was_handed_off(
@@ -225,3 +250,116 @@ def test_a_possible_sanctions_match_calls_whatever_was_handed_off(
         move_stage(book.db, file, Stage.READY_FOR_RATING)
         assert desk.says() == ("needs_you", "1 item needs attention", [])
         assert book.row(file)["text"].startswith("Possible sanctions match: ")
+
+
+STATE = "requested_coverage.general_liability.governing_state"
+
+
+def test_a_value_somebody_else_changes_after_it_comes_back_once(desk: Desk) -> None:
+    book, file = desk.book, desk.file
+    with desk.later(0):
+        desk.changes("sic_code", "1711")
+        desk.hands_off()
+    with desk.later():
+        # The same value once more: the warnings from before the hand-off read the same.
+        warnings = {note["message"] for note in notes.of(book.db, file)}
+        desk.changes("sic_code", "1731")
+        assert warnings <= {note["message"] for note in notes.of(book.db, file)}
+        assert desk.says() == ("needs_you", "Changed since the hand-off", [])
+        assert desk.text() == "SIC code 1711, now 1731 · by Constance Achterberg"
+        # Two decisions read the first value and only triage the second; the newest first.
+        desk.changes(STATE, "VT")
+        assert desk.text() == "Governing state and 1 more value · by Constance Achterberg"
+        desk.opens()
+        assert desk.says() == RESTS
+        desk.changes("sic_code", "1799")
+        assert desk.text() == "SIC code 1731, now 1799 · by Constance Achterberg"
+
+
+def test_their_own_change_after_it_brings_nothing_back(desk: Desk) -> None:
+    with desk.later(0):
+        desk.hands_off()
+    with desk.later():
+        desk.changes("sic_code", "1711", who="priya")
+        assert desk.says() == RESTS
+        desk.changes("sic_code", "1731")
+        assert desk.says()[1] == "Changed since the hand-off"
+        # They read it before they typed over it.
+        desk.changes("sic_code", "1799", who="priya")
+        assert desk.says() == RESTS
+
+
+def test_a_value_set_back_leaves(desk: Desk) -> None:
+    before = desk.office.fact(desk.file, "sic_code").value
+    with desk.later(0):
+        desk.hands_off()
+    with desk.later():
+        desk.changes("sic_code", "1711")
+        assert desk.says()[0] == "needs_you"
+        desk.changes("sic_code", before)
+        assert desk.says() == RESTS
+
+
+def test_two_values_with_the_same_name_are_two(book: Book, office: Office) -> None:
+    desk = Desk(book, office, book.assign(7))
+    with desk.later(0):
+        desk.hands_off()
+    with desk.later():
+        for line in ("workers_compensation", "general_liability"):
+            desk.changes(f"requested_coverage.{line}.governing_state", "VT")
+        assert desk.text().startswith("Governing state and 1 more value")
+
+
+def test_a_file_taken_back_counts_as_before_and_the_next_hand_off_settles_again(
+    desk: Desk,
+) -> None:
+    with desk.later(0):
+        desk.changes("sic_code", "1711")
+        desk.hands_off()
+    with desk.later():
+        # The program has no button for this way back.
+        move_stage(desk.book.db, desk.file, Stage.IN_REVIEW)
+        assert desk.says()[:2] == ("needs_you", "2 items need attention")
+        desk.changes("sic_code", "1731")
+        assert desk.says()[:2] == ("needs_you", "3 items need attention")
+    with desk.later():
+        desk.hands_off()
+        assert desk.says() == RESTS
+    with desk.later():
+        desk.changes("sic_code", "1799")
+        assert desk.text().startswith("SIC code 1731, now 1799")
+
+
+def test_an_email_a_colleague_saves_on_it_comes_back_and_its_own_does_not(desk: Desk) -> None:
+    book, office = desk.book, desk.office
+    paper = office.application(insured__legal_name=desk.file.insured.legal_name)
+    with desk.later(0):
+        desk.hands_off()
+    with desk.later():
+        office.headers = book.reader
+        office.adds(desk.file, paper)
+        assert desk.says() == RESTS
+        office.headers = book.sign_in("dexter")
+        office.adds(desk.file, paper)
+        assert desk.says() == ("needs_you", "Email arrived", [])
+
+
+def test_a_deleted_paper_leaves_nothing_it_said_in_the_row(desk: Desk) -> None:
+    """Its values go with it, and somebody who takes them off the file says so."""
+    book, office = desk.book, desk.office
+    with desk.later(0):
+        office.headers = book.sign_in("constance")
+        email = office.adds(
+            desk.file, office.application(coverage__general_liability__governing_state="VT")
+        )
+        assert office.fact(desk.file, STATE).value == "VT"
+        desk.hands_off()
+    with desk.later():
+        office.headers = book.sign_in("constance")
+        office.deletes(email)
+        desk.file = book.db.get_one(Submission, desk.file.id)
+        assert "VT" not in str(desk.file.attention)
+        assert desk.says()[:2] == ("needs_you", "Changed since the hand-off")
+        assert desk.text() == (
+            "Governing state a deleted value, now unknown · by Constance Achterberg"
+        )

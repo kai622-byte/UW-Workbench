@@ -17,6 +17,7 @@ from app.agent import kinds, settings, work
 from app.ai_check import coverage
 from app.background import after_response, after_response_each
 from app.enums import ActorType, AgentKind, AgentRunStatus, AiCheckPart, Stage
+from app.followups import switch
 from app.guide import spotting
 from app.intake.deletion import DECIDED
 from app.models import AgentFinding, AgentRun, AiCheck, Submission, User
@@ -75,6 +76,8 @@ class AiCheckOut(BaseModel):
     started_by: UserSummary | None
     started_at: datetime | None
     finished_at: datetime | None
+    # Whose list the file returns to when the check ends; nobody's while that list is off.
+    comes_back_to: UserSummary | None
     parts: list[Part]
     gap: str | None
     gap_words: str | None
@@ -189,6 +192,7 @@ def view(db: Session, file: Submission) -> AiCheckOut:
     after = last.flags_after if last and last.flags_after else {}
     _, flags = _score(db, file)
     org = file.organisation_id
+    comes_back_to = file.assigned_underwriter_id if switch.is_on(db, org) else None
     return AiCheckOut(
         version=file.version,
         running=bool(last and not last.finished_at),
@@ -196,6 +200,7 @@ def view(db: Session, file: Submission) -> AiCheckOut:
         started_by=user_summary(db, last.started_by_user_id, org) if last else None,
         started_at=last.started_at if last else None,
         finished_at=last.finished_at if last else None,
+        comes_back_to=user_summary(db, comes_back_to, org),
         before_first=checks[-1].score_before if checks else None,
         before=last.score_before if last else None,
         after=last.score_after if last else None,

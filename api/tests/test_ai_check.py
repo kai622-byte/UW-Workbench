@@ -14,6 +14,7 @@ from decimal import Decimal
 from typing import Any
 
 import pytest
+import time_machine
 from app import approval, decisions, listeners, llm, tick, workflow
 from app.agent import work
 from app.ai_check import check, coverage
@@ -35,6 +36,7 @@ from app.models import (
     ConfigVersion,
     Document,
     DocumentPage,
+    Event,
     Insured,
     Loss,
     Organisation,
@@ -51,7 +53,7 @@ from app.triage import run as triage
 from app.triage import score as scoring
 from app.workflow import moves
 from fastapi.testclient import TestClient
-from sqlalchemy import delete, select
+from sqlalchemy import delete, func, select
 from sqlalchemy.orm import Session
 from uw_evals.agent_replay import skill_files
 from uw_evals.playbook import PlaybookAnswerKey
@@ -309,6 +311,44 @@ def test_a_part_that_fails_leaves_the_others_and_the_next_click_does_only_that(
     assert page.missing() == [] and page.label() == "recalculated"
     # The score before the first of the two checks is still told.
     assert page.view()["before_first"] is not None
+
+
+def test_the_queue_says_how_a_check_ended_as_the_file_does(
+    db: Session, ai: Model, page: Page, file: Submission, sign_in: SignIn
+) -> None:
+    client, headers = page.client, page.headers
+    me = client.get("/api/me", headers=headers).json()["id"]
+    url, given = f"/api/submissions/{file.id}", {"underwriter_id": me}
+
+    def said() -> tuple[str, str]:
+        listed = client.get("/api/submissions/needs-you", headers=headers).json()
+        row = next(f for f in listed["files"] if f["id"] == str(file.id))
+        assert row["new"]
+        return row["title"], row["text"]
+
+    # After all that the seed did on the file: it can have run on a later day than this one.
+    last = db.scalar(select(func.max(Event.occurred_at)).where(Event.submission_id == file.id))
+    assert last
+    with time_machine.travel(max(last, datetime.now(UTC)) + timedelta(seconds=1)):
+        assert client.post(f"{url}/assign", headers=sign_in("constance"), json=given).is_success
+        assert client.post(f"{url}/opened", headers=headers).is_success
+        assert page.view()["comes_back_to"]["id"] == me
+        old = _score(db, file)
+        ai.fails = {PLAYBOOK_TASK}
+        page.press()
+        assert page.view()["gap"] == "incomplete"
+        stays = f"the score of {old:.0f} stays preliminary"
+        failed = f"The check against the playbook failed · {stays}"
+        assert said() == ("AI check not complete", failed)
+        ai.fails = set()
+        page.press()
+        assert page.view()["gap"] is None
+        assert said() == ("AI check done", f"Score {old:.0f}, now {_score(db, file):.0f}")
+        # Once more, and it fails: what was found before stands, so nothing is missing.
+        ai.fails = {PLAYBOOK_TASK}
+        page.press(["playbook"], again=True)
+        assert page.view()["gap"] is None
+        assert said() == ("AI check done", f"Score still {_score(db, file):.0f}")
 
 
 def test_a_part_that_breaks_undoes_its_own_work_and_leaves_the_others(
