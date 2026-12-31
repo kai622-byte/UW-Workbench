@@ -771,7 +771,7 @@ Every count opens the queue with the same filters. Premium appears only as a lis
 
 ## 11. Intake, email and review screens
 
-Intake shows whether automatic reading is available. Expand “How documents are read” to see the reader for each document type and model details. The review screen shows the SIC code, each line's governing state, vehicles and loss periods. The Loss runs topic reuses its document view.
+Intake shows whether automatic reading is available. Expand “How documents are read” to see the reader for each document type and model details. The review screen shows the SIC code, each line's governing state, vehicles and loss periods. Each loss run period and each vehicle group has a heading of its own that says what it is: “Loss run, general liability, Feb 21, 2022 to Feb 21, 2023”. The periods stand by line, the oldest first; a record that a person typed in ends with “added by hand”. The Loss runs topic reuses its document view.
 
 ### Deleting a received email
 

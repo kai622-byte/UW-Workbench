@@ -1,0 +1,189 @@
+"""The records on the review page and what an underwriter agent reads of them."""
+
+from __future__ import annotations
+
+import json
+from itertools import groupby
+from typing import Any
+
+from app.agent import tools
+from app.enums import RoleKey, Stage
+from app.models import Fact, Submission
+from sqlalchemy import func, select
+from test_after_a_deletion import ALDER, Office, office  # noqa: F401
+from test_agent_bounds import context, every_page, person, run_row
+from test_ingestion import _post, _small, _submission, key  # noqa: F401
+
+GL, AUTO = "general_liability", "commercial_auto"
+
+
+def _delivered(desk: Office, sender_key: str, **tables: list[dict[str, Any]]) -> Submission:
+    assert desk.sender and desk.sender.email
+    values: list[dict[str, Any]] = [
+        {"path": "insured.legal_name", "value": ALDER},
+        {"path": "submission.lines", "value": [GL, AUTO]},
+    ]
+    for group, records in tables.items():
+        for i, record in enumerate(records):
+            for field, value in record.items():
+                values.append({"path": f"{group}[{i}].{field}", "value": value})
+    body = _small("review", desk.sender.email, values)
+    result = _post(desk.client, sender_key, body).json()
+    assert result["status"] == "processed", result
+    return _submission(desk.db, result)
+
+
+def test_the_agents_tools_answer_as_before(office: Office, key: str) -> None:  # noqa: F811
+    s = _delivered(
+        office,
+        key,
+        vehicles=[
+            {"vehicle_type": "trucks", "count": 6, "radius": "local"},
+            {"vehicle_type": "special", "count": 4},
+        ],
+    )
+    s.attention = [
+        {"code": "loss_run_not_by_line", "message": "No periods by line"},
+        {"code": "carrier_differs", "message": "Two carriers"},
+        {"code": "premium_unclear", "message": "Unclear"},
+    ]
+    db = office.db
+    db.flush()
+    ctx = context(db, run_row(db, s, person(db, RoleKey.UNDERWRITER)))
+    pages = every_page(ctx, "get_facts", {"topic": "vehicles"})
+    groups = [item for page in pages for item in json.loads(page)["items"]]
+    assert {item["about"] for item in groups} == {"vehicle group"}
+    assert [(item["field"], item["value"]) for item in groups] == [
+        ("vehicle_group.vehicle_type", "trucks_tractors_trailers"),
+        ("vehicle_group.vehicle_type", "special"),
+        ("vehicle_group.radius", "local"),
+        ("vehicle_group.count", 6),
+        ("vehicle_group.count", 4),
+    ]
+    conflicts = json.loads(tools.call(ctx, "get_conflicts", {}).text)
+    assert conflicts["conflicts"] == 2
+    assert [(i["code"], i["message"]) for i in conflicts["items"]] == [
+        ("loss_run_not_by_line", "No periods by line"),
+        ("carrier_differs", "Two carriers"),
+    ]
+
+
+def _runs(desk: Office, submission: Submission, *kinds: str) -> list[tuple[str, str]]:
+    facts = desk.page(submission, "/facts")["facts"]
+    records = ((f["subject_id"], f["subject_label"]) for f in facts if f["subject_type"] in kinds)
+    return [record for record, _ in groupby(records)]
+
+
+def test_every_record_of_the_sample_book_has_a_heading_of_its_own(
+    office: Office,  # noqa: F811
+) -> None:
+    many = (
+        select(Fact.submission_id, func.count(func.distinct(Fact.subject_id)))
+        .join(Submission, Submission.id == Fact.submission_id)
+        .where(Fact.subject_type.in_(("loss_period", "vehicle_group")))
+        .where(
+            Submission.stage.in_([Stage.EXTRACTED, Stage.CLEARED, Stage.TRIAGED, Stage.IN_REVIEW])
+        )
+        .group_by(Fact.submission_id)
+        .having(func.count(func.distinct(Fact.subject_id)) > 5)
+        .order_by(Fact.submission_id)
+    )
+    found = office.db.execute(many).all()
+    assert found
+    for submission_id, count in found:
+        submission = office.db.get_one(Submission, submission_id)
+        runs = _runs(office, submission, "loss_period", "vehicle_group")
+        assert len({record for record, _ in runs}) == count == len(runs), "a record is torn apart"
+        assert len({heading for _, heading in runs}) == count, "two records read alike"
+
+
+def _period(line: str, year: int) -> dict[str, Any]:
+    return {"line": line, "period_start": f"{year}-02-21", "period_end": f"{year + 1}-02-21"}
+
+
+def test_policy_periods_stand_by_line_from_the_oldest_on(office: Office, key: str) -> None:  # noqa: F811
+    s = _delivered(
+        office, key, loss_periods=[_period(GL, 2023), _period(AUTO, 2022), _period(GL, 2022)]
+    )
+    assert [heading for _, heading in _runs(office, s, "loss_period")] == [
+        "Loss run, commercial auto, Feb 21, 2022 to Feb 21, 2023",
+        "Loss run, general liability, Feb 21, 2022 to Feb 21, 2023",
+        "Loss run, general liability, Feb 21, 2023 to Feb 21, 2024",
+    ]
+
+
+def test_a_corrected_date_is_in_the_heading_too(office: Office, key: str) -> None:  # noqa: F811
+    s = _delivered(office, key, loss_periods=[_period(GL, 2022)])
+    office.corrects(s, "period_end", "2023-03-01")
+    assert [heading for _, heading in _runs(office, s, "loss_period")] == [
+        "Loss run, general liability, Feb 21, 2022 to Mar 1, 2023"
+    ]
+
+
+def test_vehicle_groups_say_what_the_document_says(office: Office, key: str) -> None:  # noqa: F811
+    local = {
+        "vehicle_type": "trucks",
+        "count": 6,
+        "truck_size": "light",
+        "radius": "local",
+        "garaging_state": "OR",
+    }
+    s = _delivered(
+        office,
+        key,
+        vehicles=[
+            {"vehicle_type": "special", "count": 1},
+            local | {"unit": "truck"},
+            local | {"unit": "trailer"},
+            {"vehicle_type": "trucks", "count": 4, "radius": "long_distance"},
+            {"vehicle_type": "public", "count": 2},
+            {"vehicle_type": "dealers_garages", "count": 3},
+        ],
+    )
+    alike = "6 vehicles: trucks, tractors and trailers (light, local, OR)"
+    assert sorted(heading for _, heading in _runs(office, s, "vehicle_group")) == [
+        "1 vehicle: special types",
+        "2 vehicles: public autos",
+        "3 vehicles: auto dealers and garages",
+        "4 vehicles: trucks, tractors and trailers (long distance)",
+        f"{alike} (1 of 2)",
+        f"{alike} (2 of 2)",
+    ]
+
+
+def test_a_record_that_a_person_typed_says_so(office: Office, key: str) -> None:  # noqa: F811
+    s = _delivered(
+        office, key, vehicles=[{"vehicle_type": "trucks", "count": 2, "radius": "local"}]
+    )
+    base = f"/api/submissions/{s.id}"
+    typed = office.client.post(
+        f"{base}/rows/vehicles",
+        headers=office.headers,
+        json={
+            "values": {
+                "vehicle_type": "special",
+                "count": 3,
+                "radius": "local",
+                "garaging_state": "OR",
+            }
+        },
+    )
+    assert typed.status_code == 201, typed.text
+    claim = office.client.post(
+        f"{base}/claims", headers=office.headers, json={"claim_number": "4471-B", "line": GL}
+    )
+    assert claim.status_code == 200, claim.text
+    counts = [f for f in office.page(s, "/facts")["facts"] if f["field"] == "count"]
+    assert len(counts) == 2
+    for fact in counts:
+        done = office.client.post(
+            f"/api/facts/{fact['id']}/override",
+            headers=office.headers,
+            json={"value": "4", "reason": "The broker said so"},
+        )
+        assert done.status_code == 200, done.text
+    assert sorted(heading for _, heading in _runs(office, s, "vehicle_group", "loss")) == [
+        "4 vehicles: special types (local, OR), added by hand",
+        "4 vehicles: trucks, tractors and trailers (local)",
+        "Claim 4471-B, added by hand",
+    ]

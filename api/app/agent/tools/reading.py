@@ -298,7 +298,7 @@ def get_facts(ctx: ToolContext, args: dict[str, Any]) -> str:
         raise Refused(f"No topic {topic!r}. The topics are: {', '.join((*TOPICS, 'other'))}")
     documents = {d.id: d for d in submission.documents}
     items: list[dict[str, Any]] = []
-    for fact in fact_list(ctx.db, submission).facts:
+    for fact in fact_list(ctx.db, submission, name_groups=False).facts:
         if fact.subject_type in LOSS_SUBJECTS or _topic_of(fact.subject_type) != topic:
             continue
         # No tool of an underwriter agent returns a line's expiring premium (T7).
