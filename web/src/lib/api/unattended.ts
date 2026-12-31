@@ -131,6 +131,8 @@ export interface Opened {
 
 /** A value that changed after the hand-off; nobody's name when a document gave it. */
 export interface ChangedValue {
+  field: string;
+  subject_id: string;
   label: string;
   was: string;
   now: string;

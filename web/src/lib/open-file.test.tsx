@@ -150,8 +150,8 @@ describe("opening a file", () => {
   });
 
   const CHANGED = [
-    { label: "SIC code", was: "5812", now: "1711", by: "Constance Achterberg" },
-    { label: "Governing state", was: "TX", now: "VT", by: null },
+    { field: "sic_code", subject_id: "i1", label: "SIC code", was: "5812", now: "1711", by: "Constance Achterberg" },
+    { field: "requested_coverage.general_liability.governing_state", subject_id: "s1", label: "Governing state", was: "TX", now: "VT", by: null },
   ];
   const VALUES = "SIC code: ~~5812~~ **1711**, changed by Constance Achterberg after the hand-off. "
     + "Governing state: ~~TX~~ **VT**, changed by a document after the hand-off.";

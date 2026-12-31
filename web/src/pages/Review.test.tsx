@@ -976,7 +976,7 @@ describe("ReviewPage", () => {
     it.each<[string, Partial<Opened>, string]>([
       ["the broker's answer", { replied: true, documents: 1 }, "The broker replied. 1 document arrived."],
       ["an email", { emails: 1 }, "An email arrived. It has no document for this file."],
-      ["a value a colleague changed", { changed: [{ label: "SIC code", was: "5812", now: "1711", by: "Constance Achterberg" }] },
+      ["a value a colleague changed", { changed: [{ field: "sic_code", subject_id: "i1", label: "SIC code", was: "5812", now: "1711", by: "Constance Achterberg" }] },
         "SIC code: 5812, now 1711, changed by Constance Achterberg after the hand-off."],
     ])("is said at the lower edge, with the way to its row: %s", async (_, what, words) => {
       const usual = vi.mocked(fetch).getMockImplementation()!;

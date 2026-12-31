@@ -247,7 +247,7 @@ export interface Finding {
   severity: "error" | "warning" | "info";
   message: string;
   fields: string[];
-  /** A person's mark settled it: it stays to read and calls nobody. */
+  /** A person's mark or the hand-off settled it: it stays to read and calls nobody. */
   settled?: boolean;
 }
 export interface AllowedAction {

@@ -7,6 +7,7 @@ from typing import Any
 
 import pytest
 from app.clearance import engine
+from app.clearance.wording import date_words
 from app.decisions import record_basis
 from app.enums import DecisionKind, Stage
 from app.followups.job import follow_up_job
@@ -15,12 +16,14 @@ from app.models import Fact, Submission
 from app.workflow.moves import move_stage
 from sqlalchemy import select
 from test_after_a_deletion import Office
+from test_after_a_deletion import every_cell as every_cell
 from test_after_a_deletion import office as office
 from test_after_a_hand_off import RESTS, STATE, Desk, States, restricted
 from test_after_a_hand_off import asked_behind_a_gateway_too as asked_behind_a_gateway_too
 from test_after_a_hand_off import desk as desk
 from test_after_a_hand_off import states as states
 from test_ai_check import ai as ai
+from test_drafts import _periods
 from test_limited_reader import seeded, through_gateway
 from test_needs_you import Book, request_items
 from test_needs_you import book as book
@@ -56,6 +59,22 @@ def page(desk: Desk) -> Row:
     return here
 
 
+def on_file(desk: Desk) -> Row:
+    here, installed = asked(desk)
+    for part in ("attention", "conflicts"):
+        assert installed[part] == here[part]
+    return here
+
+
+def warned(desk: Desk) -> list[tuple[str, bool]]:
+    """What the file's own pages say of its papers and values, each with whether it is settled."""
+    return [(n["message"], bool(n.get("settled"))) for n in on_file(desk)["attention"]]
+
+
+def settled(desk: Desk, text: str) -> tuple[str, bool]:
+    return f"{text} · settled by the hand-off on {date_words(desk.day)}", True
+
+
 def above(desk: Desk) -> list[str]:
     """Each line above the button, as it reads there."""
     lines = []
@@ -71,9 +90,18 @@ def logged(desk: Desk) -> Row:
 
 
 @pytest.fixture
-def papers(book: Book, office: Office) -> Desk:
-    """A file whose loss run of the sample book does not say its lines."""
-    return Desk(book, office, book.assign(61))
+def papers(book: Book, office: Office, every_cell: None) -> Desk:
+    """A file of several lines, with a loss run that does not say them."""
+    desk = Desk(book, office, book.assign(61))
+    with desk.later(0):
+        combined_run(desk, 2022)
+    return desk
+
+
+def combined_run(desk: Desk, year: int) -> None:
+    desk.office.headers = desk.book.sign_in("constance")
+    desk.office.adds(desk.file, _periods(desk.office, year, line=""))
+    desk.book.db.refresh(desk.file)
 
 
 def loss_run(desk: Desk) -> str:
@@ -108,10 +136,17 @@ def test_a_value_is_one_line_above_the_button_and_in_the_log_without_its_values(
         assert after["handed_off"]["changed_since"] == []
         entry = logged(papers)
         assert entry["summary"].endswith(f": Ready. 2 warnings settled: {'; '.join(lines)}")
-        assert name.endswith(".xlsx") or name.endswith(".pdf")
+        assert name.endswith(".xlsx")
         assert not [said for said in (first, "1711", "1731", name) if said in str(entry)]
-        # It waits on the broker, as before, and calls nobody.
-        assert papers.says() == ("waiting", "Waiting on the broker", [])
+        assert papers.says() == RESTS
+        # The paper's warning stays to read, the value's does not.
+        there = settled(papers, text)
+        assert warned(papers) == [there]
+        # One about a paper that comes later is not what the hand-off settled.
+        combined_run(papers, 2023)
+        [(later, open_), still] = warned(papers)
+        assert (still, open_) == (there, False)
+        assert later.endswith(text.partition(":")[2]) and later != text
 
 
 def test_the_old_value_is_one_that_a_decision_named_beside_it_read(desk: Desk) -> None:
@@ -147,6 +182,12 @@ def test_a_change_after_it_stands_beside_the_hand_off_whoever_made_it(desk: Desk
         assert (change["label"], change["was"], change["now"]) == ("SIC code", "1711", "1731")
         assert change["by"].startswith("Priya ")
         assert change["at"].startswith(desk.day.isoformat())
+        place = str(desk.office.fact(desk.file, "sic_code").subject_id)
+        assert (change["field"], change["subject_id"]) == ("sic_code", place)
+        # It is open again on the file.
+        assert {text.split(" since ")[0] for text, done in warned(desk) if not done} == {
+            "Sic code has changed"
+        }
         # It calls nobody: they made it themselves.
         assert desk.says() == RESTS
 
@@ -249,6 +290,7 @@ def test_what_the_click_cannot_settle_stands_first_and_stays_out_of_the_log(desk
         assert logged(desk)["summary"].endswith(f": Ready. 2 warnings settled: {names}")
         # There is no button any more that they could stand above.
         assert page(desk)["warnings"] == []
+        assert warned(desk) == [(match["text"].removesuffix(f".{STAYS}"), False)]
         # The match alone calls: the follow-up was ready before the hand-off.
         assert desk.says()[:2] == ("needs_you", "1 item needs attention")
 
@@ -308,10 +350,14 @@ def test_a_value_that_stands_in_several_places_is_one_line_with_its_last_change(
     states.sets("location", "OH")
     assert line() == (states.home, "DE")
     states.hands_off()
+    assert not [text for text, _ in warned(states) if text.startswith("State ")]
     with states.later():
+        # What was settled for the one place says nothing of the other.
         states.sets("location", "VT")
+        assert [done for text, done in warned(states) if text.startswith("State ")] == [False]
         [since] = page(states)["handed_off"]["changed_since"]
         assert (since["was"], since["now"]) == ("OH", "VT")
+        assert states.says() == ("needs_you", "Changed since the hand-off", [])
 
 
 def test_a_deleted_paper_leaves_none_of_its_values_above_the_button_or_in_the_log(
@@ -358,6 +404,7 @@ def test_warnings_written_before_this_change_keep_their_words(desk: Desk) -> Non
         assert len(lines) == 2 and all(line.startswith("Sic code has changed") for line in lines)
         desk.book.post(file, "hand-off", note="Ready?")
         assert logged(desk)["summary"].endswith(f": Ready? 2 warnings settled: {'; '.join(lines)}")
+        assert warned(desk) == []
 
 
 def test_a_premium_is_named_above_the_button_without_a_figure(desk: Desk) -> None:
@@ -369,3 +416,42 @@ def test_a_premium_is_named_above_the_button_without_a_figure(desk: Desk) -> Non
         desk.changes(field, "81234")
         assert above(desk) == ["Expiring premium: one figure, now another. Changed after triage."]
         assert "1234" not in str(desk.file.attention)
+
+
+def test_papers_that_disagree_are_still_named_on_the_overview(desk: Desk) -> None:
+    office = desk.office
+    with desk.later(0):
+        office.headers = desk.book.sign_in("constance")
+        said = {"locations[0]__number": "1", "locations[0]__street": "12 Alder Street"}
+        listed = office.values({"street": "14 Birch Street"})
+        office.adds(desk.file, office.application(**said), listed)
+        [conflict] = on_file(desk)["conflicts"]
+        assert "12 Alder Street" in conflict["message"] and conflict["message"] in above(desk)
+        assert not conflict["settled"]
+        desk.hands_off()
+        [kept] = on_file(desk)["conflicts"]
+        assert (kept["message"], kept["settled"]) == settled(desk, conflict["message"])
+        entry = str(logged(desk))
+        assert "Address differs" in entry
+        assert not [w for w in ("Alder", "Birch", ".xlsx") if w in entry]
+
+
+@pytest.mark.parametrize("outcome", ["bound", "lost", None])
+def test_they_stay_settled_with_the_outcome_and_are_open_again_when_taken_back(
+    papers: Desk, outcome: str | None
+) -> None:
+    text = loss_run(papers)
+    with papers.later(0):
+        papers.changes("sic_code", "1711")
+        lines = above(papers)
+        papers.hands_off()
+        if outcome:
+            said = {"kind": outcome, "occurred_on": papers.day.isoformat()}
+            papers.book.post(papers.file, "outcomes", **said)
+            assert papers.file.stage == outcome
+            assert warned(papers) == [settled(papers, text)]
+        else:
+            move_stage(papers.book.db, papers.file, Stage.IN_REVIEW)
+            assert (text, False) in warned(papers) and len(warned(papers)) == 3
+            # The hand-off read it as well, and nothing changed after it.
+            assert above(papers) == lines

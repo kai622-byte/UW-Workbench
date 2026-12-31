@@ -170,7 +170,7 @@ const namedInsureds = {
 const noTriage = { lines: [], missing: [], notes: [], reasons: [], runs: [], enterable: [], premiums: [], flags: null, score: null, tier: null };
 const nothingYet: Record<string, unknown> = {
   triage: noTriage,
-  handoff: { lines: [], waiting: null, version_number: 1, current_version_number: 1, version_is_current: true, ran_at: null, stale: [], handed_off: null, outcomes: [] },
+  handoff: { lines: [], waiting: null, version_number: 1, current_version_number: 1, version_is_current: true, ran_at: null, stale: [], handed_off: null, warnings: [], outcomes: [] },
   summary: { summary: null, model_configured: false },
   agent: { submission_version: 1, agents: [], has_runs: false, not_available_steps: [] },
 };
@@ -1067,7 +1067,7 @@ describe("opening the file", () => {
 
   it("says at the lower edge of another topic what came back, and moves the page nowhere", async () => {
     const others = vi.mocked(fetch).getMockImplementation()!;
-    const changed = [{ label: "SIC code", was: "5812", now: "1711", by: "Constance Achterberg" }];
+    const changed = [{ field: "sic_code", subject_id: "i1", label: "SIC code", was: "5812", now: "1711", by: "Constance Achterberg" }];
     vi.mocked(fetch).mockImplementation(async (input, init) => String(input).endsWith("/opened")
       ? Response.json({ replied: false, documents: null, emails: 1, email_documents: 2, changed }) : others(input, init));
     const scrolls = vi.spyOn(Element.prototype, "scrollIntoView").mockImplementation(() => {});
@@ -1155,7 +1155,7 @@ describe("news that comes in while the file is in front", () => {
   describe.each<[string, Partial<Opened>, string]>([
     ["the broker's answer", REPLY, "The broker replied. 1 document arrived."],
     ["an email", { emails: 1 }, "An email arrived. It has no document for this file."],
-    ["a value a colleague changed", { changed: [{ label: "SIC code", was: "5812", now: "1711", by: "Constance Achterberg" }] },
+    ["a value a colleague changed", { changed: [{ field: "sic_code", subject_id: "i1", label: "SIC code", was: "5812", now: "1711", by: "Constance Achterberg" }] },
       "SIC code: 5812, now 1711, changed by Constance Achterberg after the hand-off."],
   ])("%s", (_, what, words) => {
     it.each<[string, string, [number, number], number]>([
@@ -1490,6 +1490,15 @@ describe("what comes next, on the page", () => {
     );
     const noun = count === 1 ? "conflict" : "conflicts";
     expect(within(card).getByText(`${count} ${noun} to check across the documents`)).toBeVisible();
+  });
+
+  it("lists a conflict that a hand-off settled, without asking to check it", async () => {
+    const message = "Address differs · settled by the hand-off on Dec 31, 2026";
+    shown = { ...mine, conflicts: [{ code: "address_differs", severity: "warning", message, fields: [], settled: true }] };
+    renderFile();
+    const card = (await screen.findByRole("heading", { name: "Conflicts" })).closest("section")!;
+    expect(within(card).getByText("1 conflict across the documents")).toBeVisible();
+    expect(within(card).getByRole("listitem")).toHaveTextContent(message);
   });
 
   it("keeps the way to the conflicts only while there is a conflict", async () => {

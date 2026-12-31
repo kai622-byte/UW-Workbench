@@ -68,6 +68,8 @@ class EventOut(BaseModel):
 
 
 class ChangedValue(BaseModel):
+    field: str
+    subject_id: uuid.UUID
     label: str
     was: str
     now: str

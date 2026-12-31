@@ -6,12 +6,13 @@ import hashlib
 import uuid
 from collections import defaultdict
 from collections.abc import Callable, Iterable
-from datetime import date
+from datetime import date, datetime
 from typing import Any
 
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
+from app import clock
 from app.clearance.sanctions import ATTENTION as SANCTIONS
 from app.clearance.wording import date_words
 from app.enums import AskItemKind, ReceivedBy, Stage
@@ -108,8 +109,24 @@ def counted(db: Session, files: list[Submission]) -> dict[uuid.UUID, list[Note]]
 
 
 def of(db: Session, submission: Submission) -> list[Note]:
-    """All of a file's, the settled ones last."""
+    """All of a file's, the settled ones last. After a hand-off a warning about a paper stays
+    to read; one about a value stands beside the hand-off and in the log, unless it changed
+    again. Which papers' were settled, the hand-off's own list says: they carry no time."""
     found = _current(db, [submission])[submission.id]
+    after = submission.stage in (Stage.READY_FOR_RATING, Stage.BOUND, Stage.LOST)
+    if found and after and (event := last_hand_off(db, submission)):
+        listed = {line.get("same") for line in (event.details or {}).get("settled", [])}
+        day = event.occurred_at.astimezone(clock.zone(db, submission.organisation_id)).date()
+        kept = []
+        for note in found:
+            changed = [datetime.fromisoformat(c["at"]) for c in note.get("changed") or []]
+            text = note["message"]
+            settled = max(changed) <= event.occurred_at if changed else same(text) in listed
+            if settled and note["code"] == "decision_may_not_hold":
+                continue
+            text = f"{text} · settled by the hand-off on {date_words(day)}"
+            kept.append({**note, "message": text, "settled": True} if settled else note)
+        found = kept
     return sorted(found, key=lambda n: bool(n.get("settled")))
 
 

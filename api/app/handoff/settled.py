@@ -125,13 +125,11 @@ def entry(found: list[OpenWarning]) -> list[dict[str, Any]]:
     """What the log keeps of those the hand-off settles."""
     kept = []
     for line in (line for line in found if not line.stays):
-        known = {}
+        words = line.code.replace("_", " ").capitalize()
         if line.label:
             words = f"{line.label} {line.text.split('.')[0].lower()}"
         elif line.code in ("red_flag", "decision_may_not_hold"):
             words = line.text.rstrip(".")  # which name neither a value nor a paper
-        else:
-            words = line.code.replace("_", " ").capitalize()
-            known = {"same": notes.same(line.text)}
+        known = {} if line.label else {"same": notes.same(line.text)}
         kept.append({"code": line.code, "fields": line.fields, "text": words, **known})
     return kept

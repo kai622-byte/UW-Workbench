@@ -174,7 +174,7 @@ def test_what_called_before_the_hand_off_calls_no_more(desk: Desk) -> None:
         assert desk.says() == RESTS
         follow_up = book.client.get(f"/api/submissions/{file.id}/follow-up", headers=book.reader)
         assert follow_up.json()["follow_up"]
-        assert len(notes.of(book.db, file)) == 2
+        assert notes.of(book.db, file) == []  # they stand beside the hand-off and in the log
 
 
 def _a_date(desk: Desk) -> Callable[[], object]:
@@ -366,10 +366,13 @@ def test_a_value_somebody_else_changes_after_it_comes_back_once(desk: Desk) -> N
         # The file says it once, and to nobody else.
         by = {"by": "Constance Achterberg"}
         assert desk.opens("constance") == NOTHING
+        insured = str(desk.office.fact(file, "sic_code").subject_id)
         assert desk.opens() == NOTHING | {
             "changed": [
-                {"label": "Governing state", "was": state, "now": "VT", **by},
-                {"label": "SIC code", "was": "1711", "now": "1731", **by},
+                {"label": "Governing state", "was": state, "now": "VT", **by}
+                | {"field": STATE, "subject_id": str(file.id)},
+                {"label": "SIC code", "was": "1711", "now": "1731", **by}
+                | {"field": "sic_code", "subject_id": insured},
             ]
         }
         assert desk.opens() == NOTHING
