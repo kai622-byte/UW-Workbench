@@ -38,6 +38,7 @@ from app.risk import ask, drafts
 from fastapi.testclient import TestClient
 from sqlalchemy import inspect, select
 from sqlalchemy.orm import Session
+from test_after_a_deletion import GL, File, Office, _asks, every_cell, office  # noqa: F401
 
 EFFECTIVE = date(2027, 1, 1)
 STATE = "requested_coverage.general_liability.governing_state"
@@ -336,3 +337,170 @@ def test_ticking_off_twice_logs_once_and_no_evidence_is_not_received(
     db.flush()
     closed = ask.tick_off(db, s)
     assert named in closed and named.received_by is None
+
+
+def _periods(desk: Office, *years: int, line: str = GL, first_month: int = 2) -> File:
+    said = {}
+    for n, year in enumerate(years):
+        month = first_month if n == 0 else 2
+        said[f"loss_periods[{n}].line"] = line
+        said[f"loss_periods[{n}].period_start"] = f"{year}-{month:02}-01"
+        said[f"loss_periods[{n}].period_end"] = f"{year + 1}-02-01"
+    cells = [{"field": p, "sheet": "Sheet", "cell": f"B{row}"} for row, p in enumerate(said, 1)]
+    return desk._file("loss_run", list(said.items()), {"cells": cells})
+
+
+def _asked(desk: Office, s: Submission, about: str) -> AskItem:
+    _asks(desk, s)
+    (item,) = [i for i in ask.open_items(desk.db, s) if about in i.label]
+    return item
+
+
+def _closed(desk: Office, s: Submission, item: AskItem) -> str | None:
+    desk.db.flush()
+    desk.db.expire_all()
+    assert item in ask.tick_off(desk.db, s)
+    (shown,) = [i for i in desk.page(s, "/ask")["items"] if i["id"] == str(item.id)]
+    assert shown["received_on"]
+    return shown["received_by"]  # type: ignore[no-any-return]
+
+
+@pytest.fixture
+def desk(office: Office, every_cell: None) -> Office:  # noqa: F811
+    return office
+
+
+@pytest.mark.parametrize("change", ["date", "drop"])
+def test_a_year_that_is_no_longer_asked_about_was_not_received(
+    desk: Office,
+    change: str,
+) -> None:
+    s = desk.opens(_periods(desk, 2023, 2024, 2025, 2026), lines=(GL,))
+    item = _asked(desk, s, "2022")
+    desk.adds(s, _periods(desk, 2022, line="commercial_auto"))
+    if change == "drop":
+        s.dropped_lines = [{"line": GL, "reason": "No longer wanted"}]
+    else:
+        desk.corrects(s, "effective_date", "2028-02-01")
+    assert _closed(desk, s, item) is None
+    assert f"No longer missing, but not received: {item.label}" in [
+        e["summary"] for e in desk.log(s)
+    ]
+
+
+def test_the_days_of_the_years_move_over_an_old_loss_run(desk: Office) -> None:
+    s = desk.opens(_periods(desk, 2022, 2023, 2024, 2025, 2026, first_month=6), lines=(GL,))
+    item = _asked(desk, s, "2022")
+    desk.adds(s, _periods(desk, 2027))
+    desk.corrects(s, "effective_date", "2027-06-01")
+    assert _closed(desk, s, item) is None
+
+
+@pytest.mark.parametrize("year", [2022, 2026])
+def test_a_year_that_came_was_received(desk: Office, year: int) -> None:
+    other_years = [y for y in range(2022, 2027) if y != year]
+    s = desk.opens(_periods(desk, *other_years), lines=(GL,))
+    item = _asked(desk, s, str(year))
+    desk.adds(s, _periods(desk, year))
+    assert _closed(desk, s, item) == "email"
+    assert f"Received what was asked for: {item.label}" in [e["summary"] for e in desk.log(s)]
+
+
+@pytest.mark.parametrize("came", [True, False])
+def test_a_statement_of_values_is_received_only_when_there_is_one(
+    desk: Office,
+    came: bool,
+) -> None:
+    s = desk.opens(_periods(desk, 2026), lines=(GL, "property"))
+    item = _asked(desk, s, "statement of values")
+    desk.adds(s, _periods(desk, 2025))
+    if came:
+        desk.adds(s, desk.values({"building_value": 450000}))
+    else:
+        s.dropped_lines = [{"line": "property", "reason": "No longer wanted"}]
+    assert _closed(desk, s, item) == ("email" if came else None)
+
+
+@pytest.mark.parametrize("line", [GL, "commercial_auto"])
+def test_a_loss_run_is_received_for_its_own_line(
+    desk: Office,
+    line: str,
+) -> None:
+    s = desk.opens(lines=(GL, "commercial_auto"))
+    item = _asked(desk, s, "Commercial auto: loss run")
+    desk.adds(s, _periods(desk, 2026, line=line))
+    if line == GL:
+        s.dropped_lines = [{"line": "commercial_auto", "reason": "No longer wanted"}]
+    assert _closed(desk, s, item) == (None if line == GL else "email")
+
+
+@pytest.mark.parametrize("came", [True, False])
+def test_a_loss_run_by_line_is_received_when_one_came(
+    desk: Office,
+    came: bool,
+) -> None:
+    s = desk.opens(_periods(desk, 2026), lines=(GL,))
+    incomplete = desk.adds(s, _periods(desk, 2023, line=""))
+    item = _asked(desk, s, "by line")
+    if came:
+        desk.adds(s, _periods(desk, 2025))
+    desk.deletes(incomplete)
+    assert _closed(desk, s, item) == ("email" if came else None)
+
+
+def test_a_value_of_another_record_is_not_the_one_asked_for(desk: Office) -> None:
+    s = desk.opens(_periods(desk, 2026), lines=(GL,))
+    field = ask.Missing(AskItemKind.FIELD, "Policy period from", "period_start", None)
+    (item,) = ask.ask(desk.db, s, [field])
+    _asks(desk, s)
+    desk.adds(s, desk.values({"building_value": 123000}))
+    assert _closed(desk, s, item) is None
+
+
+@pytest.mark.parametrize("change", ["dropped", "removed"])
+def test_a_paper_for_a_line_no_longer_requested_does_not_count(desk: Office, change: str) -> None:
+    s = desk.opens(lines=(GL, "property"))
+    item = _asked(desk, s, "statement of values")
+    desk.adds(s, desk.values({"building_value": 150000}))
+    if change == "dropped":
+        s.dropped_lines = [{"line": "property", "reason": "No longer wanted"}]
+    else:
+        desk.corrects(s, "lines", [GL])
+    assert _closed(desk, s, item) is None
+
+
+def test_a_new_period_must_cover_the_right_line_and_year(desk: Office) -> None:
+    s = desk.opens(_periods(desk, 2022, line="commercial_auto"), lines=(GL,))
+    item = _asked(desk, s, "2022")
+    desk.corrects(s, "line", GL)
+    desk.adds(s, _periods(desk, 2021, 2023), _periods(desk, 2022, line="property"))
+    assert _closed(desk, s, item) is None
+
+
+def test_a_claim_added_by_hand_is_no_loss_run(desk: Office) -> None:
+    s = desk.opens(lines=(GL,))
+    incomplete = desk.adds(s, _periods(desk, 2023, line=""))
+    item = _asked(desk, s, "by line")
+    entered = desk.client.post(
+        f"/api/submissions/{s.id}/claims",
+        headers=desk.headers,
+        json={"claim_number": "4471-B", "line": GL},
+    )
+    assert entered.status_code == 200, entered.text
+    desk.deletes(incomplete)
+    assert _closed(desk, s, item) is None
+
+
+def test_correcting_the_line_of_an_old_period_does_not_bring_a_loss_run(desk: Office) -> None:
+    s = desk.opens(_periods(desk, 2022, line="commercial_auto"), lines=(GL,))
+    item = _asked(desk, s, "General liability: loss run")
+    desk.corrects(s, "line", GL)
+    assert _closed(desk, s, item) is None
+
+
+def test_a_loss_run_cannot_answer_a_request_for_an_application(desk: Office) -> None:
+    s = desk.opens(lines=(GL,))
+    item = _asked(desk, s, "Application, for every line")
+    desk.adds(s, _periods(desk, 2026))
+    s.dropped_lines = [{"line": GL, "reason": "No longer wanted"}]
+    assert _closed(desk, s, item) is None

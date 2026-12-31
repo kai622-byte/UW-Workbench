@@ -25,24 +25,29 @@ from app.enums import (
     FindingStatus,
     OutcomeKind,
     OutcomeSource,
+    ReceivedBy,
     RoleKey,
     SpottedFlagStatus,
     Stage,
     WrittenBy,
 )
+from app.extraction.builtin import loss_runs, spreadsheet
 from app.guide import playbook
 from app.handoff import snapshot
 from app.intake.reading import JUDGED_CONFIDENCE
 from app.models import (
     AiCheck,
+    AskItem,
     Building,
     ClearanceFinding,
+    Document,
     Draft,
     Fact,
     GuidePassage,
     InboundEmail,
     Location,
     Loss,
+    LossPeriod,
     NamedInsured,
     Outcome,
     Producer,
@@ -53,11 +58,12 @@ from app.models import (
     SubmissionSummary,
     User,
 )
+from app.risk import ask
 from app.triage import run as triage
 from app.triage.score import current_score
 from fastapi.testclient import TestClient
 from openpyxl import Workbook
-from sqlalchemy import select
+from sqlalchemy import select, update
 from sqlalchemy.orm import Session
 from test_sorted_emails import _written
 
@@ -1528,3 +1534,75 @@ def test_a_note_that_quotes_a_deleted_document_goes_from_the_value_that_stays(
     office.deletes(added)
     fact = office.fact(submission, "building_value")
     assert (fact.value, fact.flags) == ("500000", [])
+
+
+# -- what was asked for, and the time a loss run came onto the file ---------------------------
+
+GL = "general_liability"
+
+
+@pytest.fixture
+def every_cell(monkeypatch: pytest.MonkeyPatch) -> None:
+    """A loss run in a workbook gives claims alone. Read cell by cell it gives its periods too."""
+    monkeypatch.setattr(loss_runs, "extract_spreadsheet", spreadsheet.extract_cells)
+
+
+def _loss_run(office: Office, line: str | None, *, periods: bool = True) -> File:
+    """The same claim, and the same five policy periods, with their line or without it."""
+    named = {"line": line} if line else {}
+    records: dict[str, dict[str, Any]] = {"claims[0]": {"claim_number": "A-1", "paid": 10} | named}
+    for n, year in enumerate(range(2022, 2027) if periods else ()):
+        days = {"period_start": f"{year}-02-01", "period_end": f"{year + 1}-02-01"}
+        records[f"loss_periods[{n}]"] = days | named
+    said = {f"{path}.{name}": v for path, record in records.items() for name, v in record.items()}
+    cells = [{"field": p, "sheet": "Sheet", "cell": f"B{row}"} for row, p in enumerate(said, 1)]
+    return office._file("loss_run", list(said.items()), {"cells": cells})
+
+
+def _asks(office: Office, submission: Submission) -> None:
+    """The broker is asked for what is missing. All rows of one test have the same time, so the
+    question is set back an hour, and what was there before it two."""
+    office.db.expire_all()
+    ask.ask(office.db, submission, ask.missing(office.db, submission))
+    for model in (AskItem, Document, Fact, Loss, LossPeriod):
+        back = timedelta(hours=1 if model is AskItem else 2)
+        times = {name: getattr(model, name) - back for name in ("created_at", "updated_at")}
+        office.db.execute(update(model).values(times).execution_options(synchronize_session=False))
+
+
+def _closed(office: Office, submission: Submission) -> dict[str, ReceivedBy | None]:
+    office.db.expire_all()
+    return {item.label: item.received_by for item in ask.tick_off(office.db, submission)}
+
+
+@pytest.mark.parametrize("periods", [True, False])
+def test_the_same_claims_by_line_were_received(
+    office: Office, every_cell: None, periods: bool
+) -> None:
+    submission = office.opens(_loss_run(office, None), lines=(GL,))
+    _asks(office, submission)
+    office.adds(submission, _loss_run(office, GL, periods=periods))
+    closed = _closed(office, submission)
+    assert len(closed) == (6 if periods else 1)  # the loss run, and each of the five years
+    assert set(closed.values()) == {ReceivedBy.EMAIL}
+
+
+def test_a_loss_run_tied_to_the_file_after_the_question_was_received(
+    office: Office, every_cell: None
+) -> None:
+    submission = office.opens(_loss_run(office, None), lines=(GL,))
+    unsorted = office._arrives(
+        "follow_up", [], [_loss_run(office, GL, periods=False)], uncertain=True
+    )
+    _asks(office, submission)
+    office.sort(unsorted, kind="follow_up", submission_id=str(submission.id))
+    assert list(_closed(office, submission).values()) == [ReceivedBy.EMAIL]
+
+
+def test_what_a_deletion_writes_again_was_not_received(office: Office, every_cell: None) -> None:
+    submission = office.opens(lines=(GL,))
+    added = office.adds(submission, _loss_run(office, None))
+    office.adds(submission, _loss_run(office, GL))
+    _asks(office, submission)
+    office.deletes(added)
+    assert list(_closed(office, submission).values()) == [None]

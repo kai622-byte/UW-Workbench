@@ -11,10 +11,11 @@ read, the items still open are checked against what is missing now. Nothing is s
 
 from __future__ import annotations
 
+import uuid
 from dataclasses import dataclass
 from datetime import date
 
-from sqlalchemy import select, update
+from sqlalchemy import or_, select, update
 from sqlalchemy.orm import Session
 
 from app import activity, clock
@@ -151,39 +152,58 @@ def ask(db: Session, submission: Submission, wanted: list[Missing]) -> list[AskI
     return items
 
 
+def _loss_runs_for(submission: Submission, item: AskItem) -> set[uuid.UUID]:
+    """Periods or claims on the requested line. Only a period proves coverage of a year."""
+    lines = {item.line} if item.line else set(submission.lines) - submission.dropped
+    periods = [p for p in submission.loss_periods if p.line in lines]
+    if item.kind == AskItemKind.LOSS_RUN_YEAR:
+        grid = loss_grid(submission)
+        for year in grid.years if grid else []:
+            if item.label.endswith(f" {year.label}"):
+                return {
+                    p.id for p in periods if p.period_start < year.end and p.period_end > year.start
+                }
+        return set()
+    return {p.id for p in periods} | {c.id for c in submission.losses if c.line in lines}
+
+
 def _received_by(db: Session, submission: Submission, item: AskItem) -> ReceivedBy | None:
-    """Who brought what an item names: the latest value or document behind it; None when
-    nothing says (never guessed)."""
+    """A loss run must have come onto the file since the question. Every write to the
+    document row sets updated_at, including tying a previously unsorted email to the file.
+    Deleting another email can rewrite a fact without changing its document."""
+    if item.line and (item.line in submission.dropped or item.line not in submission.lines):
+        return None
     query = select(Fact).where(
-        Fact.organisation_id == submission.organisation_id, Fact.submission_id == submission.id
+        Fact.organisation_id == submission.organisation_id,
+        Fact.submission_id == submission.id,
+        Fact.updated_at >= item.created_at,
     )
-    if item.kind == AskItemKind.FIELD and item.field:
+    if item.kind == AskItemKind.FIELD:
         query = query.where(Fact.field == item.field)
-    elif item.kind == AskItemKind.LOSS_RUN_YEAR:
-        query = query.where(Fact.subject_type.in_(("loss_period", "loss")))
-    elif item.kind == AskItemKind.NAMED_INSUREDS:
-        schedule = db.scalar(
-            select(Document)
-            .where(
-                Document.organisation_id == submission.organisation_id,
-                Document.submission_id == submission.id,
-                Document.type == DocumentType.NAMED_INSURED_SCHEDULE,
-            )
-            .order_by(Document.created_at.desc())
-            .limit(1)
+    elif (
+        item.kind in (AskItemKind.LOSS_RUN_YEAR, AskItemKind.LOSS_RUN_BY_LINE)
+        or item.field == DocumentType.LOSS_RUN
+    ):
+        recent = select(Document.id).where(
+            Document.organisation_id == submission.organisation_id,
+            Document.submission_id == submission.id,
+            Document.type == DocumentType.LOSS_RUN,
+            Document.updated_at >= item.created_at,
         )
-        if schedule is not None:  # the schedule that answered it, before any value
-            if schedule.delivery_id:
-                return ReceivedBy.DELIVERY
-            return ReceivedBy.EMAIL if schedule.inbound_email_id else None
-        query = query.where(Fact.subject_type == "named_insured")
-    elif item.kind in (AskItemKind.DOCUMENT, AskItemKind.LOSS_RUN_BY_LINE):
+        query = query.where(
+            Fact.subject_id.in_(_loss_runs_for(submission, item)),
+            or_(
+                Fact.source_type == FactSource.DELIVERY,
+                (Fact.source_type == FactSource.DOCUMENT) & Fact.document_id.in_(recent),
+            ),
+        )
+    else:
         document = db.scalar(
             select(Document)
             .where(
                 Document.organisation_id == submission.organisation_id,
                 Document.submission_id == submission.id,
-                Document.type == (item.field or DocumentType.LOSS_RUN.value),
+                Document.type == item.field,
             )
             .order_by(Document.created_at.desc())
             .limit(1)
@@ -192,7 +212,9 @@ def _received_by(db: Session, submission: Submission, item: AskItem) -> Received
             if document.delivery_id:
                 return ReceivedBy.DELIVERY
             return ReceivedBy.EMAIL if document.inbound_email_id else None
-        query = query.where(Fact.subject_type.in_(("loss_period", "loss")))
+        if item.kind != AskItemKind.NAMED_INSUREDS:
+            return None
+        query = query.where(Fact.subject_type == "named_insured")
     fact = db.scalar(
         query.order_by(Fact.updated_at.desc().nulls_last(), Fact.created_at.desc()).limit(1)
     )
@@ -244,7 +266,7 @@ def tick_off(db: Session, submission: Submission) -> list[AskItem]:
             summary=(
                 f"Received what was asked for: {item.label}"
                 if received
-                else f"No longer missing, with nothing to show it arrived: {item.label}"
+                else f"No longer missing, but not received: {item.label}"
             ),
             actor_type=ActorType.SYSTEM,
             actor_label=ACTOR,
