@@ -71,6 +71,13 @@ export function AppShell() {
     refetchInterval: 30_000,
   });
   const needs = useNeedsYou(user);
+  const client = useQueryClient();
+  useEffect(() => client.getMutationCache().subscribe(event => {
+    if (event.type === "updated" && (event.action.type === "success" || event.action.type === "error")) {
+      const refetchType = document.visibilityState === "hidden" ? "none" : "active";
+      void client.invalidateQueries({ queryKey: NEEDS_YOU, refetchType });
+    }
+  }), [client]);
   // Today's brief, written and not yet opened, waits on the reader.
   const brief = useTodaysBrief(user !== null);
   if (!user) return null;
@@ -292,7 +299,7 @@ function StandingSwitchControl() {
     onSuccess: (next) => {
       setAsking(false);
       queryClient.setQueryData(STANDING_SWITCH, next);
-      for (const key of [NEEDS_YOU, ["brief"], ["follow-ups"], ["follow-up"], ["file-follow-up"], ["tick", "settings"]]) {
+      for (const key of [["brief"], ["follow-ups"], ["follow-up"], ["file-follow-up"], ["tick", "settings"]]) {
         void queryClient.invalidateQueries({ queryKey: key });
       }
       control.current?.focus();

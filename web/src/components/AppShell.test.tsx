@@ -9,6 +9,14 @@ import { FILE_CHANGED, openFile, post, session, type Me } from "@/lib/api";
 import { AuthProvider } from "@/lib/auth";
 import { decidedOn } from "@/lib/knows-way";
 import { ThemeProvider } from "@/lib/theme";
+import { FollowUpText } from "@/pages/Brief";
+import { OutcomeImportsPage } from "@/pages/OutcomeImports";
+
+const followUp = {
+  id: "f1", written_at: "2026-11-20T12:00:00Z", contact: "Test broker", body: "Please send the list",
+  written_for: null, copied_at: null, copied_by: null, removed: false, step: 1, files: [],
+};
+let changed: boolean;
 
 const reader: Me = {
   id: "u9",
@@ -33,6 +41,7 @@ let needing: number;
 
 beforeEach(() => {
   requested = [];
+  changed = false;
   needing = 0;
   brief = { written: true, opened_at: null };
   session.set("test-token");
@@ -56,6 +65,16 @@ beforeEach(() => {
           JSON.stringify({ for_date: "2026-11-20", items: [], written_at: null, earlier: [], ...brief }),
         );
       }
+      if (path === "/api/outcome-imports") {
+        return Response.json(init?.method === "POST"
+          ? { landed: 1, held: 0, replaced: 0, outcome_import: { waiting: 0 } }
+          : { imports: [], columns: [] });
+      }
+      if (path === "/api/follow-ups/f1/copied") {
+        return changed
+          ? Response.json({ code: "follow_up_changed", detail: "Changed" }, { status: 409 })
+          : Response.json({ ...followUp, copied_at: "2026-11-20T13:00:00Z" });
+      }
       if (init?.method === "POST") {
         return new Response(
           JSON.stringify({
@@ -76,7 +95,7 @@ beforeEach(() => {
 
 afterEach(() => vi.unstubAllGlobals());
 
-function renderShell() {
+function renderShell(page = <p>Brief page</p>) {
   const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
   return render(
     <QueryClientProvider client={client}>
@@ -85,7 +104,7 @@ function renderShell() {
           <ThemeProvider>
             <Routes>
               <Route element={<AppShell />}>
-                <Route path="/brief" element={<p>Brief page</p>} />
+                <Route path="/brief" element={page} />
               </Route>
             </Routes>
           </ThemeProvider>
@@ -220,5 +239,52 @@ describe("the shell", () => {
     );
     expect(notice).toHaveAttribute("data-notice", "waiting");
     close();
+  });
+});
+
+describe("the menu after a change", () => {
+  beforeEach(() => {
+    me = { ...underwriter, permissions: ["submission:read", "submission:claim", "outcome:import"] };
+    needing = 1;
+  });
+
+  const asks = () => requested.filter(path => path === "/api/submissions/needs-you").length;
+
+  it.each(["import", "copy", "changed"])("asks again when the request settles (%s)", async kind => {
+    const user = userEvent.setup();
+    changed = kind === "changed";
+    renderShell(kind === "import" ? <OutcomeImportsPage /> : <FollowUpText followUp={followUp} />);
+    await screen.findByLabelText("1 file needs you");
+    const before = asks();
+    needing = 2;
+    if (kind === "import") {
+      await user.upload(await screen.findByLabelText("Outcome file"), new File(["x"], "new.csv", { type: "text/csv" }));
+      await screen.findByText(/1 row imported/);
+    } else {
+      await user.click(screen.getByRole("button", { name: "Copy" }));
+      expect(requested).toContain("/api/follow-ups/f1/copied");
+      if (changed) await screen.findByText(/This follow-up has changed/);
+    }
+    await screen.findByLabelText("2 files need you");
+    expect(asks()).toBe(before + 1);
+  });
+
+  it("waits for a hidden window to come back before asking", async () => {
+    const user = userEvent.setup();
+    renderShell(<OutcomeImportsPage />);
+    await screen.findByLabelText("1 file needs you");
+    const before = asks();
+    const visibility = vi.spyOn(document, "visibilityState", "get").mockReturnValue("hidden");
+    try {
+      window.dispatchEvent(new Event("visibilitychange"));
+      needing = 2;
+      await user.upload(await screen.findByLabelText("Outcome file"), new File(["x"], "new.csv", { type: "text/csv" }));
+      await screen.findByText(/1 row imported/);
+      expect(asks()).toBe(before);
+    } finally {
+      visibility.mockRestore();
+      window.dispatchEvent(new Event("visibilitychange"));
+    }
+    await screen.findByLabelText("2 files need you");
   });
 });
