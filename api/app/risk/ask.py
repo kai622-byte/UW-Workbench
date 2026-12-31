@@ -32,7 +32,7 @@ from app.enums import (
 from app.intake import notes
 from app.intake.checks import DocumentValues
 from app.intake.extraction_runs import read_from, typed_values
-from app.models import AskItem, Document, Fact, IngestionDelivery, Submission
+from app.models import AskItem, Document, Fact, IngestionDelivery, Submission, User
 from app.risk import findings as risk_findings
 from app.risk.grid import loss_grid
 from app.triage.score import current_score
@@ -104,6 +104,16 @@ def missing(db: Session, submission: Submission) -> list[Missing]:
     return out
 
 
+def marked(items: list[AskItem], missing: list[Missing]) -> dict[uuid.UUID, AskItem]:
+    lacks = {m.key for m in missing}
+    return {i.id: i for k, i in notes.by_person(items, _key).items() if k in lacks}
+
+
+def to_request(missing: list[Missing], marks: dict[uuid.UUID, AskItem]) -> list[Missing]:
+    ended = {_key(i) for i in marks.values()}
+    return [m for m in missing if m.key not in ended]
+
+
 def words(submission: Submission, item: AskItem) -> str:
     if item.kind == AskItemKind.LOSS_RUN_BY_LINE and item.received_on is None:
         left = notes.uncovered(submission, {p.line for p in submission.loss_periods})
@@ -145,9 +155,10 @@ def ask(db: Session, submission: Submission, wanted: list[Missing]) -> list[AskI
     """The open ask items for `wanted`: those already asked stay as they were, the rest
     are written now, asked today."""
     today = clock.today(db, submission.organisation_id)
-    held = {_key(i): i for i in open_items(db, submission)}
+    existing = all_items(db, submission)
+    held = {_key(i): i for i in existing if i.received_on is None}
     items: list[AskItem] = []
-    for want in wanted:
+    for want in to_request(wanted, marked(existing, wanted)):
         item = held.get(want.key)
         if item is None:
             item = AskItem(
@@ -314,12 +325,9 @@ def tick_off(db: Session, submission: Submission) -> list[AskItem]:
     return done
 
 
-def mark_received(db: Session, submission: Submission, item: AskItem, user: object,
+def mark_received(db: Session, submission: Submission, item: AskItem, user: User,
                   today: date | None = None) -> None:  # fmt: skip
     """A person ticks an item off by hand: it arrived some other way."""
-    from app.models import User
-
-    assert isinstance(user, User)
     day = today or clock.today(db, submission.organisation_id)
     if not _close(db, item, day, ReceivedBy.PERSON):
         return
@@ -330,10 +338,29 @@ def mark_received(db: Session, submission: Submission, item: AskItem, user: obje
         subject_type="ask_item",
         subject_id=item.id,
         submission_id=submission.id,
-        summary=f"Ticked off by hand: {item.label}",
+        summary=f"Marked as received: {item.label}",
         user=user,
         details={"kind": str(item.kind), "received_by": "person"},
     )
+
+
+def ask_again(db: Session, submission: Submission, item_id: uuid.UUID, user: User) -> bool:
+    marks = marked(all_items(db, submission), missing(db, submission))
+    if item_id not in marks:
+        return False
+    item = marks[item_id]
+    item.received_on = item.received_by = None
+    activity.record(
+        db,
+        organisation_id=submission.organisation_id,
+        submission_id=submission.id,
+        action="ask.item_asked_again",
+        subject_type="ask_item",
+        subject_id=item.id,
+        summary=f"Asked for again: {item.label}",
+        user=user,
+    )
+    return True
 
 
 def on_paper(db: Session, submission: Submission, payload: None) -> None:

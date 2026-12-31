@@ -9,7 +9,8 @@ from typing import Any
 import pytest
 from app import listeners
 from app.clearance import engine
-from app.models import AskItem, Submission
+from app.clearance.wording import date_words
+from app.models import AskItem, Document, Submission
 from app.triage import run as triage
 from sqlalchemy import event, update
 from test_after_a_deletion import GL, File, Office
@@ -131,7 +132,7 @@ def test_a_request_by_line_names_the_lines_left_and_ends_with_the_last(desk: Des
     desk.adds(by_line(desk, "property"))
     ended = desk.request(BY_LINE)
     assert (ended["id"], ended["label"]) == (first["id"], ALL_LINES)
-    assert ended["received_by"] == "email"
+    assert (ended["received_by"], ended["by_hand"]) == ("email", None)
     assert f"Received what was asked for: {ALL_LINES}" in desk.log()
     assert desk.notes() == [] and not [w for w in desk.to_request() if BY_LINE in w]
 
@@ -196,6 +197,100 @@ def test_the_file_leaves_needs_you_with_the_last_line(mine: Desk, book: Book) ->
     mine.office.corrects(mine.file, "lines", [GL, AUTO, "property"])
     assert waits(mine, book) == 1
     assert mine.notes()[0].endswith(NOTE)
+
+
+def test_marked_as_received_it_ends_and_can_be_asked_again(mine: Desk, book: Book) -> None:
+    (note,) = mine.notes()
+    with book.on(book.today - timedelta(days=3)):
+        mine.office.headers = book.reader
+        mine.asks()
+        asked = mine.request(BY_LINE)
+    mine.office.headers = book.reader
+
+    mine.post(f"ask/{asked['id']}/received")
+    still = f"received {date_words(book.today)} by a person. The file still does not have"
+    assert mine.request(BY_LINE)["by_hand"] == f"marked as {still} it."
+    assert f"Marked as received: {ALL_LINES}" in mine.log()
+    assert ALL_LINES not in mine.to_request()
+    assert ALL_LINES not in mine.asks()
+    assert mine.notes() == [f"{note}. Marked as {still} them."]
+    assert waits(mine, book) == 0
+
+    mine.post(f"ask/{asked['id']}/again")
+    again = mine.request(BY_LINE)
+    assert (again["id"], again["asked_on"]) == (asked["id"], asked["asked_on"])
+    assert asked["asked_on"] == (book.today - timedelta(days=3)).isoformat()
+    assert (again["received_on"], again["by_hand"]) == (None, None)
+    assert f"Asked for again: {ALL_LINES}" in mine.log()
+    assert mine.notes() == [note]
+    assert waits(mine, book) == 1
+
+
+def test_a_combined_loss_run_after_the_mark_counts_again(mine: Desk, book: Book) -> None:
+    # PostgreSQL gives this transaction one timestamp. Put the mark between the papers.
+    db = mine.office.db
+    db.execute(
+        update(Document)
+        .where(Document.submission_id == mine.file.id)
+        .values(
+            created_at=Document.created_at - timedelta(hours=2),
+            updated_at=Document.updated_at - timedelta(hours=2),
+        )
+    )
+    mine.asks()
+    mine.post(f"ask/{mine.request(BY_LINE)['id']}/received")
+    db.execute(
+        update(AskItem)
+        .where(AskItem.submission_id == mine.file.id)
+        .values(updated_at=AskItem.updated_at - timedelta(hours=1))
+    )
+    assert waits(mine, book) == 0
+    mine.adds(combined(mine))
+    first, second = mine.notes()
+    assert first.endswith("The file still does not have them.")
+    assert second.endswith(NOTE)
+    assert waits(mine, book) == 1
+    assert book.row(mine.file)["text"] == second
+    mine.adds(by_line(mine, GL), by_line(mine, AUTO))
+    assert mine.notes() == [] and waits(mine, book) == 0
+
+
+def test_whatever_is_marked_by_hand_stays_out_of_the_next_draft(desk: Desk) -> None:
+    desk.opens(combined(desk), lines=(GL, "property"))
+    desk.asks()
+    items = desk.page("/ask")["items"]
+    assert {i["kind"] for i in items} >= {
+        "field", "loss_run_year", "document", "named_insureds", "loss_run_by_line",
+    }  # fmt: skip
+    for item in items:
+        desk.post(f"ask/{item['id']}/received")
+    page = desk.page("/ask")
+    assert page["missing"] == []
+    assert all(i["by_hand"].endswith("The file still does not have it.") for i in page["items"])
+    nothing = desk.office.client.post(
+        f"/api/submissions/{desk.file.id}/drafts",
+        headers=desk.office.headers,
+        json={"template": "missing_information"},
+    )
+    assert nothing.status_code == 422
+    # What came after all says so, and only an unsettled mark can be opened again.
+    desk.adds(desk.office.values({"building_value": 450000}))
+    came = desk.request("statement of values")
+    assert (came["received_by"], came["by_hand"]) == ("person", None)
+    refused = desk.office.client.post(
+        f"/api/submissions/{desk.file.id}/ask/{came['id']}/again", headers=desk.office.headers
+    )
+    assert refused.status_code == 404
+
+
+def test_a_single_value_says_where_a_person_enters_it(desk: Desk, book: Book) -> None:
+    desk.file = book.assign(8)
+    desk.asks()
+    (item,) = [i for i in desk.page("/ask")["items"] if i["field"] == "industry_type"]
+    desk.post(f"ask/{item['id']}/received")
+    assert desk.request(item["label"])["by_hand"].endswith(
+        "The file still does not have it: enter it in Triage."
+    )
 
 
 def test_more_files_with_a_combined_loss_run_ask_the_database_no_more_often(

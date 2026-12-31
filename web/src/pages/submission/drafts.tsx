@@ -15,10 +15,13 @@ import { Input } from "@/components/ui/input";
 import { Marked, Notice, Working } from "@/components/ui/marks";
 import { NativeSelect } from "@/components/ui/native-select";
 import { Failed, Loading } from "@/components/ui/states";
+import { Unsaved, WhatChanged } from "@/components/what-changed";
 import { WrittenByAI } from "@/components/ui/written-by-ai";
-import { api, type Ask, type DraftInfo, type SubmissionDetail } from "@/lib/api";
+import { api, type Ask, type AskItemInfo, type DraftInfo, type SubmissionDetail } from "@/lib/api";
 import { useAuth } from "@/lib/auth";
 import { formatDate, formatDateTime, plural } from "@/lib/format";
+import { useChange } from "@/lib/use-change";
+import { pair } from "@/lib/what-changed";
 import { FollowUpText, useStandingSwitch } from "@/pages/Brief";
 
 import { offered, type PanelProps, type Topic } from "./shared";
@@ -28,14 +31,37 @@ const askQuery = (id: string) => ({ queryKey: ["ask", id], queryFn: () => api.as
 
 const RECEIVED_WORDS = { email: "by email", delivery: "by a delivery", person: "by a person" } as const;
 
-function AskCard({ ask, s, can }: { ask: Ask; s: SubmissionDetail; can: (action: string) => boolean }) {
-  const queryClient = useQueryClient();
-  const received = useMutation({
-    mutationFn: (itemId: string) => api.askReceived(s.id, itemId),
-    onSuccess: (data) => queryClient.setQueryData(["ask", s.id], data),
+function AskCard({ ask, submission: s, can, onChanged }: PanelProps & { ask: Ask }) {
+  const client = useQueryClient();
+  const change = useChange<AskItemInfo, Ask>(s.id, {
+    send: (i) => i.by_hand ? api.askItemAgain(s.id, i.id) : api.askReceived(s.id, i.id),
+    read: () => api.ask(s.id),
+    entry: /^ask\.item_(received|asked_again)$/,
+    matches: (event, i) => event.action === (i.by_hand ? "ask.item_asked_again" : "ask.item_received"),
+    shows: (data, i) => data.items.some((a) => a.id === i.id && (i.by_hand ? !a.received_on : a.received_by === "person")),
+    done: (data) => {
+      client.setQueryData(["ask", s.id], data);
+      void client.invalidateQueries({ queryKey: ["submission", s.id] });
+      void client.invalidateQueries({ queryKey: ["file-follow-up"] });
+      onChanged();
+    },
+    saved: (data, i) => {
+      const item = data.items.find((a) => a.id === i.id)!;
+      const label = item.label + ": ";
+      return { at: "drafts/ask", did: i.by_hand
+        ? [label, pair("marked as received", "open request"), `, still asked ${formatDate(item.asked_on)}.`]
+        : [label, pair("open request", "marked as received"), ". The next draft leaves it out."] };
+    },
   });
+  function button(item: AskItemInfo) {
+    return can("copy_draft") && (
+      <Button variant="outline" size="sm" disabled={change.isPending} onClick={() => change.mutate(item)}>
+        {item.by_hand ? "Ask again" : "Mark as received"}
+      </Button>
+    );
+  }
   const open = ask.items.filter((i) => !i.received_on);
-  const done = ask.items.filter((i) => i.received_on);
+  const done = ask.items.filter((i) => i.received_on).sort((a, b) => Number(!!b.by_hand) - Number(!!a.by_hand));
   const notAsked = ask.missing.filter((m) => !m.asked_on);
   return (
     <SectionCard
@@ -43,7 +69,7 @@ function AskCard({ ask, s, can }: { ask: Ask; s: SubmissionDetail; can: (action:
       title="What is missing"
       meta={`${plural(notAsked.length, "item")} to request · ${open.length ? plural(open.length, "open request") : "No open requests"}`}
     >
-      {ask.missing.length === 0 && open.length === 0 && (
+      {ask.missing.length === 0 && open.length === 0 && !done.some((i) => i.by_hand) && (
         <Marked kind="done" className="text-muted-foreground">
           Nothing is missing.
         </Marked>
@@ -54,17 +80,7 @@ function AskCard({ ask, s, can }: { ask: Ask; s: SubmissionDetail; can: (action:
             <li key={item.id} className="flex flex-wrap items-baseline gap-x-3">
               <Marked kind="waiting">{item.label}</Marked>
               <span className="type-meta">asked {formatDate(item.asked_on)}</span>
-              {can("copy_draft") && (
-                <Button
-                  variant="link"
-                  size="sm"
-                  className="h-auto px-0"
-                  disabled={received.isPending}
-                  onClick={() => received.mutate(item.id)}
-                >
-                  Mark as received
-                </Button>
-              )}
+              {button(item)}
             </li>
           ))}
         </ul>
@@ -83,7 +99,11 @@ function AskCard({ ask, s, can }: { ask: Ask; s: SubmissionDetail; can: (action:
         <div className="space-y-1">
           <p className="type-subheading">Resolved</p>
           <ul className="space-y-0.5">
-            {done.map((item) => (
+            {done.map((item) => item.by_hand ? (
+              <li key={item.id} className="flex flex-wrap items-baseline gap-x-3">
+                <span>{item.label}: {item.by_hand}</span>{button(item)}
+              </li>
+            ) : (
               <li key={item.id}>
                 <Marked
                   kind={item.received_by ? "done" : null}
@@ -99,11 +119,8 @@ function AskCard({ ask, s, can }: { ask: Ask; s: SubmissionDetail; can: (action:
           </ul>
         </div>
       )}
-      {received.error && (
-        <Notice kind="failed" role="alert">
-          {received.error.message}
-        </Notice>
-      )}
+      <WhatChanged file={s.id} at="drafts/ask" />
+      <Unsaved error={change.error} />
     </SectionCard>
   );
 }
@@ -233,7 +250,7 @@ function ContactFollowUp({ s }: { s: SubmissionDetail }) {
   );
 }
 
-function DraftsTopic({ submission: s, can }: PanelProps) {
+function DraftsTopic({ submission: s, can, onChanged }: PanelProps) {
   const { user } = useAuth();
   const queryClient = useQueryClient();
   const drafts = useQuery(draftsQuery(s.id));
@@ -262,7 +279,7 @@ function DraftsTopic({ submission: s, can }: PanelProps) {
   const needsReason = (template === "decline" && !reason.trim()) || (template === "indication" && !figure.trim());
   return (
     <div className="space-y-4">
-      <AskCard ask={ask.data} s={s} can={can} />
+      <AskCard ask={ask.data} submission={s} can={can} onChanged={onChanged} />
       <SectionCard
         level={3}
         title="Drafts for the broker"

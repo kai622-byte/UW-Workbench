@@ -44,6 +44,13 @@ ROWS = [
         NOTERS,
         ("copy_draft", True),
     ),
+    (
+        "POST",
+        f"{SUBMISSION}/ask/{{item_id}}/again",
+        P.SUBMISSION_NOTE,
+        NOTERS,
+        ("copy_draft", True),
+    ),
     ("GET", f"{SUBMISSION}/drafts", READ, EVERYONE),
     ("POST", f"{SUBMISSION}/drafts", P.SUBMISSION_NOTE, NOTERS, ("copy_draft", True)),
     (

@@ -1343,6 +1343,14 @@ Where the team's files stand                                  (only for a person
 - **Switched off** (depth contract 18): where the two sections would be, one line of plain words, "File status and follow-ups are switched off for (the organisation)", and for a person who may change it, "Switch it on in the top bar". The list of what is new stays. On a file the Drafts panel then shows neither line below.
 - **On a file,** the Drafts panel shows "part of a follow-up to (the contact) covering N files" with the same text and Copy, and "a follow-up to (the contact) was last copied (the date)" above the template list.
 
+### Requests to the broker and the follow-up
+
+Under “Drafts for the broker”, each open request has an outlined **Mark as received** button. A request a person marked stays out of “Not yet requested”, the next draft and follow-ups. While the file still lacks it, the first rows under “Resolved” say “marked as received Dec 30, 2026 by a person. The file still does not have it.” with **Ask again** and no tick. For a value that Triage takes the last sentence ends “it: enter it in Triage.” A paper received by email keeps its tick and date.
+
+Below the list, “What changed” shows ~~open request~~ **marked as received**. The next draft leaves it out. **Ask again** shows ~~marked as received~~ **open request**, still asked Dec 17, 2026. Activity records “Marked as received” and “Asked for again”.
+
+The note about the loss run without lines stays under Files and on the overview with “Marked as received Dec 31, 2026 by a person. The file still does not have them.” It leaves the counts until the request is opened again. A later loss run without lines counts in its own right.
+
 ### Hazard and crime grades from public sources (depth contract 16)
 
 Approved by the owner on 22 and 23 November 2026 (plan section 14, point 31). Lane `m5k-hazards`. The topic of section 6 says where its grades came from. With the stand-in it looks as it does today. With the public sources:

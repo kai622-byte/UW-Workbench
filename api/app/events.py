@@ -231,7 +231,7 @@ FILE_WORK = frozenset({
     "agent.finding_hidden", "agent.finding_shown",
     "document.classified", "email.resolved", "feedback.given",
     "clearance.letter_recorded", "clearance.letter_rejected", "clearance.letter_rescinded",
-    "clearance.same_insured_confirmed",
+    "clearance.same_insured_confirmed", "ask.item_asked_again",
 })  # fmt: skip
 
 # Actions that make no event: corrections of the record itself, configuration drafting,

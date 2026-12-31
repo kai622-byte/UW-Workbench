@@ -213,6 +213,17 @@ def ask_item_received(
     return shapes.ask_out(db, submission)
 
 
+@router.post(f"{SUBMISSION}/ask/{{item_id}}/again")
+def ask_item_again(
+    db: DbSession, user: Noter, submission_id: uuid.UUID, item_id: uuid.UUID
+) -> AskOut:
+    submission = submission_for(db, user, submission_id, actions.COPY_DRAFT)
+    if not ask.ask_again(db, submission, item_id, user):
+        raise HTTPException(status.HTTP_404_NOT_FOUND, "Marked request not found")
+    db.flush()
+    return shapes.ask_out(db, submission)
+
+
 @router.get(f"{SUBMISSION}/drafts")
 def get_drafts(db: DbSession, user: Reader, submission_id: uuid.UUID) -> DraftsOut:
     """The drafts written for the broker, newest first. Nothing here is ever sent."""

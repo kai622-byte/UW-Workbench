@@ -584,10 +584,9 @@ def test_a_prepared_follow_up_has_to_be_due_now(
 ) -> None:
     other = other_file(book, key, dataset)
     with book.on(book.today - timedelta(days=7)):
-        requests = sorted(request_items(book, undated), key=lambda item: item["label"])
-        assert len(requests) >= 2
-        for item in requests[2:]:
-            book.post(undated, f"ask/{item['id']}/received")
+        request_items(book, undated, "missing_named_insureds")
+        requests = request_items(book, undated, "missing_loss_runs")
+        assert len(requests) == 2
         if change == "contact":
             request_items(book, other)
     follow_up_job(book.db, book.org, book.today)
@@ -991,17 +990,12 @@ def test_a_follow_up_between_attention_and_older_unanswered_requests(
     file = book.assign(47)
     office.corrects(file, "effective_date", (book.today + timedelta(days=7)).isoformat())
     with book.on(book.today - timedelta(weeks=3)):
-        items = request_items(book, file, "missing_information")
-        assert len(items) >= 2
-        keep = min(items, key=lambda item: item["label"])
-        for item in items:
-            if item != keep:
-                book.post(file, f"ask/{item['id']}/received")
+        older = request_items(book, file, "missing_named_insureds")
     for weeks in [2, 1]:
         with book.on(book.today - timedelta(weeks=weeks)):
             request_items(book, file, "follow_up")
     with book.on(book.today - timedelta(days=7)):
-        request_items(book, file)
+        assert len(request_items(book, file)) > len(older)
     follow_up_job(book.db, book.org, book.today)
     row = book.row(file)
     assert row["title"] == "2 items need attention"

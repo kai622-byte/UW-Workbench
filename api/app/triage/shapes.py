@@ -194,14 +194,18 @@ def _premiums(submission: Submission, user: User) -> list[EnterableOut]:
     return found
 
 
-def _enterable(db: Session, submission: Submission, factors: dict[str, Any]) -> list[EnterableOut]:
+def enterable(
+    db: Session, submission: Submission, factors: dict[str, Any]
+) -> tuple[list[EnterableOut], set[str]]:
     """The missing values a person can give on the Triage topic."""
     found: list[EnterableOut] = []
+    offered: set[str] = set()
     keys = {m["field"] for m in factors.get("missing", [])}
     insured = submission.insured
     if keys & {"industry_type", "industry_segment", "sic_code"} or factors.get("industry", {}).get(
         "missing"
     ) in ("no_sic_code", "not_in_mapping"):
+        offered.update({"industry_type", "industry_segment", "sic_code"})
         spec = schema_fields.INSURED.field("sic_code")
         assert spec is not None
         found.append(
@@ -224,6 +228,7 @@ def _enterable(db: Session, submission: Submission, factors: dict[str, Any]) -> 
         spec = group.field("governing_state") if group else None
         if spec is None:
             continue
+        offered.add(f"requested_coverage.{line['line']}.governing_state")
         found.append(
             EnterableOut(
                 path=f"coverage.{line['line']}.governing_state",
@@ -244,6 +249,7 @@ def _enterable(db: Session, submission: Submission, factors: dict[str, Any]) -> 
     paths = {e.path for e in found}
 
     def add(entry: EnterableOut) -> None:
+        offered.add(key)
         if entry.path not in paths:
             paths.add(entry.path)
             found.append(entry)
@@ -319,7 +325,7 @@ def _enterable(db: Session, submission: Submission, factors: dict[str, Any]) -> 
                 choices=list(spec.choices or ()),
             )
         )
-    return found
+    return found, offered
 
 
 def triage_out(db: Session, user: User, submission: Submission) -> TriageOut:
@@ -397,7 +403,7 @@ def triage_out(db: Session, user: User, submission: Submission) -> TriageOut:
         unevaluated=factors.get("unevaluated", []),
         missing=factors.get("missing", []),
         enterable=[
-            *_enterable(db, submission, factors),
+            *enterable(db, submission, factors)[0],
             *(_premiums(submission, user) if structure == 2 else []),
         ],
         notes=factors.get("notes", []),

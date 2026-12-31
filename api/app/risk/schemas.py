@@ -176,6 +176,7 @@ class AskItemOut(BaseModel):
     asked_on: date | None
     received_on: date | None
     received_by: str | None
+    by_hand: str | None
 
 
 class AskOut(BaseModel):
