@@ -135,6 +135,7 @@ test("a broker's answer is said wherever its underwriter is, until they open the
   await page.setViewportSize({ width: 768, height: 900 });
   await wait("", { party: "broker", thing: "the lease" });
   await last.hover();
+  await waitForEntrance(last);
   const before = (await last.boundingBox())!;
   await reply(page, id);
   const line = page.getByRole("status").filter({ hasText: `${name} is back: Broker replied, you waited for the lease, 1 document arrived.` });
