@@ -11,11 +11,11 @@ from typing import Any
 
 import pytest
 import time_machine
-from app import llm
+from app import activity, llm
 from app.ai_check import check
 from app.clearance import engine
 from app.config import get_settings
-from app.enums import ScoreState, Stage
+from app.enums import EventActor, EventKind, ScoreState, Stage
 from app.main import app
 from app.models import (
     AiCheck,
@@ -473,6 +473,23 @@ def test_an_email_that_ended_a_wait_is_said_once(reader: Reader) -> None:
     assert reader.opens() == NOTHING | answer
 
 
+def test_an_email_the_log_speaks_of_again_is_no_news(reader: Reader) -> None:
+    """Only what brings an email to the file says when it came."""
+    email = reader.comes(*reader.papers(1))
+    reader.opens()
+    activity.record(
+        reader.book.db,
+        organisation_id=reader.book.org.id,
+        action="email.looked_at",
+        subject_type="inbound_email",
+        subject_id=email,
+        submission_id=reader.file.id,
+        summary="Looked at the email",
+        user=reader.others()[0],
+    )
+    assert reader.says() == RESTS
+
+
 def test_an_email_counts_from_when_it_was_sorted_and_read(reader: Reader) -> None:
     """One that lay in Intake while the file was opened is news once somebody places it, and
     again none before its documents can be seen."""
@@ -676,6 +693,27 @@ def test_a_file_somebody_gave_them_until_they_open_it(reader: Reader) -> None:
     assert reader.news() == ("Assigned to you", "By Constance Achterberg")
     reader.opens()
     assert reader.says() == ("moving", "Ready for rating", [])
+
+
+@pytest.mark.parametrize("turn", [1, -1])
+def test_of_two_events_of_one_moment_the_same_one_always_counts(reader: Reader, turn: int) -> None:
+    at, two = datetime.now(UTC), sorted(reader.others(), key=lambda user: user.name)[:2]
+    rows = [
+        Event(
+            id=uuid.UUID(int=number),
+            organisation_id=reader.book.org.id,
+            kind=EventKind.ASSIGNED,
+            occurred_at=at,
+            submission_id=reader.file.id,
+            actor_type=EventActor.PERSON,
+            actor_user_id=user.id,
+        )
+        for number, user in enumerate(two, 1)
+    ]
+    for row in rows[::turn]:
+        reader.book.db.add(row)
+        reader.book.db.flush()
+    assert reader.news() == ("Assigned to you", f"By {two[1].name}")
 
 
 def test_a_file_never_opened_says_so_once_nothing_has_moved(reader: Reader) -> None:

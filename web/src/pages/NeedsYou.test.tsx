@@ -250,7 +250,7 @@ describe("where Next stands", () => {
     ["passes over a file that waits on somebody else", [asks, due], ["Insured 1 LLC"]],
     ["stands at a file handed off with something new", [{ ...done, ...news }, due], ["Insured 7 LLC"]],
     ["stands at a file that waits with something new", [{ ...asks, ...news }, due], ["Insured 8 LLC"]],
-    ["passes over several, and stands at one", [done, asks, soon, due], ["Insured 2 LLC"]],
+    ["passes over several, and stands at one", [done, asks, soon, due, moving], ["Insured 2 LLC"]],
     ["stands nowhere where all lead back", [done, asks], []],
     ["does not go on with one under Waiting on others", [done, waits], []],
   ])("%s", async (_, files, words) => {

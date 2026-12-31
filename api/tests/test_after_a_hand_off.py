@@ -166,6 +166,7 @@ def test_what_called_before_the_hand_off_calls_no_more(desk: Desk) -> None:
         )
         desk.hands_off()
         assert desk.says() == RESTS
+        assert "follow-up" not in book.entry(file)["detail"]
     # Nor on a later day, when the effective date has passed too; and the file still shows it.
     with desk.later(6):
         assert desk.says() == RESTS
