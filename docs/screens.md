@@ -1346,7 +1346,7 @@ Where the team's files stand                                  (only for a person
 
 ### Requests to the broker and the follow-up
 
-Under “Drafts for the broker”, each open request has an outlined **Mark as received** button. A request a person marked stays out of “Not yet requested”, the next draft and follow-ups. While the file still lacks it, the first rows under “Resolved” say “marked as received Dec 30, 2026 by a person. The file still does not have it.” with **Ask again** and no tick. For a value that Triage takes the last sentence ends “it: enter it in Triage.” A paper received by email keeps its tick and date.
+Under “Drafts for the broker”, each open request has an outlined **Mark as received** button. A request a person marked stays out of “Not yet requested”, the next draft and follow-ups. While the file still lacks it, the first rows under “Resolved” say “marked as received Dec 30, 2026 by a person. The file still does not have it.” with **Ask again** and no tick. While Triage takes the value the last sentence ends “it: enter it in Triage.” A paper received by email keeps its tick and date.
 
 Below the list, “What changed” shows ~~open request~~ **marked as received**. The next draft leaves it out. **Ask again** shows ~~marked as received~~ **open request**, still asked Dec 17, 2026. Activity records “Marked as received” and “Asked for again”.
 
@@ -1354,7 +1354,7 @@ The note about the loss run without lines stays under Files and on the review pa
 
 The entry says “To Rosalind Lindqvist at Greywether Risk Partners, covering 3 files” with **Read and copy**. Omit “covering” for one file. The entry goes after copying and when nothing on this file is due. The last copy date stays. When the contact was written to recently, the entry gives the next day instead, for example “The next follow-up to Rosalind Lindqvist at Greywether Risk Partners can go out on Jan 15. There are 7 days between two follow-ups to one contact. If it cannot wait, write one yourself below.” Leave out the last sentence for a person who has no form to write a draft.
 
-**Read and copy** shows only what is due now, here and in the brief. When the text changes before **Copy**, the new text appears with “This follow-up has changed since it was written. It has been written again: read it and copy it again.” When there is nothing left to ask, “No longer ready to copy.” replaces the text.
+**Read and copy** shows only what is due now, here and in the brief. When the text changes before **Copy**, the new text appears with “This follow-up has changed since it was written. It has been written again: read it and copy it again.” **Copy** stays beside it, also when the follow-up was copied in another window with other words. When there is nothing left to ask, “No longer ready to copy.” replaces the text.
 
 ### Hazard and crime grades from public sources (depth contract 16)
 
