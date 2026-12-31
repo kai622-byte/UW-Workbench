@@ -100,6 +100,20 @@ it("marks a request as received with a button, holds it, and asks for it again",
   expect(screen.getByRole("list", { name: "Open requests" })).toHaveTextContent("asked Dec 7, 2026");
 });
 
+it("shows a person who may only read the requests, without a button and without the follow-up", async () => {
+  const item: AskItemInfo = { id: "a", kind: "document", field: null, line: null, label: "Application", asked_on: "2026-12-07", received_on: null, received_by: null, by_hand: null };
+  const by_hand = "marked as received Dec 30, 2026 by a person. The file still does not have it.";
+  vi.spyOn(api, "ask").mockResolvedValue({ missing: [], items: [item, { ...item, id: "b", label: "Property: loss runs", received_on: "2026-12-30", received_by: "person", by_hand }] });
+  vi.spyOn(api, "standingSwitch").mockResolvedValue({ on: true } as never);
+  const followUp = vi.spyOn(api, "fileFollowUp").mockResolvedValue({ contact: "Rosalind Lindqvist", last_copied_at: null, follow_up: null, held_until: null, days_between: null });
+  show(file(), [], false);
+  expect(await screen.findByText("Application")).toBeInTheDocument();
+  expect(screen.getByText(`Property: loss runs: ${by_hand}`)).toBeInTheDocument();
+  expect(screen.queryAllByRole("button")).toEqual([]);
+  expect(followUp).not.toHaveBeenCalled();
+  expect(screen.queryByRole("group", { name: "Follow-up to the contact" })).toBeNull();
+});
+
 it.each([
   [3, "Follow-up ready to copyTo Rosalind Lindqvist, covering 3 filesRead and copy"],
   [1, "Follow-up ready to copyTo Rosalind LindqvistRead and copy"],

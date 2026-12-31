@@ -13,9 +13,9 @@ import pytest
 from app import listeners
 from app.clearance import engine
 from app.clearance.wording import date_words
-from app.enums import Stage
+from app.enums import RoleKey, Stage
 from app.followups.job import follow_up_job
-from app.models import AskItem, Document, FollowUp, FollowUpFile, Submission
+from app.models import AskItem, Document, FollowUp, FollowUpFile, Role, Submission, UserRole
 from app.triage import run as triage
 from sqlalchemy import event, select, update
 from test_after_a_deletion import ALDER, BIRCH, GL, File, Office
@@ -547,6 +547,19 @@ def test_the_file_says_that_a_follow_up_is_ready_when_the_list_does(
         assert ready() == (True, True)
         others = book.client.get(f"/api/submissions/{mine.file.id}", headers=book.manager)
         assert others.json()["follow_up_ready"] is False
+        entry = book.client.get(
+            f"/api/submissions/{mine.file.id}/follow-up", headers=book.manager
+        ).json()
+        assert (entry["follow_up"], entry["held_until"]) == (None, None)
+        # Nor to the person who holds the file, while their role lets them only read it.
+        role = select(UserRole.role_id).where(UserRole.user_id == book.uw.id)
+        writes = book.db.scalars(role).one()
+        reads = book.db.scalars(select(Role.id).where(Role.key == RoleKey.PRICING_ACTUARY)).one()
+        for given, seen in ((reads, False), (writes, True)):
+            book.db.execute(
+                update(UserRole).where(UserRole.user_id == book.uw.id).values(role_id=given)
+            )
+            assert mine.page()["follow_up_ready"] is seen
         path = f"/api/follow-ups/{mine.page('/follow-up')['follow_up']['id']}"
         # Nothing in it is due while all is marked, so nobody can open it.
         requests = [i["id"] for i in mine.page("/ask")["items"]]
