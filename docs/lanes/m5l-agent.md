@@ -65,7 +65,7 @@ Everything of the agent that is not a model SDK call lives in `api/app/agent/`.
     | `list_documents`, `read_page` | `document` and `document_page`, the broker's email among them |
     | `get_facts` | The facts of one topic with source, status and flags, as their topics show them; the premium of a policy under an excess line as held |
     | `get_losses` | The loss grid and its developed and trended view (`app/risk/grid.py`, `app/risk/developed.py`) and the claims behind them |
-    | `get_conflicts` | What the conflicts card holds |
+    | `get_conflicts` | The disagreements on the Conflicts card and the notes on loss runs that are not by line of business |
     | `get_earlier_submissions` | The earlier submissions clearance linked and the renewal comparison (`app/clearance/renewal.py`) |
     | `get_outside_findings` | `app/risk/outside.py` and the grades as held, with connector and whether synthetic; the findings of section 16; the web findings that are current. Never the sanctions source |
     | `get_playbook_flags` | The flags on the file (`app/guide/flags.py`) |

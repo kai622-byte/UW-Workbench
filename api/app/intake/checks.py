@@ -593,11 +593,10 @@ def _name_key(name: str) -> str:
 
 
 def _current_carriers(
-    documents: list[DocumentValues], application: DocumentValues, email: dict[str, Any]
+    documents: list[DocumentValues], lines: list[str] | None, effective: date | None
 ) -> list[tuple[str, str]]:
     """An undated run may be current. The issuer can be an administrator, so prefer
     the carrier on the policy period itself."""
-    lines = application.values.get("submission.lines") or email.get("lines")
     periods = [
         (doc, period)
         for doc in documents
@@ -605,7 +604,7 @@ def _current_carriers(
         for period in doc.items("loss_periods").values() or [{}]
         if not lines or not period.get("line") or period["line"] in lines
     ]
-    effective = application.values.get("submission.effective_date") or max(
+    effective = effective or max(
         (p["period_end"] for _, p in periods if p.get("period_end")), default=None
     )
     # Compare the components so that a February 29 anniversary also works in a shorter year.
@@ -646,7 +645,7 @@ def cross_document(
 
     application = next((d for d in documents if d.kind == DocumentType.APPLICATION), None)
 
-    # Effective date: the email against the application.
+    emailed = None
     if application and email_reading and email_reading.get("effective_date"):
         stated = application.values.get("submission.effective_date")
         try:
@@ -666,7 +665,9 @@ def cross_document(
 
     if application and application.values.get("submission.prior_carrier"):
         carrier = application.values["submission.prior_carrier"]
-        current = _current_carriers(documents, application, email_reading or {})
+        lines = application.values.get("submission.lines") or (email_reading or {}).get("lines")
+        effective = application.values.get("submission.effective_date") or emailed
+        current = _current_carriers(documents, lines, effective)
         if current and all(_name_key(other) != _name_key(carrier) for _, other in current):
             disagreement(
                 "carrier_differs",

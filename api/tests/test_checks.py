@@ -624,3 +624,37 @@ def fields_spec(field: str) -> Any:
     path = fields.parse_path(field, DocumentType.APPLICATION)
     assert path is not None
     return path.spec
+
+
+@pytest.mark.parametrize(
+    ("application_date", "email_date", "last_start", "conflict"),
+    [
+        ("", "2027-02-01", 2023, False),
+        ("", "2027-02-01", 2026, True),
+        ("2024-02-01", "2027-02-01", 2023, True),
+        ("", "no date", 2023, True),
+    ],
+)
+def test_the_email_dates_the_carrier_comparison_only_without_an_application_date(
+    office: Office,  # noqa: F811
+    read_periods: None,
+    application_date: str,
+    email_date: str,
+    last_start: int,
+    conflict: bool,
+) -> None:
+    stated = {"submission__prior_carrier": OSPREY}
+    if application_date:
+        stated["submission__effective_date"] = application_date
+    values = {"loss_run.carrier": GREY}
+    for i, year in enumerate((2022, last_start)):
+        prefix = f"loss_periods[{i}]."
+        values[prefix + "line"] = GL
+        values[prefix + "period_start"] = f"{year}-02-01"
+        values[prefix + "period_end"] = f"{year + 1}-02-01"
+    cells = [{"field": p, "sheet": "Sheet", "cell": f"B{n}"} for n, p in enumerate(values, 1)]
+    run = office._file("loss_run", list(values.items()), {"cells": cells})
+    s = office.opens(office.application(**stated), run, lines=(GL,), effective=email_date)
+    codes = [note["code"] for note in office.page(s)["conflicts"]]
+    assert codes.count("carrier_differs") == int(conflict)
+    assert codes.count("effective_date_differs") == int(bool(application_date))
