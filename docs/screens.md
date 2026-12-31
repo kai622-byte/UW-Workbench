@@ -1354,7 +1354,7 @@ The note about the loss run without lines stays under Files and on the review pa
 
 The entry says “To Rosalind Lindqvist at Greywether Risk Partners, covering 3 files” with **Read and copy**. Omit “covering” for one file. The entry goes after copying and when nothing on this file is due. The last copy date stays. When the contact was written to recently, the entry gives the next day instead, for example “The next follow-up to Rosalind Lindqvist at Greywether Risk Partners can go out on Jan 15. There are 7 days between two follow-ups to one contact. If it cannot wait, write one yourself below.” Leave out the last sentence for a person who has no form to write a draft.
 
-**Read and copy** shows only what is due now, here and in the brief. When the text changes before **Copy**, the new text appears with “This follow-up has changed since it was written. It has been written again: read it and copy it again.” **Copy** stays beside it, also when the follow-up was copied in another window with other words. When there is nothing left to ask, “No longer ready to copy.” replaces the text.
+**Read and copy** shows only what is due now, here and in the brief. When the text changes before **Copy**, the new text appears with “This follow-up has changed since it was written. It has been written again: read it and copy it again.” When there is nothing left to ask, “No longer ready to copy.” replaces the text. When the follow-up was copied in another window with other words, the copy is refused too: the brief shows that text with the same sentence and **Copy**, the file says “No longer ready to copy.” and when it was copied.
 
 ### Hazard and crime grades from public sources (depth contract 16)
 
