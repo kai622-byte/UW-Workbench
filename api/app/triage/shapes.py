@@ -194,6 +194,13 @@ def _premiums(submission: Submission, user: User) -> list[EnterableOut]:
     return found
 
 
+def takes_values(submission: Submission) -> bool:
+    """Whether a missing value can be given on the Triage topic at this stage."""
+    from app.workflow import triage as actions
+
+    return actions.ENTER_VALUE in actions.actions(submission)
+
+
 def enterable(
     db: Session, submission: Submission, factors: dict[str, Any]
 ) -> tuple[list[EnterableOut], set[str]]:

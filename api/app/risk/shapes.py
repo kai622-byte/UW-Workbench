@@ -57,7 +57,7 @@ from app.risk.schemas import (
 )
 from app.schemas import LossOut, OutsideDataResultOut, OutsideFindingOut, SummaryOut
 from app.triage.score import current_score
-from app.triage.shapes import enterable
+from app.triage.shapes import enterable, takes_values
 
 
 def losses_out(
@@ -336,7 +336,7 @@ def ask_out(db: Session, submission: Submission) -> AskOut:
     missing = ask.missing(db, submission)
     marks = ask.marked(items, missing)
     offered: set[str] = set()
-    if marks and (score := current_score(db, submission)):
+    if marks and takes_values(submission) and (score := current_score(db, submission)):
         _, offered = enterable(db, submission, score.factors or {})
     asked = {ask._key(i): i.asked_on for i in items if i.received_on is None}
     return AskOut(

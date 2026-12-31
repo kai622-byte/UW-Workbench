@@ -18,6 +18,7 @@ from app.enums import RoleKey, Stage
 from app.followups.job import follow_up_job
 from app.models import AskItem, Document, FollowUp, FollowUpFile, Role, Submission, UserRole
 from app.triage import run as triage
+from app.workflow import moves
 from sqlalchemy import event, select, update
 from test_after_a_deletion import ALDER, BIRCH, GL, File, Office
 from test_after_a_deletion import every_cell as every_cell
@@ -397,14 +398,26 @@ def test_whatever_is_marked_by_hand_stays_out_of_the_next_draft(desk: Desk) -> N
     assert refused.status_code == 404
 
 
-def test_a_single_value_says_where_a_person_enters_it(desk: Desk, book: Book) -> None:
+@pytest.mark.parametrize(
+    ("stage", "where"),
+    [(None, ": enter it in Triage."), (Stage.READY_FOR_RATING, ".")],
+)
+def test_a_single_value_says_where_a_person_enters_it(
+    desk: Desk, book: Book, stage: Stage | None, where: str
+) -> None:
+    """After the hand-off Triage takes no value."""
     desk.file = book.assign(8)
     desk.asks()
     (item,) = [i for i in desk.page("/ask")["items"] if i["field"] == "industry_type"]
     desk.post(f"ask/{item['id']}/received")
-    assert desk.request(item["label"])["by_hand"].endswith(
-        "The file still does not have it: enter it in Triage."
-    )
+    if stage is not None:
+        moves.move_stage(book.db, desk.file, stage, actor_label="test")
+        book.db.flush()
+    page = desk.page()
+    takes = any(a["name"] == "enter_value" for a in page["allowed_actions"])
+    assert takes is (stage is None)
+    said = desk.request(item["label"])["by_hand"]
+    assert said.endswith(f"The file still does not have it{where}")
 
 
 @contextmanager
