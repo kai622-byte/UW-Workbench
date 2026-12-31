@@ -29,16 +29,17 @@ from zoneinfo import ZoneInfo
 from sqlalchemy import and_, func, or_, select
 from sqlalchemy.orm import Session
 
-from app import clock, workflow
+from app import clock, events, workflow
 from app.auth.permissions import Permission, has_permission
 from app.clearance import business_days
-from app.enums import EventActor, EventKind, RoleKey, Stage, WaitingParty
+from app.enums import ActorType, EventActor, EventKind, RoleKey, Stage, WaitingParty
 from app.followups import contact as contacts
 from app.followups import numbers, records, steps, switch
 from app.followups.job import blocked_until, ordinal
 from app.guide.flags import red_to_confirm
 from app.key_figures import days_to_effective  # K3a
 from app.models import (
+    ActivityEvent,
     Brief,
     Event,
     FollowUp,
@@ -107,15 +108,15 @@ def party_words(db: Session, organisation_id: uuid.UUID, party: WaitingParty) ->
 
 
 def last_movements(db: Session, submissions: list[Submission]) -> dict[uuid.UUID, datetime]:
-    """When something last moved on each file (F5): an event by a person other than
-    opening it, something arriving, a reply or a delivery ending a wait, or an import.
-    What the system or a model did is not movement."""
+    """When something last moved on each file (F5): a person working on the file,
+    something arriving, a reply or delivery ending a wait, or an import."""
     ids = [s.id for s in submissions]
     if not ids:
         return {}
     rows = db.execute(
         select(Event.submission_id, func.max(Event.occurred_at))
         .where(
+            Event.organisation_id == submissions[0].organisation_id,
             Event.submission_id.in_(ids),
             or_(
                 and_(Event.actor_type == EventActor.PERSON, Event.kind != EventKind.FILE_OPENED),
@@ -130,6 +131,18 @@ def last_movements(db: Session, submissions: list[Submission]) -> dict[uuid.UUID
         .group_by(Event.submission_id)
     ).all()
     found: dict[uuid.UUID, datetime] = {sid: at for sid, at in rows if sid is not None}
+    for sid, at in db.execute(
+        select(ActivityEvent.submission_id, func.max(ActivityEvent.occurred_at))
+        .where(
+            ActivityEvent.organisation_id == submissions[0].organisation_id,
+            ActivityEvent.submission_id.in_(ids),
+            ActivityEvent.actor_type == ActorType.USER,
+            ActivityEvent.action.in_(events.FILE_WORK),
+        )
+        .group_by(ActivityEvent.submission_id)
+    ):
+        if sid is not None:
+            found[sid] = max(at, found.get(sid, at))
     for submission in submissions:
         found.setdefault(submission.id, submission.received_at)
     return found

@@ -192,10 +192,13 @@ def test_a_red_flag_nobody_can_decide_any_more_asks_for_nothing(
 def test_the_brief_written_at_that_moment_says_the_same(book: Book, flagged: Submission) -> None:
     arriving = book.assign(4)
     assert arriving.stage == Stage.RECEIVED
-    book.post(flagged, "notes", text="Checked the file")
+    next_day = datetime.fromisoformat(book.entry(flagged)["last_moved"]).date() + timedelta(days=1)
+    with book.on(next_day):
+        book.post(flagged, "notes", text="Checked the file")
     book.write()
     files = book.picture()["files"]
     own = {f["submission_id"]: f for f in files}
+    assert datetime.fromisoformat(own[str(flagged.id)]["last_moved"]).date() == next_day
     assert own[str(flagged.id)]["group"] == "needs_you"
     assert [m["text"] for m in own[str(flagged.id)]["marks"]] == ["1 red flag to confirm"]
     assert own[str(arriving.id)]["group"] == "moving"
@@ -246,8 +249,9 @@ def test_where_the_others_stand(book: Book, undated: Submission) -> None:
         row["submission_id"] for row in book.picture()["files"] if row["submission_id"] in ours
     ] == ours
     handed, review = book.file(19), book.assign(49)
-    last = max(book.today, review.stage_entered_at.astimezone(ZoneInfo(book.org.timezone)).date())
-    book.post(review, "notes", text="Checked the address")
+    last = datetime.fromisoformat(book.entry(review)["last_moved"]).date() + timedelta(days=1)
+    with book.on(last):
+        book.post(review, "notes", text="Checked the address")
     selected = [later, earlier, start, handed, new, review, undated]
     rows = [f for f in book.queue()["files"] if f["id"] in {str(s.id) for s in selected}]
     assert [f["id"] for f in rows] == [str(s.id) for s in selected]
@@ -668,3 +672,259 @@ def test_dropping_a_line_ends_its_unanswered_request(book: Book) -> None:
         assert "no reply" not in str([after["title"], after["also"]])
         history = book.client.get(f"/api/submissions/{file.id}/activity", headers=book.reader)
         assert "No longer missing, but not received: " + wanted["label"] in history.text
+
+
+@pytest.mark.parametrize(
+    "work",
+    [
+        "opened",
+        "note",
+        "draft",
+        "outside",
+        "hide",
+        "show",
+        "recommend",
+        "remove endorsement",
+        "add endorsement",
+        "exclude",
+        "include",
+        "remove row",
+        "restore row",
+        "renewal",
+        "clear renewal",
+    ],
+)
+def test_only_work_by_a_person_ends_a_quiet_spell(book: Book, work: str) -> None:
+    file = book.assign(41)
+    base = f"/api/submissions/{file.id}"
+    reason = "Updated instructions"
+    if work in ("remove endorsement", "add endorsement"):
+        handoff = book.client.get(base + "/handoff", headers=book.reader).json()
+        selection = next(
+            s["selection"] for s in handoff["lines"][0]["selections"] if s["selection"]["selected"]
+        )
+        change = {
+            "line": "general_liability",
+            "endorsement_code": selection["endorsement"]["code"],
+            "reason": reason,
+        }
+        if work == "add endorsement":
+            book.post(file, "endorsements", selected=False, **change)
+    if work in ("exclude", "include"):
+        claims = book.post(file, "claims", line="general_liability", claim_number="CR-001")[
+            "claims"
+        ]
+        claim = next(c for c in claims if c["claim_number"] == "CR-001")
+        exclusion = f"claims/{claim['id']}/exclude"
+        if work == "include":
+            book.post(file, exclusion, excluded=True, reason=reason)
+    if work in ("remove row", "restore row"):
+        row = book.post(
+            file,
+            "rows/exposures",
+            values={"line": "general_liability", "measure": "sales", "amount": "10"},
+        )
+        path = f"rows/exposures/{row['id']}"
+        if work == "restore row":
+            book.post(file, path + "/remove", reason=reason)
+    if work in ("hide", "show"):
+        finding = book.post(file, "outside/workplace-safety")["findings"][0]
+        hide = f"outside/findings/{finding['id']}/hide"
+        if work == "show":
+            book.post(file, hide, hidden=True, reason=reason)
+    if work in ("renewal", "clear renewal"):
+
+        def mark(value: bool) -> None:
+            response = book.client.put(
+                base + "/renewal",
+                headers=book.manager,
+                json={"is_renewal": value, "reason": reason},
+            )
+            assert response.is_success, response.text
+
+        if file.is_renewal != (work == "clear renewal"):
+            mark(work == "clear renewal")
+    last = datetime.fromisoformat(book.entry(file)["last_moved"]).date()
+    day = max(book.today, last) + timedelta(days=14)
+    day -= timedelta(days=day.weekday())
+    with book.on(day):
+        book.today = day
+        assert "nothing_moved" in {m["kind"] for m in book.entry(file)["marks"]}
+        if work == "opened":
+            assert book.client.post(base + "/opened", headers=book.reader).status_code == 204
+        elif work == "note":
+            book.post(file, "notes", text="Called the broker")
+        elif work == "draft":
+            book.post(file, "drafts", template="missing_information")
+        elif work == "outside":
+            book.post(file, "outside/workplace-safety")
+        elif work in ("hide", "show"):
+            book.post(file, hide, hidden=work == "hide", reason=reason)
+        elif work == "recommend":
+            book.post(file, "endorsements/run-again")
+        elif work in ("add endorsement", "remove endorsement"):
+            book.post(file, "endorsements", selected=work == "add endorsement", **change)
+        elif work in ("exclude", "include"):
+            book.post(file, exclusion, excluded=work == "exclude", reason=reason)
+        elif work in ("renewal", "clear renewal"):
+            mark(work == "renewal")
+        elif work == "remove row":
+            book.post(file, path + "/remove", reason=reason)
+        else:
+            book.post(file, path + "/restore")
+        found = book.entry(file)
+        assert ("nothing_moved" in {m["kind"] for m in found["marks"]}) == (work == "opened")
+        if work != "opened":
+            assert datetime.fromisoformat(found["last_moved"]).date() == day
+
+
+def test_every_action_without_an_event_says_whether_it_moves_a_file() -> None:
+    import ast
+
+    from app import events
+    from test_depth_machinery import APP, _action_literals
+
+    not_work = {
+        "ai_check.finished",
+        "agent.accepted",
+        "agent.cancelled",
+        "agent.defined",
+        "agent.finding_recorded",
+        "agent.run_failed",
+        "agent.run_finished",
+        "agent.run_started",
+        "agent.run_stopped_at_cap",
+        "agent.settings_changed",
+        "review.reserved",
+        "export.authorized",
+        "clearance.cleared_without_minimum",
+        "clearance.escalated",
+        "clearance.extended",
+        "clearance.letter_effective",
+        "clearance.reply_after_lapse",
+        "clearance.settings_changed",
+        "sanctions.not_screened",
+        "clearance.flag_withdrawn",
+        "clearance.same_insured_matched",
+        "config.discarded",
+        "config.drafted",
+        "config.edited",
+        "config.returned",
+        "broker.added",
+        "broker.removed",
+        "delivery.failed",
+        "delivery.processed",
+        "delivery.rejected",
+        "delivery.taken_in_again",
+        "delivery.waiting",
+        "document.extraction_failed",
+        "email.attachment_opened",
+        "email.deleted",
+        "email.read",
+        "installation.initialised",
+        "installation.enrolled",
+        "installation.revoked",
+        "installation.sealed",
+        "installation.retention",
+        "installation.reconciled",
+        "field.added",
+        "field.changed",
+        "field.rejected",
+        "field.retired",
+        "guide.ask_again",
+        "guide.asked",
+        "guide.asking_failed",
+        "guide.drafted",
+        "guide.drafting",
+        "guide.drafting_failed",
+        "guide.message",
+        "guide.replied",
+        "guide.reply_failed",
+        "guide.uploaded",
+        "handoff.handed_off",
+        "handoff.waiting",
+        "outcome.line_premium_reported",
+        "outcome.line_premium_replaced",
+        "outcome_import.loaded",
+        "outcome_import.row_settled",
+        "outcome_import.row_dismissed",
+        "ingestion.key_issued",
+        "ingestion.key_revoked",
+        "ingestion.sender_created",
+        "passage.decided",
+        "flag.retired",
+        "playbook.read",
+        "playbook.read_failed",
+        "portfolio.target_removed",
+        "portfolio.target_set",
+        "follow_up.prepared",
+        "ask.item_not_needed",
+        "premises.position_cleared",
+        "rule.added",
+        "rule.decided",
+        "rule.edited",
+        "rule.kept",
+        "rule.removed",
+        "rules.decided",
+        "rules.evaluated",
+        "submission.follow_up_failed",
+        "assignment.rules_changed",
+        "replay.ran",
+        "assistant.started",
+        "summary.not_written",
+        "summary.stale",
+        "triage.waiting",
+        "view.deleted",
+        "view.saved",
+        "clock.set",
+        "suggestion.written",
+        "suggestion.kept",
+        "suggestion.withdrawn",
+        "suggestion.emailed",
+        "suggestion.email_failed",
+        "suggestion.email_not_set_up",
+        "tick.settings_changed",
+        "tick.switch_changed",
+    }
+    # Also catch the first action with a new prefix.
+    named = {
+        value.value
+        for path in APP.rglob("*.py")
+        for node in ast.walk(ast.parse(path.read_text()))
+        if isinstance(node, ast.keyword) and node.arg == "action"
+        for value in ast.walk(node.value)
+        if isinstance(value, ast.Constant) and isinstance(value.value, str) and "." in value.value
+    }
+    assert named | _action_literals() <= set(events.MAPPED) | events.NOT_EVENTS
+    assert events.NOT_EVENTS - not_work == events.FILE_WORK
+    assert not_work <= events.NOT_EVENTS
+
+
+def test_starting_the_check_counts_as_work(
+    book: Book, ai: Model, agent_replay: Callable[..., Any]
+) -> None:
+    file = book.assign(41)
+    skill_files(book.db)
+    agent_replay("main.json")
+    day = datetime.fromisoformat(book.entry(file)["last_moved"]).date() + timedelta(weeks=2)
+    day += timedelta(days=(-day.weekday()) % 7)
+    with book.on(day):
+        book.today = day
+        assert "nothing_moved" in {m["kind"] for m in book.entry(file)["marks"]}
+        assert Page(book.client, book.reader, file).press().status_code == 202
+        assert datetime.fromisoformat(book.entry(file)["last_moved"]).date() == day
+
+
+def test_automatic_recommendations_are_not_work_by_a_person(book: Book) -> None:
+    from app.handoff.endorsements import recommend_on_review
+
+    file = book.assign(30)
+    day = datetime.fromisoformat(book.entry(file)["last_moved"]).date() + timedelta(days=1)
+    day += timedelta(days=(-day.weekday()) % 7)
+    with book.on(day):
+        book.post(file, "triage/move-to-review", note=None)
+    with book.on(day + timedelta(days=1)):
+        book.today = day + timedelta(days=1)
+        book.db.refresh(file)
+        assert recommend_on_review(book.db, file) is not None
+        assert datetime.fromisoformat(book.entry(file)["last_moved"]).date() == day
