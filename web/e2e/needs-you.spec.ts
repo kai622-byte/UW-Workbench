@@ -286,6 +286,78 @@ test("Next leads from a hand-off to the next file, also after a value was correc
   await other.wait("/clear", {});
 });
 
+test("who clicks nothing but Next comes to every file with a step of its own, and to an end", async ({ page }) => {
+  test.setTimeout(120_000);
+  await signIn(page, PRIYA);
+  const manager = await sessionOf(page, "Constance Achterberg");
+  const mine = await sessionOf(page, PRIYA);
+  const send = async (id: string, path: string, headers: Record<string, string>, data: object = {}) => {
+    const { version } = (await (await page.request.get(`/api/submissions/${id}`, { headers })).json()) as { version: number };
+    const response = await page.request.post(`/api/submissions/${id}${path}`, { headers: { ...headers, "X-Submission-Version": String(version) }, data });
+    expect(response.ok(), await response.text()).toBeTruthy();
+  };
+  const inReview = async (called: string) => {
+    const made = await fileOfPriya(page, called);
+    await send(made.id, "/triage/move-to-review", manager);
+    return made;
+  };
+  // Both stand on top, for the list puts the same day in the order of the numbers. The first
+  // was handed off and waits on the reader since: work the opening does not take away.
+  const handed = await inReview("Larkmoor Handed");
+  await send(handed.id, "/hand-off", mine, { note: "Ready" });
+  await handed.wait("", { party: "underwriter", thing: "a word with the broker" });
+  // The second waits on somebody else, and something on it needs attention all the same.
+  const waiting = await inReview("Larkmoor Waiting");
+  const read = (await (await page.request.get(`/api/submissions/${waiting.id}/facts`, { headers: manager })).json()) as { facts: { id: string; field: string }[] };
+  const { version } = (await (await page.request.get(`/api/submissions/${waiting.id}`, { headers: manager })).json()) as { version: number };
+  const corrected = await page.request.post(`/api/facts/${read.facts.find((fact) => fact.field === "sic_code")!.id}/override`, {
+    headers: { ...manager, "X-Submission-Version": String(version) }, data: { value: "1711", reason: "The broker said so" },
+  });
+  expect(corrected.ok(), await corrected.text()).toBeTruthy();
+  await waiting.wait("", { party: "manager", thing: "an answer" });
+  const others = [];
+  for (const called of ["Larkmoor First", "Larkmoor Second"]) {
+    const made = await inReview(called);
+    await made.wait("", { party: "underwriter", thing: "a decision" });
+    others.push(made);
+  }
+  const files = [handed, waiting, ...others];
+  for (const { id } of files) await page.request.post(`/api/submissions/${id}/opened`, { headers: mine });
+  // The answer itself, without the files of the sample book and of other tests.
+  await page.route("**/api/submissions/needs-you", async (route) => {
+    const response = await route.fetch();
+    const answer = (await response.json()) as { files: { id: string }[] };
+    await route.fulfill({ response, json: { ...answer, files: answer.files.filter((f) => files.some(({ id }) => id === f.id)) } });
+  });
+
+  await page.goto("/queue");
+  const rows = list(page, "Needs you").getByRole("row").filter({ has: page.getByRole("link") });
+  await expect(rows).toHaveText(files.map(({ name }) => new RegExp(name)));
+  const visited = new Set<string>();
+  const queue = () => new URL(page.url()).pathname === "/queue";
+  for (let clicks = 0; clicks < 30; clicks++) {
+    if (queue()) {
+      await expect(rows.first()).toBeVisible();
+      if (visited.size === others.length) break;
+    }
+    const stands = async () => `${page.url()} ${(await next(page).allTextContents()).join()}`;
+    const before = await stands();
+    // At a value it stands before two buttons, "Confirm" and "Correct". A page just opened can
+    // still take the thing away that the last one showed: then nothing was clicked.
+    const thing = next(page).and(page.locator("a, button")).or(next(page).getByRole("button").first()).first();
+    await expect(() => thing.click({ timeout: 1_000 })).toPass();
+    await expect.poll(stands).not.toBe(before);
+    const [, id] = /submissions\/([^/]+)/.exec(new URL(page.url()).pathname) ?? [];
+    if (id) visited.add(id);
+  }
+  expect([...visited]).toEqual(others.map(({ id }) => id));
+  // What is left keeps its row, and nobody is sent round in a circle.
+  await expect(rows).toHaveText([handed, waiting].map(({ name }) => new RegExp(name)));
+  await expect(next(page)).toHaveCount(0);
+  await handed.wait("/clear", {});
+  await waiting.wait("/clear", {});
+});
+
 test("the first view fits every width, with letters a little wider or narrower too", async ({ page }) => {
   await signIn(page, PRIYA);
   const { name, wait } = await fileOfPriya(page, "Larkmoor Consolidated Refrigeration, Heating and Cooling Services of Greater Columbus");
