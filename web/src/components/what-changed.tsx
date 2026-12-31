@@ -114,19 +114,23 @@ function Row({ change, here, children, className }: { change: Change; here: bool
     if (!change.bar) return;
     const row = heading.current!.parentElement!;
     const look = () => {
-      const { line } = change, shown = !row.closest("[hidden]"), asked = shown && line === "asked";
-      // With room for the bar: it comes a moment after the page, also over a row that was in the window.
-      if (asked && !inWindow(row, 160)) row.scrollIntoView({ block: "center" });
-      const settling = shown && Date.now() - mounted < 1000;
-      const next = asked ? "closed" : line === "closed" ? line : shown && inWindow(row) ? "read"
+      const { line } = change, shown = !row.closest("[hidden]"), settling = shown && Date.now() - mounted < 1000;
+      // With room for the bar. Header and bar can still grow after a page has opened, and cover the row.
+      if (shown && line === "asked" && !inWindow(row, 160)) row.scrollIntoView({ block: "center" });
+      const next = line === "asked" || line === "closed" ? line : shown && inWindow(row) ? "read"
         : !line || (line === "read" && settling) ? "unread" : line;
       if (next !== line) lastChange.add(change, { line: next });
     };
     look();
     const layout = new ResizeObserver(look);
     document.querySelectorAll("main header, #next-bar").forEach((part) => layout.observe(part));
-    window.addEventListener("scroll", look, true);
-    return () => { layout.disconnect(); window.removeEventListener("scroll", look, true); };
+    const end = new AbortController(), heard = { capture: true, signal: end.signal };
+    window.addEventListener("scroll", look, heard);
+    // The page never moves under the reader's hand.
+    const leave = () => { if (change.line === "asked") lastChange.add(change, { line: "closed" }); };
+    for (const hand of ["pointerdown", "wheel", "touchmove", "keydown"]) window.addEventListener(hand, leave, heard);
+    const settled = setTimeout(leave, 1100);
+    return () => { layout.disconnect(); clearTimeout(settled); end.abort(); };
   }, [change, mounted, search]);
   return (
     <div data-changed={moving ? "moving" : ""} className={`type-body w-full min-w-0 border-l-[3px] border-link py-1 pl-3 wrap-anywhere ${className ?? "scroll-mb-px"}`}>

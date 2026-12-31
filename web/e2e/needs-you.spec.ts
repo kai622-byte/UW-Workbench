@@ -204,6 +204,14 @@ test("what comes in while its file is in front is said on every page of it", asy
   await reply(page, id);
   await comes("An email arrived with 1 document.", line.getByRole("link", { name: "Go to Triage" }));
 
+  // From the values, with three files open there: the header grows with them after the page has opened.
+  const [second, third] = [await fileToWork(page, "Larkmoor Joinery"), await fileToWork(page, "Larkmoor Joinery")];
+  await page.goto(`/submissions/${id}/review?files=${id},${second.id},${third.id}`);
+  await expect(page.getByRole("region", { name: "Extracted values" })).toBeVisible();
+  await reply(page, id);
+  await comes("An email arrived with 1 document.");
+  await expect(page.locator("main header").getByRole("link", { name: /Larkmoor Joinery/ })).toHaveCount(3);
+
   // The page "AI check" has a bar of its own there, as if AI were on.
   const manager = await sessionOf(page, "Constance Achterberg");
   const { version } = (await (await page.request.get(`/api/submissions/${id}`, { headers: manager })).json()) as { version: number };

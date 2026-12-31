@@ -1107,11 +1107,14 @@ describe("news that comes in while the file is in front", () => {
     bar.id = "next-bar";
     const others = vi.mocked(fetch).getMockImplementation()!;
     vi.mocked(fetch).mockImplementation(async (input, init) => String(input).endsWith("/opened") ? Response.json(news) : others(input, init));
-    vi.spyOn(Element.prototype, "scrollIntoView").mockImplementation(function (this: Element) { scrolled.push(this); });
+    vi.spyOn(Element.prototype, "scrollIntoView").mockImplementation(function (this: Element) {
+      scrolled.push(this);
+      place(IN_WINDOW);
+    });
     vi.stubGlobal("ResizeObserver", class {
-      constructor(report: () => void) { layout.push(report); }
+      constructor(private report: () => void) { layout.push(report); }
       observe() {}
-      disconnect() {}
+      disconnect() { layout = layout.filter((report) => report !== this.report); }
     });
   });
   afterEach(() => {
@@ -1143,6 +1146,8 @@ describe("news that comes in while the file is in front", () => {
       expect(lastChange.get()?.bar).toBeTruthy();
     };
   }
+  /** The header or the bar has another height now. */
+  const grows = () => act(() => layout.forEach((changed) => changed()));
   const later = () => vi.spyOn(Date, "now").mockReturnValue(Date.now() + 1_500);
   const scroll = () => act(() => void fireEvent.scroll(window));
   const REPLY = { replied: true, documents: 1 };
@@ -1216,7 +1221,7 @@ describe("news that comes in while the file is in front", () => {
     await (await open())(REPLY);
     expect(bar).toBeEmptyDOMElement();
     place([700, 740], 690);
-    act(() => layout.forEach((changed) => changed()));
+    grows();
     expect(bar).toHaveTextContent("The broker replied. 1 document arrived.");
   });
 
@@ -1230,6 +1235,40 @@ describe("news that comes in while the file is in front", () => {
     await userEvent.click(within(bar).getByRole("link", { name: "See what changed" }));
     expect(changes()).toEqual(["The broker replied. 1 document arrived. Open the documents"]);
     expect(scrolled).toEqual([document.querySelector("[data-changed]")]);
+    expect(bar).toBeEmptyDOMElement();
+  });
+
+  /** The header holds the open files, which come a moment after the page. */
+  async function followed() {
+    place(IN_WINDOW);
+    await (await open("?topic=agent"))(REPLY);
+    await userEvent.click(within(bar).getByRole("link", { name: "See what changed" }));
+    expect(changes()).toEqual(["The broker replied. 1 document arrived. Open the documents"]);
+    expect(scrolled).toEqual([]);
+    return () => {
+      place([150, 190]);
+      grows();
+    };
+  }
+
+  it("the row comes out again from under a header that grows after the page has opened, and then the page is left alone", async () => {
+    const covers = await followed();
+    covers();
+    expect(scrolled).toEqual([document.querySelector("[data-changed]")]);
+    await waitFor(() => expect(lastChange.get()?.line).toBe("closed"), { timeout: 3_000 });
+    covers();
+    const topics = within(screen.getByRole("navigation", { name: "Topics" }));
+    await userEvent.click(topics.getByRole("button", { name: /^Coverages/ }));
+    await userEvent.click(topics.getByRole("button", { name: /^Overview/ }));
+    expect(scrolled).toHaveLength(1);
+    expect(bar).toBeEmptyDOMElement();
+  });
+
+  it.each(["pointerDown", "wheel", "touchMove", "keyDown"] as const)("the page never moves under a hand: %s", async (hand) => {
+    const covers = await followed();
+    act(() => void fireEvent[hand](document.body));
+    covers();
+    expect(scrolled).toEqual([]);
     expect(bar).toBeEmptyDOMElement();
   });
 
