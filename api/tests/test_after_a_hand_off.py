@@ -3,18 +3,20 @@
 
 from __future__ import annotations
 
-from collections.abc import Callable
+import uuid
+from collections.abc import Callable, Iterator
 from datetime import UTC, datetime, timedelta
 from typing import Any
 
 import pytest
 from app.auth import cases
 from app.clearance.sanctions import ATTENTION as SANCTIONS
-from app.enums import Stage
+from app.decisions import record_basis
+from app.enums import DecisionKind, Stage
 from app.extraction import fields
 from app.followups.job import follow_up_job
 from app.intake import notes
-from app.models import Event, Submission, User
+from app.models import Event, Fact, Submission, User
 from app.queue import needs_you
 from app.tick.returned import Returned, returned
 from app.workflow.moves import move_stage
@@ -302,10 +304,11 @@ def test_the_row_and_the_note_give_no_figure_of_an_expiring_premium(desk: Desk) 
         assert estimate.is_success, estimate.text
         desk.changes(field, "61234")
         [note] = [n for n in desk.file.attention if n["fields"] == [field]]
-        assert (note["changed"]["was"], note["changed"]["now"]) == ("one figure", "another")
+        [change] = note["changed"]
+        assert (change["was"], change["now"]) == ("one figure", "another")
         assert not [f for f in (figure, "51234", "61234") if f in str(note)]
-        assert note["changed"]["by"] == "Constance Achterberg"
-        assert (note["changed"]["field"], note["changed"]["subject_id"]) == (field, subject)
+        assert change["by"] == "Constance Achterberg"
+        assert (change["field"], change["subject_id"]) == (field, subject)
 
 
 def test_a_paper_that_changes_a_value_names_nobody(desk: Desk) -> None:
@@ -478,3 +481,163 @@ def test_a_deleted_paper_leaves_nothing_it_said_in_the_row(desk: Desk) -> None:
         assert desk.text() == (
             "Governing state a deleted value, now unknown · by Constance Achterberg"
         )
+
+
+class States(Desk):
+    """A decision read two values of one name on the file: the insured's state and that of a
+    premises only the papers here speak of."""
+
+    def __init__(self, book: Book, office: Office, file: Submission) -> None:
+        super().__init__(book, office, file)
+        self.subjects = {"insured": file.insured_id}
+        self.home = self.of("insured").value
+
+    def decided(self, *first: dict[str, Any]) -> list[uuid.UUID]:
+        emails = [self.gives(**said) for said in first or [{"building_value": 500}]]
+        [place] = [p for p in self.file.locations if p.number == 9]
+        self.subjects = {"insured": self.file.insured_id, "location": place.id}
+        reads = [(kind, subject, "state") for kind, subject in self.subjects.items()]
+        record_basis(self.book.db, self.file, DecisionKind.CLEARANCE, reads)
+        self.hands_off()
+        return emails
+
+    def gives(self, **said: Any) -> uuid.UUID:
+        """An email with a list of the premises, which nobody is told of."""
+        self.office.headers = self.book.sign_in("dexter")
+        return self.office.adds(self.file, self.office.values({"location_number": 9, **said}))
+
+    def deletes(self, email: uuid.UUID) -> None:
+        self.office.headers = self.book.sign_in("dexter")
+        self.office.deletes(email)
+        self.file = self.book.db.get_one(Submission, self.file.id)
+
+    def of(self, subject: str) -> Fact:
+        return self.book.db.scalars(
+            select(Fact).where(
+                Fact.submission_id == self.file.id,
+                Fact.subject_id == self.subjects[subject],
+                Fact.field == "state",
+            )
+        ).one()
+
+    def sets(self, subject: str, value: str, who: str = "constance") -> None:
+        done = self.book.client.post(
+            f"/api/facts/{self.of(subject).id}/override",
+            headers=self.book.sign_in(who),
+            json={"value": value, "reason": "The broker said so"},
+        )
+        assert done.is_success, done.text
+        self.book.db.expire_all()
+
+    def told(self) -> list[tuple[str, str, str | None]]:
+        """What the opening says of the values."""
+        self.says()
+        return [(c["was"], c["now"], c["by"]) for c in self.opens()["changed"]]
+
+
+@pytest.fixture
+def states(book: Book, office: Office) -> Iterator[States]:
+    made = States(book, office, book.assign(61))
+    with made.later(0):
+        yield made
+
+
+CONSTANCE, DEXTER = "Constance Achterberg", "Dexter Lindgren"
+
+
+def test_a_deleted_value_leaves_with_its_paper_while_another_of_its_name_differs(
+    states: States,
+) -> None:
+    states.decided()
+    with states.later():
+        states.sets("insured", "DE")
+        email = states.gives(state="IN")
+        assert states.text() == "State unknown, now IN · by a document"
+        states.deletes(email)
+        assert "IN" not in str(notes.changes(states.file))
+        assert states.told() == [(states.home, "DE", CONSTANCE)]
+
+
+@pytest.mark.parametrize("noted", [True, False])
+def test_a_value_that_another_paper_says_too_is_changed_by_nobody(
+    states: States, noted: bool
+) -> None:
+    """Also where the warning is older than the note of the last change."""
+    states.decided()
+    with states.later():
+        email = states.gives(state="IN")
+        states.gives(state="IN")
+        assert states.told() == [("unknown", "IN", None)]
+        if not noted:
+            states.file.attention = [
+                {k: note[k] for k in note if k != "changed"} for note in states.file.attention
+            ]
+        states.deletes(email)
+        assert states.of("location").value == "IN"
+        assert states.told() == []
+        assert states.says() == RESTS
+
+
+def test_a_value_somebody_typed_over_a_deleted_one_stays_theirs(states: States) -> None:
+    (email,) = states.decided({"state": "OH"})
+    with states.later():
+        states.sets("location", "IN")
+        assert states.told() == [("OH", "IN", CONSTANCE)]
+    with states.later():
+        states.deletes(email)
+        assert "OH" not in str(notes.changes(states.file))
+        assert states.told() == []
+        assert states.says() == RESTS
+
+
+def test_what_a_deletion_did_change_is_said_of_whoever_deleted_it(states: States) -> None:
+    (first,) = states.decided({"state": "OH"})
+    with states.later():
+        # The first paper's word stands until it goes, then this one's, then none.
+        second = states.gives(state="IN")
+        assert states.told() == []
+        states.deletes(first)
+        assert states.told() == [("a deleted value", "IN", DEXTER)]
+        states.deletes(second)
+        assert not {"OH", "IN"} & set(str(notes.changes(states.file)).split("'"))
+        assert states.told() == [("a deleted value", "unknown", DEXTER)]
+
+
+def test_of_two_values_of_one_name_each_keeps_its_own_change(states: States) -> None:
+    states.decided({"state": "OH"})
+    with states.later():
+        states.sets("insured", "DE")
+        # Their own change of the one does not say that they have seen the other.
+        states.sets("location", "VT", who="priya")
+        assert states.text() == f"State {states.home}, now DE · by {CONSTANCE}"
+        states.sets("location", "IN")
+        assert states.text() == f"State VT, now IN · by {CONSTANCE}"
+        # Back to what the decision read: only the other is left.
+        states.sets("location", "OH")
+        assert states.told() == [(states.home, "DE", CONSTANCE)]
+        states.sets("insured", states.home)
+        assert not notes.changes(states.file)
+        assert states.says() == RESTS
+
+
+def test_a_premium_that_went_with_its_paper_is_unknown(desk: Desk) -> None:
+    book, office = desk.book, desk.office
+    field = "requested_coverage.excess.expiring_premium"
+    with desk.later(0):
+        office.headers = book.sign_in("dexter")
+        said: dict[str, str] = {
+            "coverage__excess__limit": "1000000",
+            "coverage__excess__expiring_premium": "71234",
+        }
+        email = office.adds(desk.file, office.application(**said))
+        premium = office.fact(desk.file, field)
+        reads = [("submission", desk.file.id, field)]
+        assert premium.value
+        record_basis(book.db, desk.file, DecisionKind.CLEARANCE, reads)
+        desk.hands_off()
+    with desk.later():
+        office.headers = book.sign_in("dexter")
+        office.deletes(email)
+        desk.file = book.db.get_one(Submission, desk.file.id)
+        [change] = [c for c in notes.changes(desk.file) if c["field"] == field]
+        assert (change["was"], change["now"]) == ("a deleted value", "unknown")

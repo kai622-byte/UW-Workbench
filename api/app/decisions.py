@@ -227,7 +227,7 @@ def _last_change(db: Session, fact: Fact, previous: Any) -> dict[str, Any]:
     found = fields.spec_for_fact(fact.subject_type, fact.field)
     was, now = (fields.words(found[1], v) if found else str(v) for v in (previous, fact.value))
     if fact.field.endswith("premium"):
-        was, now = "one figure", "another"
+        was, now = "one figure", "unknown" if fact.value is None else "another"
     return {
         "at": datetime.now(UTC).isoformat(),
         "user_id": str(by) if by else None,
@@ -262,6 +262,15 @@ def _flag_decisions(
             )
             if read is None:
                 continue
+            about = {
+                "code": "decision_may_not_hold",
+                "fields": [fact.field],
+                "decision": str(basis.decision),
+            }
+            earlier = [i for i in items if i.items() >= about.items()]
+            # The last change of each other place where a value of this name stands.
+            changed = [c for i in earlier for c in i.get("changed") or []]
+            changed = [c for c in changed if c["subject_id"] != str(fact.subject_id)]
             if read["value"] == fact.value:
                 others = [r for r in basis.facts if r["field"] == fact.field and r is not read]
                 if others and current is None:
@@ -275,33 +284,20 @@ def _flag_decisions(
                     current.get((r["subject_type"], r["subject_id"], fact.field)) != r["value"]
                     for r in others
                 ):
-                    continue
-                items = [
-                    i
-                    for i in items
-                    if not (
-                        i.get("code") == "decision_may_not_hold"
-                        and i.get("decision") == basis.decision
-                        and i.get("fields") == [fact.field]
-                    )
-                ]
+                    items = [i | {"changed": changed} if i in earlier else i for i in items]
+                else:
+                    items = [i for i in items if i not in earlier]
                 continue
             label = DECISION_LABELS[DecisionKind(basis.decision)]
             message = (
                 f"{fact.field.replace('_', ' ').capitalize()} has changed since {label}:"
                 f" the decision may no longer hold"
             )
-            note = {
-                "code": "decision_may_not_hold",
-                "severity": "warning",
-                "message": message,
-                "fields": [fact.field],
-                "decision": str(basis.decision),
-                # The sentence reads the same when the value changes again: what comes after a
-                # hand-off is told by this (`app.tick.returned`).
-                "changed": _last_change(db, fact, previous),
-            }
-            items = [*(i for i in items if i.get("message") != message), note]
+            # The sentence reads the same when the value changes again: what comes after a
+            # hand-off is told by the changes (`app.tick.returned`).
+            changed.append(_last_change(db, fact, previous))
+            note = {**about, "severity": "warning", "message": message, "changed": changed}
+            items = [*(i for i in items if i not in earlier), note]
     if items != (submission.attention or []):
         submission.attention = items
 

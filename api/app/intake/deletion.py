@@ -32,7 +32,7 @@ from app.agent import forgetting as agent_forgetting
 from app.auth.permissions import Permission, has_permission
 from app.enums import EmailLinkRole, EmailStatus, FactSource, FactStatus, Line, Stage
 from app.followups import forgetting
-from app.intake import apply, erasure, extraction_runs, pipeline, review
+from app.intake import apply, erasure, extraction_runs, notes, pipeline, review
 from app.models import (
     ActivityEvent,
     AgentRun,
@@ -551,6 +551,7 @@ def _remove_documents(
         Fact.submission_id == submission.id,
     )
     removed, kept = affected_facts(db, submission, documents)
+    before = {(c["subject_id"], c["field"]): c for c in notes.changes(submission)}
     db.execute(delete(Fact).where(*scope, Fact.document_id.in_(documents)))
     # A correction alone does not establish that a building belongs on this submission.
     supported = {f.subject_id for f in kept}
@@ -616,16 +617,23 @@ def _remove_documents(
         _settle_lines(submission, current.get((submission.id, "lines")))
     decisions.facts_removed(db, missing)
     db.flush()
-    # A note says what its value was before, and that may have stood in the papers that go.
-    gone = {(str(f.subject_id), f.field) for f in removed}
-    notes = []
+    # A warning says what its value was before, and that may have stood in the papers that go.
+    gone = {(str(f.subject_id), f.field): f.value for f in removed}
+    stands = {(str(f.subject_id), f.field): f.value for f in current.values()}
+    warnings = []
     for note in submission.attention:
-        change = note.get("changed")
-        if change and (change["subject_id"], change["field"]) in gone:
-            who = {} if change["user_id"] else {"user_id": str(by.id), "by": by.name}
-            note = {**note, "changed": {**change, "was": "a deleted value", **who}}
-        notes.append(note)
-    submission.attention = notes
+        changed = []
+        for change in note.get("changed") or []:
+            place = change["subject_id"], change["field"]
+            if place in gone:
+                # What another paper or a person says too was changed by nobody.
+                same = stands.get(place) == gone[place]
+                who = {"user_id": str(by.id), "by": by.name}
+                change = before.get(place) if same else change | who
+                change = change and {**change, "was": "a deleted value"}
+            changed += [change] if change else []
+        warnings.append({**note, "changed": changed} if note.get("changed") else note)
+    submission.attention = warnings
     db.flush()
 
 

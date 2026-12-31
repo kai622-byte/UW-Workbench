@@ -114,4 +114,4 @@ def of(db: Session, submission: Submission) -> list[Note]:
 
 def changes(file: Submission) -> list[dict[str, Any]]:
     """The last change of each value a decision read, as `app.decisions` noted it."""
-    return [note["changed"] for note in file.attention or [] if note.get("changed")]
+    return [change for note in file.attention or [] for change in note.get("changed") or []]
