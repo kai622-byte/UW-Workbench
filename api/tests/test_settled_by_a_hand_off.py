@@ -1,0 +1,371 @@
+"""What stands above the hand-off button, what the click settles of it, and what the log and
+the file say of it afterwards (depth contract 15, F3)."""
+
+from __future__ import annotations
+
+from typing import Any
+
+import pytest
+from app.clearance import engine
+from app.decisions import record_basis
+from app.enums import DecisionKind, Stage
+from app.followups.job import follow_up_job
+from app.intake import notes
+from app.models import Fact, Submission
+from app.workflow.moves import move_stage
+from sqlalchemy import select
+from test_after_a_deletion import Office
+from test_after_a_deletion import office as office
+from test_after_a_hand_off import RESTS, STATE, Desk, States, restricted
+from test_after_a_hand_off import asked_behind_a_gateway_too as asked_behind_a_gateway_too
+from test_after_a_hand_off import desk as desk
+from test_after_a_hand_off import states as states
+from test_ai_check import ai as ai
+from test_limited_reader import seeded, through_gateway
+from test_needs_you import Book, request_items
+from test_needs_you import book as book
+from test_needs_you import flagged as flagged
+
+Row = dict[str, Any]
+
+
+def asked(desk: Desk, path: str = "") -> tuple[Row, Row]:
+    """The answer to its underwriter here, and behind the sign-in of an installed copy, where
+    they are given no email that somebody else uploaded."""
+
+    def ask() -> Row:
+        done = desk.book.client.get(
+            f"/api/submissions/{desk.file.id}{path}", headers=desk.book.reader
+        )
+        assert done.status_code == 200, done.text
+        found: Row = done.json()
+        return found
+
+    return ask(), restricted(desk.book.db, desk.book.uw, ask)
+
+
+def page(desk: Desk) -> Row:
+    here, installed = asked(desk, "/handoff")
+
+    def said(answer: Row) -> Row:
+        """Of a flag only that it is there: its words may name another file here alone."""
+        lines = [w if w["code"] != "clearance_flag" else w["code"] for w in answer["warnings"]]
+        return answer | {"warnings": lines}
+
+    assert said(installed) == said(here)
+    return here
+
+
+def above(desk: Desk) -> list[str]:
+    """Each line above the button, as it reads there."""
+    lines = []
+    for line in page(desk)["warnings"]:
+        value = f"{line['label']}: {line['was']}, now {line['now']}. " if line["label"] else ""
+        lines.append(value + line["text"])
+    return lines
+
+
+def logged(desk: Desk) -> Row:
+    desk.office.headers = desk.book.reader
+    return next(e for e in desk.office.log(desk.file) if e["action"] == "handoff.handed_off")
+
+
+@pytest.fixture
+def papers(book: Book, office: Office) -> Desk:
+    """A file whose loss run of the sample book does not say its lines."""
+    return Desk(book, office, book.assign(61))
+
+
+def loss_run(desk: Desk) -> str:
+    [note] = [n for n in desk.file.attention if n["code"] == notes.BY_LINE]
+    return str(note["message"])
+
+
+def test_a_value_is_one_line_above_the_button_and_in_the_log_without_its_values(
+    papers: Desk,
+) -> None:
+    first, text = str(papers.office.fact(papers.file, "sic_code").value), loss_run(papers)
+    name, _, _ = text.partition(": ")
+    with papers.later(0):
+        papers.changes("sic_code", "1711")
+        papers.changes("sic_code", "1731")
+        # What the decisions read, not the value between; once for both of them.
+        assert above(papers) == [
+            f"SIC code: {first}, now 1731. Changed after triage and after the endorsements were"
+            " recommended. “Run the recommendations again”, at the top of this page, uses the"
+            " new value.",
+            text,
+        ]
+        assert [line["stays"] for line in page(papers)["warnings"]] == [None, None]
+        papers.hands_off()
+        lines = [
+            "SIC code changed after triage and after the endorsements were recommended",
+            "Loss run not by line",
+        ]
+        after = page(papers)
+        assert after["warnings"] == []
+        assert after["handed_off"]["settled"] == lines
+        assert after["handed_off"]["changed_since"] == []
+        entry = logged(papers)
+        assert entry["summary"].endswith(f": Ready. 2 warnings settled: {'; '.join(lines)}")
+        assert name.endswith(".xlsx") or name.endswith(".pdf")
+        assert not [said for said in (first, "1711", "1731", name) if said in str(entry)]
+        # It waits on the broker, as before, and calls nobody.
+        assert papers.says() == ("waiting", "Waiting on the broker", [])
+
+
+def test_the_old_value_is_one_that_a_decision_named_beside_it_read(desk: Desk) -> None:
+    first = str(desk.office.fact(desk.file, "sic_code").value)
+
+    def line() -> tuple[str, str]:
+        [found] = page(desk)["warnings"]
+        assert found["text"].startswith(
+            "Changed after triage and after the endorsements were recommended."
+        )
+        return found["was"], found["now"]
+
+    with desk.later(0):
+        desk.changes("sic_code", "1711")
+        assert line() == (first, "1711")
+        desk.book.post(desk.file, "endorsements/run-again")
+        # Only the person's decision after triage still rests on the old value.
+        [left] = page(desk)["warnings"]
+        assert (left["was"], left["now"]) == (first, "1711")
+        assert left["text"] == "Changed after triage."
+        desk.changes("sic_code", "1731")
+        # The endorsements read the one between.
+        assert line() == ("1711", "1731")
+
+
+def test_a_change_after_it_stands_beside_the_hand_off_whoever_made_it(desk: Desk) -> None:
+    with desk.later(0):
+        desk.changes("sic_code", "1711")
+        desk.hands_off()
+    with desk.later():
+        desk.changes("sic_code", "1731", who="priya")
+        [change] = page(desk)["handed_off"]["changed_since"]
+        assert (change["label"], change["was"], change["now"]) == ("SIC code", "1711", "1731")
+        assert change["by"].startswith("Priya ")
+        assert change["at"].startswith(desk.day.isoformat())
+        # It calls nobody: they made it themselves.
+        assert desk.says() == RESTS
+
+
+def test_what_changed_after_the_last_hand_off_says_so_when_the_file_is_taken_back(
+    desk: Desk,
+) -> None:
+    with desk.later(0):
+        desk.hands_off()
+    with desk.later():
+        desk.changes("sic_code", "1711")
+        # The program has no button for this way back.
+        move_stage(desk.book.db, desk.file, Stage.IN_REVIEW)
+        [line] = above(desk)
+        assert " and after the last hand-off. “Run the recommendations again”, at the top" in line
+
+
+def corrects_insured(desk: Desk, field: str, value: str | None) -> None:
+    """A colleague corrects a value of the insured itself, and clearance looks again."""
+    fact = desk.book.db.scalars(
+        select(Fact).where(
+            Fact.submission_id == desk.file.id,
+            Fact.subject_id == desk.file.insured_id,
+            Fact.field == field,
+        )
+    ).one()
+    done = desk.book.client.post(
+        f"/api/facts/{fact.id}/override",
+        headers=desk.book.sign_in("constance"),
+        json={"value": value, "reason": "The broker said so"},
+    )
+    assert done.is_success, done.text
+    desk.book.db.expire_all()
+    engine.run(desk.book.db, desk.file)
+
+
+def clearance(desk: Desk) -> Row:
+    found = desk.book.client.get(
+        f"/api/submissions/{desk.file.id}/clearance", headers=desk.book.reader
+    )
+    assert found.status_code == 200, found.text
+    shown: Row = found.json()
+    return shown
+
+
+def raises_a_flag(desk: Desk) -> Submission:
+    """Its tax ID is that of a file received before it, whose insured's name ends with a full
+    stop. A flag against another file was raised in the same way, and resolved."""
+    for number in (42, 22):
+        other = desk.book.file(number)
+        assert other.insured
+        corrects_insured(desk, "tax_id", other.insured.tax_id)
+        [flag] = [f for f in clearance(desk)["findings"] if f["finding"]["status"] == "open"]
+        if number == 42:
+            answer = {"resolution": "not_the_same", "reason": "Another owner"}
+            desk.book.post(desk.file, f"clearance/{flag['finding']['id']}/resolve", **answer)
+    return other
+
+
+HOLDS = " The hand-off waits until a person decides."
+STAYS = " This stays open after the hand-off."
+
+
+def test_what_the_click_cannot_settle_stands_first_and_stays_out_of_the_log(desk: Desk) -> None:
+    book = desk.book
+    with desk.later(0):
+        request_items(book, desk.file)
+    with desk.later(8):
+        follow_up_job(book.db, book.org, desk.day)
+        assert raises_a_flag(desk).insured.legal_name == "Ironvale Investments Inc."
+        corrects_insured(desk, "legal_name", "Karvella Shipping Holding LLC")
+        # A match nobody has decided holds the hand-off, and says so itself.
+        match, *_ = page(desk)["warnings"]
+        assert match["text"].startswith("Possible sanctions match: Karvella Shipping Holding LLC")
+        assert match["text"].endswith(HOLDS) and match["stays"] == "clearance"
+        [found] = clearance(desk)["sanctions"]
+        answer = {"resolution": "confirmed_match", "reason": "The same address"}
+        book.post(desk.file, f"clearance/sanctions/{found['id']}/resolve", **answer)
+        match, flag, follow_up, *settled = page(desk)["warnings"]
+        assert match["text"].startswith("Confirmed sanctions match: Karvella Shipping Holding LLC")
+        assert match["text"].endswith(f". A person decides what follows.{STAYS}")
+        assert flag["text"] == (
+            "Clearance flag: possibly the same insured as Ironvale Investments Inc."
+            " After the hand-off it can no longer be resolved."
+        )
+        assert follow_up["text"] == (
+            "A follow-up to the broker is ready to copy. The request stays open after the hand-off."
+        )
+        assert [w["stays"] for w in (match, flag, follow_up)] == [
+            "clearance",
+            "clearance",
+            "drafts",
+        ]
+        assert [(w["label"], w["text"], w["stays"]) for w in settled] == [
+            ("Federal tax ID", "Changed after clearance.", None),
+            ("Legal name", "Changed after clearance.", None),
+        ]
+        desk.hands_off()
+        names = "Federal tax ID changed after clearance; Legal name changed after clearance"
+        assert logged(desk)["summary"].endswith(f": Ready. 2 warnings settled: {names}")
+        # There is no button any more that they could stand above.
+        assert page(desk)["warnings"] == []
+        # The match alone calls: the follow-up was ready before the hand-off.
+        assert desk.says()[:2] == ("needs_you", "1 item needs attention")
+
+
+def test_a_flag_names_no_file_that_the_reader_may_not_open(
+    desk: Desk, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """An installation shows an underwriter their own files only (`test_limited_reader`)."""
+    book = desk.book
+    with desk.later(0):
+        other = raises_a_flag(desk)
+        other.assigned_underwriter_id = seeded(book.db, "Dexter").id
+        book.db.flush()
+        book.reader = through_gateway(book.client, monkeypatch, book.db, book.uw)
+        flag, value = above(desk)
+        assert value.startswith("Federal tax ID: ")
+        assert flag == (
+            "Clearance flag: a possible conflict with another file."
+            " After the hand-off it can no longer be resolved."
+        )
+
+
+def test_a_red_flag_nobody_confirmed_is_named_and_settled(desk: Desk, flagged: Submission) -> None:
+    assert flagged.id == desk.file.id
+    with desk.later(0):
+        assert above(desk) == ["1 red flag is not confirmed."]
+        desk.hands_off()
+        assert logged(desk)["summary"].endswith(". 1 warning settled: 1 red flag is not confirmed")
+        assert desk.says() == RESTS
+
+
+def test_a_file_without_warnings_is_handed_off_as_before(desk: Desk) -> None:
+    with desk.later(0):
+        assert page(desk)["warnings"] == []
+        desk.hands_off()
+        entry = logged(desk)
+        assert entry["summary"].endswith(": Ready")
+        assert set(entry["details"]) == {"endorsements", "evaluation_id", "note"}
+        assert page(desk)["handed_off"]["settled"] == []
+        assert desk.says() == RESTS
+
+
+def test_a_value_that_stands_in_several_places_is_one_line_with_its_last_change(
+    states: States,
+) -> None:
+    states.decided({"state": "OH"})
+    move_stage(states.book.db, states.file, Stage.IN_REVIEW, user=states.book.uw)
+
+    def line() -> tuple[str, str]:
+        [found] = [w for w in page(states)["warnings"] if w["label"] == "State"]
+        return found["was"], found["now"]
+
+    states.sets("insured", "DE")
+    assert line() == (states.home, "DE")
+    states.sets("location", "IN")
+    assert line() == ("OH", "IN")
+    states.sets("location", "OH")
+    assert line() == (states.home, "DE")
+    states.hands_off()
+    with states.later():
+        states.sets("location", "VT")
+        [since] = page(states)["handed_off"]["changed_since"]
+        assert (since["was"], since["now"]) == ("OH", "VT")
+
+
+def test_a_deleted_paper_leaves_none_of_its_values_above_the_button_or_in_the_log(
+    desk: Desk,
+) -> None:
+    book, office = desk.book, desk.office
+    with desk.later(0):
+        office.headers = book.sign_in("constance")
+        said = office.application(coverage__general_liability__governing_state="VT")
+        email = office.adds(desk.file, said)
+        assert [w["now"] for w in page(desk)["warnings"]] == ["VT"]
+        # A decision that read it, and a person who corrects it afterwards.
+        reads = [("submission", desk.file.id, STATE)]
+        record_basis(book.db, desk.file, DecisionKind.LINE_DROPPED, reads)
+        desk.changes(STATE, "ME")
+        assert "VT" in {c["read"] for c in notes.changes(desk.file)}
+        office.deletes(email)
+        desk.file = book.db.get_one(Submission, desk.file.id)
+        # What stays can be the change of either decision that read the value.
+        gone = "a deleted value"
+        assert [(c["read"], c["was"]) for c in notes.changes(desk.file)] == [(gone, gone)]
+        assert "VT" not in str(page(desk)["warnings"])
+        desk.hands_off()
+        assert "VT" not in str(logged(desk))
+        assert desk.says() == RESTS
+
+
+def test_warnings_written_before_this_change_keep_their_words(desk: Desk) -> None:
+    db, file = desk.book.db, desk.file
+    with desk.later(0):
+        first = desk.office.fact(file, "sic_code").value
+        desk.changes("sic_code", "1711")
+        written = file.attention
+        # First without what the decision read, then, older still, without the change.
+        file.attention = [
+            {**n, "changed": [{k: v for k, v in c.items() if k != "read"} for c in n["changed"]]}
+            for n in written
+        ]
+        db.flush()
+        assert [line.split(". ")[0] for line in above(desk)] == [f"SIC code: {first}, now 1711"]
+        file.attention = [{k: v for k, v in n.items() if k != "changed"} for n in written]
+        db.flush()
+        lines = above(desk)
+        assert len(lines) == 2 and all(line.startswith("Sic code has changed") for line in lines)
+        desk.book.post(file, "hand-off", note="Ready?")
+        assert logged(desk)["summary"].endswith(f": Ready? 2 warnings settled: {'; '.join(lines)}")
+
+
+def test_a_premium_is_named_above_the_button_without_a_figure(desk: Desk) -> None:
+    field = "requested_coverage.general_liability.expiring_premium"
+    reads = [("submission", desk.file.id, field)]
+    with desk.later(0):
+        desk.changes(field, "71234")
+        record_basis(desk.book.db, desk.file, DecisionKind.TRIAGE, reads)
+        desk.changes(field, "81234")
+        assert above(desk) == ["Expiring premium: one figure, now another. Changed after triage."]
+        assert "1234" not in str(desk.file.attention)

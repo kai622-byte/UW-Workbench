@@ -37,25 +37,27 @@ NOTHING: Row = {
 }  # fmt: skip
 
 
+def restricted[T](db: Session, person: User, ask: Callable[[], T]) -> T:
+    """What `ask` answers in the session an installed copy gives this person."""
+    db.flush()
+    db.expire_all()
+    before = list(db.dispatch.do_orm_execute)
+    cases.restrict(db, person)
+    try:
+        return ask()
+    finally:
+        for listener in list(db.dispatch.do_orm_execute):
+            if listener not in before:
+                event.remove(db, "do_orm_execute", listener)
+        db.info.pop("case_restricted", None)
+
+
 @pytest.fixture(autouse=True)
 def asked_behind_a_gateway_too(monkeypatch: pytest.MonkeyPatch) -> None:
     """Behind the sign-in of an installed copy a person's session gives them their own files
     and no email somebody else uploaded. The list and the opening say the same there: in these
     tests each is asked both ways."""
     everything = needs_you.needs_you
-
-    def restricted[T](db: Session, person: User, ask: Callable[[], T]) -> T:
-        db.flush()
-        db.expire_all()
-        before = list(db.dispatch.do_orm_execute)
-        cases.restrict(db, person)
-        try:
-            return ask()
-        finally:
-            for listener in list(db.dispatch.do_orm_execute):
-                if listener not in before:
-                    event.remove(db, "do_orm_execute", listener)
-            db.info.pop("case_restricted", None)
 
     def the_list(db: Session, user: User) -> needs_you.NeedsYou:
         found = everything(db, user)

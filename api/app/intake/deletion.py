@@ -630,7 +630,7 @@ def _remove_documents(
                 same = stands.get(place) == gone[place]
                 who = {"user_id": str(by.id), "by": by.name}
                 change = before.get(place) if same else change | who
-                change = change and {**change, "was": "a deleted value"}
+                change = change and {**change, **dict.fromkeys(("read", "was"), "a deleted value")}
             changed += [change] if change else []
         warnings.append({**note, "changed": changed} if note.get("changed") else note)
     submission.attention = warnings

@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import hashlib
 import uuid
 from collections import defaultdict
 from collections.abc import Callable, Iterable
@@ -14,7 +15,7 @@ from sqlalchemy.orm import Session
 from app.clearance.sanctions import ATTENTION as SANCTIONS
 from app.clearance.wording import date_words
 from app.enums import AskItemKind, ReceivedBy, Stage
-from app.models import AskItem, Document, LossPeriod, Submission
+from app.models import ActivityEvent, AskItem, Document, LossPeriod, Submission
 
 Note = dict[str, Any]
 BY_LINE = "loss_run_not_by_line"
@@ -115,3 +116,21 @@ def of(db: Session, submission: Submission) -> list[Note]:
 def changes(file: Submission) -> list[dict[str, Any]]:
     """The last change of each value a decision read, as `app.decisions` noted it."""
     return [change for note in file.attention or [] for change in note.get("changed") or []]
+
+
+def same(message: str) -> str:
+    """Knows a warning again without keeping its words, which can name a paper."""
+    return hashlib.sha256(message.encode()).hexdigest()[:16]
+
+
+def last_hand_off(db: Session, submission: Submission) -> ActivityEvent | None:
+    return db.scalar(
+        select(ActivityEvent)
+        .where(
+            ActivityEvent.organisation_id == submission.organisation_id,
+            ActivityEvent.submission_id == submission.id,
+            ActivityEvent.action == "handoff.handed_off",
+        )
+        .order_by(ActivityEvent.occurred_at.desc())
+        .limit(1)
+    )
