@@ -71,11 +71,11 @@ def settle_assumed_lines(submission: Submission) -> None:
     submission.attention = [a for a in submission.attention if a.get("code") != "lines_assumed"]
 
 
-def conflicts(submission: Submission) -> list[dict[str, Any]]:
+def conflicts(attention: list[dict[str, Any]]) -> list[dict[str, Any]]:
     """Keep the order of the review page. A loss run without lines is a request for a paper."""
     return [
         note
-        for note in submission.attention
+        for note in attention
         if note.get("code") not in KEPT_ATTENTION and note.get("code") != "loss_run_not_by_line"
     ]
 

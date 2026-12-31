@@ -19,7 +19,7 @@ from typing import Any
 from sqlalchemy import func, select
 from sqlalchemy.orm import InstrumentedAttribute, Session, object_session
 
-from app import activity, clock, llm, storage, waiting, workflow
+from app import activity, clock, listeners, llm, storage, waiting, workflow
 from app.clearance import window as clearance_window
 from app.config import get_settings
 from app.enums import (
@@ -1196,6 +1196,14 @@ def process_email(db: Session, email: InboundEmail) -> None:
 
     for link in email.links:
         refresh_submission(db, link.submission)
+        listeners.queue(
+            db,
+            [
+                listeners.Pending(
+                    "app.risk.ask:on_paper", link.submission.id, email.organisation_id, None
+                )
+            ],
+        )
 
     email.attention = _distinct(attention)
     if email.links:

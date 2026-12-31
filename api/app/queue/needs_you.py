@@ -148,11 +148,6 @@ def needs_you(db: Session, user: User) -> NeedsYou:
         db, user, conditions, None, "reference", "asc", 1, max(1, len(ids)), total=len(ids)
     )
     files = {file.id: file for file in page.items}
-    attention: dict[uuid.UUID, str | None] = dict(
-        db.execute(
-            select(Submission.id, Submission.attention[0]["message"].astext).where(*conditions)
-        ).all()
-    )
     assigned = dict(
         db.execute(
             select(Event.submission_id, func.max(Event.occurred_at))
@@ -171,7 +166,7 @@ def needs_you(db: Session, user: User) -> NeedsYou:
             continue
         file = files[sid]
         title, text, also = _reason(
-            entry, file, attention.get(sid) or "unknown", assigned.get(sid), context.zone
+            entry, file, entry.get("first_note") or "unknown", assigned.get(sid), context.zone
         )
         result.append(
             NeedsYouFile(

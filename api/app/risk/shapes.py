@@ -333,7 +333,7 @@ def ask_out(db: Session, submission: Submission) -> AskOut:
             AskItemOut(
                 id=i.id,
                 kind=str(i.kind),
-                label=i.label,
+                label=ask.words(submission, i),
                 field=i.field,
                 line=str(i.line) if i.line else None,
                 asked_on=i.asked_on,

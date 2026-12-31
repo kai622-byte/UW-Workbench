@@ -5,8 +5,8 @@ What is missing: the fields the rules need, a line's governing state, loss run y
 loss run not by line of business, missing documents, and the list of named insureds
 (`app.risk.findings`). It is written as `ask_item` rows when a draft is made
 (`app.risk.drafts`). An item is ticked off when what it names arrives, by email, by a
-delivery or by a person: each time a value changes (`on_facts`) and each time the list is
-read, the items still open are checked against what is missing now. Nothing is sent.
+delivery or by a person. A change of value or a paper read prompts another check of
+what is still missing. Nothing is sent.
 """
 
 from __future__ import annotations
@@ -29,6 +29,7 @@ from app.enums import (
     NamedInsuredRelation,
     ReceivedBy,
 )
+from app.intake import notes
 from app.intake.checks import DocumentValues
 from app.intake.extraction_runs import read_from, typed_values
 from app.models import AskItem, Document, Fact, IngestionDelivery, Submission
@@ -89,8 +90,8 @@ def missing(db: Session, submission: Submission) -> list[Missing]:
             out.append(Missing(AskItemKind.NAMED_INSUREDS, item.label, item.field, None))
         else:
             out.append(Missing(AskItemKind.DOCUMENT, item.label, item.field, line))
-    for attention in submission.attention or []:
-        if attention.get("code") == "loss_run_not_by_line":
+    for attention in notes.of(db, submission):
+        if attention.get("code") == notes.BY_LINE:
             out.append(
                 Missing(
                     AskItemKind.LOSS_RUN_BY_LINE,
@@ -101,6 +102,16 @@ def missing(db: Session, submission: Submission) -> list[Missing]:
             )
             break
     return out
+
+
+def words(submission: Submission, item: AskItem) -> str:
+    if item.kind == AskItemKind.LOSS_RUN_BY_LINE and item.received_on is None:
+        left = notes.uncovered(submission, {p.line for p in submission.loss_periods})
+        if left and len(left) < len(set(submission.lines) - submission.dropped):
+            names = [risk_findings.line_label(line).lower() for line in left]
+            lines = " and ".join([", ".join(names[:-1]), names[-1]]) if len(names) > 1 else names[0]
+            return f"Loss runs by line of business: still missing for {lines}"
+    return item.label
 
 
 def open_items(db: Session, submission: Submission) -> list[AskItem]:
@@ -323,6 +334,12 @@ def mark_received(db: Session, submission: Submission, item: AskItem, user: obje
         user=user,
         details={"kind": str(item.kind), "received_by": "person"},
     )
+
+
+def on_paper(db: Session, submission: Submission, payload: None) -> None:
+    """A repeated value brings no change of fact, but its paper may answer a request."""
+    if open_items(db, submission):
+        tick_off(db, submission)
 
 
 def on_facts(db: Session, submission: Submission, changes: list[FactChange]) -> None:

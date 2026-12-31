@@ -37,6 +37,7 @@ from app.followups import contact as contacts
 from app.followups import numbers, records, steps, switch
 from app.followups.job import blocked_until, ordinal
 from app.guide.flags import red_to_confirm
+from app.intake import notes
 from app.key_figures import days_to_effective  # K3a
 from app.models import (
     ActivityEvent,
@@ -200,6 +201,7 @@ def file_entry(
     held_until: date | None,
     parties: dict[WaitingParty, str],
     red: tuple[int, datetime] | None,
+    attention: int,
 ) -> dict[str, Any]:
     """One row of the standing picture: the values of F2, the marks and the group."""
     as_of, settings, zone = context.as_of, context.settings, context.zone
@@ -320,7 +322,6 @@ def file_entry(
                 "day": spotted.astimezone(zone).date().isoformat(),
             }
         )
-    attention = len(submission.attention or [])
     if attention:
         marks.append(
             {
@@ -450,6 +451,7 @@ def _entries(
     open_files = list(db.scalars(query.order_by(Submission.reference)))
     ids = [s.id for s in open_files]
     by_file = steps.file_steps(db, open_files, as_of, context.settings, context.zone)
+    attention = notes.counted(db, open_files)
     moved = last_movements(db, open_files)
     ready = _ready_by_file(db, organisation.id, ids)
     red = red_to_confirm(db, organisation.id, open_files)
@@ -480,8 +482,11 @@ def _entries(
                 until,
                 parties,
                 red.get(submission.id),
+                len(attention[submission.id]),
             )
         )
+        if person is not None and (current := attention[submission.id]):
+            by_user[user_id][-1]["first_note"] = current[0]["message"]
     return by_user
 
 

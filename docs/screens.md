@@ -677,7 +677,7 @@ Loss runs                                       5 policy years before 01 Jan 202
 
 The words "undeveloped, untrended" beside the grid are the owner's call of 18 November 2026, to be in place before the demo. Later (section 12): a second view of the same grid, developed and trended. Since 7 December 2026 the topic opens on the developed and trended view, and both views set out a table per line with a row per policy year (section 12, "Loss runs: developed and trended"); the grid drawn here is the earlier layout.
 
-A loss run must be by line of business (the owner, 18 November 2026): one that gives no policy periods by line, or none for a line it lists claims on, fails a check of its reading with the error "Loss run needs to be by line of business", and the submission needs attention for it. The grid still says "no loss run" for the years it leaves uncovered.
+A loss run must be by line of business (the owner, 18 November 2026): one that gives no policy periods by line, or none for a line it lists claims on, fails a check of its reading with the error "Loss run needs to be by line of business", and the submission needs attention for it until every requested line still on the file has a policy period. After one line has come, the request and drafts name the lines left, for example “Loss runs by line of business: still missing for commercial auto and property”. The grid still says "no loss run" for the years it leaves uncovered.
 
 ## 6. Property topics (m2i)
 

@@ -69,7 +69,7 @@ def body(db: Session, user: User | None, contact: Contact, planned: list[Planned
     blocks = [
         "\n".join(
             [f"{p.submission.insured.legal_name} ({p.submission.reference})"]
-            + [f"- {item.label}{_asked(item)}" for item in p.items]
+            + [f"- {ask.words(p.submission, item)}{_asked(item)}" for item in p.items]
         )
         for p in planned
     ]

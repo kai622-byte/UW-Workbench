@@ -447,7 +447,7 @@ def test_a_loss_run_by_line_is_received_when_one_came(
     desk: Office,
     came: bool,
 ) -> None:
-    s = desk.opens(_periods(desk, 2026), lines=(GL,))
+    s = desk.opens(lines=(GL,))
     incomplete = desk.adds(s, _periods(desk, 2023, line=""))
     item = _asked(desk, s, "by line")
     if came:
@@ -653,11 +653,11 @@ def test_a_later_loss_run_completing_the_same_period_was_received(desk: Office) 
 
 
 @pytest.mark.parametrize("line", [GL, "commercial_auto"])
-def test_a_clean_run_sent_again_answers_the_request_for_runs_by_line(
+def test_only_a_run_for_the_line_asked_for_answers_the_request_for_runs_by_line(
     desk: Office, line: str
 ) -> None:
-    s = desk.opens(_periods(desk, 2026), lines=(GL,))
-    incomplete = desk.adds(s, _periods(desk, 2024, line=""))
+    s = desk.opens(lines=(GL,))
+    incomplete = desk.adds(s, _periods(desk, 2026, line=""))
     item = _requested(desk, s, "by line")
     desk.adds(s, _periods(desk, 2026, line=line))
     desk.deletes(incomplete)
