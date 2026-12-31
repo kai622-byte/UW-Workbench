@@ -54,7 +54,7 @@ class Desk:
         result: Row = response.json()
         return result
 
-    def adds(self, *files: File) -> None:
+    def adds(self, *files: File) -> uuid.UUID:
         """A later paper: the tests' rows all have one time, so the earlier ones go back."""
         db = self.office.db
         db.execute(
@@ -66,11 +66,12 @@ class Desk:
         )
         db.commit()
         self.arrived.clear()
-        self.office.adds(self.file, *files)
+        email = self.office.adds(self.file, *files)
         db.commit()
         for job in self.arrived:
             if job.submission_id == self.file.id and job.target.startswith("app.risk.ask:"):
                 listeners.resolve(job.target)(db, self.file, job.payload)
+        return email
 
     def asks(self) -> str:
         """The next draft's text."""
@@ -258,6 +259,24 @@ def test_a_combined_loss_run_after_the_mark_counts_again(mine: Desk, book: Book)
     assert book.row(mine.file)["text"] == second
     mine.adds(by_line(mine, GL), by_line(mine, AUTO))
     assert mine.notes() == [] and waits(mine, book) == 0
+
+
+def test_of_two_requests_for_one_thing_the_newer_carries_the_mark(desk: Desk) -> None:
+    desk.opens(combined(desk), lines=(GL,))
+    desk.asks()
+    email = desk.adds(by_line(desk, GL))
+    assert desk.request(BY_LINE)["received_by"] == "email"
+    desk.office.deletes(email)
+    assert ALL_LINES in desk.to_request()
+    assert f"- {ALL_LINES}\n" in desk.asks()
+    # `adds` has set the first request an hour back.
+    (newer,) = [
+        i for i in desk.page("/ask")["items"] if i["label"] == ALL_LINES and not i["received_on"]
+    ]
+    desk.post(f"ask/{newer['id']}/received")
+    assert ALL_LINES not in desk.to_request()
+    assert ALL_LINES not in desk.asks()
+    assert [i["id"] for i in desk.page("/ask")["items"] if i["by_hand"]] == [newer["id"]]
 
 
 def test_whatever_is_marked_by_hand_stays_out_of_the_next_draft(desk: Desk) -> None:
