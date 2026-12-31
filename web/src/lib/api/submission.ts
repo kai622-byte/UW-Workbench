@@ -78,6 +78,8 @@ export interface NeedsYouFile extends Pick<SubmissionListItem,
 > {
   insured: string | null;
   group: "needs_you" | "waiting" | "moving";
+  /** Under "To work", and nobody has worked on it since it came there. */
+  fresh: boolean;
   title: string;
   text: string;
   also: string[];
@@ -236,6 +238,8 @@ export interface Finding {
   severity: "error" | "warning" | "info";
   message: string;
   fields: string[];
+  /** A person's mark settled it: it stays to read and calls nobody. */
+  settled?: boolean;
 }
 export interface AllowedAction {
   name: "assign" | "claim" | "add_note" | "review_facts" | "manage_documents";
@@ -324,6 +328,7 @@ export interface SubmissionDetail extends SubmissionListItem {
   /** Values of the fields the configuration owner added; a line's under the line. */
   custom_values: Record<string, unknown>;
   renewal_of_submission_id: string | null;
+  follow_up_ready: boolean;
   document_count: number;
   allowed_actions: AllowedAction[];
 }

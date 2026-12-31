@@ -491,6 +491,7 @@ export interface AskItemInfo {
   asked_on: string | null;
   received_on: string | null;
   received_by: "email" | "delivery" | "person" | null;
+  by_hand: string | null;
 }
 
 export interface Ask {
@@ -593,6 +594,7 @@ export const riskApi = {
   clearWaitingOn: (id: string, note?: string) =>
     post<SubmissionDetail>(`${base(id)}/waiting-on/clear`, { note: note || null }, undefined, "decision"),
   ask: (id: string) => request<Ask>(`${base(id)}/ask`),
+  askItemAgain: (id: string, itemId: string) => post<Ask>(`${base(id)}/ask/${itemId}/again`),
   askReceived: (id: string, itemId: string) => post<Ask>(`${base(id)}/ask/${itemId}/received`),
   drafts: (id: string) => request<Drafts>(`${base(id)}/drafts`),
   writeDraft: (id: string, template: string, options: { reason?: string; worded_by_model?: boolean; figure?: string } = {}) =>

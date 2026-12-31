@@ -1,0 +1,107 @@
+"""What still holds of the checks on the papers. Keep the original readings on file."""
+
+from __future__ import annotations
+
+import uuid
+from collections import defaultdict
+from collections.abc import Callable, Iterable
+from datetime import date
+from typing import Any
+
+from sqlalchemy import select
+from sqlalchemy.orm import Session
+
+from app.clearance.wording import date_words
+from app.enums import AskItemKind, ReceivedBy
+from app.models import AskItem, Document, LossPeriod, Submission
+
+Note = dict[str, Any]
+BY_LINE = "loss_run_not_by_line"
+
+
+def uncovered(file: Submission, covered: set[str]) -> list[str]:
+    return [line for line in file.lines if line not in file.dropped and line not in covered]
+
+
+def by_person[K](items: Iterable[AskItem], key: Callable[[AskItem], K]) -> dict[K, AskItem]:
+    """Only the newest request for the same thing can still carry a mark."""
+    latest = {key(i): i for i in sorted(items, key=lambda i: (i.created_at, i.updated_at, i.id))}
+    return {k: i for k, i in latest.items() if i.received_by == ReceivedBy.PERSON}
+
+
+def marked_by_hand(day: date, *, plural: bool = False) -> str:
+    what = "them" if plural else "it"
+    start = "Marked" if plural else "marked"
+    return (
+        f"{start} as received {date_words(day)} by a person. The file still does not have {what}."
+    )
+
+
+def _current(db: Session, files: list[Submission]) -> dict[uuid.UUID, list[Note]]:
+    """The notes that hold, in review order, for one organisation. One that a person's mark
+    has settled calls nobody and says so (`settled`): every reader takes that from here."""
+    result = {s.id: s.attention or [] for s in files}
+    ids = {sid for sid, notes in result.items() if any(n.get("code") == BY_LINE for n in notes)}
+    if not ids:
+        return result
+    covered: dict[uuid.UUID, set[str]] = defaultdict(set)
+    for sid, line in db.execute(
+        select(LossPeriod.submission_id, LossPeriod.line).where(
+            LossPeriod.organisation_id == files[0].organisation_id,
+            LossPeriod.submission_id.in_(ids),
+        )
+    ):
+        covered[sid].add(line)
+    org = files[0].organisation_id
+    marks = by_person(
+        db.scalars(
+            select(AskItem).where(
+                AskItem.organisation_id == org,
+                AskItem.submission_id.in_(ids),
+                AskItem.kind == AskItemKind.LOSS_RUN_BY_LINE,
+            )
+        ),
+        lambda i: i.submission_id,
+    )
+    later: dict[uuid.UUID, set[str]] = defaultdict(set)
+    if marks:
+        # updated_at stands for when a paper came onto the file, including a later
+        # placement. Any further write to either row moves this comparison.
+        for owner, name, when in db.execute(
+            select(Document.submission_id, Document.filename, Document.updated_at).where(
+                Document.organisation_id == org, Document.submission_id.in_(marks.keys())
+            )
+        ):
+            if owner is not None and when > marks[owner].updated_at:
+                later[owner].add(name)
+    for file in files:
+        sid = file.id
+        if sid not in ids:
+            continue
+        left = uncovered(file, covered[sid])
+        mark = marks.get(sid)
+        kept = []
+        for note in result[sid]:
+            if note.get("code") == BY_LINE:
+                if not left:
+                    continue
+                text = note["message"]
+                came_later = any(text.startswith(f"{n}: ") for n in later[sid])
+                if mark and mark.received_on and not came_later:
+                    extra = marked_by_hand(mark.received_on, plural=True)
+                    note = {**note, "message": f"{text}. {extra}", "settled": True}
+            kept.append(note)
+        result[sid] = kept
+    return result
+
+
+def counted(db: Session, files: list[Submission]) -> dict[uuid.UUID, list[Note]]:
+    """Those that call somebody."""
+    found = _current(db, files)
+    return {sid: [n for n in notes if not n.get("settled")] for sid, notes in found.items()}
+
+
+def of(db: Session, submission: Submission) -> list[Note]:
+    """All of a file's, the settled ones last."""
+    found = _current(db, [submission])[submission.id]
+    return sorted(found, key=lambda n: bool(n.get("settled")))

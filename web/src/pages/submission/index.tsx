@@ -99,10 +99,10 @@ const TOPICS: Topic[] = byKey([
     label: "Files",
     content: DocumentsPanel,
     hasData: (s) => s.document_count > 0,
-    attention: (s) =>
-      s.attention.length > 0
-        ? `${plural(s.attention.length, "thing")} to check`
-        : null,
+    attention: (s) => {
+      const count = s.attention.filter((a) => !a.settled).length;
+      return count > 0 ? `${plural(count, "thing")} to check` : null;
+    },
   },
   { key: "activity", label: "Activity", content: ActivityPanel },
   ...CLEARANCE_TOPICS, // clearance, renewal
@@ -342,7 +342,7 @@ export function SubmissionPage() {
               <TopicSection
                 topic={topic}
                 shown={topic.key === page.shown}
-                attention={topic.key === "overview" ? null : attention(topic)}
+                attention={topic.key === "overview" || topic.key === "drafts" ? null : attention(topic)}
                 panel={panel}
                 parts={topic.parts ? parts : undefined}
               />

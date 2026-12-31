@@ -46,8 +46,9 @@ const FAILED = new Set([
   "loss_run_not_by_line",
 ]);
 
-/** A reason something waits for a person (an email's or a submission's `attention`). */
-export function attentionMark(item: Pick<Finding, "code">): MarkKind {
+/** A reason something waits for a person (an email's or a submission's `attention`). None once settled. */
+export function attentionMark(item: Pick<Finding, "code" | "settled">): MarkKind | null {
+  if (item.settled) return null;
   if (HELD.has(item.code)) return "held";
   if (FAILED.has(item.code)) return "failed";
   return "waiting";

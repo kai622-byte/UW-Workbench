@@ -107,17 +107,18 @@ def signature(planned: list[Planned]) -> Signature:
     }
 
 
-def _add_files(db: Session, follow_up: FollowUp, planned: list[Planned]) -> None:
-    for p in planned:
-        db.add(
-            FollowUpFile(
-                organisation_id=follow_up.organisation_id,
-                follow_up_id=follow_up.id,
-                submission_id=p.submission.id,
-                step=p.step,
-                items=[str(i.id) for i in p.items],
-            )
+def rows(follow_up: FollowUp, planned: list[Planned]) -> list[FollowUpFile]:
+    """The files a follow-up names. Reading it leaves these rows outside the session."""
+    return [
+        FollowUpFile(
+            organisation_id=follow_up.organisation_id,
+            follow_up_id=follow_up.id,
+            submission_id=p.submission.id,
+            step=p.step,
+            items=[str(i.id) for i in p.items],
         )
+        for p in planned
+    ]
 
 
 def write(
@@ -140,7 +141,7 @@ def write(
     )
     db.add(follow_up)
     db.flush()
-    _add_files(db, follow_up, planned)
+    db.add_all(rows(follow_up, planned))
     db.flush()
     return follow_up
 
@@ -151,7 +152,7 @@ def rewrite(db: Session, follow_up: FollowUp, planned: list[Planned], body: str)
     db.execute(delete(FollowUpFile).where(FollowUpFile.follow_up_id == follow_up.id))
     follow_up.body = body
     follow_up.written_at = datetime.now(UTC)
-    _add_files(db, follow_up, planned)
+    db.add_all(rows(follow_up, planned))
     db.flush()
 
 

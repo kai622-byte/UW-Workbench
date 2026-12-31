@@ -105,6 +105,7 @@ In the folded groups, give each file its position and date.
 |---|---|
 | Waiting on the broker | The same as "Waiting on you" |
 | Not started yet | "Assigned to you on Dec 29" or "Assigned to you" when the date is unknown |
+| To work | "Last change on Dec 29", once a person has worked on the file since it came to this stage. Opening it, giving it to somebody or taking it away, and scoring it again are not work |
 | In review | "Last change on Dec 29" |
 | Ready for rating or Arriving | "Since Dec 29" |
 
@@ -677,7 +678,7 @@ Loss runs                                       5 policy years before 01 Jan 202
 
 The words "undeveloped, untrended" beside the grid are the owner's call of 18 November 2026, to be in place before the demo. Later (section 12): a second view of the same grid, developed and trended. Since 7 December 2026 the topic opens on the developed and trended view, and both views set out a table per line with a row per policy year (section 12, "Loss runs: developed and trended"); the grid drawn here is the earlier layout.
 
-A loss run must be by line of business (the owner, 18 November 2026): one that gives no policy periods by line, or none for a line it lists claims on, fails a check of its reading with the error "Loss run needs to be by line of business", and the submission needs attention for it. The grid still says "no loss run" for the years it leaves uncovered.
+A loss run must be by line of business (the owner, 18 November 2026): one that gives no policy periods by line, or none for a line it lists claims on, fails a check of its reading with the error "Loss run needs to be by line of business", and the submission needs attention for it until every requested line still on the file has a policy period. After one line has come, the request and drafts name the lines left, for example “Loss runs by line of business: still missing for commercial auto and property”. The grid still says "no loss run" for the years it leaves uncovered.
 
 ## 6. Property topics (m2i)
 
@@ -1341,7 +1342,19 @@ Where the team's files stand                                  (only for a person
 - **The team's files** is the shared table component with no paging: numbers right-aligned and tabular, each row opening the work queue narrowed to that underwriter.
 - **An earlier day** shows what stood that day; a brief written before this was built says "not written that day" under the two new headings.
 - **Switched off** (depth contract 18): where the two sections would be, one line of plain words, "File status and follow-ups are switched off for (the organisation)", and for a person who may change it, "Switch it on in the top bar". The list of what is new stays. On a file the Drafts panel then shows neither line below.
-- **On a file,** the Drafts panel shows "part of a follow-up to (the contact) covering N files" with the same text and Copy, and "a follow-up to (the contact) was last copied (the date)" above the template list.
+- **On a file,** the menu and the entry under “Drafts for the broker” show “Follow-up ready to copy” with the same triangle as the queue. The entry also gives the last copy date.
+
+### Requests to the broker and the follow-up
+
+Under “Drafts for the broker”, each open request has an outlined **Mark as received** button. A request a person marked stays out of “Not yet requested”, the next draft and follow-ups. While the file still lacks it, the first rows under “Resolved” say “marked as received Dec 30, 2026 by a person. The file still does not have it.” with **Ask again** and no tick. While Triage takes the value the last sentence ends “it: enter it in Triage.” A paper received by email keeps its tick and date.
+
+Below the list, “What changed” shows ~~open request~~ **marked as received**. The next draft leaves it out. **Ask again** shows ~~marked as received~~ **open request**, still asked Dec 17, 2026. Activity records “Marked as received” and “Asked for again”.
+
+The note about the loss run without lines stays under Files and on the review page with “Marked as received Dec 31, 2026 by a person. The file still does not have them.” It stands below the notes that count, in plain words with no mark and no tint. It leaves every count, “Files: 1 thing to check” included, until the request is opened again. A later loss run without lines counts in its own right, and the request stands under “Not yet requested” again. Once it has been asked again, the older request stays under “Resolved” with its date, and only the newer one can be marked and opened again.
+
+The entry says “To Rosalind Lindqvist at Greywether Risk Partners, covering 3 files” with **Read and copy**. Omit “covering” for one file. The entry goes after copying and when nothing on this file is due. The last copy date stays. When the contact was written to recently, the entry gives the next day instead, for example “The next follow-up to Rosalind Lindqvist at Greywether Risk Partners can go out on Jan 15. There are 7 days between two follow-ups to one contact. If it cannot wait, write one yourself below.” Leave out the last sentence for a person who has no form to write a draft.
+
+**Read and copy** shows only what is due now, here and in the brief. When the text changes before **Copy**, the new text appears with “This follow-up has changed since it was written. It has been written again: read it and copy it again.” When there is nothing left to ask, “No longer ready to copy.” replaces the text. When the follow-up was copied in another window with other words, the copy is refused too: the brief shows that text with the same sentence and **Copy**, the file says “No longer ready to copy.” and when it was copied.
 
 ### Hazard and crime grades from public sources (depth contract 16)
 

@@ -12,7 +12,6 @@ signed-in person reads whether file status and follow-ups are on; it is changed 
 from __future__ import annotations
 
 import uuid
-from datetime import datetime
 from typing import Annotated
 
 from fastapi import APIRouter, Depends, HTTPException, Response, status
@@ -34,11 +33,13 @@ from app.followups.shapes import (
     TickSettingsIn,
     TickSettingsOut,
     follow_up_out,
+    ready_out,
     settings_out,
     switch_out,
 )
-from app.models import FollowUp, FollowUpFile, User
+from app.models import FollowUp, User
 from app.routers.common import get_submission_or_404, no_store
+from app.tick import standing
 
 router = APIRouter(tags=["follow-ups"])
 
@@ -69,7 +70,7 @@ def my_follow_ups(db: DbSession, user: Noter, response: Response) -> FollowUpsOu
         .limit(MOST_COPIED)
     ).all()
     return FollowUpsOut(
-        ready=[follow_up_out(db, f) for f in ready],
+        ready=[item for f in ready if (item := ready_out(db, f))],
         copied=[follow_up_out(db, f) for f in copied],
     )
 
@@ -81,14 +82,16 @@ def read_follow_up(
     """One of your follow-ups, with its text and the files it covers."""
     no_store(response)
     try:
-        return follow_up_out(db, copying.own(db, user, follow_up_id))
+        found = ready_out(db, copying.own(db, user, follow_up_id))
+        if found is None:
+            raise copying.NotFound(follow_up_id)
+        return found
     except copying.NotFound:
         raise HTTPException(status.HTTP_404_NOT_FOUND, "Follow-up not found") from None
 
 
 class CopyIn(BaseModel):
-    # When the text the person read was written (`written_at` as they were given it).
-    written_at: datetime | None = None
+    body: str
 
 
 @router.post("/follow-ups/{follow_up_id}/copied", response_model=FollowUpOut)
@@ -99,7 +102,7 @@ def copy_follow_up(
     `follow_up_changed` when what it names changed since it was written: it is written
     again and given back (as `follow_up`, empty when nothing is due any more)."""
     try:
-        read = body.written_at if body else None
+        read = body.body if body else None
         return follow_up_out(db, copying.copy(db, user, follow_up_id, read))
     except copying.NotFound:
         raise HTTPException(status.HTTP_404_NOT_FOUND, "Follow-up not found") from None
@@ -130,21 +133,12 @@ def file_follow_up(
     found = contacts.of(submission)
     if found is None:
         return FileFollowUpOut(contact=None, follow_up=None, last_copied_at=None)
-    ready = db.scalar(
-        select(FollowUp)
-        .join(FollowUpFile, FollowUpFile.follow_up_id == FollowUp.id)
-        .where(
-            FollowUp.organisation_id == user.organisation_id,
-            FollowUp.user_id == user.id,
-            FollowUp.copied_at.is_(None),
-            FollowUp.removed_at.is_(None),
-            FollowUpFile.submission_id == submission.id,
-            records.readable(user.organisation_id),
-        )
-    )
+    ready, held_until, days_between = standing.follow_up(db, user, submission)
     return FileFollowUpOut(
         contact=contacts.words(db, found),
-        follow_up=follow_up_out(db, ready) if ready is not None else None,
+        follow_up=ready_out(db, ready) if ready is not None else None,
+        held_until=held_until,
+        days_between=days_between,
         last_copied_at=steps.last_copied_at(db, user.organisation_id, found),
     )
 

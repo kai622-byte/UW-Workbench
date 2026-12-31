@@ -48,6 +48,8 @@ export interface FileFollowUp {
   contact: string | null;
   follow_up: FollowUp | null;
   last_copied_at: string | null;
+  held_until: string | null;
+  days_between: number | null;
 }
 
 /** The answer to a copy refused because the follow-up changed since it was written. */
@@ -89,11 +91,11 @@ export const followupsApi = {
   followUps: () => request<FollowUps>("/follow-ups"),
   followUp: (id: string) => request<FollowUp>(`/follow-ups/${id}`),
   /**
-   * Mark copied, naming when the text on screen was written. Refused (409
+   * Mark copied with the text on screen. Refused (409
    * `follow_up_changed`) when it changed since: read it again.
    */
-  copyFollowUp: (id: string, writtenAt: string) =>
-    post<FollowUp>(`/follow-ups/${id}/copied`, { written_at: writtenAt }),
+  copyFollowUp: (id: string, body: string) =>
+    post<FollowUp>(`/follow-ups/${id}/copied`, { body }),
   fileFollowUp: (submissionId: string) => request<FileFollowUp>(`/submissions/${submissionId}/follow-up`),
   tickSettings: () => request<TickSettings>("/tick/settings"),
   setTickSettings: (changes: Record<string, number>) =>

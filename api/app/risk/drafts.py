@@ -115,14 +115,14 @@ def _effective(submission: Submission) -> str:
     return f", effective {day.day} {day.strftime('%B %Y')}" if day else ""
 
 
-def _list(items: list[AskItem], with_dates: bool = False) -> str:
+def _list(submission: Submission, items: list[AskItem], with_dates: bool = False) -> str:
     def line(item: AskItem) -> str:
         asked = (
             f" (asked {item.asked_on.day} {item.asked_on.strftime('%B')})"
             if with_dates and item.asked_on
             else ""
         )
-        return f"- {item.label}{asked}"
+        return f"- {ask.words(submission, item)}{asked}"
 
     return "\n".join(line(i) for i in items)
 
@@ -159,7 +159,7 @@ def body_for(
         )
         last = closing or "Thank you for your help."
         return "\n\n".join(
-            [subject, hello, first, _list(items, with_dates=True), last, _sign(user)]
+            [subject, hello, first, _list(submission, items, with_dates=True), last, _sign(user)]
         )
     if template == DraftTemplate.MISSING_NAMED_INSUREDS:
         ask_for = (
@@ -184,7 +184,7 @@ def body_for(
             subject,
             hello,
             f"Thank you for the submission for {insured}{_effective(submission)}. {lead}",
-            _list(items),
+            _list(submission, items),
             "Could you send these when you can?",
             _sign(user),
         ]

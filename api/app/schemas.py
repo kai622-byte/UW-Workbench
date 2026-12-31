@@ -408,6 +408,7 @@ class FindingOut(BaseModel):
     severity: str = "error"
     message: str
     fields: list[str] = []
+    settled: bool = False
 
 
 class FactCounts(BaseModel):
@@ -449,6 +450,7 @@ class SubmissionDetail(SubmissionListItem):
     # Values of the fields the configuration owner added, by key; a line's under the line.
     custom_values: dict[str, Any]
     renewal_of_submission_id: uuid.UUID | None
+    follow_up_ready: bool
     document_count: int
     allowed_actions: list[AllowedActionOut]
 

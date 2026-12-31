@@ -15,6 +15,13 @@ the work queue stays the live view. Then the brief says once what is new about t
 
 While file status and follow-ups are switched off (depth contract 18, S3 and S8) it
 writes an empty picture, marked switched off, and the brief says none of it.
+
+The work queue asks the same rule at any moment of the day (`of_person`). So a mark says
+what is true when it is asked, never what a job left behind: a follow-up prepared at night
+is ready only while a step is still due and the contact is not held. A new reason also
+takes a place in `_ORDER` and its words in `_reason` (`app/queue/needs_you.py`), with a
+test that settles it through the app's own route and sees it go, and one against each
+neighbour in `_ORDER`.
 """
 
 from __future__ import annotations
@@ -37,6 +44,7 @@ from app.followups import contact as contacts
 from app.followups import numbers, records, steps, switch
 from app.followups.job import blocked_until, ordinal
 from app.guide.flags import red_to_confirm
+from app.intake import notes
 from app.key_figures import days_to_effective  # K3a
 from app.models import (
     ActivityEvent,
@@ -59,6 +67,9 @@ ARRIVING = (
     EventKind.DELIVERY_RECEIVED,
     EventKind.ASK_ITEM_RECEIVED,
 )
+# A person's events that are no work on the file: it was opened, came to "To work", was given
+# to somebody, or was scored again, as every file is at once. All but the first are movement.
+NO_WORK = (EventKind.FILE_OPENED, EventKind.TRIAGED, EventKind.ASSIGNED, EventKind.SCORED)
 # A file nothing moves on says so only before ready for rating (F5).
 QUIET_STAGES = (Stage.EXTRACTED, Stage.CLEARED, Stage.TRIAGED, Stage.IN_REVIEW)
 GROUPS = ("needs_you", "waiting", "moving")
@@ -107,14 +118,22 @@ def party_words(db: Session, organisation_id: uuid.UUID, party: WaitingParty) ->
     return _role_words(role.name) if role else "unknown"
 
 
-def last_movements(db: Session, submissions: list[Submission]) -> dict[uuid.UUID, datetime]:
+def last_movements(
+    db: Session, submissions: list[Submission]
+) -> tuple[dict[uuid.UUID, datetime], dict[uuid.UUID, datetime]]:
     """When something last moved on each file (F5): a person working on the file,
-    something arriving, a reply or delivery ending a wait, or an import."""
+    something arriving, a reply or delivery ending a wait, or an import. Beside it, when a
+    person last worked on it, for the files somebody has worked on."""
     ids = [s.id for s in submissions]
     if not ids:
-        return {}
+        return {}, {}
+    by_hand = and_(Event.actor_type == EventActor.PERSON, Event.kind.not_in(NO_WORK))
     rows = db.execute(
-        select(Event.submission_id, func.max(Event.occurred_at))
+        select(
+            Event.submission_id,
+            func.max(Event.occurred_at),
+            func.max(Event.occurred_at).filter(by_hand),
+        )
         .where(
             Event.organisation_id == submissions[0].organisation_id,
             Event.submission_id.in_(ids),
@@ -130,9 +149,15 @@ def last_movements(db: Session, submissions: list[Submission]) -> dict[uuid.UUID
         )
         .group_by(Event.submission_id)
     ).all()
-    found: dict[uuid.UUID, datetime] = {sid: at for sid, at in rows if sid is not None}
-    for sid, at in db.execute(
-        select(ActivityEvent.submission_id, func.max(ActivityEvent.occurred_at))
+    found: dict[uuid.UUID, datetime] = {sid: at for sid, at, _ in rows if sid is not None}
+    worked: dict[uuid.UUID, datetime] = {sid: at for sid, _, at in rows if sid and at}
+    not_taken_away = ActivityEvent.action != "submission.unassigned"
+    for sid, at, by in db.execute(
+        select(
+            ActivityEvent.submission_id,
+            func.max(ActivityEvent.occurred_at),
+            func.max(ActivityEvent.occurred_at).filter(not_taken_away),
+        )
         .where(
             ActivityEvent.organisation_id == submissions[0].organisation_id,
             ActivityEvent.submission_id.in_(ids),
@@ -143,9 +168,11 @@ def last_movements(db: Session, submissions: list[Submission]) -> dict[uuid.UUID
     ):
         if sid is not None:
             found[sid] = max(at, found.get(sid, at))
+            if by:
+                worked[sid] = max(by, worked.get(sid, by))
     for submission in submissions:
         found.setdefault(submission.id, submission.received_at)
-    return found
+    return found, worked
 
 
 def _ready_by_file(db: Session, org: uuid.UUID, ids: list[uuid.UUID]) -> dict[uuid.UUID, FollowUp]:
@@ -157,6 +184,8 @@ def _ready_by_file(db: Session, org: uuid.UUID, ids: list[uuid.UUID]) -> dict[uu
         .join(FollowUp, FollowUp.id == FollowUpFile.follow_up_id)
         .join(Submission, Submission.id == FollowUpFile.submission_id)
         .where(
+            FollowUpFile.organisation_id == org,
+            Submission.organisation_id == org,
             FollowUpFile.submission_id.in_(ids),
             FollowUp.organisation_id == org,
             records.readable(org),
@@ -196,10 +225,12 @@ def file_entry(
     submission: Submission,
     file_steps: steps.FileSteps,
     moved_at: datetime,
+    worked_at: datetime | None,
     ready: FollowUp | None,
     held_until: date | None,
     parties: dict[WaitingParty, str],
     red: tuple[int, datetime] | None,
+    attention: int,
 ) -> dict[str, Any]:
     """One row of the standing picture: the values of F2, the marks and the group."""
     as_of, settings, zone = context.as_of, context.settings, context.zone
@@ -320,7 +351,6 @@ def file_entry(
                 "day": spotted.astimezone(zone).date().isoformat(),
             }
         )
-    attention = len(submission.attention or [])
     if attention:
         marks.append(
             {
@@ -354,6 +384,9 @@ def file_entry(
         "attention": attention,
         "last_copy": file_steps.last_copy.isoformat() if file_steps.last_copy else None,
         "last_moved": moved_at.isoformat(),
+        # Under "To work", and nobody has worked on it since it came there.
+        "fresh": submission.stage == Stage.TRIAGED
+        and not (worked_at and worked_at > submission.stage_entered_at),
         "quiet_days": quiet if quiet_applies else None,
         "marks": marks,
         "group": group,
@@ -366,7 +399,7 @@ def file_entry(
 def _order(entry: dict[str, Any]) -> tuple[int, bool, str, str, str]:
     group = entry["group"]
     due = entry["wait"]["due_on"] if group == "waiting" else None
-    started = group == "moving" and entry["stage"] != Stage.TRIAGED
+    started = group == "moving" and not entry["fresh"]
     last = date.max.isoformat()
     return (
         GROUPS.index(group),
@@ -437,7 +470,7 @@ def team(
 
 
 def _entries(
-    db: Session, context: Context, person: uuid.UUID | None = None
+    db: Session, context: Context, person: uuid.UUID | None = None, only: uuid.UUID | None = None
 ) -> dict[uuid.UUID, list[dict[str, Any]]]:
     organisation, as_of = context.organisation, context.as_of
     query = select(Submission).where(
@@ -447,10 +480,13 @@ def _entries(
     )
     if person is not None:
         query = query.where(Submission.assigned_underwriter_id == person)
+    if only is not None:
+        query = query.where(Submission.id == only)
     open_files = list(db.scalars(query.order_by(Submission.reference)))
     ids = [s.id for s in open_files]
     by_file = steps.file_steps(db, open_files, as_of, context.settings, context.zone)
-    moved = last_movements(db, open_files)
+    attention = notes.counted(db, open_files)
+    moved, worked = last_movements(db, open_files)
     ready = _ready_by_file(db, organisation.id, ids)
     red = red_to_confirm(db, organisation.id, open_files)
     parties = {p: party_words(db, organisation.id, p) for p in WaitingParty}
@@ -476,13 +512,50 @@ def _entries(
                 submission,
                 by_file[submission.id],
                 moved[submission.id],
+                worked.get(submission.id),
                 ready.get(submission.id),
                 until,
                 parties,
                 red.get(submission.id),
+                len(attention[submission.id]),
             )
         )
+        if only is not None:
+            entry = by_user[user_id][-1]
+            entry["held_until"] = until
+            if entry["follow_up"]["state"] == "ready":
+                entry["prepared"] = ready[submission.id]
+        if person is not None and (current := attention[submission.id]):
+            by_user[user_id][-1]["first_note"] = current[0]["message"]
     return by_user
+
+
+def follow_up(
+    db: Session, user: User, file: Submission
+) -> tuple[FollowUp | None, date | None, int | None]:
+    """Ask the live list for just this file, including a hold even if another step ran out."""
+    org = user.organisation_id
+    if file.assigned_underwriter_id != user.id or not switch.is_on(db, org):
+        return None, None, None
+    settings = numbers.current(db, org)
+    context = Context(
+        db.get_one(Organisation, org), clock.today(db, org), settings, clock.zone(db, org)
+    )
+    for entry in _entries(db, context, user.id, file.id).get(user.id, []):
+        if day := entry["held_until"]:
+            return None, day, settings.broker_contact_days
+        return entry.get("prepared"), None, None
+    return None, None, None
+
+
+def follow_up_ready(db: Session, user: User, file: Submission) -> bool:
+    if file.assigned_underwriter_id != user.id or not has_permission(
+        user.role_keys, Permission.SUBMISSION_NOTE
+    ):
+        return False
+    if not _ready_by_file(db, user.organisation_id, [file.id]):
+        return False
+    return follow_up(db, user, file)[0] is not None
 
 
 def of_person(db: Session, context: Context, person: uuid.UUID) -> list[dict[str, Any]]:

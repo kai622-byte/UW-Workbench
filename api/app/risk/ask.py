@@ -5,8 +5,8 @@ What is missing: the fields the rules need, a line's governing state, loss run y
 loss run not by line of business, missing documents, and the list of named insureds
 (`app.risk.findings`). It is written as `ask_item` rows when a draft is made
 (`app.risk.drafts`). An item is ticked off when what it names arrives, by email, by a
-delivery or by a person: each time a value changes (`on_facts`) and each time the list is
-read, the items still open are checked against what is missing now. Nothing is sent.
+delivery or by a person. A change of value or a paper read prompts another check of
+what is still missing. Nothing is sent.
 """
 
 from __future__ import annotations
@@ -29,9 +29,10 @@ from app.enums import (
     NamedInsuredRelation,
     ReceivedBy,
 )
+from app.intake import notes
 from app.intake.checks import DocumentValues
 from app.intake.extraction_runs import read_from, typed_values
-from app.models import AskItem, Document, Fact, IngestionDelivery, Submission
+from app.models import AskItem, Document, Fact, IngestionDelivery, Submission, User
 from app.risk import findings as risk_findings
 from app.risk.grid import loss_grid
 from app.triage.score import current_score
@@ -47,6 +48,8 @@ class Missing:
     label: str
     field: str | None
     line: Line | None
+    # A note about it calls somebody, so an earlier mark does not end the request.
+    calls: bool = False
 
     @property
     def key(self) -> tuple[str, str | None, str | None, str]:
@@ -89,18 +92,39 @@ def missing(db: Session, submission: Submission) -> list[Missing]:
             out.append(Missing(AskItemKind.NAMED_INSUREDS, item.label, item.field, None))
         else:
             out.append(Missing(AskItemKind.DOCUMENT, item.label, item.field, line))
-    for attention in submission.attention or []:
-        if attention.get("code") == "loss_run_not_by_line":
-            out.append(
-                Missing(
-                    AskItemKind.LOSS_RUN_BY_LINE,
-                    "Loss runs by line of business, with the policy periods for each line",
-                    "loss_run",
-                    None,
-                )
+    by_line = [n for n in notes.of(db, submission) if n.get("code") == notes.BY_LINE]
+    if by_line:
+        out.append(
+            Missing(
+                AskItemKind.LOSS_RUN_BY_LINE,
+                "Loss runs by line of business, with the policy periods for each line",
+                "loss_run",
+                None,
+                calls=any(not n.get("settled") for n in by_line),
             )
-            break
+        )
     return out
+
+
+def marked(items: list[AskItem], missing: list[Missing]) -> dict[uuid.UUID, AskItem]:
+    """The marks that end a request for what the file still lacks."""
+    lacks = {m.key for m in missing if not m.calls}
+    return {i.id: i for k, i in notes.by_person(items, _key).items() if k in lacks}
+
+
+def to_request(missing: list[Missing], marks: dict[uuid.UUID, AskItem]) -> list[Missing]:
+    ended = {_key(i) for i in marks.values()}
+    return [m for m in missing if m.key not in ended]
+
+
+def words(submission: Submission, item: AskItem) -> str:
+    if item.kind == AskItemKind.LOSS_RUN_BY_LINE and item.received_on is None:
+        left = notes.uncovered(submission, {p.line for p in submission.loss_periods})
+        if left and len(left) < len(set(submission.lines) - submission.dropped):
+            names = [risk_findings.line_label(line).lower() for line in left]
+            lines = " and ".join([", ".join(names[:-1]), names[-1]]) if len(names) > 1 else names[0]
+            return f"Loss runs by line of business: still missing for {lines}"
+    return item.label
 
 
 def open_items(db: Session, submission: Submission) -> list[AskItem]:
@@ -134,9 +158,10 @@ def ask(db: Session, submission: Submission, wanted: list[Missing]) -> list[AskI
     """The open ask items for `wanted`: those already asked stay as they were, the rest
     are written now, asked today."""
     today = clock.today(db, submission.organisation_id)
-    held = {_key(i): i for i in open_items(db, submission)}
+    existing = all_items(db, submission)
+    held = {_key(i): i for i in existing if i.received_on is None}
     items: list[AskItem] = []
-    for want in wanted:
+    for want in to_request(wanted, marked(existing, wanted)):
         item = held.get(want.key)
         if item is None:
             item = AskItem(
@@ -303,12 +328,9 @@ def tick_off(db: Session, submission: Submission) -> list[AskItem]:
     return done
 
 
-def mark_received(db: Session, submission: Submission, item: AskItem, user: object,
+def mark_received(db: Session, submission: Submission, item: AskItem, user: User,
                   today: date | None = None) -> None:  # fmt: skip
     """A person ticks an item off by hand: it arrived some other way."""
-    from app.models import User
-
-    assert isinstance(user, User)
     day = today or clock.today(db, submission.organisation_id)
     if not _close(db, item, day, ReceivedBy.PERSON):
         return
@@ -319,10 +341,35 @@ def mark_received(db: Session, submission: Submission, item: AskItem, user: obje
         subject_type="ask_item",
         subject_id=item.id,
         submission_id=submission.id,
-        summary=f"Ticked off by hand: {item.label}",
+        summary=f"Marked as received: {item.label}",
         user=user,
         details={"kind": str(item.kind), "received_by": "person"},
     )
+
+
+def ask_again(db: Session, submission: Submission, item_id: uuid.UUID, user: User) -> bool:
+    marks = marked(all_items(db, submission), missing(db, submission))
+    if item_id not in marks:
+        return False
+    item = marks[item_id]
+    item.received_on = item.received_by = None
+    activity.record(
+        db,
+        organisation_id=submission.organisation_id,
+        submission_id=submission.id,
+        action="ask.item_asked_again",
+        subject_type="ask_item",
+        subject_id=item.id,
+        summary=f"Asked for again: {item.label}",
+        user=user,
+    )
+    return True
+
+
+def on_paper(db: Session, submission: Submission, payload: None) -> None:
+    """A repeated value brings no change of fact, but its paper may answer a request."""
+    if open_items(db, submission):
+        tick_off(db, submission)
 
 
 def on_facts(db: Session, submission: Submission, changes: list[FactChange]) -> None:

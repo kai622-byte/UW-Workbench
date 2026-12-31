@@ -99,6 +99,7 @@ const submission: SubmissionDetail = {
   attention: [
     { code: "values_disagree", severity: "warning", message: "Revenue differs", fields: [] },
   ],
+  follow_up_ready: false,
   document_count: 2,
   allowed_actions: [],
 };
@@ -375,6 +376,26 @@ describe("the submission file", () => {
     expect(within(topics).queryByRole("button", { name: "Vehicles" })).not.toBeInTheDocument();
     // In the header, among the topics and as an overview card.
     expect(screen.getAllByText("Renewal").length).toBeGreaterThan(0);
+  });
+
+  it.each([
+    ["alone", [], null],
+    ["beside one that counts", submission.attention, "1 thing to check"],
+  ] as const)("keeps a note settled by a mark readable under Files, and counts it nowhere: %s", async (_, counts, words) => {
+    const settled = "loss.xlsx: Loss run needs to be by line of business. Marked as received Dec 30, 2026 by a person. The file still does not have them.";
+    shown = { ...submission, attention: [...counts, { code: "loss_run_not_by_line", severity: "error", message: settled, fields: [], settled: true }] };
+    renderFile("/submissions/s1?topic=files");
+    const row = (await screen.findByText(settled)).closest("li")!;
+    expect(row.querySelector("[data-mark]")).toBeNull();
+    expect(row).not.toHaveAttribute("data-notice");
+    expect(row.className).not.toMatch(/bg-|border/);
+    expect(row).toHaveClass("text-muted-foreground");
+    expect([...row.parentElement!.children].map((li) => li.querySelector("[data-mark]")?.getAttribute("data-mark") ?? null))
+      .toEqual([...counts.map(() => "waiting"), null]);
+    const files = within(screen.getByRole("navigation", { name: "Topics" })).getByRole("button", { name: /^Files/ });
+    expect(files.textContent).toBe(`FilesFiles${words ?? ""}`);
+    expect(files.querySelector("[data-mark]") !== null).toBe(words !== null);
+    expect(screen.queryAllByText(/things? to check/)).toHaveLength(words ? 2 : 0);
   });
 
   it("keeps the room of a name's chosen form only for a name that can be chosen", async () => {
@@ -2047,6 +2068,15 @@ describe("the way back from another topic before review", () => {
     await userEvent.click(screen.getByRole("button", { name: "Cancel" }));
     expect(nexts()).toEqual(before);
     expect(moving()).toBe(0);
+  });
+
+  it("names a follow-up that is ready in the menu, and at the top of no page", async () => {
+    shown = { ...mine, follow_up_ready: true };
+    open("drafts", async () => Response.json(waits(null)));
+    await screen.findByText("No draft written yet.");
+    const nav = screen.getByRole("navigation", { name: "Topics" });
+    expect(within(nav).getByRole("button", { name: /^Drafts for the broker/ })).toHaveTextContent("Follow-up ready to copy");
+    expect(screen.getAllByText("Follow-up ready to copy")).toHaveLength(1);
   });
 
   it.each([

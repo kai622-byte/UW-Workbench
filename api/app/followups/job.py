@@ -69,7 +69,7 @@ def body(db: Session, user: User | None, contact: Contact, planned: list[Planned
     blocks = [
         "\n".join(
             [f"{p.submission.insured.legal_name} ({p.submission.reference})"]
-            + [f"- {item.label}{_asked(item)}" for item in p.items]
+            + [f"- {ask.words(p.submission, item)}{_asked(item)}" for item in p.items]
         )
         for p in planned
     ]
@@ -146,6 +146,19 @@ def plan(
         if step is not None:
             planned.append(Planned(submission, step, [i.item for i in state.due]))
     return planned
+
+
+def due_now(db: Session, follow_up: FollowUp) -> list[Planned]:
+    org = follow_up.organisation_id
+    return plan(
+        db,
+        org,
+        follow_up.user_id,
+        contacts.of_follow_up(follow_up),
+        clock.today(db, org),
+        numbers.current(db, org),
+        clock.zone(db, org),
+    )
 
 
 def ready_for(

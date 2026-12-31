@@ -12,7 +12,16 @@ from app import clock, llm
 from app.auth.permissions import Permission, has_permission
 from app.enums import DraftTemplate, FeedbackSubject, OutsideSource, WaitingParty
 from app.handoff import indication
-from app.models import ClassTable, FactorLoad, Feedback, Submission, SubmissionSummary, User
+from app.intake import notes
+from app.models import (
+    AskItem,
+    ClassTable,
+    FactorLoad,
+    Feedback,
+    Submission,
+    SubmissionSummary,
+    User,
+)
 from app.outside import sources
 from app.people import names as people_names
 from app.risk import ask, class_tables, drafts, factors, outside, waiting
@@ -48,6 +57,7 @@ from app.risk.schemas import (
 )
 from app.schemas import LossOut, OutsideDataResultOut, OutsideFindingOut, SummaryOut
 from app.triage.score import current_score
+from app.triage.shapes import enterable, takes_values
 
 
 def losses_out(
@@ -315,8 +325,19 @@ def waiting_out(db: Session, submission: Submission) -> WaitingViewOut:
     )
 
 
+def _by_hand(item: AskItem, offered: set[str]) -> str:
+    assert item.received_on
+    words = notes.marked_by_hand(item.received_on)
+    return words[:-1] + ": enter it in Triage." if item.field in offered else words
+
+
 def ask_out(db: Session, submission: Submission) -> AskOut:
     items = ask.all_items(db, submission)
+    missing = ask.missing(db, submission)
+    marks = ask.marked(items, missing)
+    offered: set[str] = set()
+    if marks and takes_values(submission) and (score := current_score(db, submission)):
+        _, offered = enterable(db, submission, score.factors or {})
     asked = {ask._key(i): i.asked_on for i in items if i.received_on is None}
     return AskOut(
         missing=[
@@ -327,13 +348,14 @@ def ask_out(db: Session, submission: Submission) -> AskOut:
                 line=m.line.value if m.line else None,
                 asked_on=asked.get(m.key),
             )
-            for m in ask.missing(db, submission)
+            for m in ask.to_request(missing, marks)
         ],
         items=[
             AskItemOut(
                 id=i.id,
                 kind=str(i.kind),
-                label=i.label,
+                label=ask.words(submission, i),
+                by_hand=_by_hand(i, offered) if i.id in marks else None,
                 field=i.field,
                 line=str(i.line) if i.line else None,
                 asked_on=i.asked_on,

@@ -1583,7 +1583,8 @@ def test_the_same_claims_by_line_were_received(
     _asks(office, submission)
     office.adds(submission, _loss_run(office, GL, periods=periods))
     closed = _closed(office, submission)
-    assert len(closed) == (6 if periods else 1)  # the loss run, and each of the five years
+    # The loss run and, with its periods, the run by line and each of the five years.
+    assert len(closed) == (7 if periods else 1)
     assert set(closed.values()) == {ReceivedBy.EMAIL}
 
 
@@ -1600,7 +1601,7 @@ def test_a_loss_run_tied_to_the_file_after_the_question_was_received(
 
 
 def test_what_a_deletion_writes_again_was_not_received(office: Office, every_cell: None) -> None:
-    submission = office.opens(lines=(GL,))
+    submission = office.opens(lines=(GL, "commercial_auto"))
     added = office.adds(submission, _loss_run(office, None))
     office.adds(submission, _loss_run(office, GL))
     _asks(office, submission)

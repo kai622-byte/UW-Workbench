@@ -229,9 +229,9 @@ FILE_WORK = frozenset({
     "outside_data.asked", "outside_data.requested",
     "outside_finding.hidden", "outside_finding.shown",
     "agent.finding_hidden", "agent.finding_shown",
-    "document.classified", "email.resolved", "feedback.given",
+    "document.classified", "email.resolved", "clearance.escalated",
     "clearance.letter_recorded", "clearance.letter_rejected", "clearance.letter_rescinded",
-    "clearance.same_insured_confirmed",
+    "clearance.same_insured_confirmed", "ask.item_asked_again",
 })  # fmt: skip
 
 # Actions that make no event: corrections of the record itself, configuration drafting,
@@ -253,7 +253,6 @@ NOT_EVENTS: frozenset[str] = FILE_WORK | frozenset(
         "review.reserved",
         "export.authorized",
         "clearance.cleared_without_minimum",  # the stage change to cleared is the event
-        "clearance.escalated",  # listed for revoking; the revocation counts
         "clearance.extended",  # a reply moved cleared_until
         "clearance.letter_effective",  # letters, a record of their own
         "clearance.reply_after_lapse",  # a reply that could not take the insured back
@@ -312,6 +311,7 @@ NOT_EVENTS: frozenset[str] = FILE_WORK | frozenset(
         "playbook.read_failed",
         "portfolio.target_removed",
         "portfolio.target_set",
+        "feedback.given",  # an opinion of a score or a text: it moves nothing on the file
         "follow_up.prepared",  # likewise a follow-up, written by the tick
         "ask.item_not_needed",  # no longer missing, with nothing received
         "premises.position_cleared",  # a premises' address corrected

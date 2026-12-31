@@ -193,7 +193,7 @@ describe("earlier work", () => {
   // test_review_scores.py checks this list against the writers of submission activity.
   const personal = [
     "agent.accepted", "agent.cancelled", "agent.finding_hidden", "agent.finding_shown", "ai_check.started",
-    "ask.item_received", "claim.excluded", "claim.included", "clearance.cleared_without_minimum",
+    "ask.item_asked_again", "ask.item_received", "claim.excluded", "claim.included", "clearance.cleared_without_minimum",
     "clearance.escalated", "clearance.flag_resolved", "clearance.letter_recorded", "clearance.letter_rejected",
     "clearance.letter_rescinded", "clearance.revoked", "clearance.same_insured_confirmed", "document.classified",
     "draft.copied", "draft.written", "email.deleted", "email.resolved", "fact.confirmed", "fact.entered",

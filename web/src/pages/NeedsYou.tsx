@@ -165,7 +165,7 @@ function FileList({ files, days }: { files: NeedsYouFile[]; days: number }) {
   const due = files.filter(f => f.group === "needs_you");
   const waiting = files.filter(f => f.group === "waiting");
   const moving = files.filter(f => f.group === "moving");
-  const fresh = moving.filter(f => f.stage === "triaged").length;
+  const fresh = moving.filter(f => f.fresh).length;
   const first = moving[0];
   if (!files.length) return (
     <div className="measure space-y-2 rounded-lg border bg-card p-4">
@@ -182,7 +182,7 @@ function FileList({ files, days }: { files: NeedsYouFile[]; days: number }) {
         <p className="type-section-header">Nothing is due on your files right now.</p>
         <p className="measure text-body">A file comes up here when a date passes or is close, when it waits for you, or when nothing has moved for {plural(days, "working day")}.</p>
         {first ? (
-          <p>You could {first.stage === "triaged" ? "start" : "go on"} with <Name file={first} next /></p>
+          <p>You could {first.fresh ? "start" : "go on"} with <Name file={first} next /></p>
         ) : <p>{waiting.length === 1 ? "Your one file is waiting on others."
           : waiting.length === 2 ? "Both of your files are waiting on others."
           : `All ${waiting.length} of your files are waiting on others.`}</p>}

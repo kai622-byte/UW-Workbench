@@ -767,15 +767,13 @@ def test_copying_a_text_written_again_since_it_was_read_is_refused(
     asked(db, a, priya, today - timedelta(days=10))
     run(db, today)
     (made,) = ready(db, priya, where)
-    read = made.written_at
+    read, written = made.body, made.written_at
     asked(db, b, priya, today - timedelta(days=10))  # the tick writes it again
     run(db, today)
     db.refresh(made)
-    assert made.written_at != read and b.reference in made.body
+    assert made.written_at != written and b.reference in made.body
     headers = sign_in("priya")
-    stale = client.post(
-        f"/api/follow-ups/{made.id}/copied", headers=headers, json={"written_at": read.isoformat()}
-    )
+    stale = client.post(f"/api/follow-ups/{made.id}/copied", headers=headers, json={"body": read})
     assert stale.status_code == 409 and stale.json()["code"] == "follow_up_changed"
     assert stale.json()["follow_up"]["body"] == made.body
     db.refresh(made)
@@ -783,7 +781,7 @@ def test_copying_a_text_written_again_since_it_was_read_is_refused(
     fresh = client.post(
         f"/api/follow-ups/{made.id}/copied",
         headers=headers,
-        json={"written_at": made.written_at.isoformat()},
+        json={"body": made.body},
     )
     assert fresh.status_code == 200, fresh.text
 

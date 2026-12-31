@@ -28,6 +28,7 @@ class NeedsYouFile(BaseModel):
     insured: str | None
     stage: Stage
     group: str
+    fresh: bool
     title: str
     text: str
     also: list[str]
@@ -84,12 +85,13 @@ def _reason(
     if not marks:
         if wait:
             return f"Waiting on {wait['party_words']}", _wait(wait)[1], []
-        if file.stage == Stage.TRIAGED:
+        if entry["fresh"]:
             when = f" on {_day(assigned.astimezone(zone).date())}" if assigned else ""
             return "Not started yet", f"Assigned to you{when}", []
-        if file.stage == Stage.IN_REVIEW:
+        if file.stage in (Stage.TRIAGED, Stage.IN_REVIEW):
             moved = datetime.fromisoformat(entry["last_moved"])
-            return "In review", f"Last change on {_day(moved.astimezone(zone).date())}", []
+            title = "In review" if file.stage == Stage.IN_REVIEW else "To work"
+            return title, f"Last change on {_day(moved.astimezone(zone).date())}", []
         title = "Ready for rating" if file.stage == Stage.READY_FOR_RATING else "Arriving"
         return title, f"Since {_day(file.stage_entered_at.astimezone(zone).date())}", []
 
@@ -148,11 +150,6 @@ def needs_you(db: Session, user: User) -> NeedsYou:
         db, user, conditions, None, "reference", "asc", 1, max(1, len(ids)), total=len(ids)
     )
     files = {file.id: file for file in page.items}
-    attention: dict[uuid.UUID, str | None] = dict(
-        db.execute(
-            select(Submission.id, Submission.attention[0]["message"].astext).where(*conditions)
-        ).all()
-    )
     assigned = dict(
         db.execute(
             select(Event.submission_id, func.max(Event.occurred_at))
@@ -171,7 +168,7 @@ def needs_you(db: Session, user: User) -> NeedsYou:
             continue
         file = files[sid]
         title, text, also = _reason(
-            entry, file, attention.get(sid) or "unknown", assigned.get(sid), context.zone
+            entry, file, entry.get("first_note") or "unknown", assigned.get(sid), context.zone
         )
         result.append(
             NeedsYouFile(
@@ -180,6 +177,7 @@ def needs_you(db: Session, user: User) -> NeedsYou:
                 insured=entry["insured"],
                 stage=file.stage,
                 group=entry["group"],
+                fresh=entry["fresh"],
                 title=title,
                 text=text,
                 also=also,

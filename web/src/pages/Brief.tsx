@@ -378,7 +378,7 @@ function FollowUpInPlace({ id }: { id: string }) {
   const [open, setOpen] = useState(false);
   const followUp = useQuery({ queryKey: ["follow-up", id], queryFn: () => api.followUp(id), retry: false });
   const copied = followUp.data?.copied_at;
-  const gone = followUp.isError && !followUp.data;
+  const gone = followUp.isError && (!followUp.data || (followUp.error instanceof ApiError && followUp.error.status === 404));
   return (
     <div className="space-y-2 pt-1">
       <div className="flex flex-wrap items-center gap-3">
@@ -397,7 +397,7 @@ function FollowUpInPlace({ id }: { id: string }) {
           )
         )}
       </div>
-      {open && followUp.data && <FollowUpText followUp={followUp.data} onDone={() => setOpen(false)} />}
+      {open && !gone && followUp.data && <FollowUpText followUp={followUp.data} onDone={() => setOpen(false)} />}
     </div>
   );
 }
@@ -409,7 +409,7 @@ function FollowUpInPlace({ id }: { id: string }) {
  * changed since it was written is refused before anything reaches the clipboard.
  */
 function markAndCopy(followUp: FollowUp): { marked: Promise<FollowUp>; clipboard: Promise<void> } {
-  const marked = api.copyFollowUp(followUp.id, followUp.written_at);
+  const marked = api.copyFollowUp(followUp.id, followUp.body);
   const clipboard =
     typeof ClipboardItem !== "undefined" && typeof navigator.clipboard?.write === "function"
       ? navigator.clipboard.write([
@@ -424,7 +424,11 @@ function markAndCopy(followUp: FollowUp): { marked: Promise<FollowUp>; clipboard
  * file's Drafts panel. Nothing is sent. If the browser will not take the text, it stays
  * on screen, recorded as copied, to select and copy by hand.
  */
-export function FollowUpText({ followUp, onDone }: { followUp: FollowUp; onDone?: () => void }) {
+export function FollowUpText({ followUp, onDone, onFileCopy }: {
+  followUp: FollowUp;
+  onDone?: () => void;
+  onFileCopy?: (copied: FollowUp) => void;
+}) {
   const queryClient = useQueryClient();
   const [handCopy, setHandCopy] = useState(false);
   const copy = useMutation({
@@ -433,7 +437,11 @@ export function FollowUpText({ followUp, onDone }: { followUp: FollowUp; onDone?
       clipboard.catch(() => undefined); // settled below, or refused with the marking
       const data = await marked;
       queryClient.setQueryData(["follow-up", data.id], data);
+      onFileCopy?.(data);
+      // Every file it covers asks again when its page opens. Not now: the text stays for a copy by hand.
+      void queryClient.invalidateQueries({ queryKey: ["file-follow-up"], refetchType: "none" });
       void queryClient.invalidateQueries({ queryKey: ["follow-ups"] });
+      void queryClient.invalidateQueries({ queryKey: ["submission"] });
       try {
         await clipboard;
       } catch {
@@ -446,6 +454,7 @@ export function FollowUpText({ followUp, onDone }: { followUp: FollowUp; onDone?
       if (error instanceof ApiError && error.code === FOLLOW_UP_CHANGED) {
         void queryClient.invalidateQueries({ queryKey: ["follow-up", followUp.id] });
         void queryClient.invalidateQueries({ queryKey: ["file-follow-up"] });
+        void queryClient.invalidateQueries({ queryKey: ["submission"] });
       }
     },
   });
@@ -453,7 +462,7 @@ export function FollowUpText({ followUp, onDone }: { followUp: FollowUp; onDone?
   return (
     <div className="space-y-2 animate-enter" data-follow-up={followUp.id}>
       <p className="type-meta">
-        To {followUp.contact} · covers {plural(followUp.files.length, "file")}:{" "}
+        {!onFileCopy && <>To {followUp.contact} · covers {plural(followUp.files.length, "file")}:{" "}</>}
         {followUp.files.map((f, index) => (
           <span key={f.submission_id}>
             {index > 0 && ", "}
@@ -468,7 +477,7 @@ export function FollowUpText({ followUp, onDone }: { followUp: FollowUp; onDone?
         {followUp.body}
       </pre>
       <p className="text-xs text-faint">You copy it into your own mail; the workbench sends nothing.</p>
-      {!followUp.copied_at && (
+      {(!followUp.copied_at || changed) && (
         <Button variant="outline" size="sm" onClick={() => copy.mutate()} disabled={copy.isPending}>
           Copy
         </Button>

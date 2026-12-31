@@ -16,6 +16,7 @@ from app.ai_check import coverage
 from app.clearance import queries as clearance_queries
 from app.enums import ActorType, FactStatus, Line, QueueTab, RoleKey, ScoreState, Stage, Tier
 from app.followups import records as follow_ups
+from app.intake import notes
 from app.models import (
     ActivityEvent,
     Broker,
@@ -53,6 +54,7 @@ from app.schemas import (
     SubmissionPage,
     UserSummary,
 )
+from app.tick import standing
 from app.triage import score as scoring
 from app.triage import tiers
 
@@ -477,6 +479,7 @@ def submission_detail(db: Session, user: User, submission: Submission) -> Submis
         else None
     )
     renewed = clearance_queries.visible_renewal(db, submission)
+    attention = notes.of(db, submission)
     return SubmissionDetail(
         **_list_items(db, user, [(submission, scoring.current_score(db, submission))])[
             0
@@ -503,8 +506,9 @@ def submission_detail(db: Session, user: User, submission: Submission) -> Submis
         fact_counts=FactCounts(**{FactStatus(k).value: v for k, v in fact_counts.items()}),
         vehicle_groups=submission.vehicle_groups,
         loss_periods=submission.loss_periods,
-        attention=submission.attention,
-        conflicts=decisions.conflicts(submission),
+        attention=attention,
+        follow_up_ready=standing.follow_up_ready(db, user, submission),
+        conflicts=decisions.conflicts(attention),
         custom_values=submission.custom_values or {},
         renewal_of_submission_id=renewed.id if renewed else None,
         document_count=len(submission.documents),
