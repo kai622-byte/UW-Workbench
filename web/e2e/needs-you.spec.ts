@@ -6,8 +6,31 @@ import { assignTo, fileToWork, sessionOf, signIn, waitForEntrance } from "./help
  * for its own file by its name and counts nothing that it did not make. */
 const PRIYA = "Priya Venkataraman";
 
+/** The broker writes back, and an underwriting assistant ties the email to the file it answers. */
+async function reply(page: Page, id: string) {
+  const stamp = `${Date.now()}`;
+  const lines = [
+    "From: New Producer <new.producer@lakeside.example>", "To: submissions@quillfeather.example",
+    `Subject: Loss runs ${stamp}`, `Date: ${new Date().toUTCString()}`, `Message-ID: <${stamp}@lakeside.example>`,
+    "MIME-Version: 1.0", 'Content-Type: multipart/mixed; boundary="part"', "",
+    "--part", "Content-Type: text/plain", "", "The loss runs you asked for are attached.",
+    "--part", "Content-Type: text/plain", `Content-Disposition: attachment; filename="loss runs ${stamp}.txt"`, "", `Loss runs of ${stamp}`,
+    "--part--", "",
+  ];
+  const headers = await sessionOf(page, "Dexter Lindgren");
+  const file = { name: `${stamp}.eml`, mimeType: "message/rfc822", buffer: Buffer.from(lines.join("\r\n")) };
+  const sent = await page.request.post("/api/intake/emails", { headers, multipart: { file } });
+  expect(sent.ok(), await sent.text()).toBeTruthy();
+  const email = `/api/intake/emails/${((await sent.json()) as { id: string }).id}`;
+  const status = async () => ((await (await page.request.get(email, { headers })).json()) as { status: string }).status;
+  await expect.poll(status, { timeout: 60_000 }).toBe("needs_review");
+  const tied = await page.request.post(`${email}/resolve`, { headers, data: { kind: "follow_up", submission_id: id } });
+  expect(tied.ok(), await tied.text()).toBeTruthy();
+}
+/** As when somebody comes back to the window: the list is asked for at once. */
+const look = (page: Page) => page.evaluate(() => window.dispatchEvent(new Event("visibilitychange")));
+
 async function fileOfPriya(page: Page, called: string) {
-  await signIn(page, PRIYA);
   const { id } = await fileToWork(page, called);
   await assignTo(page, id, PRIYA);
   const manager = await sessionOf(page, "Constance Achterberg");
@@ -30,15 +53,21 @@ const numbers = (page: Page) =>
     document.querySelectorAll('table[aria-label="Needs you"] tbody tr').length,
   ]);
 
-test("a file comes up by itself when it waits for the reader, and no row moves under the pointer", async ({ page }) => {
+test("a file is new until it is opened, comes up by itself when it waits for the reader, and no row moves under the pointer", async ({ page }) => {
+  await signIn(page, PRIYA);
   const { id, name, wait } = await fileOfPriya(page, "Larkmoor Grocer");
   await page.goto("/queue");
+  const row = list(page, "Needs you").getByRole("row").filter({ hasText: name });
+  await expect(row).toContainText("Assigned to youNewBy Constance Achterberg");
+  await row.getByRole("link", { name }).click();
+  await expect(page).toHaveURL(new RegExp(`/submissions/${id}`));
+  await page.getByRole("navigation", { name: "Main" }).getByRole("link", { name: /^Work queue/ }).click();
   await page.getByRole("button", { name: /^Moving/ }).click();
   await expect(list(page, "Moving").getByRole("row").filter({ hasText: name })).toContainText("Not started yet");
+  await expect(row).toHaveCount(0);
 
   await wait("", { party: "underwriter", thing: "the roof report" });
   await page.mouse.move(0, 0);
-  const row = list(page, "Needs you").getByRole("row").filter({ hasText: name });
   await expect(row).toContainText("Waiting on you");
   await expect(row).toContainText("For the roof report");
   await expect(list(page, "Moving").getByRole("row").filter({ hasText: name })).toHaveCount(0);
@@ -52,11 +81,11 @@ test("a file comes up by itself when it waits for the reader, and no row moves u
   const reasonTop = (await row.getByText("Waiting on you", { exact: true }).boundingBox())!.y;
   expect(Math.abs(nameTop - reasonTop)).toBeLessThanOrEqual(1);
   await wait("/clear", {});
-  await expect(page.getByRole("status").getByText("The list has changed.")).toBeVisible();
+  await expect(page.getByRole("status").getByText(`${name} no longer needs you.`)).toBeVisible();
   expect(await link.boundingBox()).toEqual(before);
   await page.mouse.move(0, 0);
   await expect(row).toHaveCount(0);
-  await expect(page.getByText("The list has changed.")).toHaveCount(0);
+  await expect(page.getByRole("button", { name: "Update the list" })).toHaveCount(0);
 
   // The group is as it was left, also after a look into the file.
   await list(page, "Moving").getByRole("link", { name }).click();
@@ -65,7 +94,120 @@ test("a file comes up by itself when it waits for the reader, and no row moves u
   await expect(list(page, "Moving").getByRole("link", { name })).toBeVisible();
 });
 
+test("a broker's answer is said wherever its underwriter is, until they open the file", async ({ page }) => {
+  await signIn(page, PRIYA);
+  const other = await fileOfPriya(page, "Larkmoor Bakery");
+  const { id, name, wait } = await fileOfPriya(page, "Larkmoor Florist");
+  await wait("", { party: "broker", thing: "loss runs" });
+  await page.goto(`/submissions/${id}?files=${id},${other.id}`);
+  const tab = page.getByRole("link", { name: new RegExp(`^${name}`) });
+  await expect(tab).toHaveAttribute("aria-current", "page");
+  await page.getByRole("link", { name: new RegExp(`^${other.name}`) }).click();
+  await expect(tab).not.toHaveAttribute("aria-current", "page");
+
+  await reply(page, id);
+  await expect(async () => {
+    await look(page);
+    await expect(tab).toContainText("Broker replied", { timeout: 3_000 });
+  }).toPass({ timeout: 60_000 });
+  await tab.click();
+  const said = page.locator("[data-changed]").filter({ visible: true });
+  await expect(said).toContainText("The broker replied. 1 document arrived.");
+  await said.getByRole("link", { name: "Open the documents" }).click();
+  await expect(page).toHaveURL(/topic=files/);
+  await expect(page.getByText(/^loss runs \d+\.txt$/).first()).toBeVisible();
+
+  await page.getByRole("navigation", { name: "Main" }).getByRole("link", { name: /^Work queue/ }).click();
+  const row = list(page, "Needs you").getByRole("row").filter({ hasText: name });
+  const last = list(page, "Needs you").getByRole("row").last();
+  await expect(last).toBeVisible();
+  await expect(row).toHaveCount(0);
+
+  // It answers once more while the pointer is in the list: the line says so, and the rows wait,
+  // also where the sentence is longer than the line it takes the place of.
+  await page.setViewportSize({ width: 768, height: 900 });
+  await wait("", { party: "broker", thing: "the lease" });
+  await last.hover();
+  const before = (await last.boundingBox())!;
+  await reply(page, id);
+  const line = page.getByRole("status").filter({ hasText: `${name} is back: Broker replied, you waited for the lease, 1 document arrived.` });
+  await expect(async () => {
+    await look(page);
+    await expect(line).toBeVisible({ timeout: 3_000 });
+  }).toPass({ timeout: 60_000 });
+  expect(await last.boundingBox()).toEqual(before);
+  await expect(row).toHaveCount(0);
+  await page.getByRole("button", { name: /^Show (it|them)$/ }).click();
+  await expect(row).toContainText("Broker repliedNewYou waited for the lease · 1 document arrived · ");
+  await expect.poll(async () => new Set(await numbers(page)).size).toBe(1);
+
+  // The next email answers nothing anybody waits for: it is said as well, until the file is opened.
+  await row.getByRole("link", { name }).click();
+  await expect(said).toContainText("The broker replied. 1 document arrived.");
+  await page.getByRole("navigation", { name: "Main" }).getByRole("link", { name: /^Work queue/ }).click();
+  await expect(last).toBeVisible();
+  await expect(row).toHaveCount(0);
+  await page.mouse.move(0, 0);
+  await reply(page, id);
+  await expect(async () => {
+    await look(page);
+    await expect(row).toContainText("Email arrivedNewWith 1 document · ", { timeout: 3_000 });
+  }).toPass({ timeout: 60_000 });
+  await row.getByRole("link", { name }).click();
+  await expect(said).toContainText("An email arrived with 1 document. Open the documents");
+});
+
+/** The one thing that carries "Next" on the page. */
+const next = (page: Page) => page.locator("[aria-describedby=next-step]").filter({ visible: true });
+
+test("Next leads from a hand-off to the next file, also after a value was corrected just before it", async ({ page }) => {
+  await signIn(page, PRIYA);
+  const manager = await sessionOf(page, "Constance Achterberg");
+  const other = await fileOfPriya(page, "Larkmoor Printer");
+  await other.wait("", { party: "underwriter", thing: "a decision" });
+  const { id, name } = await fileOfPriya(page, "Larkmoor Tailor");
+  const send = async (path: string, headers: Record<string, string>, data: object, on = `/api/submissions/${id}`) => {
+    const { version } = (await (await page.request.get(`/api/submissions/${id}`, { headers })).json()) as { version: number };
+    const response = await page.request.post(`${on}${path}`, { headers: { ...headers, "X-Submission-Version": String(version) }, data });
+    expect(response.ok(), await response.text()).toBeTruthy();
+  };
+  const corrects = async (headers: Record<string, string>, value: string) => {
+    const read = (await (await page.request.get(`/api/submissions/${id}/facts`, { headers })).json()) as { facts: { id: string; field: string }[] };
+    await send("/override", headers, { value, reason: "The broker said so" }, `/api/facts/${read.facts.find((fact) => fact.field === "sic_code")!.id}`);
+  };
+  await send("/triage/move-to-review", manager, {});
+  const mine = await sessionOf(page, PRIYA);
+  await corrects(mine, "1711");
+
+  await page.goto(`/submissions/${id}?topic=endorsements`);
+  await page.getByRole("button", { name: "Hand off ready for rating" }).click();
+  await expect(next(page)).toHaveAccessibleName("Back to the work queue");
+  await next(page).click();
+  // The queue opens on the next file, and that one opens: never the file just handed off.
+  const row = list(page, "Needs you").getByRole("row").filter({ hasText: name });
+  await expect(list(page, "Needs you").getByRole("row").filter({ hasText: other.name })).toBeVisible();
+  await expect(row).toHaveCount(0);
+  await expect(next(page)).toHaveAccessibleName(/./);
+  await next(page).click();
+  await expect(page).toHaveURL(/\/submissions\/[^/]+$/);
+  // The path alone: what follows it lists the open tabs, the last file among them.
+  expect(new URL(page.url()).pathname).not.toBe(`/submissions/${id}`);
+
+  // A colleague changes the value after the hand-off: now the file is back, once.
+  await corrects(manager, "1731");
+  await page.getByRole("navigation", { name: "Main" }).getByRole("link", { name: /^Work queue/ }).click();
+  await expect(row).toContainText("Changed since the hand-offNewSIC code 1711, now 1731 · by Constance Achterberg · just now");
+  await row.getByRole("link", { name }).click();
+  await expect(page.locator("[data-changed]").filter({ visible: true })).toContainText("SIC code: before 1711, now 1731, changed by Constance Achterberg after the hand-off.");
+  await expect(next(page)).toHaveAccessibleName("Back to the work queue");
+  await next(page).click();
+  await expect(list(page, "Needs you").getByRole("row").filter({ hasText: other.name })).toBeVisible();
+  await expect(row).toHaveCount(0);
+  await other.wait("/clear", {});
+});
+
 test("the first view fits every width, with letters a little wider or narrower too", async ({ page }) => {
+  await signIn(page, PRIYA);
   const { name, wait } = await fileOfPriya(page, "Larkmoor Consolidated Refrigeration, Heating and Cooling Services of Greater Columbus");
   await wait("", { party: "underwriter", thing: "the signed supplemental application with the list of drivers" });
   await page.goto("/queue");

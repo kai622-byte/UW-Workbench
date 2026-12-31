@@ -30,6 +30,7 @@ from app.models import (
 from app.queue import needs_you
 from app.tick import standing
 from app.tick.shapes import brief_out
+from app.workflow import OPEN_STAGES
 from sqlalchemy import func, select, update
 from test_after_a_deletion import ALDER, BIRCH, File, Office
 from test_after_a_deletion import office as office
@@ -795,3 +796,21 @@ def test_a_stored_brief_names_no_value_and_an_older_one_still_opens(
     groups = [f["group"] for f in shown()]
     assert groups == sorted(groups, key=standing.GROUPS.index)
     assert {f["submission_id"] for f in shown()} == set(before)
+
+
+# -- the sample book -------------------------------------------------------------------------
+
+
+def test_in_the_sample_book_one_file_of_everybody_is_new_to_them(book: Book) -> None:
+    held = select(Submission).where(
+        Submission.stage.in_(OPEN_STAGES), Submission.assigned_underwriter_id.is_not(None)
+    )
+    theirs: dict[uuid.UUID, list[str]] = {}
+    for file in book.db.scalars(held.order_by(Submission.received_at.desc())):
+        assert file.assigned_underwriter_id
+        theirs.setdefault(file.assigned_underwriter_id, []).append(str(file.id))
+    assert len(theirs) > 1 and all(len(files) > 1 for files in theirs.values())
+    for holder, (newest, *_) in theirs.items():
+        book.reader = book.sign_in(book.db.get_one(User, holder).name.split()[0].lower())
+        new = [f for f in book.queue()["files"] if f["new"]]
+        assert [(f["id"], f["title"]) for f in new] == [(newest, "Assigned to you")]
