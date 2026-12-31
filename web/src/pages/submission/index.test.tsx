@@ -389,6 +389,7 @@ describe("the submission file", () => {
     expect(row.querySelector("[data-mark]")).toBeNull();
     expect(row).not.toHaveAttribute("data-notice");
     expect(row.className).not.toMatch(/bg-|border/);
+    expect(row).toHaveClass("text-muted-foreground");
     expect([...row.parentElement!.children].map((li) => li.querySelector("[data-mark]")?.getAttribute("data-mark") ?? null))
       .toEqual([...counts.map(() => "waiting"), null]);
     const files = within(screen.getByRole("navigation", { name: "Topics" })).getByRole("button", { name: /^Files/ });
