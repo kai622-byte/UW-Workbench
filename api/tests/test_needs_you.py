@@ -965,3 +965,97 @@ def test_automatic_recommendations_are_not_work_by_a_person(book: Book) -> None:
         book.db.refresh(file)
         assert recommend_on_review(book.db, file) is not None
         assert datetime.fromisoformat(book.entry(file)["last_moved"]).date() == day
+
+
+def test_the_three_reasons_a_wait_can_outrank(
+    book: Book, flagged: Submission, office: Office
+) -> None:
+    office.corrects(flagged, "effective_date", (book.today + timedelta(days=50)).isoformat())
+    yesterday = book.today - timedelta(days=1)
+    with book.on(yesterday):
+        book.post(
+            flagged,
+            "waiting-on",
+            party="underwriter",
+            thing="a decision",
+            due_on=yesterday.isoformat(),
+        )
+    row = book.row(flagged)
+    assert row["title"] == "Waiting on you"
+    assert row["also"] == ["due 1 day ago", "1 red flag to confirm", "2 items need attention"]
+
+
+def test_a_follow_up_between_attention_and_older_unanswered_requests(
+    book: Book, office: Office
+) -> None:
+    file = book.assign(47)
+    office.corrects(file, "effective_date", (book.today + timedelta(days=7)).isoformat())
+    with book.on(book.today - timedelta(weeks=3)):
+        items = request_items(book, file, "missing_information")
+        assert len(items) >= 2
+        keep = min(items, key=lambda item: item["label"])
+        for item in items:
+            if item != keep:
+                book.post(file, f"ask/{item['id']}/received")
+    for weeks in [2, 1]:
+        with book.on(book.today - timedelta(weeks=weeks)):
+            request_items(book, file, "follow_up")
+    with book.on(book.today - timedelta(days=7)):
+        request_items(book, file)
+    follow_up_job(book.db, book.org, book.today)
+    row = book.row(file)
+    assert row["title"] == "2 items need attention"
+    assert row["also"] == [
+        "a follow-up is ready to copy",
+        "two follow-ups copied, no reply: call the broker or close the file",
+        "effective in 7 days",
+    ]
+
+
+def test_an_effective_date_comes_before_a_quiet_spell(book: Book) -> None:
+    file = book.assign(41)
+    assert file.effective_date
+    day = max(
+        file.effective_date,
+        datetime.fromisoformat(book.entry(file)["last_moved"]).date() + timedelta(weeks=2),
+    )
+    with book.on(day):
+        row = book.row(file)
+    assert row["title"] in ("Effective soon", "Effective date passed")
+    assert len(row["also"]) == 1 and row["also"][0].startswith("nothing has moved")
+
+
+def test_an_outside_flag_without_a_document_does_not_need_confirmation(
+    book: Book, ai: Model, agent_replay: Callable[..., Any]
+) -> None:
+    from app.guide import spotting
+
+    file = book.assign(41)
+    skill_files(book.db)
+    agent_replay("limited.json")
+    book.post(file, "outside/workplace-safety")
+    findings = spotting.findings(book.db, file)
+    assert findings
+    ai.spots = {
+        "found": [
+            {
+                "look_for": "L1",
+                "source": f"F{n}",
+                "page": 0,
+                "quote": finding.summary,
+                "statement": finding.summary,
+            }
+            for n, finding in enumerate(findings, start=1)
+        ]
+    }
+    assert Page(book.client, book.reader, file).press().status_code == 202
+    flags = book.db.scalars(select(SpottedFlag).where(SpottedFlag.submission_id == file.id)).all()
+    assert any(
+        f.evidence == Evidence.VERIFIED
+        and f.colour == FlagColour.RED
+        and f.outside_finding_id
+        and f.document_id is None
+        and f.is_current
+        for f in flags
+    )
+    assert book.row(file)["group"] == book.entry(file)["group"] == "moving"
