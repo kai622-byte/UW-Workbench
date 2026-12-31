@@ -679,17 +679,24 @@ def test_switching_on_ends_a_check_left_behind_before_it_waits_for_the_follow_up
     def note(conn: Any, cursor: Any, statement: str, *_: Any) -> None:
         statements.append(statement)
 
+    def anew(_: Any) -> None:
+        """The closer look sends a request several times, the test's own last (SEND_AGAIN=1).
+        One send is judged, not the lock of one against that of the next."""
+        statements.clear()
+
+    hooks = book.client.event_hooks["request"]
     with time_machine.travel(datetime.now(UTC) + check.LEFT_AFTER + timedelta(minutes=30)):
         owner = book.sign_in("margarethe")
         for on in (False, True):
             if on:
                 run = tick.run(db, book.org, book.today)
                 assert run.jobs["reap_job"] == {"ended": 0, "switched_off": 1}
-            statements.clear()
             event.listen(db.connection(), "before_cursor_execute", note)
+            hooks.append(anew)
             try:
                 done = book.client.put("/api/tick/switch", headers=owner, json={"on": on})
             finally:
+                hooks.remove(anew)
                 event.remove(db.connection(), "before_cursor_execute", note)
             assert done.is_success, done.text
         # Without another word of the tick, today's brief says how the check ended.
