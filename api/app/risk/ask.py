@@ -48,6 +48,8 @@ class Missing:
     label: str
     field: str | None
     line: Line | None
+    # A note about it calls somebody, so an earlier mark does not end the request.
+    calls: bool = False
 
     @property
     def key(self) -> tuple[str, str | None, str | None, str]:
@@ -90,22 +92,23 @@ def missing(db: Session, submission: Submission) -> list[Missing]:
             out.append(Missing(AskItemKind.NAMED_INSUREDS, item.label, item.field, None))
         else:
             out.append(Missing(AskItemKind.DOCUMENT, item.label, item.field, line))
-    for attention in notes.of(db, submission):
-        if attention.get("code") == notes.BY_LINE:
-            out.append(
-                Missing(
-                    AskItemKind.LOSS_RUN_BY_LINE,
-                    "Loss runs by line of business, with the policy periods for each line",
-                    "loss_run",
-                    None,
-                )
+    by_line = [n for n in notes.of(db, submission) if n.get("code") == notes.BY_LINE]
+    if by_line:
+        out.append(
+            Missing(
+                AskItemKind.LOSS_RUN_BY_LINE,
+                "Loss runs by line of business, with the policy periods for each line",
+                "loss_run",
+                None,
+                calls=any(not n.get("settled") for n in by_line),
             )
-            break
+        )
     return out
 
 
 def marked(items: list[AskItem], missing: list[Missing]) -> dict[uuid.UUID, AskItem]:
-    lacks = {m.key for m in missing}
+    """The marks that end a request for what the file still lacks."""
+    lacks = {m.key for m in missing if not m.calls}
     return {i.id: i for k, i in notes.by_person(items, _key).items() if k in lacks}
 
 

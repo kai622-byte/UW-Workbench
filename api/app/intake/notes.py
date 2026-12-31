@@ -37,10 +37,9 @@ def marked_by_hand(day: date, *, plural: bool = False) -> str:
     )
 
 
-def _current(
-    db: Session, files: list[Submission], *, counting: bool
-) -> dict[uuid.UUID, list[Note]]:
-    """The notes that call for attention, in review order, for one organisation."""
+def _current(db: Session, files: list[Submission]) -> dict[uuid.UUID, list[Note]]:
+    """The notes that hold, in review order, for one organisation. One that a person's mark
+    has settled calls nobody and says so (`settled`): every reader takes that from here."""
     result = {s.id: s.attention or [] for s in files}
     ids = {sid for sid, notes in result.items() if any(n.get("code") == BY_LINE for n in notes)}
     if not ids:
@@ -83,26 +82,26 @@ def _current(
         mark = marks.get(sid)
         kept = []
         for note in result[sid]:
-            if note.get("code") != BY_LINE:
-                kept.append(note)
-            elif left:
+            if note.get("code") == BY_LINE:
+                if not left:
+                    continue
                 text = note["message"]
-                if (
-                    not mark
-                    or not mark.received_on
-                    or any(text.startswith(f"{n}: ") for n in later[sid])
-                ):
-                    kept.append(note)
-                elif not counting:
+                came_later = any(text.startswith(f"{n}: ") for n in later[sid])
+                if mark and mark.received_on and not came_later:
                     extra = marked_by_hand(mark.received_on, plural=True)
-                    kept.append({**note, "message": f"{text}. {extra}"})
+                    note = {**note, "message": f"{text}. {extra}", "settled": True}
+            kept.append(note)
         result[sid] = kept
     return result
 
 
 def counted(db: Session, files: list[Submission]) -> dict[uuid.UUID, list[Note]]:
-    return _current(db, files, counting=True)
+    """Those that call somebody."""
+    found = _current(db, files)
+    return {sid: [n for n in notes if not n.get("settled")] for sid, notes in found.items()}
 
 
 def of(db: Session, submission: Submission) -> list[Note]:
-    return _current(db, [submission], counting=False)[submission.id]
+    """All of a file's, the settled ones last."""
+    found = _current(db, [submission])[submission.id]
+    return sorted(found, key=lambda n: bool(n.get("settled")))

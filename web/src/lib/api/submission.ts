@@ -238,6 +238,8 @@ export interface Finding {
   severity: "error" | "warning" | "info";
   message: string;
   fields: string[];
+  /** A person's mark settled it: it stays to read and calls nobody. */
+  settled?: boolean;
 }
 export interface AllowedAction {
   name: "assign" | "claim" | "add_note" | "review_facts" | "manage_documents";

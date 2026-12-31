@@ -349,6 +349,18 @@ describe("ReviewPage", () => {
     expect(screen.getByText(/Read by/)).toHaveTextContent("builtin 1.0.0+claude-opus-5-5 · 3 values");
   });
 
+  it("draws a note settled by a mark as plain words below those that count", async () => {
+    const note = (code: string, message: string) => ({ code, severity: "error" as const, message, fields: [] });
+    on = { attention: [note("insured_name_differs", "The named insured differs"), { ...note("loss_run_not_by_line", "Marked as received"), settled: true }] };
+    renderReview();
+    const row = (await screen.findByText("Marked as received")).closest("li")!;
+    expect([...row.parentElement!.children].map((li) => [li.textContent, li.getAttribute("data-notice")])).toEqual([
+      ["The named insured differs", "waiting"],
+      ["Marked as received", null],
+    ]);
+    expect(row.querySelector("[data-mark]")).toBeNull();
+  });
+
   it("keeps two records apart that read alike", async () => {
     const claim = (id: string, record: string, field: string, value: string) =>
       fact({ id, subject_type: "loss", subject_id: record, subject_label: "Claim 4471-B", field, label: field, value });

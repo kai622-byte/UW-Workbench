@@ -408,6 +408,7 @@ class FindingOut(BaseModel):
     severity: str = "error"
     message: str
     fields: list[str] = []
+    settled: bool = False
 
 
 class FactCounts(BaseModel):

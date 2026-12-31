@@ -99,10 +99,10 @@ const TOPICS: Topic[] = byKey([
     label: "Files",
     content: DocumentsPanel,
     hasData: (s) => s.document_count > 0,
-    attention: (s) =>
-      s.attention.length > 0
-        ? `${plural(s.attention.length, "thing")} to check`
-        : null,
+    attention: (s) => {
+      const count = s.attention.filter((a) => !a.settled).length;
+      return count > 0 ? `${plural(count, "thing")} to check` : null;
+    },
   },
   { key: "activity", label: "Activity", content: ActivityPanel },
   ...CLEARANCE_TOPICS, // clearance, renewal

@@ -199,18 +199,18 @@ export function Notice({
   );
 }
 
-/** A list of things that need noticing, each with its own mark. */
+/** A list of things that need noticing, each with its own mark. One with none is there to read. */
 export function NoticeList({
   items,
   plain = false,
   className,
   ...props
-}: { items: { kind: MarkKind; text: ReactNode }[]; plain?: boolean } & ComponentProps<"ul">) {
+}: { items: { kind: MarkKind | null; text: ReactNode }[]; plain?: boolean } & ComponentProps<"ul">) {
   return (
     <ul className={cn("space-y-1", className)} {...props}>
       {items.map((item, index) => (
-        <li key={index} data-notice={item.kind} className={cn("flex items-start gap-2", !plain && washFor(item.kind))}>
-          <MarkIcon kind={item.kind} className="mt-[0.2em]" />
+        <li key={index} data-notice={item.kind ?? undefined} className={cn("flex items-start gap-2", item.kind ? !plain && washFor(item.kind) : "text-muted-foreground")}>
+          {item.kind && <MarkIcon kind={item.kind} className="mt-[0.2em]" />}
           <span className="min-w-0">{item.text}</span>
         </li>
       ))}

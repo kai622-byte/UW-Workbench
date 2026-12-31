@@ -84,6 +84,11 @@ class Desk:
         (found,) = [i for i in self.page("/ask")["items"] if about in i["label"]]
         return found  # type: ignore[no-any-return]
 
+    def requests(self, about: str) -> list[Row]:
+        """Every request about it, the oldest first."""
+        items = [i for i in self.page("/ask")["items"] if about in i["label"]]
+        return sorted(items, key=lambda i: (i["asked_on"], i["received_on"] is None))
+
     def to_request(self) -> list[str]:
         return [m["label"] for m in self.page("/ask")["missing"] if not m["asked_on"]]
 
@@ -93,6 +98,10 @@ class Desk:
 
     def notes(self) -> list[str]:
         return [note["message"] for note in self.page()["attention"]]
+
+    def settled(self) -> list[bool]:
+        """Which of the notes a person's mark has settled: they call nobody."""
+        return [note["settled"] for note in self.page()["attention"]]
 
     def log(self) -> list[str]:
         return [entry["summary"] for entry in self.office.log(self.file)]
@@ -220,6 +229,7 @@ def test_marked_as_received_it_ends_and_can_be_asked_again(mine: Desk, book: Boo
     assert ALL_LINES not in mine.to_request()
     assert ALL_LINES not in mine.asks()
     assert mine.notes() == [f"{note}. Marked as {still} them."]
+    assert mine.settled() == [True]
     assert waits(mine, book) == 0
 
     mine.post(f"ask/{asked['id']}/again")
@@ -229,6 +239,7 @@ def test_marked_as_received_it_ends_and_can_be_asked_again(mine: Desk, book: Boo
     assert (again["received_on"], again["by_hand"]) == (None, None)
     assert f"Asked for again: {ALL_LINES}" in mine.log()
     assert mine.notes() == [note]
+    assert mine.settled() == [False]
     assert waits(mine, book) == 1
 
 
@@ -252,13 +263,58 @@ def test_a_combined_loss_run_after_the_mark_counts_again(mine: Desk, book: Book)
     )
     assert waits(mine, book) == 0
     mine.adds(combined(mine))
-    first, second = mine.notes()
+    # The note that counts stands first, the one the mark settled below it.
+    second, first = mine.notes()
     assert first.endswith("The file still does not have them.")
     assert second.endswith(NOTE)
+    assert mine.settled() == [False, True]
     assert waits(mine, book) == 1
     assert book.row(mine.file)["text"] == second
+
+    # So the mark no longer ends the request: it stands again, and is asked once more.
+    (old,) = mine.requests(BY_LINE)
+    assert (old["received_by"], old["by_hand"]) == ("person", None)
+    assert ALL_LINES in mine.to_request()
+    again = f"/api/submissions/{mine.file.id}/ask/{{}}/again"
+    refused = book.client.post(again.format(old["id"]), headers=book.reader)
+    assert refused.status_code == 404
+    assert f"- {ALL_LINES}\n" in mine.asks()
+    kept, new = mine.requests(BY_LINE)
+    assert (kept, new["received_on"]) == (old, None)
+    assert ALL_LINES not in mine.to_request()
+
+    # Marked again, both papers are settled. Only the newer request can be opened again.
+    mine.post(f"ask/{new['id']}/received")
+    assert mine.settled() == [True, True] and waits(mine, book) == 0
+    assert ALL_LINES not in mine.to_request() and ALL_LINES not in mine.asks()
+    assert [bool(i["by_hand"]) for i in mine.requests(BY_LINE)] == [False, True]
+    assert book.client.post(again.format(old["id"]), headers=book.reader).status_code == 404
+    mine.post(f"ask/{new['id']}/again")
+    assert [i["received_on"] is None for i in mine.requests(BY_LINE)] == [False, True]
+    assert mine.settled() == [False, False]
     mine.adds(by_line(mine, GL), by_line(mine, AUTO))
     assert mine.notes() == [] and waits(mine, book) == 0
+
+
+def test_a_request_that_stands_again_goes_into_the_next_follow_up(mine: Desk, book: Book) -> None:
+    mine.asks()
+    earlier = timedelta(hours=2)
+    for row in (Document, AskItem):
+        book.db.execute(
+            update(row)
+            .where(row.submission_id == mine.file.id)
+            .values(updated_at=row.updated_at - earlier)
+        )
+    mine.post(f"ask/{mine.request(BY_LINE)['id']}/received")
+    book.db.execute(
+        update(AskItem)
+        .where(AskItem.submission_id == mine.file.id)
+        .values(updated_at=AskItem.updated_at - timedelta(hours=1))
+    )
+    mine.adds(combined(mine))
+    mine.asks()
+    with a_week_later(book, mine):
+        assert f"- {ALL_LINES} (asked" in mine.page("/follow-up")["follow_up"]["body"]
 
 
 def test_of_two_requests_for_one_thing_the_newer_carries_the_mark(desk: Desk) -> None:
