@@ -2,9 +2,9 @@
 
 A workbench for commercial underwriting (general liability, commercial auto, workers compensation, excess and property): it takes a broker's submission in, clears it, triages it against the carrier's own appetite guide, assembles the risk, and hands it off ready for rating with a recommended endorsement set. It does not rate, quote or bind; existing software does. See the [build plan](docs/plan.md).
 
-**Status:** milestones 0 (foundations), 1 (intake and extraction) and 1b (design refresh) are built. A broker's email, uploaded as an `.eml` file, becomes a structured submission: attachments stored unchanged, each document classified, read by an extraction provider, checked, and put in front of a person beside its source. Next: the foundation step, the whole-path contract, then clearance, triage, risk, hand-off and portfolio built in parallel lanes (plan section 11).
+**Status:** the path from intake to ready for rating is built, with recorded outcomes and portfolio management. A broker's email, uploaded as an `.eml` file, becomes a structured submission: attachments stored unchanged, each document classified, read by an extraction provider, checked, and put in front of a person beside its source. Clearance, triage, risk and the hand-off follow. What comes next is in plan section 11.
 
-The built-in extraction calls Claude and needs your Anthropic API key. **It has not yet been run against the live API**, so there is no accuracy baseline: see [Extraction accuracy](#extraction-accuracy).
+The built-in extraction calls Claude and needs your Anthropic API key. Its accuracy is reported from recorded responses: see [Extraction accuracy](#extraction-accuracy).
 
 ![Review screen: a loss run beside its extracted claims, with the source of the selected value highlighted](docs/screenshots/m1-review-claim.png)
 
@@ -133,11 +133,11 @@ MODEL_ROUTE=foundry-gpt MODEL_NAME=gpt-5-mini make eval   # the GPT route's repo
 
 A report holds one route and says so in its first line, with the model, the effort and the mode; a recording made on one route is never replayed on another. Two routes are compared as two reports side by side, never as one figure. `infra/azure/record-accuracy.sh` records one route with its key read from Key Vault into that one command (`MODEL_ROUTE=foundry-gpt` reads `foundry-api-key`).
 
-The test set is 72 documents from 24 synthetic submissions (2,710 labelled values), with every layout in rotation. The report (`evals/out/report.md`) gives accuracy per field for each provider and document type, by layout, how much evidence was verified, and the first mistakes. CI runs `make eval` on every push and puts the report in the run summary.
+The test set is 68 documents from 24 synthetic submissions (4,947 labelled values), with every layout in rotation. The report (`evals/out/report.md`) gives accuracy per field for each provider and document type, by layout, how much evidence was verified, and the first mistakes. CI runs `make eval` on every push and puts the report in the run summary.
 
 If accuracy falls on loss runs or applications, use the [PDF difficulty ranks](docs/pdf-difficulty.md) for a manual comparison alongside the report's layout breakdown.
 
-**No baseline has been measured yet, on purpose.** Measuring and tuning extraction is saved for a later milestone, once the provider for each slot is settled (it may be a third-party one). Until then the report shows the built-in provider as "not measured" (it never guesses) and the placeholder at 0%. When the time comes, GitHub Actions → "Measure extraction accuracy" → Run workflow, naming the providers to measure: it takes your key from Key Vault, runs the test set (about $25–45 for the built-in provider's first full run, 30–60 minutes), commits the responses under `evals/recordings/`, and CI reports the same numbers from then on. `make eval-record` does the same on your computer with your key.
+**The recorded responses are in `evals/recordings/`, and CI reports accuracy from them.** The report shows a document with no recorded response as "not measured" (it never guesses) and the placeholder at 0%. To record again, GitHub Actions → "Measure extraction accuracy" → Run workflow, naming the providers to measure: it takes your key from Key Vault, runs the test set (about $25–45 for the built-in provider's first full run, 30–60 minutes), commits the responses under `evals/recordings/`, and CI reports the same numbers from then on. `make eval-record` does the same on your computer with your key.
 
 ## Review links
 
@@ -156,7 +156,7 @@ If accuracy falls on loss runs or applications, use the [PDF difficulty ranks](d
 
    ```sh
    gh auth login --hostname github.com --git-protocol https --web
-   gh api -H "Accept: application/vnd.github.raw" "repos/kai622-byte/UW-Workbench/contents/infra/azure/setup-review-links.sh?ref=m1-intake-extraction" | bash
+   gh api -H "Accept: application/vnd.github.raw" "repos/kai622-byte/UW-Workbench/contents/infra/azure/setup-review-links.sh?ref=main" | bash
    ```
 
    It takes about 15 minutes, mostly creating the database. Near the middle it asks for an Anthropic API key: use a separate key with a low monthly spending limit, because anyone with a link can make it read documents. Press Enter to skip; emails are then stored and wait for a person, and you can add a key later with the command the run summary shows.

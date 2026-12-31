@@ -1,6 +1,6 @@
 # Decision log
 
-Where every decision about the workbench is written down, with its date, so a reader can find the source. This page is an index. It repeats no decision: the second column is the source's own heading, copied word for word, and the last column is the file to open. A test fails if a heading here no longer occurs in its file, so the log cannot quietly part from what it points to.
+Where the decisions about the workbench are written down, with their dates, so a reader can find the source. The log was built on 23 November 2026; of what was decided later it has a row for point 74 alone, and a decision that is not here may still have been made. This page is an index. It repeats no decision: the second column is the source's own heading, copied word for word, and the last column is the file to open. A test fails if a heading here no longer occurs in its file, so the log cannot quietly part from what it points to.
 
 ## How to read it
 
@@ -41,8 +41,8 @@ Found while this log was built, on 23 November 2026. The log does not choose bet
 | Design decision 18 | What unattended work never does. | 17 November 2026 | decided | `docs/plan.md` |
 | Design decision 19 | A flag a model spots is a reading, not a decision | 18 November 2026 | decided | `docs/plan.md` |
 | Design decision 20 | Exposure is held to be understood, not to rate | 18 November 2026 | decided | `docs/plan.md` |
-| Design decision 21 | An agent is bounded by its tools | 22 November 2026 | decided (not built; section 14, points 23 to 27) | `docs/plan.md` |
-| Design decision 22 | Method, thresholds and calculations have three owners | 22 November 2026 | decided (not built; section 14, point 25) | `docs/plan.md` |
+| Design decision 21 | An agent is bounded by its tools | 22 November 2026 | decided (section 14, points 23 to 27) | `docs/plan.md` |
+| Design decision 22 | Method, thresholds and calculations have three owners | 22 November 2026 | decided (section 14, point 25) | `docs/plan.md` |
 
 ## The plan: contract decisions (section 10)
 
@@ -98,7 +98,7 @@ Approved by the owner on 16 November 2026. Where the whole-path contract states 
 | Point 20 | Green flags from the playbook. | 21 November 2026 | proposed | `docs/plan.md` |
 | Point 21 | Missing and conflicting values never move the score. | 21 November 2026 | proposed | `docs/plan.md` |
 | Point 22 | The letter of authority. | 21 November 2026 | proposed (holds answers the owner gave on 21 November 2026) | `docs/plan.md` |
-| Paragraph of 22 and 23 November | Approved by the owner on 22 and 23 November 2026, point by point, with the owner's changes written in | 22 and 23 November 2026 | decided (the underwriter agents; nothing in it is built) | `docs/plan.md` |
+| Paragraph of 22 and 23 November | Approved by the owner on 22 and 23 November 2026, point by point, with the owner's changes written in | 22 and 23 November 2026 | decided (the underwriter agents) | `docs/plan.md` |
 | Point 23 | Two agents, chosen by code. | 22 and 23 November 2026 | decided | `docs/plan.md` |
 | Point 24 | The agent's reach is its tools | 22 and 23 November 2026 | decided (changed by the owner on both days) | `docs/plan.md` |
 | Point 25 | Skill files hold method, the approved documents hold judgment, and a version of the skill files is approved | 22 November 2026 | decided | `docs/plan.md` |
@@ -291,42 +291,42 @@ Amendments (sections 16 to 18): hazard grades from public sources, the underwrit
 
 | Reference | Heading in the source | Date | Status | Source |
 |---|---|---|---|---|
-| H1 | One source, two connectors | 22 and 23 November 2026 | decided (not built; lane m5k-hazards) | `docs/contracts/depth.md` |
-| H2 | A setting, off by default | 22 and 23 November 2026 | decided (not built; lane m5k-hazards) | `docs/contracts/depth.md` |
-| H3 | Finding a premises | 22 and 23 November 2026 | decided (not built; lane m5k-hazards) | `docs/contracts/depth.md` |
-| H4 | Who answers a submission | 22 and 23 November 2026 | decided (not built; lane m5k-hazards) | `docs/contracts/depth.md` |
-| H5 | Hazard grades come from the National Risk Index | 22 and 23 November 2026 | decided (not built; lane m5k-hazards) | `docs/contracts/depth.md` |
-| H6 | Which hazard feeds which grade | 22 and 23 November 2026 | decided (not built; lane m5k-hazards) | `docs/contracts/depth.md` |
-| H7 | Which of the Index's ratings | 22 and 23 November 2026 | decided (not built; lane m5k-hazards) | `docs/contracts/depth.md` |
-| H8 | Ratings to grades | 22 and 23 November 2026 | decided (not built; lane m5k-hazards) | `docs/contracts/depth.md` |
-| H9 | Crime grades | 22 and 23 November 2026 | decided (not built; lane m5k-hazards) | `docs/contracts/depth.md` |
-| H10 | The other three services are findings | 22 and 23 November 2026 | decided (not built; lane m5k-hazards) | `docs/contracts/depth.md` |
-| H11 | Each service fails by itself | 22 and 23 November 2026 | decided (not built; lane m5k-hazards) | `docs/contracts/depth.md` |
-| H12 | Asked in the background | 22 and 23 November 2026 | decided (not built; lane m5k-hazards) | `docs/contracts/depth.md` |
-| H13 | What leaves the workbench | 22 and 23 November 2026 | decided (not built; lane m5k-hazards) | `docs/contracts/depth.md` |
-| H14 | Only `app/outside/` calls a service | 22 and 23 November 2026 | decided (not built; lane m5k-hazards) | `docs/contracts/depth.md` |
-| H15 | Completed decisions | 22 and 23 November 2026 | decided (not built; lane m5k-hazards) | `docs/contracts/depth.md` |
-| A1 | Two agents, chosen by code | 23 November 2026 | decided (not built; waits for its contract step) | `docs/contracts/depth.md` |
-| A2 | A person starts the AI check (section 24), which starts a run of each agent the lines call for | 23 November 2026 | decided (not built; waits for its contract step) | `docs/contracts/depth.md` |
-| A3 | Six steps, three of them working | 23 November 2026 | decided (not built; waits for its contract step) | `docs/contracts/depth.md` |
-| A4 | The tools are the reach | 23 November 2026 | decided (not built; waits for its contract step) | `docs/contracts/depth.md` |
-| A5 | Premiums | 23 November 2026 | decided (not built; waits for its contract step) | `docs/contracts/depth.md` |
-| A6 | The platform's own tools | 23 November 2026 | decided (not built; waits for its contract step) | `docs/contracts/depth.md` |
-| A7 | Skill files are a kind of version | 23 November 2026 | decided (not built; waits for its contract step) | `docs/contracts/depth.md` |
-| A8 | Markdown only | 23 November 2026 | decided (not built; waits for its contract step) | `docs/contracts/depth.md` |
-| A9 | The skill files are served by a tool | 23 November 2026 | decided (not built; waits for its contract step) | `docs/contracts/depth.md` |
-| A10 | The agent as defined at the platform | 23 November 2026 | decided (not built; waits for its contract step) | `docs/contracts/depth.md` |
-| A11 | A run is background work, under a cap | 23 November 2026 | decided (not built; waits for its contract step) | `docs/contracts/depth.md` |
-| A12 | A finding, checked by code | 23 November 2026 | decided (not built; waits for its contract step) | `docs/contracts/depth.md` |
-| A13 | Never a fact | 23 November 2026 | decided (not built; waits for its contract step) | `docs/contracts/depth.md` |
-| A14 | The web | 23 November 2026 | decided (not built; waits for its contract step) | `docs/contracts/depth.md` |
-| A15 | The playbook reading | 23 November 2026 | decided (not built; waits for its contract step) | `docs/contracts/depth.md` |
-| A16 | A new run retires the last | 23 November 2026 | decided (not built; waits for its contract step) | `docs/contracts/depth.md` |
-| A17 | A person hides, and gives feedback | 23 November 2026 | decided (not built; waits for its contract step) | `docs/contracts/depth.md` |
-| A18 | The loop is behind one interface | 23 November 2026 | decided (not built; waits for its contract step) | `docs/contracts/depth.md` |
-| A19 | The record of a run | 23 November 2026 | decided (not built; waits for its contract step) | `docs/contracts/depth.md` |
-| A20 | A simulated submission is marked | 23 November 2026 | decided (not built; waits for its contract step) | `docs/contracts/depth.md` |
-| A21 | What goes to the platform | 23 November 2026 | decided (not built; waits for its contract step) | `docs/contracts/depth.md` |
+| H1 | One source, two connectors | 22 and 23 November 2026 | decided | `docs/contracts/depth.md` |
+| H2 | A setting, off by default | 22 and 23 November 2026 | decided | `docs/contracts/depth.md` |
+| H3 | Finding a premises | 22 and 23 November 2026 | decided | `docs/contracts/depth.md` |
+| H4 | Who answers a submission | 22 and 23 November 2026 | decided | `docs/contracts/depth.md` |
+| H5 | Hazard grades come from the National Risk Index | 22 and 23 November 2026 | decided | `docs/contracts/depth.md` |
+| H6 | Which hazard feeds which grade | 22 and 23 November 2026 | decided | `docs/contracts/depth.md` |
+| H7 | Which of the Index's ratings | 22 and 23 November 2026 | decided | `docs/contracts/depth.md` |
+| H8 | Ratings to grades | 22 and 23 November 2026 | decided | `docs/contracts/depth.md` |
+| H9 | Crime grades | 22 and 23 November 2026 | decided | `docs/contracts/depth.md` |
+| H10 | The other three services are findings | 22 and 23 November 2026 | decided | `docs/contracts/depth.md` |
+| H11 | Each service fails by itself | 22 and 23 November 2026 | decided | `docs/contracts/depth.md` |
+| H12 | Asked in the background | 22 and 23 November 2026 | decided | `docs/contracts/depth.md` |
+| H13 | What leaves the workbench | 22 and 23 November 2026 | decided | `docs/contracts/depth.md` |
+| H14 | Only `app/outside/` calls a service | 22 and 23 November 2026 | decided | `docs/contracts/depth.md` |
+| H15 | Completed decisions | 22 and 23 November 2026 | decided | `docs/contracts/depth.md` |
+| A1 | Two agents, chosen by code | 23 November 2026 | decided | `docs/contracts/depth.md` |
+| A2 | A person starts the AI check (section 24), which starts a run of each agent the lines call for | 23 November 2026 | decided | `docs/contracts/depth.md` |
+| A3 | Six steps, three of them working | 23 November 2026 | decided | `docs/contracts/depth.md` |
+| A4 | The tools are the reach | 23 November 2026 | decided | `docs/contracts/depth.md` |
+| A5 | Premiums | 23 November 2026 | decided | `docs/contracts/depth.md` |
+| A6 | The platform's own tools | 23 November 2026 | decided | `docs/contracts/depth.md` |
+| A7 | Skill files are a kind of version | 23 November 2026 | decided | `docs/contracts/depth.md` |
+| A8 | Markdown only | 23 November 2026 | decided | `docs/contracts/depth.md` |
+| A9 | The skill files are served by a tool | 23 November 2026 | decided | `docs/contracts/depth.md` |
+| A10 | The agent as defined at the platform | 23 November 2026 | decided | `docs/contracts/depth.md` |
+| A11 | A run is background work, under a cap | 23 November 2026 | decided | `docs/contracts/depth.md` |
+| A12 | A finding, checked by code | 23 November 2026 | decided | `docs/contracts/depth.md` |
+| A13 | Never a fact | 23 November 2026 | decided | `docs/contracts/depth.md` |
+| A14 | The web | 23 November 2026 | decided | `docs/contracts/depth.md` |
+| A15 | The playbook reading | 23 November 2026 | decided | `docs/contracts/depth.md` |
+| A16 | A new run retires the last | 23 November 2026 | decided | `docs/contracts/depth.md` |
+| A17 | A person hides, and gives feedback | 23 November 2026 | decided | `docs/contracts/depth.md` |
+| A18 | The loop is behind one interface | 23 November 2026 | decided | `docs/contracts/depth.md` |
+| A19 | The record of a run | 23 November 2026 | decided | `docs/contracts/depth.md` |
+| A20 | A simulated submission is marked | 23 November 2026 | decided | `docs/contracts/depth.md` |
+| A21 | What goes to the platform | 23 November 2026 | decided | `docs/contracts/depth.md` |
 | S1 | One switch for the organisation | 23 November 2026 | decided | `docs/contracts/depth.md` |
 | S2 | Who changes it | 23 November 2026 | decided | `docs/contracts/depth.md` |
 | S3 | What off stops | 23 November 2026 | decided | `docs/contracts/depth.md` |

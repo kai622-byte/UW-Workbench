@@ -1,6 +1,6 @@
 # Underwriter agents on Microsoft Foundry and offline UW Intelligence
 
-The existing **Run** action can use a customer’s Azure OpenAI Responses deployment for Property and Casualty. The default remains Managed Agents. The two paths share the approved skills, instructions, tools and evidence checks in [depth contract §17](contracts/depth.md).
+The agents of the **AI check** can use a customer’s Azure OpenAI Responses deployment for Property and Casualty. The default remains Managed Agents. The two paths share the approved skills, instructions, tools and evidence checks in [depth contract §17](contracts/depth.md).
 
 UW Intelligence is a separate, offline reference exercise. No live runner reads a release. Enabling a Microsoft deployment does not enable the library. The [architecture proposal](plans/enterprise-connectors.md) records the earlier v1 experiment. Use the v2 format below for the [current implementation](plans/2026-12-15-0930-feat-foundry-runner-uw-intelligence-plan.md).
 
@@ -47,7 +47,7 @@ uv run --frozen pytest api/tests/test_agent_foundry.py \
 uv run --frozen pytest api/tests/test_agent_foundry.py -k offline_rehearsal
 ```
 
-1. The mixed-file test posts to the real Run endpoint as Priya. The line selector starts two independent reviews. Each makes four Responses requests, receives approved skill content and document pages through local functions, and finishes after a playbook request. Check the matched call IDs and the stored answers in `test_run_action_both_agents`.
+1. The mixed-file test posts to the real AI check endpoint as Priya and asks for both agents. It starts two independent reviews. Each makes four Responses requests, receives approved skill content and document pages through local functions, and finishes after a playbook request. Check the matched call IDs and the stored answers in `test_run_action_both_agents`.
 2. Both agents record a supported comparison and an invented quote. Only the supported one verifies. No fact or stage changes. This tests execution and evidence checks. It provides no measure of underwriting accuracy.
 3. The offline rehearsal binds a release when each run is prepared and observes the existing skill request. It resolves Property repairs and Casualty fleet guidance beside the tool, then repeats with the package absent. Neither the model request nor the case evidence or model transcript contains the reference. Both normal reviews can finish in either case.
 4. The lookup suite also checks general liability event operations, workers compensation temporary crew and excess underlying limits. It runs on the existing replay path, independently of Foundry.

@@ -2,7 +2,7 @@
 
 What could go wrong at each boundary of the workbench, what the code does about it today, and what is still open. Read `docs/review-pack/data-flow.md` first: the arrows named here are its arrows.
 
-Every row was checked against the code on 23 November 2026. "Exists" names a file and a symbol that are there, and a test where one proves it. "Open" is written plainly, and a threat with no defence in the code says so. This page records the open points and closes none of them: each fix is a change to a file another lane or a contract step owns, and the owner decides the order (the list at the end).
+Every row was checked against the code on 23 November 2026. "Exists" names a file and a symbol that are there, and a test where one proves it. "Open" is written plainly, and a threat with no defence in the code says so. This page records the open points and closes none of them: each fix is a change to a file another lane or a contract step owns, and the owner decides the order (the list at the end). Built since that day: the underwriter agents, which work through tools and under a cap on the cost of each run; the hazard grades from public sources; and the model routes through Microsoft Foundry. `docs/review-pack/data-flow.md` describes them (the agents in rows 13 and 14, Foundry in row 11, the hazard services below that table), and `docs/lanes/port-pack.md` rewrites this page.
 
 ## Installation boundaries
 
@@ -119,7 +119,7 @@ The order is by how soon each matters and how small the change is. None is close
 
 ## Approved and not yet built: what will change this model
 
-Three things are decided and not in the code. Each adds a boundary, and this page has to be extended before each is built, not after.
+Three things were decided and not in the code on 23 November 2026, and stand here as they were decided. Each adds a boundary. All three have been built since: `docs/review-pack/data-flow.md` describes them, and `docs/lanes/port-pack.md` rewrites this page.
 
 - **The underwriter agents** (plan section 6, design decisions 21 and 22; section 14, points 23 to 33, approved by the owner on 22 and 23 November 2026). A model would work a submission through tools the workbench gives it, started by a person, on Anthropic's Managed Agents, and would search the web on the provider's servers. Rows M1 and M4 rest on "no model is given a tool", which would then no longer be true. What bounds it is decided: no tool confirms a fact, moves a stage, declines, hands off or writes to a broker, and a tool runs with the permissions of the person who started the run. What it adds to the threats: text from a web page as a new source of hidden instructions, a submission's contents held in a session on the provider's side, and a loop the workbench does not run.
 - **Hazard grades from public sources** (`docs/lanes/m5k-hazards.md`). The API would call public data services with where an insured's premises are. When this page was written it called nothing but the model's provider, Microsoft Graph and Azure; `docs/review-pack/data-flow.md` lists what it calls now.

@@ -196,6 +196,8 @@ The package for Databricks has a lockfile of its own, `infra/databricks/uv.lock`
 
 ### The later dates
 
+> **Since item 104:** do not follow the recipe below; its `public.now()` leaves the times the database fills in by itself on the real date. Use `bash scripts/ci/another-day.sh <moment>`. For a moment that is not in `DAYS` (`api/tests/another_day.py`) the tests run on both clocks, and the run ends red with "no day is known for".
+
 Nobody changes the computer's own clock. Two clocks are moved for one run only, and both stand on UTC, as on GitHub:
 
 - **The computer:** every Python process of the run, also one that a test starts, loads a `sitecustomize.py` from `PYTHONPATH`. It calls `time_machine.travel(<moment in UTC>, tick=True).start()`, and all processes count from the same start.
