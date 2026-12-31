@@ -18,6 +18,7 @@ from app.ai_check import coverage
 from app.background import after_response, after_response_each
 from app.enums import ActorType, AgentKind, AgentRunStatus, AiCheckPart, Stage
 from app.guide import spotting
+from app.intake.deletion import DECIDED
 from app.models import AgentFinding, AgentRun, AiCheck, Submission, User
 from app.people import user_summary
 from app.risk import summary
@@ -130,7 +131,12 @@ def _part(
             )
         elif run.status == AgentRunStatus.STOPPED_AT_CAP:
             state = "limit"
-    if state not in ("working", "waiting", "review"):
+    if file.stage in DECIDED and (
+        ("run_id" in data and run is None)
+        or (name == "summary" and state == "done" and summary.current(db, file) is None)
+    ):
+        state, reason = "deleted", None
+    elif state not in ("working", "waiting", "review"):
         if unavailable and (not stands or state in ("failed", "limit")):
             state, reason = (
                 ("empty" if unavailable == "this file has no documents" else "unavailable"),
@@ -163,13 +169,14 @@ def view(db: Session, file: Submission) -> AiCheckOut:
         for a in kinds.agents_for(now["lines"])
     ]
     missing = spotting.nothing(db, file)
+    read = coverage.playbook_covers(checks, now) if file.stage in DECIDED else None
     parts.append(
         _part(
             db,
             file,
             checks,
             "playbook",
-            not missing and not spotting.gap(db, file),
+            read if read is not None else not missing and not spotting.gap(db, file),
             model or missing,
             runs,
         )

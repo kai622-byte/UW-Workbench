@@ -9,9 +9,9 @@ What goes:
   other emails added to it;
 - from a submission the email only followed up: the documents it brought, the facts
   read from them, and records that only those documents described;
-- what the activity log says about all of these. The events stay, so the trail of
-  who did what and when survives, but their summaries and details are redacted
-  (`app.activity.redact`, the one exception to the append-only log).
+- summaries and details of the corresponding activity events (`app.activity.redact`).
+  Who did what and when stays. On a submission that stays, some entries about flags
+  and insureds keep their words.
 
 A new event records the deletion, who made it and why, without repeating the
 email's sender, subject or contents.
@@ -21,18 +21,18 @@ from __future__ import annotations
 
 import uuid
 from dataclasses import dataclass, field
-from typing import Any
+from datetime import date
+from typing import Any, Literal
 
 from sqlalchemy import delete, func, or_, select, text, update
 from sqlalchemy.orm import Session
 
-from app import activity, decisions
+from app import activity, decisions, enums, listeners, workflow
 from app.agent import forgetting as agent_forgetting
 from app.auth.permissions import Permission, has_permission
-from app.enums import EmailLinkRole, EmailStatus
+from app.enums import EmailLinkRole, EmailStatus, FactSource, FactStatus, Line, Stage
 from app.followups import forgetting
-from app.intake import erasure
-from app.intake.extraction_runs import refresh_submission
+from app.intake import apply, erasure, extraction_runs, pipeline, review
 from app.models import (
     ActivityEvent,
     AgentRun,
@@ -52,13 +52,21 @@ from app.models import (
     NamedInsured,
     Outcome,
     OutsideDataResult,
+    QuoteSnapshot,
+    Score,
     Submission,
     SubmissionSummary,
     UnderlyingPolicy,
     User,
     Vehicle,
+    VehicleGroup,
 )
+from app.outside.location_grades import ADDRESS_PARTS
 from app.storage import email_prefix
+from app.triage import run as triage
+from app.triage.score import without_words_of
+
+DECIDED = (Stage.READY_FOR_RATING, *workflow.ENDED_STAGES)
 
 # A broker value read from a document, and the column its match was kept in.
 _BROKER_IDS = {"broker.office": "office_id", "broker.retailer": "retail_broker_id"}
@@ -75,6 +83,7 @@ _RECORDS: dict[str, type[Any]] = {
     "underlying_policy": UnderlyingPolicy,
     "named_insured": NamedInsured,
     "vehicle": Vehicle,
+    "vehicle_group": VehicleGroup,
     "location": Location,
 }
 
@@ -90,6 +99,11 @@ class Plan:
     other_documents: list[Document] = field(default_factory=list)
 
     linked: set[uuid.UUID] = field(default_factory=set)
+
+    @property
+    def changed(self) -> list[Submission]:
+        owners = {d.submission_id for d in self.documents}
+        return [s for s in self.followed_up if s.id in owners]
 
     @property
     def other_email_ids(self) -> set[uuid.UUID]:
@@ -175,6 +189,51 @@ def plan(db: Session, email: InboundEmail, *, lock: bool = False) -> Plan:
     return result
 
 
+def score_effect(submission: Submission) -> Literal["again", "stays"] | None:
+    if submission.stage in DECIDED:
+        return "stays"
+    return "again" if submission.stage in triage.SCORED_STAGES else None
+
+
+def affected_facts(
+    db: Session, submission: Submission, documents: set[uuid.UUID]
+) -> tuple[list[Fact], list[Fact]]:
+    gone: list[Fact] = []
+    kept: list[Fact] = []
+    for fact in db.scalars(
+        select(Fact).where(
+            Fact.organisation_id == submission.organisation_id, Fact.submission_id == submission.id
+        )
+    ):
+        (gone if fact.document_id in documents else kept).append(fact)
+    return gone, kept
+
+
+def reviewed(submission: Submission, gone: list[Fact], kept: list[Fact]) -> int:
+    supported = {submission.id, submission.insured_id, *(f.subject_id for f in kept)}
+    return sum(
+        f.status == FactStatus.CONFIRMED
+        or (f.status == FactStatus.OVERRIDDEN and f.subject_id not in supported)
+        for f in gone
+    )
+
+
+def name_after(
+    db: Session, submission: Submission, gone: list[Fact], removed: set[uuid.UUID]
+) -> str | None:
+    if not any(f.field == "legal_name" and f.status != FactStatus.OVERRIDDEN for f in gone):
+        return None
+    for document, run in extraction_runs.read_from(db, submission):
+        if document.id in removed:
+            continue
+        if name := extraction_runs.typed_values(run, document.type).get("insured.legal_name"):
+            break
+    else:
+        _, entry = extraction_runs.opening_email(db, submission)
+        name, _ = pipeline.stated_name(entry or {})
+    return str(name) if name != submission.insured.legal_name else None
+
+
 def try_lock(db: Session, organisation_id: uuid.UUID) -> bool:
     """Take the organisation's intake lock (see app.intake.jobs) without waiting."""
     return bool(
@@ -204,7 +263,7 @@ def delete_email(
     before the first write, and the log before anything goes. The written work is cleared
     under locks of its own and adds files, so they are listed after it. The caller commits."""
     removal = _locked_plan(db, email, user)
-    org, kept = email.organisation_id, removal.followed_up
+    org, kept = email.organisation_id, removal.changed
     opened = {s.id for s in removal.opened}
     affected = opened | {s.id for s in kept}
     own_documents = {d.id for d in removal.documents}
@@ -212,9 +271,12 @@ def delete_email(
     keys.update({d.storage_key: d.sha256 for d in [*removal.documents, *removal.other_documents]})
 
     _log_deletion(db, email, user, reason, removal, opened=opened, affected=affected)
+    pending: list[listeners.Pending] = db.info.setdefault(listeners._PENDING, [])
+    start = len(pending)
     filenames = [d.filename for d in removal.documents]
     for submission in kept:
         _remove_documents(db, submission, own_documents, filenames)
+        _forget_words(db, submission, {str(d) for d in own_documents})
     _forget_work(db, email, keys, opened=opened, affected=affected)
     for key in keys:
         erasure.enqueue(db, org, email.id, "object", key)
@@ -224,7 +286,15 @@ def delete_email(
     db.expire_all()
 
     for submission in kept:
-        refresh_submission(db, db.get_one(Submission, submission.id))
+        extraction_runs.refresh_submission(db, submission)
+        if triage.rerun_kept(db, submission):
+            # The synchronous scoring already includes these changes, even removed rows
+            # which can no longer appear in the new decision's basis.
+            pending[start:] = [
+                job
+                for job in pending[start:]
+                if job.target != "app.triage.run:on_facts" or job.submission_id != submission.id
+            ]
     if proof is not None:
         proof.update({erasure.fingerprint(key): value for key, value in keys.items()})
     return list(keys)
@@ -299,35 +369,44 @@ def _log_deletion(
         )
     )
 
-    # The record of the deletion. It names nothing the email said.
-    event = activity.record(
-        db,
-        organisation_id=email.organisation_id,
-        action="email.deleted",
-        subject_type="inbound_email",
-        subject_id=email.id,
-        submission_id=kept[0].id if len(kept) == 1 else None,
-        summary=(
-            "Deleted a received email"
-            + (f" and the {len(opened)} submission(s) it opened" if opened else "")
-            + (" and the documents it added" if kept else "")
-        ),
-        user=user,
-        details={
-            "reason": reason,
-            "submissions_deleted": [s.reference for s in removal.opened],
-            "submissions_changed": [s.reference for s in kept],
-            "documents_deleted": len(all_documents),
-            "facts_deleted": len(removed_facts),
-        },
-    )
+    deletions = []
+    for submission in kept or (None,):
+        changed = submission is not None and submission.id in affected
+        effect = score_effect(submission) if submission and changed else None
+        words = "Deleted a received email"
+        if opened:
+            words += f" and the {len(opened)} submission(s) it opened"
+        if changed:
+            words += " and the documents it added"
+        if effect == "stays":
+            words += "; the stage and the score stay as they were decided"
+        elif effect == "again":
+            words += "; the score is worked out again without them"
+        event = activity.record(
+            db,
+            organisation_id=org,
+            action="email.deleted",
+            subject_type="inbound_email",
+            subject_id=email.id,
+            submission_id=submission.id if submission else None,
+            summary=words,
+            user=user,
+            details={
+                "reason": reason,
+                "submissions_deleted": [s.reference for s in removal.opened],
+                "submissions_changed": [submission.reference] if submission and changed else [],
+                "documents_deleted": len(all_documents),
+                "facts_deleted": len(removed_facts),
+            },
+        )
+        deletions.append(event.id)
     db.flush()
 
     # What the log already says about them is redacted; the events themselves stay.
     events = db.scalars(
         select(ActivityEvent).where(
             ActivityEvent.organisation_id == email.organisation_id,
-            ActivityEvent.id != event.id,
+            ActivityEvent.id.not_in(deletions),
             or_(
                 (ActivityEvent.subject_type == "inbound_email")
                 & (ActivityEvent.subject_id == email.id),
@@ -341,7 +420,23 @@ def _log_deletion(
             ),
         )
     ).all()
-    activity.redact(db, list(events), deletion_event_id=event.id, clear_submission=opened)
+    activity.redact(db, list(events), deletion_event_id=deletions[0], clear_submission=opened)
+
+
+def _forget_words(db: Session, submission: Submission, documents: set[str]) -> None:
+    org = submission.organisation_id
+    for score in db.scalars(
+        select(Score).where(Score.organisation_id == org, Score.submission_id == submission.id)
+    ):
+        score.factors = without_words_of(score.factors, documents)
+    for snapshot in db.scalars(
+        select(QuoteSnapshot).where(
+            QuoteSnapshot.organisation_id == org, QuoteSnapshot.submission_id == submission.id
+        )
+    ):
+        if held := snapshot.known.get("score"):
+            clean = without_words_of(held["factors"], documents)
+            snapshot.known = {**snapshot.known, "score": {**held, "factors": clean}}
 
 
 def _forget_work(
@@ -370,7 +465,17 @@ def _forget_work(
             OutsideDataResult.id.in_(web_ids),
         )
     )
-    for model in (AiCheck, AgentRun, Draft, SubmissionSummary):
+    decided = select(Submission.id).where(
+        Submission.organisation_id == org, Submission.stage.in_(DECIDED)
+    )
+    db.execute(
+        delete(AiCheck).where(
+            AiCheck.organisation_id == org,
+            AiCheck.submission_id.in_(retained),
+            AiCheck.finished_at.is_(None) | AiCheck.submission_id.not_in(decided),
+        )
+    )
+    for model in (AgentRun, Draft, SubmissionSummary):
         db.execute(
             delete(model).where(model.organisation_id == org, model.submission_id.in_(retained))
         )
@@ -424,48 +529,146 @@ def _delete_rows(
     )
 
 
+_TYPED = (
+    "organisation_id",
+    "submission_id",
+    "subject_type",
+    "subject_id",
+    "field",
+    "value",
+    "reviewed_by_user_id",
+    "reviewed_at",
+    "estimated",
+)
+_LIMIT = "requested_coverage.excess.limit"
+
+
 def _remove_documents(
     db: Session, submission: Submission, documents: set[uuid.UUID], filenames: list[str]
 ) -> None:
-    """Take out of a submission that stays what the deleted documents put into it."""
-    facts = db.scalars(
-        select(Fact).where(Fact.submission_id == submission.id, Fact.document_id.in_(documents))
-    ).all()
-    touched: dict[str, set[uuid.UUID]] = {}
-    for fact in facts:
-        touched.setdefault(fact.subject_type, set()).add(fact.subject_id)
-        if fact.subject_type in ("insured", "submission"):
-            _clear_value(db, submission, fact)
-    # A decision that rested on a value the deleted documents gave may no longer hold.
-    decisions.facts_removed(db, list(facts))
-    db.execute(
-        delete(Fact).where(Fact.submission_id == submission.id, Fact.document_id.in_(documents))
+    scope = (
+        Fact.organisation_id == submission.organisation_id,
+        Fact.submission_id == submission.id,
     )
-    db.flush()
-
-    # A record goes when the deleted documents were all that described it.
-    for subject_type, model in _RECORDS.items():
-        for record_id in touched.get(subject_type, set()):
-            described = db.scalar(
-                select(func.count())
-                .select_from(Fact)
-                .where(Fact.subject_type == subject_type, Fact.subject_id == record_id)
+    removed, kept = affected_facts(db, submission, documents)
+    db.execute(delete(Fact).where(*scope, Fact.document_id.in_(documents)))
+    # A correction alone does not establish that a building belongs on this submission.
+    supported = {f.subject_id for f in kept}
+    for fact in kept:
+        fact.flags = [
+            flag for flag in fact.flags if not any(f"({name}) says " in flag for name in filenames)
+        ]
+    for fact in removed:
+        if fact.status == FactStatus.OVERRIDDEN:
+            db.add(
+                Fact(
+                    **{k: getattr(fact, k) for k in _TYPED},
+                    source_type=FactSource.USER,
+                    source_user_id=fact.reviewed_by_user_id,
+                    status=FactStatus.CONFIRMED,
+                    confidence=1,
+                )
             )
-            if not described:
-                db.execute(delete(model).where(model.id == record_id))
-
-    # Notes on other facts that quote what a deleted document said.
-    if filenames:
-        for fact in db.scalars(select(Fact).where(Fact.submission_id == submission.id)):
-            kept_flags = [f for f in fact.flags if not any(name in f for name in filenames)]
-            if kept_flags != fact.flags:
-                fact.flags = kept_flags
+        elif fact.field in _BROKER_IDS:
+            _clear_value(db, submission, fact)
+    lost = {f.field for f in removed}
+    submission.attention = [
+        a
+        for a in submission.attention
+        if not (
+            a["code"] in ("office_not_matched", "retailer_not_matched")
+            and lost.intersection(a["fields"])
+        )
+    ]
+    # A schedule can precede the application or opening email that names the insured.
+    if restored := name_after(db, submission, removed, documents):
+        submission.insured.legal_name = restored
+    supported.update(extraction_runs.apply_again(db, submission, documents))
+    dropped = _drop_records(db, submission, removed, supported)
+    # A first named insured now gone may have stood in the way of another.
+    if any(f.subject_type == "named_insured" and f.subject_id in dropped for f in removed):
+        extraction_runs.apply_again(db, submission, documents)
+    current = {(f.subject_id, f.field): f for f in db.scalars(select(Fact).where(*scope))}
+    decision, entry = extraction_runs.opening_email(db, submission)
+    if entry:
+        for fact in pipeline.stated_facts(submission, decision, entry):
+            key = (fact.subject_id, fact.field)
+            if fact.field in lost and key not in current:
+                value = (
+                    date.fromisoformat(fact.value) if fact.field == "effective_date" else fact.value
+                )
+                review.set_typed_value(db, fact, submission, value)
+                db.add(fact)
+                current[key] = fact
+    missing = [f for f in removed if (f.subject_id, f.field) not in current]
+    for fact in removed:
+        if fact.subject_id in dropped:
+            continue
+        replacement = current.get((fact.subject_id, fact.field))
+        if replacement is None:
+            _clear_value(db, submission, fact)
+        elif replacement.value == fact.value:
+            continue
+        if fact.subject_type == "location" and fact.field in ADDRESS_PARTS:
+            location = db.get_one(Location, fact.subject_id)
+            location.latitude = location.longitude = location.county = None
+    if lost.intersection(("lines", _LIMIT)):
+        _settle_lines(submission, current.get((submission.id, "lines")))
+    decisions.facts_removed(db, missing)
     db.flush()
+
+
+def _drop_records(
+    db: Session, submission: Submission, removed: list[Fact], supported: set[uuid.UUID]
+) -> set[uuid.UUID]:
+    touched: dict[str, set[uuid.UUID]] = {}
+    for fact in removed:
+        touched.setdefault(fact.subject_type, set()).add(fact.subject_id)
+    dropped: set[uuid.UUID] = set()
+    for kind, model in _RECORDS.items():
+        for key in touched.get(kind, set()):
+            row = db.get_one(model, key)
+            if kind in ("building", "exposure") and row.location_id:
+                touched.setdefault("location", set()).add(row.location_id)
+            if key in supported or (
+                kind == "location"
+                and (
+                    any(b.id not in dropped for b in row.buildings)
+                    or any(
+                        e.id not in dropped and e.location_id == key for e in submission.exposures
+                    )
+                )
+            ):
+                continue
+            dropped.add(key)
+            query = delete(model).where(
+                model.organisation_id == submission.organisation_id, model.id == key
+            )
+            if hasattr(model, "removed_at"):
+                query = query.where(model.removed_at.is_not_distinct_from(row.removed_at))
+            db.execute(query)
+    if dropped:
+        db.execute(
+            delete(Fact).where(
+                Fact.organisation_id == submission.organisation_id,
+                Fact.submission_id == submission.id,
+                Fact.subject_id.in_(dropped),
+            )
+        )
+    return dropped
+
+
+def _settle_lines(submission: Submission, lines: Fact | None) -> None:
+    submission.lines = lines.value if lines else [Line.GENERAL_LIABILITY.value]
+    if not lines and not any(a["code"] == "lines_assumed" for a in submission.attention):
+        submission.attention = [*submission.attention, pipeline.LINES_ASSUMED]
+    if lines and (lines.source_type == FactSource.USER or lines.status == FactStatus.OVERRIDDEN):
+        return
+    if submission.requested_coverage.get("excess", {}).get("limit") is not None:
+        apply.add_line(submission, Line.EXCESS)
 
 
 def _clear_value(db: Session, submission: Submission, fact: Fact) -> None:
-    """Blank a value a deleted document set on the insured or the submission, where the
-    record allows it to be empty. Required values (the insured's name, the lines) stay."""
     if fact.subject_type == "submission" and fact.field.startswith("requested_coverage."):
         _, line, name = fact.field.split(".", 2)
         coverage = {k: dict(v) for k, v in (submission.requested_coverage or {}).items()}
@@ -473,10 +676,31 @@ def _clear_value(db: Session, submission: Submission, fact: Fact) -> None:
         submission.requested_coverage = {k: v for k, v in coverage.items() if v}
         return
     if fact.subject_type == "submission" and fact.field in _BROKER_IDS:
-        # The office or retailer matched from the value goes with it.
-        setattr(submission, _BROKER_IDS[fact.field], None)
+        producer = submission.producer
+        default = producer.office_id if producer and fact.field == "broker.office" else None
+        setattr(submission, _BROKER_IDS[fact.field], default)
         return
-    record = submission.insured if fact.subject_type == "insured" else submission
+    if fact.field.startswith("custom."):
+        review.set_typed_value(db, fact, submission, None)
+        return
+    if fact.subject_type == "insured":
+        record: Any = submission.insured
+    elif fact.subject_type == "submission":
+        record = submission
+    else:
+        record = db.get(_RECORDS[fact.subject_type], fact.subject_id)
     column = type(record).__table__.columns.get(fact.field)
-    if column is not None and column.nullable:
-        setattr(record, fact.field, None)
+    if fact.field == "legal_name":
+        record.legal_name = pipeline.UNKNOWN_INSURED
+    elif isinstance(record, ExposurePeriod) and fact.field == "kind":
+        record.kind = enums.ExposurePeriodKind.NOT_STATED
+    elif (
+        column is not None
+        and fact.field != "claim_number"
+        and (column.nullable or isinstance(record, (Insured, Location)))
+    ):
+        setattr(record, fact.field, None if column.nullable else "")
+    if fact.subject_type == "loss" and fact.field == "policy_period_start":
+        record.policy_year = None
+    if fact.field == "model_year":
+        record.model_year_from = None

@@ -199,11 +199,17 @@ export interface SubmissionRef {
   reference: string;
   insured_name: string;
 }
+export interface ChangedSubmission extends SubmissionRef {
+  name_after: string | null;
+  reviewed: number;
+  written: string[];
+  score: "again" | "stays" | null;
+}
 export interface EmailDeletion {
   allowed: boolean;
   reason: string | null;
   submissions_deleted: SubmissionRef[];
-  submissions_changed: SubmissionRef[];
+  submissions_changed: ChangedSubmission[];
   documents: number;
   other_emails: number;
 }

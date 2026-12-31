@@ -1,10 +1,10 @@
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
-import { MemoryRouter, Route, Routes } from "react-router";
+import { MemoryRouter, Route, Routes, useLocation } from "react-router";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
-import type { DocumentInfo, EmailDetail, Me } from "@/lib/api";
+import type { ChangedSubmission, DocumentInfo, EmailDetail, Me } from "@/lib/api";
 import { session } from "@/lib/api";
 import { AuthProvider } from "@/lib/auth";
 import { EmailPage } from "@/pages/Email";
@@ -14,6 +14,8 @@ vi.mock("@/components/review/PdfViewer", () => ({
     <p>PDF of {data.byteLength} bytes</p>
   ),
 }));
+
+const IntakeList = () => <><p>Intake list</p><p>{JSON.stringify(useLocation().state)}</p></>;
 
 function document(overrides: Partial<DocumentInfo>): DocumentInfo {
   return {
@@ -138,7 +140,7 @@ beforeEach(() => {
         return new Response(new Uint8Array([37, 80, 68, 70]));
       if (init?.method === "POST") {
         posts.push({ path, body: JSON.parse(String(init.body)) });
-        const done = { submissions_deleted: ["SUB-2026-00051"], submissions_changed: [], documents_deleted: 3 };
+        const done = { submissions_deleted: detail.deletion.submissions_deleted.map(s => s.reference), submissions_changed: detail.deletion.submissions_changed.map(s => s.reference), documents_deleted: detail.deletion.documents };
         return new Response(JSON.stringify(done), { status: 200 });
       } // prettier-ignore
       const body = path === "/api/me" ? { ...me, permissions } : path === "/api/intake/brokers"
@@ -159,12 +161,13 @@ function renderEmail() {
         <AuthProvider>
           <Routes>
             <Route path="/intake/emails/:id" element={<EmailPage />} />
-            <Route path="/intake" element={<p>Intake list</p>} />
+            <Route path="/intake" element={<IntakeList />} />
           </Routes>
         </AuthProvider>
       </MemoryRouter>
     </QueryClientProvider>,
   );
+  return client;
 }
 
 describe("EmailPage", () => {
@@ -334,6 +337,138 @@ describe("EmailPage", () => {
         body: { reason: "Real data, uploaded by mistake" },
       },
     ]);
+  });
+
+  const everything = ["summary", "all drafts", "AI check", "agent findings"];
+  const stays = (over: Partial<ChangedSubmission> = {}): ChangedSubmission => ({
+    id: "s1", reference: "SUB-2026-00051", insured_name: "Acme Print LLC",
+    name_after: null, reviewed: 0, written: [], score: null, ...over,
+  });
+
+  async function card(submissions_changed: ChangedSubmission[]) {
+    detail = { ...base, deletion: { ...base.deletion, submissions_deleted: [], submissions_changed, documents: 2 } };
+    renderEmail();
+    const user = userEvent.setup();
+    await user.click(await screen.findByRole("button", { name: "Delete this email" }));
+    const form = within(screen.getByRole("form", { name: "Delete email" }));
+    return {
+      user,
+      form,
+      lines: form.getAllByRole("listitem").map((item) => item.textContent).slice(1, -1),
+      after: form.queryByText(/What a person typed/)?.textContent?.trim(),
+    };
+  }
+
+  it("says before the click what goes with the email and what the submission is called then", async () => {
+    const { lines, after } = await card([
+      stays({ name_after: "Brackenridge Lamp Works, Inc.", reviewed: 5, written: everything, score: "again" }),
+    ]);
+    expect(lines).toEqual([
+      "from submission SUB-2026-00051 (Acme Print LLC): the documents this email added and every value read from them, also 5 that a person confirmed or corrected;",
+      "that submission's summary, all drafts, AI check and agent findings, because they may quote the documents. A new AI check costs money;",
+    ]);
+    expect(after).toBe(
+      "SUB-2026-00051 is then called Brackenridge Lamp Works, Inc. What a person typed stays, except on a building, a vehicle or another entry that only this email listed. The other documents and emails fill in the rest; what none of them says is unknown. The score is worked out again.",
+    );
+  });
+
+  it("does not promise that every line of the history about them goes where a submission stays", async () => {
+    const { form } = await card([stays()]);
+    expect(form.getAllByRole("listitem").at(-1)).toHaveTextContent(
+      "most of what the activity history says about them. What stays: who did what and when, some lines about flags and insureds, and this deletion with your reason.",
+    );
+  });
+
+  it("names only what is there", async () => {
+    const { lines, after } = await card([stays()]);
+    expect(lines).toEqual([
+      "from submission SUB-2026-00051 (Acme Print LLC): the documents this email added and every value read from them;",
+    ]);
+    expect(after).toBe(
+      "What a person typed stays, except on a building, a vehicle or another entry that only this email listed. The other documents and emails fill in the rest; what none of them says is unknown.",
+    );
+  });
+
+  it.each([
+    [["summary"], "that submission's summary, because it may quote the documents;"],
+    [["AI check"], "that submission's AI check, because it may quote the documents. A new AI check costs money;"],
+    [["summary", "all drafts"], "that submission's summary and all drafts, because they may quote the documents;"],
+    [["agent findings"], "that submission's agent findings, because they may quote the documents;"],
+  ])("names of what was written only %j", async (written, line) => {
+    expect((await card([stays({ written })])).lines[1]).toBe(line);
+  });
+
+  it("says that nothing else names the insured", async () => {
+    const { after } = await card([stays({ name_after: "Unknown insured", score: "again" })]);
+    expect(after).toMatch(/^SUB-2026-00051 is then called "Unknown insured", because nothing else names it\. What a person typed/);
+  });
+
+  it.each([
+    [["stays"], "The stage and the score stay as they were decided."],
+    [["again", "stays"], "The score is worked out again, except on a submission that is already decided."],
+  ] as const)("says what happens to the score: %j", async (scores, last) => {
+    const { after } = await card(scores.map((score, i) => stays({ id: `s${i}`, score })));
+    expect(after!.endsWith(`is unknown. ${last}`)).toBe(true);
+  });
+
+  it.each(["follow_up", "origin", "unlinked"])("names only the email when there are no documents (%s)", async kind => {
+    detail = { ...base, documents: [],
+      submissions: kind === "unlinked" ? [] : [{ ...base.submissions[0]!, role: kind === "origin" ? "origin" : "follow_up" }],
+      deletion: { ...base.deletion, documents: 0, submissions_deleted: kind === "origin" ? base.deletion.submissions_deleted : [] } };
+    renderEmail();
+    await userEvent.click(await screen.findByRole("button", { name: "Delete this email" }));
+    const form = within(screen.getByRole("form", { name: "Delete email" }));
+    const items = form.getAllByRole("listitem");
+    expect(items[0]?.textContent).toBe("the email;");
+    expect(items).toHaveLength(kind === "origin" ? 3 : 2);
+    if (kind !== "origin") expect(items.at(-1)?.textContent).toBe(
+      "what the activity history says about it. The history keeps who did what and when, and records this deletion with your reason.",
+    );
+    expect(!!form.queryByText("SUB-2026-00051 (Acme Print LLC) stays as it is.")).toBe(kind === "follow_up");
+    expect(form.queryByText(/may quote|worked out again/)).toBeNull();
+  });
+
+  it("refreshes a recently opened file as soon as the person returns from Intake", async () => {
+    detail = { ...base, deletion: { ...base.deletion, submissions_deleted: [stays({ id: "gone", reference: "SUB-2026-00054" })], submissions_changed: [stays()] } };
+    const client = renderEmail();
+    const topics = ["triage", "flags", "summary", "key-figures", "documents", "activity", "ai-check"];
+    const lists = ["emails", "submissions", "clearance", "brief", "follow-ups"];
+    for (const id of ["s1", "gone", "other"]) {
+      for (const key of [...topics, "submission"]) client.setQueryData([key, id], "old");
+    }
+    for (const key of lists) client.setQueryData([key, "list"], "old");
+    const user = userEvent.setup();
+    await user.click(await screen.findByRole("button", { name: "Delete this email" }));
+    await user.type(screen.getByLabelText("Reason for deleting"), "Another file");
+    await user.click(screen.getByRole("button", { name: "Delete for good" }));
+    await screen.findByText("Intake list");
+    expect(client.getQueryData(["submission", "s1"])).toBeUndefined();
+    for (const key of [...topics, "submission"]) {
+      expect(client.getQueryData([key, "gone"])).toBeUndefined();
+      expect(client.getQueryState([key, "other"])?.isInvalidated).toBe(false);
+    }
+    for (const key of [...topics, ...lists]) {
+      const queryKey = [key, lists.includes(key) ? "list" : "s1"];
+      expect(await client.fetchQuery({ queryKey, staleTime: 15_000, queryFn: () => "new" }), key).toBe("new");
+    }
+  });
+
+  it("takes the submissions that stay along to Intake, by number alone", async () => {
+    const { user, form } = await card([stays({ score: "again" })]);
+    await user.type(form.getByLabelText("Reason for deleting"), "Another client");
+    await user.click(form.getByRole("button", { name: "Delete for good" }));
+    expect(await screen.findByText('{"deleted":true,"documents":true,"changed":[{"id":"s1","reference":"SUB-2026-00051"}]}')).toBeInTheDocument();
+  });
+
+  it("says nothing of what stays where the submission goes with its email", async () => {
+    const user = userEvent.setup();
+    renderEmail();
+    await user.click(await screen.findByRole("button", { name: "Delete this email" }));
+    const form = within(screen.getByRole("form", { name: "Delete email" }));
+    expect(form.queryByText(/a person (confirmed|typed)/)).not.toBeInTheDocument();
+    expect(form.getAllByRole("listitem").at(-1)).toHaveTextContent(
+      "what the activity history says about them. The history keeps who did what and when, and records this deletion with your reason.",
+    );
   });
 
   it("says who may delete, when someone else presses delete", async () => {

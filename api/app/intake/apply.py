@@ -119,6 +119,7 @@ class _Writer:
         self.submission = submission
         self.source = source
         self.result = Applied()
+        self.again: set[uuid.UUID] | None = None
 
     def write(
         self,
@@ -130,6 +131,8 @@ class _Writer:
     ) -> bool:
         """Record `checked` as the fact for (record, fact_field) and set the typed value.
         Returns False, changing no value, when another source already holds the fact."""
+        if self.again is not None:
+            self.again.add(record.id)
         value = fields.to_json(checked.value)
         existing = self.db.scalar(
             select(Fact).where(
@@ -140,11 +143,17 @@ class _Writer:
             )
         )
         if existing is not None:
+            if self.again is not None and self.source.same_as(existing):
+                return False
             # A proposed value from this same document or delivery, or one that came from
             # neither (the email, the seed), gives way to this one.
-            replaceable = existing.status == FactStatus.PROPOSED and (
-                self.source.same_as(existing)
-                or existing.source_type not in (FactSource.DOCUMENT, FactSource.DELIVERY)
+            replaceable = (
+                self.again is None
+                and existing.status == FactStatus.PROPOSED
+                and (
+                    self.source.same_as(existing)
+                    or existing.source_type not in (FactSource.DOCUMENT, FactSource.DELIVERY)
+                )
             )
             if not replaceable:
                 if fields.same(checked.path.spec, existing.value, value):
@@ -233,6 +242,8 @@ def apply(
     submission: Submission,
     source: Source,
     values: list[CheckedValue],
+    *,
+    again: set[uuid.UUID] | None = None,
 ) -> Applied:
     """Write a batch of checked values, one function for each kind of record. The order
     counts, and the caller commits.
@@ -243,6 +254,7 @@ def apply(
     held. The buildings come later, so a premises first named by one is not tied to an
     exposure of the same batch."""
     w = _Writer(db, submission, source)
+    w.again = again
     _submission_values(w, values)
     _locations(w, values)
     _exposures(w, values)
@@ -267,7 +279,10 @@ def _submission_values(w: _Writer, values: list[CheckedValue]) -> None:
         group, name = checked.path.group, checked.path.spec.name
         if group is fields.INSURED:
             w.write(submission.insured, "insured", name, name, checked)
-            if name == "legal_name":
+            if name == "legal_name" and (
+                w.again is None
+                or fields.same(checked.path.spec, submission.insured.legal_name, checked.value)
+            ):
                 _first_named(w, checked)
         elif group is fields.SUBMISSION:
             w.write(submission, "submission", name, name, checked)
@@ -284,7 +299,7 @@ def _submission_values(w: _Writer, values: list[CheckedValue]) -> None:
                 submission.requested_coverage = coverage
                 # Asking for an excess limit puts the excess line on the submission.
                 if group is fields.COVERAGE_EXCESS and name == "limit":
-                    _add_line(submission, Line.EXCESS)
+                    add_line(submission, Line.EXCESS)
 
 
 def _locations(w: _Writer, values: list[CheckedValue]) -> None:
@@ -691,16 +706,31 @@ def _named_insureds(w: _Writer, values: list[CheckedValue]) -> None:
         relation = _value(item, "relation")
         if relation is None and fields.match_key(name) == insured_name:
             relation = NamedInsuredRelation.FIRST_NAMED.value
-        existing = [
-            n
-            for n in db.scalars(
-                select(NamedInsured).where(NamedInsured.submission_id == submission.id)
-            )
-            if n.removed_at is None
-        ]
+        if (
+            w.again is not None
+            and relation == NamedInsuredRelation.FIRST_NAMED
+            and fields.match_key(name) != insured_name
+        ):
+            continue
+        db.refresh(submission, ["named_insureds"])
+        existing = [n for n in submission.named_insureds if not n.removed]
         named = next(
-            (n for n in existing if fields.match_key(n.name) == fields.match_key(name)), None
+            (
+                n
+                for n in submission.named_insureds
+                if fields.match_key(n.name) == fields.match_key(name)
+            ),
+            None,
         )
+        if named is not None and named.removed:
+            w.skip(
+                "removed_named_insured",
+                f"{name} is listed, but a person removed it from this submission: "
+                'it stays removed unless somebody restores it under "Named insureds"',
+                [item["name"].path.text],
+            )
+            if w.again is None:
+                continue
         if named is None and relation is None:
             w.skip(
                 "named_insured_without_relation",
@@ -953,7 +983,7 @@ def _delivery_conflict(submission: Submission, path: str, note: str) -> None:
         submission.attention = [*submission.attention, item]
 
 
-def _add_line(submission: Submission, line: Line) -> None:
+def add_line(submission: Submission, line: Line) -> None:
     if line.value not in submission.lines:
         order = [x.value for x in Line]
         submission.lines = sorted([*submission.lines, line.value], key=order.index)

@@ -583,8 +583,8 @@ def test_deleting_the_email_takes_the_runs_and_asks_the_platform(
     platform_answers: bool,
     role: str,
 ) -> None:
-    """The submission an email only added to stays. Its runs may quote the email, so they
-    go as they do with a submission the email opened."""
+    """The submission a follow-up added to stays. Its runs may quote the follow-up's
+    documents, so they go as they do with a submission the email opened."""
     from app.intake.deletion import delete_email
     from app.models import EmailSubmission, InboundEmail
 
@@ -614,6 +614,10 @@ def test_deleting_the_email_takes_the_runs_and_asks_the_platform(
         )
     )
     db.flush()
+    if role == "follow_up":
+        schedule = next(d for d in submission.documents if d.filename == "vehicle-schedule.pdf")
+        schedule.inbound_email_id = email.id
+        db.flush()
     start(client, sign_in, submission)
     [run] = runs(db, submission)
     key, session_id, result_id, run_id = (

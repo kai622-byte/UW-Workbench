@@ -153,7 +153,7 @@ test("a colleague's referral is treated as a submission, with its broker added o
     await page.getByRole("button", { name: "Delete this email" }).click();
     await page.getByLabel("Reason for deleting").fill("Browser test clean-up");
     await page.getByRole("button", { name: "Delete for good" }).click();
-    await expect(page.getByText("The email was deleted, with everything read from it.")).toBeVisible();
+    await expect(page.getByText("The email was deleted, with its documents and every value read from it.")).toBeVisible();
     await expect(page.getByRole("row").filter({ hasText: subject })).toHaveCount(0);
     expect((await page.request.get(`/api/submissions/${submissionId}`, { headers })).status()).toBe(404);
 

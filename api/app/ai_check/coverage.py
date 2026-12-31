@@ -88,6 +88,16 @@ def covered(
     return False
 
 
+def playbook_covers(checks: list[AiCheck], now: dict[str, Any]) -> bool | None:
+    """A decided file may have fewer papers. None means no finished playbook reading."""
+    row = next((c for c in checks if c.parts.get("playbook", {}).get("state") == "done"), None)
+    if row is None:
+        return None
+    return checks[0].gap in (None, "documents") and set(now["documents"]).issubset(
+        row.inputs["documents"]
+    )
+
+
 def settle(
     db: Session,
     submission: Submission,
@@ -104,7 +114,16 @@ def settle(
             and row.seen_version is not None
         )
     ):
-        return row.gap
+        reason = row.gap
+        if row.finished_at and reason in (None, "documents"):
+            read = playbook_covers(checks, inputs(db, submission))
+            if read is not None:
+                reason = None if read else "documents"
+        if cache and row.finished_at:
+            row.gap = reason
+            row.seen_version = submission.version
+            row.seen_playbook_id, row.seen_appetite_id = guides(db, submission.organisation_id)
+        return reason
     current = guides(db, submission.organisation_id)
     now = inputs(db, submission)
     runs = runs_of(db, checks)

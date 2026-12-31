@@ -7,14 +7,16 @@ registry, so the pipeline works the same whichever function fills the slot.
 from __future__ import annotations
 
 import logging
+import uuid
+from collections.abc import Iterator
 from datetime import UTC, datetime
 from typing import Any
 
 from sqlalchemy import select
-from sqlalchemy.orm import Session
+from sqlalchemy.orm import Session, selectinload
 
-from app import activity, decisions, storage
-from app.enums import ActorType, DocumentType, EmailLinkRole, RunStatus, Stage
+from app import activity, decisions, storage, vin
+from app.enums import ActorType, DocumentType, EmailLinkRole, Line, RunStatus, Stage
 from app.extraction import confidence, fields, registry
 from app.extraction.interface import (
     ExtractionResult,
@@ -141,7 +143,7 @@ def run_extraction(
     return run
 
 
-def _typed_values(run: ExtractionRun, kind: DocumentType) -> dict[str, Any]:
+def typed_values(run: ExtractionRun, kind: DocumentType) -> dict[str, Any]:
     values: dict[str, Any] = {}
     for item in (run.raw_output or {}).get("values", []):
         path = fields.parse_path(str(item.get("field", "")), kind)
@@ -154,36 +156,114 @@ def _typed_values(run: ExtractionRun, kind: DocumentType) -> dict[str, Any]:
     return values
 
 
-def _email_entry(db: Session, submission: Submission) -> dict[str, Any] | None:
+def read_from(db: Session, submission: Submission) -> Iterator[tuple[Document, ExtractionRun]]:
+    for document in db.scalars(
+        select(Document)
+        .where(
+            Document.organisation_id == submission.organisation_id,
+            Document.submission_id == submission.id,
+        )
+        .options(selectinload(Document.runs))
+        .order_by(Document.created_at, Document.filename)
+    ):
+        if run := latest_run(document, RunStatus.SUCCEEDED):
+            yield document, run
+
+
+def described_by(document: Document, run: ExtractionRun) -> dict[str, tuple[Any, ...]]:
+    """The record each path describes. Premises and buildings can supply each other's address."""
+    values = typed_values(run, document.type)
+    keys = {}
+    for name in values:
+        path = fields.parse_path(name, document.type)
+        assert path is not None
+        group, index = path.group, path.index
+        row = {k: values.get(f"{group.prefix}[{index}].{k}") for k in group.key}
+        key: tuple[Any, ...] = (name,)
+        if group is fields.BUILDINGS:
+            key = ("premises", row["location_number"] or 1)
+        elif group is fields.LOCATIONS:
+            key = ("premises", row["number"] or (index or 0) + 1)
+        elif group is fields.VEHICLE_LIST:
+            key = ("vin", vin.normalise(row["vin"] or ""))
+        elif group is fields.NAMED_INSUREDS:
+            relation = values.get(f"named_insureds[{index}].relation")
+            key = (
+                ("insured.legal_name",)
+                if relation in (None, "first_named")
+                else ("name", fields.match_key(row["name"] or ""))
+            )
+        elif group.repeated:
+            if group is fields.EXPOSURES and not row["line"]:
+                row["line"] = Line.GENERAL_LIABILITY.value
+            key = (group.prefix, *row.values())
+        keys[name] = key
+    return keys
+
+
+def apply_again(db: Session, submission: Submission, removed: set[uuid.UUID]) -> set[uuid.UUID]:
+    """Replay just the affected records. Only the original judge can tell us its doubts."""
+    readings = [(d, r, described_by(d, r)) for d, r in read_from(db, submission)]
+    touched: set[tuple[Any, ...]] = set()
+    placed: set[tuple[Any, ...]] = set()
+    for document, _, paths in readings:
+        if document.id in removed:
+            touched.update(paths.values())
+            placed.update(key for path, key in paths.items() if path.endswith(".vehicle_type"))
+    if placed:
+        for vehicle in submission.vehicles:
+            if ("vin", vehicle.vin) in placed:
+                vehicle.vehicle_group_id = None
+    described: set[uuid.UUID] = set()
+    for document, run, paths in readings:
+        if document.id in removed or touched.isdisjoint(paths.values()):
+            continue
+        result = ExtractionResult.model_validate(run.raw_output)
+        checked, _ = checks.check_result(load_stored(document), document.type, result)
+        values = [
+            v
+            for v in checked
+            if paths.get(v.path.text) in touched or v.path.group is fields.LOSS_RUN
+        ]
+        for finding in run.findings:
+            if finding["code"] == "judge_disagrees":
+                for v in values:
+                    if v.path.text in finding["fields"]:
+                        reading.doubt_again(v, finding["message"])
+        apply.apply(db, submission, apply.Source.reading(document, run), values, again=described)
+    return described
+
+
+def opening_email(
+    db: Session, submission: Submission
+) -> tuple[dict[str, Any], dict[str, Any] | None]:
     """What the originating email's reading said about this submission."""
     link = db.scalar(
         select(EmailSubmission).where(
+            EmailSubmission.organisation_id == submission.organisation_id,
             EmailSubmission.submission_id == submission.id,
             EmailSubmission.role == EmailLinkRole.ORIGIN,
         )
     )
-    if link is None or not link.inbound_email.reading:
-        return None
-    for entry in link.inbound_email.reading.get("submissions", []):
+    decision = (link.inbound_email.reading or {}) if link else {}
+    for entry in decision.get("submissions", []):
         if entry.get("submission_id") == str(submission.id):
-            return dict(entry)
-    return None
+            return decision, dict(entry)
+    return decision, None
 
 
 def refresh_submission(db: Session, submission: Submission) -> None:
     """Re-run the checks across the submission's documents, and move it to "extracted"
     once every document that can be read has been."""
     db.refresh(submission, ["documents"])
-    documents = []
-    for document in submission.documents:
-        run = latest_run(document, RunStatus.SUCCEEDED)
-        if run is not None:
-            documents.append(
-                DocumentValues(
-                    document.id, document.filename, document.type, _typed_values(run, document.type)
-                )
-            )
-    findings = checks.cross_document(documents, _email_entry(db, submission))
+    documents = [
+        DocumentValues(
+            document.id, document.filename, document.type, typed_values(run, document.type)
+        )
+        for document, run in read_from(db, submission)
+    ]
+    _, entry = opening_email(db, submission)
+    findings = checks.cross_document(documents, entry)
     # The checks' findings are rewritten each time; items others raised are kept.
     others = [a for a in submission.attention if a.get("code") in decisions.KEPT_ATTENTION]
     submission.attention = others + [f.as_dict() for f in findings]

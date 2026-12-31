@@ -3,6 +3,8 @@ which provider fills each extraction slot, built from the records."""
 
 from __future__ import annotations
 
+from typing import Any
+
 from sqlalchemy import func, select
 from sqlalchemy.orm import Session, selectinload
 
@@ -13,16 +15,21 @@ from app.extraction import registry, sheets
 from app.intake import brokers, deletion, pipeline, text
 from app.intake.extraction_runs import latest_run
 from app.models import (
+    AgentFinding,
+    AiCheck,
     Document,
+    Draft,
     EmailSubmission,
     InboundEmail,
     MailboxStatus,
     Submission,
+    SubmissionSummary,
     User,
 )
 from app.schemas import (
     AttachedEmailOut,
     BrokerSummary,
+    ChangedSubmission,
     DocumentOut,
     EmailDeleted,
     EmailDeletion,
@@ -115,12 +122,38 @@ def email_deletion(db: Session, user: User, email: InboundEmail) -> EmailDeletio
             for s in submissions
         ]
 
+    def changed(s: Submission) -> ChangedSubmission:
+        effect = deletion.score_effect(s)
+
+        def has(model: Any) -> bool:
+            query = select(model.id).where(
+                model.organisation_id == s.organisation_id, model.submission_id == s.id
+            )
+            if model is AiCheck and effect == "stays":
+                query = query.where(AiCheck.finished_at.is_(None))
+            return bool(db.scalar(select(query.exists())))
+
+        written = [("summary", SubmissionSummary), ("all drafts", Draft)]
+        written.append(("AI check", AiCheck))
+        written.append(("agent findings", AgentFinding))
+        documents = {d.id for d in removal.documents}
+        gone, kept = deletion.affected_facts(db, s, documents)
+        return ChangedSubmission(
+            id=s.id,
+            reference=s.reference,
+            insured_name=s.insured.legal_name,
+            name_after=deletion.name_after(db, s, gone, documents),
+            reviewed=deletion.reviewed(s, gone, kept),
+            written=[name for name, model in written if has(model)],
+            score=effect,
+        )
+
     reason = deletion.refusal(user, email)
     return EmailDeletion(
         allowed=reason is None,
         reason=reason,
         submissions_deleted=refs(removal.opened),
-        submissions_changed=refs(removal.followed_up),
+        submissions_changed=[changed(s) for s in removal.changed],
         documents=len(removal.documents) + len(removal.other_documents),
         other_emails=len(removal.other_email_ids),
     )
@@ -130,7 +163,7 @@ def email_deleted(removal: deletion.Plan) -> EmailDeleted:
     """What deleting an email took with it, from the plan made before deleting."""
     return EmailDeleted(
         submissions_deleted=[s.reference for s in removal.opened],
-        submissions_changed=[s.reference for s in removal.followed_up],
+        submissions_changed=[s.reference for s in removal.changed],
         documents_deleted=len(removal.documents) + len(removal.other_documents),
     )
 

@@ -660,13 +660,20 @@ class SubmissionRef(BaseModel):
     insured_name: str
 
 
+class ChangedSubmission(SubmissionRef):
+    name_after: str | None
+    reviewed: int
+    written: list[str]
+    score: Literal["again", "stays"] | None
+
+
 class EmailDeletion(BaseModel):
     """Whether the person asking may delete the email, and what it would remove."""
 
     allowed: bool
     reason: str | None  # why not, when not allowed
     submissions_deleted: list[SubmissionRef]
-    submissions_changed: list[SubmissionRef]
+    submissions_changed: list[ChangedSubmission]
     documents: int
     other_emails: int  # emails whose documents go with a deleted submission
 

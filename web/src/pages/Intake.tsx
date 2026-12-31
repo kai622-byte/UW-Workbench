@@ -1,6 +1,6 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { RefreshCw, Upload } from "lucide-react";
-import { useRef, useState } from "react";
+import { Fragment, useRef, useState, type ReactNode } from "react";
 import { Link, useLocation } from "react-router";
 
 import { ResolveForm } from "@/components/ResolveEmailForm";
@@ -35,10 +35,13 @@ export function IntakePage() {
   const [onlyQueue, setOnlyQueue] = useState(false);
   const [resolving, setResolving] = useState<string | null>(null);
   // Arriving from a deleted email's page.
-  const deleted = (useLocation().state as { deleted?: boolean } | null)?.deleted ?? false;
-  const [notice, setNotice] = useState<string | null>(
-    deleted ? "The email was deleted, with everything read from it." : null,
-  );
+  const arrival = useLocation().state as { deleted: boolean; documents: boolean; changed: { id: string; reference: string }[] } | null;
+  const [notice, setNotice] = useState<ReactNode>(arrival?.deleted && <>
+    {arrival.documents ? "The email was deleted, with its documents and every value read from it." : "The email was deleted, with every value read from it."}
+    {arrival.changed?.map(s => <Fragment key={s.id}>
+      {" "}<Link className="text-link underline" to={`/submissions/${s.id}`}>{s.reference}</Link> has changed: its other documents and emails count now.
+    </Fragment>)}
+  </>);
 
   const config = useQuery({
     queryKey: ["intake-config"],

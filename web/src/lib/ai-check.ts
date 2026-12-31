@@ -1,7 +1,7 @@
 import { useQuery } from "@tanstack/react-query";
 
 import { api, type AiCheck, type AiCheckPart as Part, type CheckPart } from "./api";
-import { formatDateTime, plural } from "./format";
+import { formatDateTime, plural, together } from "./format";
 import { pair, type Words, type MarksByName } from "./what-changed";
 
 export function useCheck(file: string, watch = false) {
@@ -13,7 +13,6 @@ export function useCheck(file: string, watch = false) {
 
 const upper = (text: string) => text[0]!.toUpperCase() + text.slice(1);
 const sentence = (text: string) => upper(text) + (/[.!?]$/.test(text) ? "" : ".");
-const together = (items: string[]) => items.length > 1 ? items.slice(0, -1).join(", ") + " and " + items.at(-1) : items.join("");
 const names = { casualty: "the casualty agent", property: "the property agent", playbook: "the check against the playbook", summary: "the summary" };
 export const partName = (p: Part) => names[p.part];
 const agent = (name: CheckPart) => name === "casualty" || name === "property";
@@ -63,6 +62,7 @@ export function flagWords({ red, green, undecided }: Pick<AiCheck, "red" | "gree
 export function partWords(c: AiCheck, p: Part) {
   const why = p.reason || "not available here";
   switch (p.state) {
+    case "deleted": return "Its result was removed when an email was deleted.";
     case "missing": return changedSince(c) && p.part !== "summary" ? "No longer covers the whole file." : "Not done yet.";
     case "waiting": return "Waiting";
     case "working": return "Working";

@@ -228,7 +228,9 @@ function SummaryCard({ submission: s, can }: PanelProps) {
           )
         ) : !summary || !sections ? (
           <p className="text-muted-foreground">
-            {!writing && (s.stage !== "in_review" ? "No summary was written." : data.model_configured
+            {!writing && (check?.parts.some(p => p.part === "summary" && p.state === "deleted")
+              ? "The summary was removed when an email was deleted."
+              : s.stage !== "in_review" ? "No summary was written." : data.model_configured
               ? "Not written yet. It is part of the AI check." : "AI summary unavailable here. See Key figures and Findings.")}
           </p>
         ) : (

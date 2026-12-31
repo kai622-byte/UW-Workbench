@@ -133,11 +133,11 @@ beforeEach(() => {
   );
 });
 
-function renderIntake() {
+function renderIntake(state?: unknown) {
   const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
   render(
     <QueryClientProvider client={client}>
-      <MemoryRouter initialEntries={["/intake"]}>
+      <MemoryRouter initialEntries={[{ pathname: "/intake", state }]}>
         <AuthProvider>
           <IntakePage />
         </AuthProvider>
@@ -165,6 +165,23 @@ describe("IntakePage", () => {
   it("names the cost of reading each new email before an upload", async () => {
     renderIntake();
     expect(await screen.findByText(/is held for review\. AI reads each new email, which costs a little each time\.$/)).toBeVisible();
+  });
+
+  it("says after a deletion which submissions have changed, each with a link", async () => {
+    const files = [{ id: "s1", reference: "SUB-2026-00063" }, { id: "s2", reference: "SUB-2026-00064" }];
+    renderIntake({ deleted: true, documents: true, changed: files });
+    const link = await screen.findByRole("link", { name: "SUB-2026-00063" });
+    expect(link).toHaveAttribute("href", "/submissions/s1");
+    expect(screen.getByRole("link", { name: "SUB-2026-00064" })).toHaveAttribute("href", "/submissions/s2");
+    expect(link.parentElement).toHaveTextContent(
+      "The email was deleted, with its documents and every value read from it. SUB-2026-00063 has changed: its other documents and emails count now. SUB-2026-00064 has changed: its other documents and emails count now.",
+    );
+  });
+
+  it("names no submission where the deletion changed none", async () => {
+    renderIntake({ deleted: true, documents: false, changed: [] });
+    expect(await screen.findByText("The email was deleted, with every value read from it.")).toBeInTheDocument();
+    expect(screen.queryByText(/has changed/)).not.toBeInTheDocument();
   });
 
   it("lists emails with what they became and why any is waiting", async () => {

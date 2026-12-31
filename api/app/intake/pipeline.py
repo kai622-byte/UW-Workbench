@@ -848,6 +848,81 @@ def _is_simulated(email: InboundEmail) -> bool:
     )
 
 
+UNKNOWN_INSURED = "Unknown insured"
+LINES_ASSUMED = _note(
+    "lines_assumed",
+    "The email does not say which lines are wanted: general liability is assumed"
+    " until a document says which",
+)
+
+
+def stated_name(entry: dict[str, Any]) -> tuple[str, list[str]]:
+    given = str(entry.get("insured_name") or "").strip() or UNKNOWN_INSURED
+    # The name as its column holds it (depth contract 13); the fact says if it was changed.
+    spec = fields.INSURED.field("legal_name")
+    name = str(fields.json_safe(given))[: spec.max_length if spec else 300].strip()
+    name_flags = (
+        []
+        if name == given
+        else ["The email gave a name that could not be held as given: check it against the email"]
+    )
+    return name, name_flags
+
+
+def stated_facts(
+    submission: Submission, decision: dict[str, Any], entry: dict[str, Any]
+) -> list[Fact]:
+    """What the email said is a fact too, until a document says it with evidence."""
+    result: list[Fact] = []
+    organisation_id = submission.organisation_id
+    name, name_flags = stated_name(entry)
+    valid = {line.value for line in Line}
+    lines = [line for line in entry.get("lines", []) if line in valid]
+    effective = _parse_date(entry.get("effective_date"))
+    premiums, _ = _premiums(entry, lines)
+    read = decision.get("previous") or decision
+    version_read = f"{read.get('prompt_version')}+{read.get('model')}"
+    stated: list[tuple[str, uuid.UUID, str, Any]] = [
+        ("insured", submission.insured_id, "legal_name", name)
+    ]
+    if lines:
+        stated.append(("submission", submission.id, "lines", lines))
+    if effective:
+        stated.append(("submission", submission.id, "effective_date", effective.isoformat()))
+    for line, amount in premiums.items():
+        stated.append(
+            (
+                "submission",
+                submission.id,
+                f"requested_coverage.{line}.expiring_premium",
+                fields.to_json(amount),
+            )
+        )
+    # Earlier decisions recorded the whole entry as the person's.
+    personal = decision.get("by") == "user" and not any(
+        "given" in e for e in decision["submissions"]
+    )
+    for subject_type, subject_id, field, value in stated:
+        version = None if personal or field in entry.get("given", []) else version_read
+        result.append(
+            Fact(
+                organisation_id=organisation_id,
+                submission_id=submission.id,
+                subject_type=subject_type,
+                subject_id=subject_id,
+                field=field,
+                value=value,
+                source_type=FactSource.PROVIDER if version else FactSource.USER,
+                provider=EMAIL_READING_PROVIDER if version else None,
+                provider_version=version,
+                source_user_id=None if version else decision.get("user_id"),
+                confidence=round(float(read.get("confidence", 0.5)), 3) if version else 1,
+                flags=name_flags if field == "legal_name" else [],
+            )
+        )
+    return result
+
+
 def _create_submission(
     db: Session,
     email: InboundEmail,
@@ -858,15 +933,7 @@ def _create_submission(
     simulated: bool,
 ) -> Submission:
     organisation_id = email.organisation_id
-    given = str(entry.get("insured_name") or "").strip() or "Unknown insured"
-    # The name as its column holds it (depth contract 13); the fact says if it was changed.
-    spec = fields.INSURED.field("legal_name")
-    name = str(fields.json_safe(given))[: spec.max_length if spec else 300].strip()
-    name_flags = (
-        []
-        if name == given
-        else ["The email gave a name that could not be held as given: check it against the email"]
-    )
+    name, _ = stated_name(entry)
     insured = Insured(id=uuid.uuid4(), organisation_id=organisation_id, legal_name=name)
     db.add(insured)
     db.flush()
@@ -904,18 +971,7 @@ def _create_submission(
         requested_coverage={
             line: {"expiring_premium": fields.to_json(amount)} for line, amount in premiums.items()
         },
-        attention=(
-            []
-            if lines
-            else [
-                _note(
-                    "lines_assumed",
-                    "The email does not say which lines are wanted: general liability is assumed"
-                    " until a document says which",
-                )
-            ]
-        )
-        + unclear,
+        attention=([] if lines else [LINES_ASSUMED]) + unclear,
     )
     submission.insured = insured
     submission.broker = broker
@@ -923,42 +979,7 @@ def _create_submission(
     db.add(submission)
     db.flush()
 
-    # What the email said is a fact too, until a document says it with evidence.
-    decision = email.reading or {}
-    read = decision.get("previous") or decision
-    version_read = f"{read.get('prompt_version')}+{read.get('model')}"
-    stated: list[tuple[str, uuid.UUID, str, Any]] = [("insured", insured.id, "legal_name", name)]
-    if lines:
-        stated.append(("submission", submission.id, "lines", lines))
-    if effective:
-        stated.append(("submission", submission.id, "effective_date", effective.isoformat()))
-    for line, amount in premiums.items():
-        stated.append(
-            (
-                "submission",
-                submission.id,
-                f"requested_coverage.{line}.expiring_premium",
-                fields.to_json(amount),
-            )
-        )
-    for subject_type, subject_id, field, value in stated:
-        version = None if field in entry.get("given", []) else version_read
-        db.add(
-            Fact(
-                organisation_id=organisation_id,
-                submission_id=submission.id,
-                subject_type=subject_type,
-                subject_id=subject_id,
-                field=field,
-                value=value,
-                source_type=FactSource.PROVIDER if version else FactSource.USER,
-                provider=EMAIL_READING_PROVIDER if version else None,
-                provider_version=version,
-                source_user_id=None if version else decision.get("user_id"),
-                confidence=round(float(read.get("confidence", 0.5)), 3) if version else 1,
-                flags=name_flags if field == "legal_name" else [],
-            )
-        )
+    db.add_all(stated_facts(submission, email.reading or {}, entry))
     activity.record(
         db,
         organisation_id=organisation_id,

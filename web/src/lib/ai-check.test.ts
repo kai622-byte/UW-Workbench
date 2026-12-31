@@ -17,6 +17,13 @@ const said = (words: Words) => words.map((w) => (typeof w === "string" ? w : w.w
 const failed = (over = {}) => doneCheck({ gap: "incomplete", gap_words: "The AI check is not complete.",
   parts: [part("casualty", "done", { findings: 1 }), part("property", "failed", { reason: "The model is overloaded" }), part("playbook", "done"), part("summary", "done")], ...over });
 
+describe("a check whose result went with a deleted email", () => {
+  it("says so, instead of that the part was not done", () => {
+    const check = doneCheck({ parts: [part("casualty", "deleted"), part("summary", "deleted")] });
+    expect(check.parts.map((p) => partWords(check, p))).toEqual(Array(2).fill("Its result was removed when an email was deleted."));
+  });
+});
+
 describe("what can follow an agent", () => {
   it.each(["missing", "waiting", "working", "failed", "limit", "done", "review", "empty", "unavailable"] as const)("charges only available parts in state %s", state => {
     for (const read of [true, false]) for (const write of [true, false]) for (const again of [true, false]) {

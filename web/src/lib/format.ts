@@ -25,6 +25,8 @@ export function plural(n: number, word: string, many = `${word}s`): string {
   return `${n} ${n === 1 ? word : many}`;
 }
 
+export const together = (items: string[]) => items.length > 1 ? items.slice(0, -1).join(", ") + " and " + items.at(-1) : items.join("");
+
 const MINUTE = 60_000;
 const HOUR = 60 * MINUTE;
 const DAY = 24 * HOUR;
