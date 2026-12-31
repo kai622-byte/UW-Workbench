@@ -83,7 +83,7 @@ def _reason(
     wait = entry["wait"]
     marks = {m["kind"]: m for m in entry["marks"]}
     if not marks:
-        if wait:
+        if wait and entry["group"] == "waiting":
             return f"Waiting on {wait['party_words']}", _wait(wait)[1], []
         if entry["fresh"]:
             when = f" on {_day(assigned.astimezone(zone).date())}" if assigned else ""

@@ -11,8 +11,9 @@ from typing import Any
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
+from app.clearance.sanctions import ATTENTION as SANCTIONS
 from app.clearance.wording import date_words
-from app.enums import AskItemKind, ReceivedBy
+from app.enums import AskItemKind, ReceivedBy, Stage
 from app.models import AskItem, Document, LossPeriod, Submission
 
 Note = dict[str, Any]
@@ -96,8 +97,12 @@ def _current(db: Session, files: list[Submission]) -> dict[uuid.UUID, list[Note]
 
 
 def counted(db: Session, files: list[Submission]) -> dict[uuid.UUID, list[Note]]:
-    """Those that call somebody."""
+    """Those that call somebody. A hand-off settles them all but a sanctions match; what
+    comes after it is news of its own (`app.tick.returned`)."""
     found = _current(db, files)
+    for file in files:
+        if file.stage == Stage.READY_FOR_RATING:
+            found[file.id] = [n for n in found[file.id] if n.get("code") == SANCTIONS]
     return {sid: [n for n in notes if not n.get("settled")] for sid, notes in found.items()}
 
 

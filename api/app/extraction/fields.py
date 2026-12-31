@@ -639,6 +639,22 @@ def shown(value: Any) -> str:
     return text if len(text) <= 60 else f"{text[:57]}..."
 
 
+def words(spec: FieldSpec, value: Any) -> str:
+    """A value as a sentence names it."""
+    if value in (None, "", []):
+        return "unknown"
+    if spec.type == "money":
+        return f"${Decimal(str(value)):,.2f}".removesuffix(".00")
+    if spec.type == "date":
+        return f"{date.fromisoformat(str(value)):%b %-d, %Y}"
+    if spec.type == "boolean":
+        return "yes" if value else "no"
+    if spec.type in ("choice", "lines"):
+        value = ", ".join(value) if isinstance(value, list) else value
+        return str(value).replace("_", " ")
+    return str(value)
+
+
 def match_key(text: str) -> str:
     """A name as two names are compared: case, spacing and punctuation set aside."""
     return re.sub(r"[^a-z0-9]+", "_", text.strip().lower()).strip("_")

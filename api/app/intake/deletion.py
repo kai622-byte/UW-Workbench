@@ -275,7 +275,7 @@ def delete_email(
     start = len(pending)
     filenames = [d.filename for d in removal.documents]
     for submission in kept:
-        _remove_documents(db, submission, own_documents, filenames)
+        _remove_documents(db, submission, own_documents, filenames, user)
         _forget_words(db, submission, {str(d) for d in own_documents})
     _forget_work(db, email, keys, opened=opened, affected=affected)
     for key in keys:
@@ -544,7 +544,7 @@ _LIMIT = "requested_coverage.excess.limit"
 
 
 def _remove_documents(
-    db: Session, submission: Submission, documents: set[uuid.UUID], filenames: list[str]
+    db: Session, submission: Submission, documents: set[uuid.UUID], filenames: list[str], by: User
 ) -> None:
     scope = (
         Fact.organisation_id == submission.organisation_id,
@@ -615,6 +615,17 @@ def _remove_documents(
     if lost.intersection(("lines", _LIMIT)):
         _settle_lines(submission, current.get((submission.id, "lines")))
     decisions.facts_removed(db, missing)
+    db.flush()
+    # A note says what its value was before, and that may have stood in the papers that go.
+    gone = {(str(f.subject_id), f.field) for f in removed}
+    notes = []
+    for note in submission.attention:
+        change = note.get("changed")
+        if change and (change["subject_id"], change["field"]) in gone:
+            who = {} if change["user_id"] else {"user_id": str(by.id), "by": by.name}
+            note = {**note, "changed": {**change, "was": "a deleted value", **who}}
+        notes.append(note)
+    submission.attention = notes
     db.flush()
 
 

@@ -112,6 +112,8 @@ class Submission(Base, IdMixin, TenantMixin, TimestampMixin):
     requested_coverage: Mapped[dict[str, Any]] = mapped_column(JSONB, default=dict)
     # What the checks across its documents found for a person to look at:
     # a list of {code, message, fields}. Rewritten each time intake works the submission.
+    # This is what was found, not what still holds: whoever shows or counts the notes
+    # asks `app/intake/notes.py` (`of`, `counted`), never this column.
     attention: Mapped[list[dict[str, Any]]] = mapped_column(
         JSONB, default=list, server_default="[]"
     )

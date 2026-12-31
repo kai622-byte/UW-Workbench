@@ -232,10 +232,14 @@ def file_entry(
     red: tuple[int, datetime] | None,
     attention: int,
 ) -> dict[str, Any]:
-    """One row of the standing picture: the values of F2, the marks and the group."""
+    """One row of the standing picture: the values of F2, the marks and the group. A hand-off
+    settles what called before it: after it a date, a wait or a follow-up calls only if it
+    began later (F3)."""
     as_of, settings, zone = context.as_of, context.settings, context.zone
     unknown: list[str] = []
     marks: list[dict[str, str]] = []
+    handed = submission.stage_entered_at if submission.stage == Stage.READY_FOR_RATING else None
+    handed_on = handed.astimezone(zone).date() if handed else date.min
     stage_days = business_days.between(submission.stage_entered_at.astimezone(zone).date(), as_of)
     parts = [f"{workflow.STAGE_LABELS[submission.stage]}, {_days(stage_days, 'working day')}"]
 
@@ -254,7 +258,8 @@ def file_entry(
             words += ", no date given"
         elif late:
             words += f", due {_days(late)} ago"
-            marks.append({"kind": "past_due", "text": f"due {_days(late)} ago"})
+            if wait.due_on >= handed_on:
+                marks.append({"kind": "past_due", "text": f"due {_days(late)} ago"})
         else:
             words += f", due {wait.due_on.day} {wait.due_on.strftime('%B')}"
         parts.append(words)
@@ -268,7 +273,7 @@ def file_entry(
             "due_on": wait.due_on.isoformat() if wait.due_on else None,
             "late_days": late,
         }
-        if wait.party == WaitingParty.UNDERWRITER:
+        if wait.party == WaitingParty.UNDERWRITER and not (handed and wait.since < handed):
             marks.append({"kind": "waits_on_you", "text": "waiting on you"})
 
     # Nothing has moved (F5): before ready for rating, with no wait, or a wait with no
@@ -298,7 +303,8 @@ def file_entry(
             due=len(file_steps.due),
             text=f"the {ordinal(step)} follow-up is ready, not copied",
         )
-        marks.append({"kind": "follow_up_ready", "text": "a follow-up is ready to copy"})
+        if any(i.since > handed_on for i in file_steps.due if i.since):
+            marks.append({"kind": "follow_up_ready", "text": "a follow-up is ready to copy"})
     elif file_steps.unanswered:
         follow_up.update(
             state="unanswered",
@@ -331,7 +337,7 @@ def file_entry(
         detail.append(str(follow_up["text"]))
     # Said whatever else the file waits for: a follow-up ready for one item does not hold
     # back that the others are unanswered.
-    if file_steps.unanswered:
+    if any(i.unanswered and i.since and i.since > handed_on for i in file_steps.items):
         words = unanswered_words(settings.follow_up_limit)
         marks.append({"kind": "follow_ups_unanswered", "text": words})
 
