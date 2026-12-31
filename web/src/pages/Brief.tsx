@@ -438,6 +438,8 @@ export function FollowUpText({ followUp, onDone, onFileCopy }: {
       const data = await marked;
       queryClient.setQueryData(["follow-up", data.id], data);
       onFileCopy?.(data);
+      // Every file it covers asks again when its page opens. Not now: the text stays for a copy by hand.
+      void queryClient.invalidateQueries({ queryKey: ["file-follow-up"], refetchType: "none" });
       void queryClient.invalidateQueries({ queryKey: ["follow-ups"] });
       void queryClient.invalidateQueries({ queryKey: ["submission"] });
       try {

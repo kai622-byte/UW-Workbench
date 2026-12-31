@@ -119,6 +119,7 @@ function renderBrief() {
       </MemoryRouter>
     </QueryClientProvider>,
   );
+  return client;
 }
 
 const base: Brief = {
@@ -309,6 +310,20 @@ describe("the brief", () => {
     await waitFor(() => expect(copiedCalls).toEqual(["/api/follow-ups/f1/copied"]));
     expect(writeText).toHaveBeenCalledWith(followUp.body);
     expect(await screen.findByText(/^Copied /)).toBeInTheDocument();
+  });
+
+  it.each(["copied", "refused by the browser"])("has the pages of the files it covers asked again: %s", async (clipboard) => {
+    const writeText = vi.fn(async () => { if (clipboard !== "copied") throw new Error("Not allowed"); });
+    Object.defineProperty(navigator, "clipboard", { value: { writeText }, configurable: true });
+    const item = { kind: "follow_up_ready", text: "A follow-up is ready to copy", source: "follow-ups", follow_up_id: "f1", step: 1 };
+    brief = { ...base, items: [{ ...item, submission_id: null, reference: null, insured: null, version_id: null, at: null }] };
+    const client = renderBrief();
+    const pages = followUp.files.map((file) => ["file-follow-up", file.submission_id]);
+    for (const page of pages) client.setQueryData(page, { contact: followUp.contact, follow_up: followUp });
+    await userEvent.click(await screen.findByRole("button", { name: "Read and copy" }));
+    await userEvent.click(screen.getByRole("button", { name: "Copy" }));
+    expect(await screen.findByText(clipboard === "copied" ? /^Copied / : /copy it by hand/)).toBeInTheDocument();
+    expect(pages.map((page) => client.getQueryState(page)?.isInvalidated)).toEqual([true, true]);
   });
 
   it.each(["changed", "nothing left"])("refuses an old text and says what is so now: %s", async (kind) => {
