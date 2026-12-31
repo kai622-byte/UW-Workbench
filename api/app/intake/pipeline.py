@@ -1137,6 +1137,14 @@ def _distinct(attention: list[dict[str, str]]) -> list[dict[str, str]]:
     return list({(n["code"], n["message"]): n for n in attention}.values())
 
 
+def _paper_read(db: Session, submission: Submission) -> None:
+    """What was asked of the broker may have come, also where no value has changed."""
+    told = listeners.Pending(
+        "app.risk.ask:on_paper", submission.id, submission.organisation_id, None
+    )
+    listeners.queue(db, [told])
+
+
 def process_email(db: Session, email: InboundEmail) -> None:
     """Work an email as far as it will go. Safe to run again."""
     attention: list[dict[str, str]] = []
@@ -1196,14 +1204,7 @@ def process_email(db: Session, email: InboundEmail) -> None:
 
     for link in email.links:
         refresh_submission(db, link.submission)
-        listeners.queue(
-            db,
-            [
-                listeners.Pending(
-                    "app.risk.ask:on_paper", link.submission.id, email.organisation_id, None
-                )
-            ],
-        )
+        _paper_read(db, link.submission)
 
     email.attention = _distinct(attention)
     if email.links:
@@ -1341,6 +1342,8 @@ def reread_document(db: Session, document: Document) -> None:
     email = document.inbound_email
     run_extraction(db, document, email.body if email else None)
     if document.submission_id is not None:
-        refresh_submission(db, db.get_one(Submission, document.submission_id))
+        submission = db.get_one(Submission, document.submission_id)
+        refresh_submission(db, submission)
+        _paper_read(db, submission)
     if email is not None:
         process_email(db, email)

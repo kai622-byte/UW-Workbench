@@ -4,6 +4,7 @@ a follow-up shows where it is (depth contract 4.2 and 15)."""
 from __future__ import annotations
 
 import uuid
+from base64 import b64encode
 from collections.abc import Iterator
 from contextlib import contextmanager
 from datetime import timedelta
@@ -22,9 +23,11 @@ from test_after_a_deletion import ALDER, BIRCH, GL, File, Office
 from test_after_a_deletion import every_cell as every_cell
 from test_after_a_deletion import office as office
 from test_drafts import _periods
+from test_ingestion import _post, _small, _submission
 from test_ingestion import key as key
 from test_needs_you import Book
 from test_needs_you import book as book
+from uw_synth import Dataset
 
 AUTO = "commercial_auto"
 BY_LINE = "Loss runs by line of business"
@@ -67,11 +70,15 @@ class Desk:
         db.commit()
         self.arrived.clear()
         email = self.office.adds(self.file, *files)
-        db.commit()
+        self.hears()
+        return email
+
+    def hears(self) -> None:
+        """The requests are told what has been read, as after the commit."""
+        self.office.db.commit()
         for job in self.arrived:
             if job.submission_id == self.file.id and job.target.startswith("app.risk.ask:"):
-                listeners.resolve(job.target)(db, self.file, job.payload)
-        return email
+                listeners.resolve(job.target)(self.office.db, self.file, job.payload)
 
     def asks(self) -> str:
         """The next draft's text."""
@@ -176,6 +183,33 @@ def test_a_paper_that_repeats_what_the_file_holds_ends_its_request(desk: Desk) -
     desk.adds(desk.office.application(submission__lines="General Liability"))
     ended = desk.request("Application")
     assert (ended["id"], ended["received_by"]) == (asked["id"], "email")
+
+
+def test_a_delivered_paper_that_is_read_later_ends_its_request(
+    desk: Desk, key: str, dataset: Dataset
+) -> None:
+    """It came with no email, and repeats what the delivery said itself."""
+    office = desk.office
+    name, kind, data = office.application(submission__lines="General Liability")
+    values: list[Row] = [
+        {"path": "insured.legal_name", "value": ALDER},
+        {"path": "submission.lines", "value": [GL]},
+    ]
+    body = _small("read-later", dataset.brokers[0].producers[0].email, values)
+    paper = {"name": name, "content_type": kind, "content_base64": b64encode(data).decode()}
+    sent = _post(office.client, key, body | {"documents": [paper]})
+    desk.file = _submission(office.db, sent.json())
+    desk.asks()
+    asked = desk.request("Application")
+    (document,) = desk.file.documents
+    desk.arrived.clear()
+    read = office.client.post(
+        f"/api/documents/{document.id}/type", headers=office.headers, json={"type": "application"}
+    )
+    assert read.is_success, read.text
+    desk.hears()
+    ended = desk.request("Application")
+    assert (ended["id"], ended["received_by"]) == (asked["id"], "delivery")
 
 
 @pytest.fixture
