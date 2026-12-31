@@ -68,6 +68,14 @@ it("returns to Triage from Drafts when the wait cannot be read", () => {
   expect(menuLabel(s, "priya", "drafts", { isPending: false, isError: true })).toBe("triage");
 });
 
+it("after a hand-off leads its underwriter back from where its steps lead to, and from nothing else", () => {
+  const handed = { ...file("yours", "in_review"), stage: "ready_for_rating" } as SubmissionDetail;
+  for (const topic of ["files"]) expect(menuLabel(handed, "priya", topic), topic).toBe("overview");
+  for (const topic of ["overview", "coverages", "endorsements", "triage"]) expect(menuLabel(handed, "priya", topic), topic).toBeNull();
+  expect(menuLabel(handed, "somebody", "files")).toBeNull();
+  expect(menuLabel({ ...handed, assigned_underwriter: null }, undefined, "files")).toBeNull();
+});
+
 it("gives no assignment reason to someone whose role cannot decide", () => {
   const s = file("role", "triaged", { assigned_underwriter: null });
   expect(beforeReview(s, "priya", none).note).toBeNull();

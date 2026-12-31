@@ -1,7 +1,7 @@
 import { expect, test, type Locator, type Page } from "@playwright/test";
 
 import { aiCheck } from "../src/test/ai-check";
-import { assignTo, fileToWork, sessionOf, signIn, waitForEntrance } from "./helpers";
+import { assignTo, fileToWork, openTopic, sessionOf, signIn, topic, waitForEntrance } from "./helpers";
 
 /** The work queue's first view. Other tests give the same person files, so each test looks
  * for its own file by its name and counts nothing that it did not make. */
@@ -34,6 +34,15 @@ test.afterEach(async ({ page }) => {
   await page.unrouteAll({ behavior: "wait" });
 });
 
+/** The one thing that carries "Next" on the page. */
+const next = (page: Page) => page.locator("[aria-describedby=next-step]").filter({ visible: true });
+
+/** "Next" stands at this, and leads on from it. */
+async function follow(page: Page, name: string | RegExp) {
+  await expect(next(page)).toHaveAccessibleName(name);
+  await next(page).click();
+}
+
 /** As when somebody comes back to the window: the list is asked for at once. */
 const look = (page: Page) => page.evaluate(() => window.dispatchEvent(new Event("visibilitychange")));
 
@@ -49,6 +58,15 @@ async function fileOfPriya(page: Page, called: string) {
     expect(response.ok(), await response.text()).toBeTruthy();
   }
   return { id, name: (await read()).insured.legal_name, wait };
+}
+
+/** The list itself, without the files of the sample book and of other tests. */
+async function only(page: Page, files: { id: string }[]) {
+  await page.route("**/api/submissions/needs-you", async (route) => {
+    const response = await route.fetch();
+    const answer = (await response.json()) as { files: { id: string }[] };
+    await route.fulfill({ response, json: { ...answer, files: answer.files.filter((f) => files.some(({ id }) => id === f.id)) } });
+  });
 }
 
 const list = (page: Page, name: string) => page.getByRole("table", { name, exact: true });
@@ -120,9 +138,15 @@ test("a broker's answer is said wherever its underwriter is, until they open the
   await tab.click();
   const said = page.locator("[data-changed]").filter({ visible: true });
   await expect(said).toContainText("The broker replied. 1 document arrived.");
-  await said.getByRole("link", { name: "Open the documents" }).click();
+  // The documents are the first step, once: then the file's own.
+  await expect(page.getByRole("link", { name: "Open the documents" }).filter({ visible: true })).toHaveCount(1);
+  await follow(page, "Open the documents");
   await expect(page).toHaveURL(/topic=files/);
   await expect(page.getByText(/^loss runs \d+\.txt$/).first()).toBeVisible();
+  await expect(next(page)).toHaveAccessibleName("Triage");
+  await topic(page, "Overview").click();
+  await expect(said).toContainText("The broker replied. 1 document arrived.");
+  await expect(next(page)).toHaveAccessibleName("Go to Triage");
 
   await page.getByRole("navigation", { name: "Main" }).getByRole("link", { name: /^Work queue/ }).click();
   const row = list(page, "Needs you").getByRole("row").filter({ hasText: name });
@@ -162,7 +186,8 @@ test("a broker's answer is said wherever its underwriter is, until they open the
     await expect(row).toContainText("Email arrivedNewWith 1 document · ", { timeout: 3_000 });
   }).toPass({ timeout: 60_000 });
   await row.getByRole("link", { name }).click();
-  await expect(said).toContainText("An email arrived with 1 document. Open the documents");
+  await expect(said).toContainText("An email arrived with 1 document.");
+  await expect(next(page)).toHaveAccessibleName("Open the documents");
 });
 
 test("what comes in while its file is in front is said on every page of it", async ({ page }) => {
@@ -203,7 +228,7 @@ test("what comes in while its file is in front is said on every page of it", asy
   await page.goto(`/submissions/${id}`);
   await expect(line.getByText("Next", { exact: true })).toBeVisible();
   await reply(page, id);
-  await comes("An email arrived with 1 document.", line.getByRole("link", { name: "Go to Triage" }));
+  await comes("An email arrived with 1 document.", line.getByRole("link", { name: "Open the documents" }));
 
   // From the values, with three files open there: the header grows with them after the page has opened.
   const [second, third] = [await fileToWork(page, "Larkmoor Joinery"), await fileToWork(page, "Larkmoor Joinery")];
@@ -237,9 +262,6 @@ test("what comes in while its file is in front is said on every page of it", asy
   await seen();
 });
 
-/** The one thing that carries "Next" on the page. */
-const next = (page: Page) => page.locator("[aria-describedby=next-step]").filter({ visible: true });
-
 test("Next leads from a hand-off to the next file, also after a value was corrected just before it", async ({ page }) => {
   await signIn(page, PRIYA);
   const manager = await sessionOf(page, "Constance Achterberg");
@@ -255,12 +277,22 @@ test("Next leads from a hand-off to the next file, also after a value was correc
     const read = (await (await page.request.get(`/api/submissions/${id}/facts`, { headers })).json()) as { facts: { id: string; field: string }[] };
     await send("/override", headers, { value, reason: "The broker said so" }, `/api/facts/${read.facts.find((fact) => fact.field === "sic_code")!.id}`);
   };
+  await only(page, [other, { id }]);
   await send("/triage/move-to-review", manager, {});
   const mine = await sessionOf(page, PRIYA);
   await corrects(mine, "1711");
 
   await page.goto(`/submissions/${id}?topic=endorsements`);
+  // What the click settles stands above it, and afterwards in Activity.
+  const section = page.locator("#hand-off");
+  await expect(section).toContainText("1 warning. Handing off settles it:");
+  await expect(section).toContainText(/SIC code: before \d{4}, now 1711\. Changed after triage and after the endorsements were recommended\./);
   await page.getByRole("button", { name: "Hand off ready for rating" }).click();
+  const said = page.locator("[data-changed]").filter({ visible: true });
+  await expect(said).toContainText("Warnings: before 1, now 0, kept in Activity.");
+  await page.goto(`/submissions/${id}?topic=activity`);
+  await expect(page.getByText(/1 warning settled: SIC code changed after triage and after the endorsements were recommended/).filter({ visible: true })).toBeVisible();
+  await page.goto(`/submissions/${id}`);
   await expect(next(page)).toHaveAccessibleName("Back to the work queue");
   await next(page).click();
   // The queue opens on the next file, and that one opens: never the file just handed off.
@@ -279,10 +311,42 @@ test("Next leads from a hand-off to the next file, also after a value was correc
   await expect(row).toContainText("Changed since the hand-offNewSIC code 1711, now 1731 · by Constance Achterberg · just now");
   await row.getByRole("link", { name }).click();
   await expect(page.locator("[data-changed]").filter({ visible: true })).toContainText("SIC code: before 1711, now 1731, changed by Constance Achterberg after the hand-off.");
-  await expect(next(page)).toHaveAccessibleName("Back to the work queue");
-  await next(page).click();
+  // First to the value, then to the next file.
+  await follow(page, "Check the value and its source");
+  await expect(page.getByRole("button", { name: /^SIC code/, expanded: true })).toBeVisible();
+  await follow(page, "Back to the file");
+  await follow(page, "Back to the work queue");
   await expect(list(page, "Needs you").getByRole("row").filter({ hasText: other.name })).toBeVisible();
   await expect(row).toHaveCount(0);
+
+  // The value once more, and a document: each of them once, and the underwriter corrects the value on the way.
+  await corrects(manager, "1741");
+  await reply(page, id);
+  await expect(async () => {
+    await look(page);
+    await expect(row).toContainText("SIC code 1731, now 1741 · by Constance Achterberg · ", { timeout: 3_000 });
+    await expect(row).toContainText("Also: an email arrived");
+  }).toPass({ timeout: 60_000 });
+  await row.getByRole("link", { name }).click();
+  await expect(page.getByRole("link", { name: "Open the documents" })).toHaveCount(0);
+  await follow(page, "Check the value and its source");
+  await follow(page, "Back to the file");
+  await follow(page, "Open the documents");
+  await expect(page).toHaveURL(/topic=files/);
+  await follow(page, "Overview");
+  await expect(next(page)).toHaveAccessibleName("Back to the work queue");
+  await corrects(mine, "1751");
+  await follow(page, "Back to the work queue");
+  await expect(list(page, "Needs you").getByRole("row").filter({ hasText: other.name })).toBeVisible();
+  await expect(row).toHaveCount(0);
+
+  // And what a colleague changes after that is news again.
+  await page.mouse.move(0, 0);
+  await corrects(manager, "1761");
+  await expect(async () => {
+    await look(page);
+    await expect(row).toContainText("Changed since the hand-offNewSIC code 1751, now 1761", { timeout: 3_000 });
+  }).toPass({ timeout: 60_000 });
   await other.wait("/clear", {});
 });
 
@@ -323,12 +387,7 @@ test("who clicks nothing but Next comes to every file with a step of its own, an
   }
   const files = [handed, waiting, ...others];
   for (const { id } of files) await page.request.post(`/api/submissions/${id}/opened`, { headers: mine });
-  // The answer itself, without the files of the sample book and of other tests.
-  await page.route("**/api/submissions/needs-you", async (route) => {
-    const response = await route.fetch();
-    const answer = (await response.json()) as { files: { id: string }[] };
-    await route.fulfill({ response, json: { ...answer, files: answer.files.filter((f) => files.some(({ id }) => id === f.id)) } });
-  });
+  await only(page, files);
 
   await page.goto("/queue");
   const rows = list(page, "Needs you").getByRole("row").filter({ has: page.getByRole("link") });
@@ -356,6 +415,39 @@ test("who clicks nothing but Next comes to every file with a step of its own, an
   await expect(next(page)).toHaveCount(0);
   await handed.wait("/clear", {});
   await waiting.wait("/clear", {});
+});
+
+test("documents that come in during a review are looked at once", async ({ page }) => {
+  await signIn(page, PRIYA);
+  const { id } = await fileOfPriya(page, "Larkmoor Upholsterer");
+  const manager = await sessionOf(page, "Constance Achterberg");
+  const { version } = (await (await page.request.get(`/api/submissions/${id}`, { headers: manager })).json()) as { version: number };
+  const started = await page.request.post(`/api/submissions/${id}/triage/move-to-review`, { headers: { ...manager, "X-Submission-Version": String(version) }, data: {} });
+  expect(started.ok(), await started.text()).toBeTruthy();
+  const line = page.locator("#next-bar");
+  const said = page.locator("[data-changed]").filter({ visible: true });
+  await page.goto(`/submissions/${id}`);
+  await expect(next(page)).toHaveAccessibleName(/./);
+  const own = (await next(page).innerText()).replace(/^Next\s*/, "");
+
+  await page.goto(`/submissions/${id}/review`);
+  const values = page.getByRole("region", { name: "Extracted values" });
+  await expect(values).toBeVisible();
+  await reply(page, id);
+  await expect(async () => {
+    await look(page);
+    await expect(line).toContainText("An email arrived with 1 document.", { timeout: 3_000 });
+  }).toPass({ timeout: 60_000 });
+  await line.getByRole("link", { name: "See what changed" }).click();
+  await expect(said).toContainText("An email arrived with 1 document.");
+  // Who opens them from the menu still sees the step, until they follow it.
+  await openTopic(page, "Files");
+  await follow(page, "Overview");
+  await follow(page, "Open the documents");
+  await expect(page).toHaveURL(/topic=files/);
+  await follow(page, "Overview");
+  await expect(next(page)).toHaveAccessibleName(own);
+  await expect(page.getByRole("link", { name: "Open the documents" })).toHaveCount(0);
 });
 
 test("the first view fits every width, with letters a little wider or narrower too", async ({ page }) => {

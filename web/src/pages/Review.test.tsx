@@ -2,7 +2,7 @@ import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { act, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { MemoryRouter, Route, Routes, useLocation } from "react-router";
-import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, onTestFinished, vi } from "vitest";
 
 import type {
   AllowedAction,
@@ -942,6 +942,95 @@ describe("ReviewPage", () => {
       await userEvent.click(screen.getByRole("link", { name: "Back to the review" }));
       expect(await screen.findByText(warning)).toBeVisible();
       expect(read).toHaveBeenCalledTimes(1);
+    });
+
+    describe("on a file that is handed off", () => {
+      const correct = async () => {
+        await userEvent.click(await screen.findByRole("button", { name: "Correct" }));
+        await userEvent.clear(screen.getByLabelText("Correct value"));
+        await userEvent.type(screen.getByLabelText("Correct value"), "1400000");
+        await userEvent.type(screen.getByLabelText("Reason for the correction"), "Typing error");
+        await userEvent.click(screen.getByRole("button", { name: "Save correction" }));
+      };
+      beforeEach(() => { on = { stage: "ready_for_rating", assigned_underwriter: priya }; });
+
+      it("says that the score stands and leads back, however the value was found", async () => {
+        renderReview();
+        await userEvent.click(await screen.findByRole("button", { name: /Annual revenue/ }));
+        await correct();
+        await waitFor(() => expect(changes()).toEqual([expect.stringMatching(
+          /\*\*\$1,400,000\*\*\. This file is handed off, so the score is not worked out again\. If the rating uses this value, change it in the rating system too\.$/)]));
+        expect(nexts()).toEqual(["Back to the file"]);
+      });
+
+      it("opens the value that somebody has changed, and leads back from it at once", async () => {
+        facts.find((f) => f.field === "annual_revenue")!.status = "overridden";
+        renderReview(link);
+        await screen.findByRole("button", { name: /Annual revenue/, expanded: true });
+        expect(nexts()).toEqual(["Back to the file"]);
+        await userEvent.click(row(/Paid/));
+        expect(nexts()).toEqual([]);
+      });
+
+      it("says at the lower edge what to do about it while the way back is out of the window", async () => {
+        vi.stubGlobal("IntersectionObserver", class {
+          constructor(report: IntersectionObserverCallback) {
+            queueMicrotask(() => act(() => report([{ intersectionRatio: 0, boundingClientRect: { top: 5000, width: 100, height: 20 } } as IntersectionObserverEntry], this as never)));
+          }
+          observe() {}
+          disconnect() {}
+        });
+        const bar = document.body.appendChild(document.createElement("div"));
+        bar.id = "next-bar";
+        onTestFinished(() => { bar.remove(); vi.unstubAllGlobals(); });
+        facts.find((f) => f.field === "annual_revenue")!.status = "overridden";
+        renderReview(link);
+        await waitFor(() => expect(bar).toHaveTextContent(/^If the rating uses this value, change it in the rating system too\./));
+      });
+
+      it("opens it for the record the link names, not for another with a value of that name", async () => {
+        const first = facts.find((f) => f.field === "annual_revenue")!;
+        facts.push({ ...first, id: "f-other", subject_id: "i2", subject_label: "Another insured", value: "77000", status: "overridden" });
+        renderReview(link + "&subjects=i2");
+        expect(await screen.findByRole("button", { name: /Annual revenue/, expanded: true })).toHaveTextContent("$77,000");
+      });
+
+      it("brings that value up once, and leaves whoever goes on from there where they are", async () => {
+        const scrolled = vi.fn();
+        Element.prototype.scrollTo = scrolled;
+        onTestFinished(() => { delete (Element.prototype as Partial<Element>).scrollTo; });
+        facts.find((f) => f.field === "annual_revenue")!.status = "overridden";
+        const client = renderReview(link + "&subjects=i1");
+        const opened = await screen.findByRole("button", { name: /Annual revenue/, expanded: true });
+        await waitFor(() => expect(opened).toHaveFocus());
+        const elsewhere = screen.getByRole("button", { name: /Needs attention/ });
+        for (let n = 0; n < 3; n++) {
+          act(() => elsewhere.focus());
+          facts.push({ ...facts[0]!, id: `f-more-${n}`, field: `more_${n}`, label: `More ${n}`, subject_id: "elsewhere" });
+          await act(() => client.refetchQueries({ queryKey: ["facts", "s1"] }));
+          expect(await screen.findByText(`More ${n}`)).toBeInTheDocument();
+          expect(elsewhere).toHaveFocus();
+        }
+        expect(scrolled).not.toHaveBeenCalled();
+      });
+
+      it("a confirmation says that the score stands, for one value and for all", async () => {
+        renderReview();
+        await userEvent.click(await screen.findByRole("button", { name: /Federal tax ID/ }));
+        await userEvent.click(screen.getByRole("button", { name: "Confirm" }));
+        const stands = expect.stringMatching(/\. This file is handed off, so the score is not worked out again\.$/);
+        await waitFor(() => expect(changes()).toEqual([stands]));
+        await userEvent.click(screen.getByRole("button", { name: /^Confirm \d verified/ }));
+        await waitFor(() => expect(changes()).toEqual([expect.stringMatching(/^You confirmed/)]));
+        expect(changes()).toEqual([stands]);
+      });
+
+      it("leads nobody else back", async () => {
+        on.assigned_underwriter = halima;
+        renderReview(link);
+        await screen.findByRole("button", { name: /Annual revenue/, expanded: true });
+        expect(nexts()).toEqual([]);
+      });
     });
 
     it("once corrected says so too, and only there", async () => {

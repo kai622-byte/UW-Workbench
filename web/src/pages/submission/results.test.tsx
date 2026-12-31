@@ -10,7 +10,8 @@ import { formatDateTime } from "@/lib/format";
 import { lastChange, type Change } from "@/lib/what-changed";
 import { changes, marked } from "@/test/changed";
 
-import { Arrived, EarlierWork, ResultsSoFar } from "./results";
+import { Arrived } from "./first-card";
+import { EarlierWork, ResultsSoFar } from "./results";
 
 const PRIYA = { id: "priya", name: "Priya Venkataraman" };
 vi.mock("@/lib/auth", () => ({ useAuth: () => ({ user: PRIYA }) }));
@@ -49,13 +50,6 @@ beforeEach(() => {
   vi.spyOn(api, "findings").mockResolvedValue({ needs_attention: 4 } as never);
 });
 afterEach(() => { act(() => lastChange.set(null)); vi.restoreAllMocks(); });
-
-it("leads from the broker's reply to the documents it brought", () => {
-  act(() => lastChange.set({ ...START, started: undefined, did: ["The broker replied. 2 documents arrived."], documents: true }));
-  show(<WhatChanged file="s1" page="overview"><Arrived submission={file} /></WhatChanged>);
-  expect(changes()).toEqual(["The broker replied. 2 documents arrived. Open the documents"]);
-  expect(screen.getByRole("link", { name: "Open the documents" })).toHaveAttribute("href", "/?topic=files");
-});
 
 describe("what the start of the review has brought", () => {
   it.each([[["findings", "triage"]], [["triage", "findings"]]])("never announces an earlier reading, or half of the new one, while it is on its way: first %s", async ([first, second]) => {

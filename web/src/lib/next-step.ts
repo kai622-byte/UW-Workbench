@@ -45,6 +45,8 @@ export function menuLabel(
   waiting?: { data?: WaitingView; isPending: boolean; isError: boolean },
 ) {
   const who = whose(s, me);
+  // Where the steps of a file handed off lead to: the way on is on the overview.
+  if (s.stage === "ready_for_rating") return topic === "files" && me && s.assigned_underwriter?.id === me ? "overview" : null;
   if (topic === "overview" || !(goesOn(who) || who === "take")) return null;
   if (s.stage === "triaged") {
     const back = topic === "triage" ? null : "triage";
@@ -85,11 +87,21 @@ export function valueToCheck(s: SubmissionDetail, findings?: Findings) {
 export const QUEUE = { words: "Back to the work queue", path: "/queue" };
 /** Whether the work queue leads to this file: else its own page sends "Next" straight back (`QUEUE`). News goes with the opening. */
 export const leadsOn = (file: NeedsYouFile) => file.new || !(file.waits || file.stage === "ready_for_rating");
-export const HANDED_OFF = "This file is done for now. The next one is in your work queue.";
 export const BROKER_REQUESTS = { words: "Review broker requests", topic: "drafts" };
+/** After a hand-off: what came back since, each to be looked at once; else the next file. */
+export function handedOff({ value, documents }: { value?: string; documents?: boolean } = {}): Step & { link: StepLink } {
+  const heading = "Next step";
+  if (value) return { heading, link: { words: "Check the value and its source", path: value },
+    sentence: "This file was handed off with the old value. Check the new one. If the rating uses it, change it in the rating system too." };
+  if (documents) return { heading, link: CAME_IN.link,
+    sentence: "This came after the hand-off. If it changes the rating, enter it in the rating system too." };
+  return { heading, sentence: "This file is done for now. The next one is in your work queue.", link: QUEUE };
+}
 const TRIAGE = { words: "Go to Triage", topic: "triage" };
 const DECIDE_TOO = "You can decide too, because you can assign files.";
-const start = (sentence: string, link: StepLink): Step => ({ heading: "Start here", sentence, link });
+const start = (sentence: string, link: StepLink) => ({ heading: "Start here", sentence, link });
+/** Before the file's own step, once: the documents can change what it needs. */
+export const CAME_IN = start("Something new came in. Look at it before you go on.", { words: "Open the documents", topic: "files" });
 
 function check(s: SubmissionDetail, value: Value) {
   return start(value.label, {

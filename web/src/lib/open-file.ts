@@ -26,7 +26,10 @@ function arrived(file: string, { replied, documents, emails, email_documents: br
   }
   // On another topic it stands at the lower edge, as the end of an AI check does.
   const bar = did.map((word) => typeof word === "string" ? word : `${word.was}, now ${word.now}`).join("").trim();
-  return { file, time: Date.now(), at: "overview", did, bar, seen: {}, marks: {}, followed: [], documents: !!(documents || brought) };
+  // One that was taken off the file is not on the page of the values.
+  const first = changed.find(({ now }) => now !== "unknown");
+  const value = first && `/submissions/${file}/review?field=${encodeURIComponent(first.field)}&subjects=${first.subject_id}`;
+  return { file, time: Date.now(), at: "overview", did, bar, seen: {}, marks: {}, followed: [], value, documents: !!(documents || brought) };
 }
 
 const onShown = (changed: () => void) => focusManager.subscribe(changed);

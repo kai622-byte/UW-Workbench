@@ -1060,7 +1060,9 @@ describe("opening the file", () => {
       ? Response.json({ replied: true, documents: 2, emails: 0, email_documents: 0, changed: [] }) : others(input, init));
     renderFile();
     await screen.findByRole("heading", { name: "Larchmere Kitchen LLC" });
-    await waitFor(() => expect(changes()).toEqual(["The broker replied. 2 documents arrived. Open the documents"]));
+    // The way to them stands once: in the row only where the file has no box with a step.
+    const arriving = ["received", "extracted", "cleared"].includes(stage);
+    await waitFor(() => expect(changes()).toEqual(["The broker replied. 2 documents arrived." + (arriving ? " Open the documents" : "")]));
     act(() => lastChange.set(null));
     expect(changes()).toEqual([]);
   });
@@ -1081,7 +1083,7 @@ describe("opening the file", () => {
       expect(changes()).toEqual([]);
       await userEvent.click(within(bar).getByRole("link", { name: "See what changed" }));
       await waitFor(() => expect(changes()).toEqual([
-        "SIC code: ~~5812~~ **1711**, changed by Constance Achterberg after the hand-off. An email arrived with 2 documents. Open the documents",
+        "SIC code: ~~5812~~ **1711**, changed by Constance Achterberg after the hand-off. An email arrived with 2 documents.",
       ]));
       expect(bar).toBeEmptyDOMElement();
       expect(screen.getByRole("heading", { name: "What changed" })).not.toHaveFocus();
@@ -1195,7 +1197,7 @@ describe("news that comes in while the file is in front", () => {
     const flash = vi.fn();
     new MutationObserver(flash).observe(bar, { childList: true });
     await arrives(REPLY);
-    expect(changes()).toEqual(["The broker replied. 1 document arrived. Open the documents"]);
+    expect(changes()).toEqual(["The broker replied. 1 document arrived."]);
     expect(flash).not.toHaveBeenCalled();
     later();
     place([-474, -430]);
@@ -1233,7 +1235,7 @@ describe("news that comes in while the file is in front", () => {
     await (await open(search))(REPLY);
     expect(scrolled).toEqual([]);
     await userEvent.click(within(bar).getByRole("link", { name: "See what changed" }));
-    expect(changes()).toEqual(["The broker replied. 1 document arrived. Open the documents"]);
+    expect(changes()).toEqual(["The broker replied. 1 document arrived."]);
     expect(scrolled).toEqual([document.querySelector("[data-changed]")]);
     expect(bar).toBeEmptyDOMElement();
   });
@@ -1243,7 +1245,7 @@ describe("news that comes in while the file is in front", () => {
     place(IN_WINDOW);
     await (await open("?topic=agent"))(REPLY);
     await userEvent.click(within(bar).getByRole("link", { name: "See what changed" }));
-    expect(changes()).toEqual(["The broker replied. 1 document arrived. Open the documents"]);
+    expect(changes()).toEqual(["The broker replied. 1 document arrived."]);
     expect(scrolled).toEqual([]);
     return () => {
       place([150, 190]);

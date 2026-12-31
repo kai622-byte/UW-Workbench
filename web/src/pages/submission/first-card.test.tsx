@@ -6,7 +6,9 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { api, ApiError, type ActivityEvent, type Findings, type Handoff, type SubmissionDetail, type Triage } from "@/lib/api";
 import { formatDateTime } from "@/lib/format";
+import { lastChange } from "@/lib/what-changed";
 import { aiCheck } from "@/test/ai-check";
+import { changes } from "@/test/changed";
 import { nexts } from "@/test/next";
 
 import { FirstCard } from "./first-card";
@@ -81,7 +83,10 @@ beforeEach(() => {
   vi.spyOn(api, "aiCheck").mockResolvedValue(aiCheck());
   vi.spyOn(api, "triage").mockResolvedValue({ lines: [], missing: [], flags: null } as unknown as Triage);
 });
-afterEach(() => vi.restoreAllMocks());
+afterEach(() => {
+  act(() => lastChange.set(null));
+  vi.restoreAllMocks();
+});
 
 describe("Continue review", () => {
   it("leads to the value to check, lists what else is open, and says that it stops nothing", async () => {
@@ -418,7 +423,123 @@ describe("Continue review", () => {
   });
 });
 
+describe("documents that came in", () => {
+  const LOOK = "Something new came in. Look at it before you go on.";
+  /** The broker's answer, or another email, as the opening of the file says it. */
+  const come = (documents: boolean) => lastChange.set({
+    file: "s1", time: Date.now(), at: "overview", did: ["The broker replied."], seen: {}, marks: {}, followed: [], documents,
+  });
+  const triaged = (more: object = {}) => file("triaged", {
+    allowed_actions: ["decline", "review_facts"].map((name) => ({ name, allowed: true, role_allows: true, reason: null })), ...more,
+  });
+  const holds = () => vi.mocked(api.waitingOn).mockResolvedValue({
+    current: { party: "broker", party_words: "the broker", since: "2026-12-10", due_on: null, thing: null, set_by: null, overdue: false }, parties: [],
+  });
+  const held = () => file("in_review", { allowed_actions: [
+    { name: "adjust_endorsements", allowed: true, role_allows: true, reason: null },
+    { name: "hand_off", allowed: false, role_allows: true, reason: "A sanctions match is open" },
+  ] });
+
+  it.each<[string, () => SubmissionDetail, string, () => void]>([
+    ["to work", triaged, "Go to Triage", () => {}],
+    ["to work, information missing", () => triaged({ score_state: "needs_information" }), "Review broker requests", () => {}],
+    ["to work, waiting on somebody", triaged, "Back to the work queue", () => holds()],
+    ["in review", () => file("in_review"), "Check the value and its source", () => {}],
+    ["in review, waiting on somebody", () => file("in_review"), "Back to the work queue", () => { holds(); vi.mocked(api.findings).mockResolvedValue({ ...findings, missing: [] }); }],
+    ["in review and on hold", held, "Clearance", () => vi.mocked(api.findings).mockResolvedValue({ ...findings, missing: [] })],
+  ])("are the first step once, and then the file's own is: %s", async (_, s, own, given) => {
+    given();
+    come(true);
+    const card = await show(s());
+    const first = await within(card).findByRole("link", { name: "Open the documents" });
+    expect(card).toHaveTextContent(`Start here${LOOK}`);
+    await waitFor(() => expect(api.waitingOn).toHaveBeenCalled());
+    // Once on the page: the row says that they came, the box leads to them.
+    expect(screen.getAllByRole("link", { name: "Open the documents" })).toHaveLength(1);
+    expect(changes()).toEqual(["The broker replied."]);
+    expect(nexts()).toEqual(["Open the documents"]);
+    expect(within(card).queryByRole("link", { name: own })).toBeNull();
+    await userEvent.click(first);
+    expect(screen.getByTestId("address")).toHaveTextContent("topic=files");
+    expect(await within(card).findByRole("link", { name: own })).toBeVisible();
+    expect(screen.queryByRole("link", { name: "Open the documents" })).toBeNull();
+    expect(card).not.toHaveTextContent(LOOK);
+    expect(changes()).toEqual(["The broker replied."]);
+  });
+
+  it("stand before a value to check, which is then one of what is still open", async () => {
+    come(true);
+    const card = await show(file("in_review"));
+    expect(await within(card).findByText("Still open (5)")).toBeVisible();
+    await userEvent.click(await within(card).findByRole("link", { name: "Open the documents" }));
+    expect(within(card).getByText("Still open (4)")).toBeVisible();
+  });
+
+  it("are there at once, also when nothing else can be read", async () => {
+    vi.mocked(api.waitingOn).mockReturnValue(new Promise(() => {}));
+    vi.mocked(api.findings).mockRejectedValue(new ApiError(503, "The database is starting", null));
+    come(true);
+    const card = await show(file("in_review"));
+    expect(within(card).getByRole("link", { name: "Open the documents" })).toBeVisible();
+    await waitFor(() => expect(api.findings).toHaveBeenCalled());
+    await act(async () => { await new Promise((done) => setTimeout(done)); });
+    await userEvent.click(within(card).getByRole("link", { name: "Open the documents" }));
+    expect(await within(card).findByRole("alert")).toHaveTextContent("Could not load findings.");
+  });
+
+  it("come once more with the next ones, and an answer without any changes no step", async () => {
+    come(true);
+    const card = await show(file("in_review"));
+    await userEvent.click(within(card).getByRole("link", { name: "Open the documents" }));
+    act(() => come(false));
+    expect(await within(card).findByRole("link", { name: "Check the value and its source" })).toBeVisible();
+    act(() => come(true));
+    expect(nexts()).toEqual(["Open the documents"]);
+  });
+
+  it.each(["received", "extracted", "cleared"])("are the only step of a file still arriving, in the row itself: %s", async (stage) => {
+    come(true);
+    void show(file(stage));
+    const bar = document.body.appendChild(Object.assign(document.createElement("div"), { id: "next-bar" }));
+    const link = await screen.findByRole("link", { name: "Open the documents" });
+    expect(changes()).toEqual(["The broker replied. Open the documents"]);
+    expect(nexts()).toEqual(["Open the documents"]);
+    await userEvent.click(link);
+    expect(screen.getByTestId("address")).toHaveTextContent("topic=files");
+    expect(changes()).toEqual(["The broker replied."]);
+    expect(nexts()).toEqual([]);
+    bar.remove();
+  });
+
+  it.each(["blocked", "declined", "bound"])("are a plain link on a file on which nothing is left to do: %s", async (stage) => {
+    come(true);
+    await show(file(stage));
+    expect(changes()).toEqual(["The broker replied. Open the documents"]);
+    expect(nexts()).toEqual([]);
+  });
+});
+
 describe("a file that is done, or ended", () => {
+  it("leads to what came back after the hand-off, each once, and then to the next file", async () => {
+    vi.mocked(api.activity).mockResolvedValue([moved("ready_for_rating")]);
+    const path = "/submissions/s1/review?field=sic_code&subjects=i1";
+    lastChange.set({ file: "s1", time: Date.now(), at: "overview", did: ["SIC code changed."], seen: {}, marks: {}, followed: [], value: path, documents: true });
+    const card = await show(file("ready_for_rating"), { may: ["record_outcome"] });
+    const next = async (name: string, words: string) => {
+      const link = await within(card).findByRole("link", { name: new RegExp(name) });
+      expect(links(card)).toEqual(["Next: " + name, "Outcomes"]);
+      expect(card).toHaveTextContent(words);
+      return link;
+    };
+    const value = await next("Check the value and its source", "This file was handed off with the old value. Check the new one. If the rating uses it, change it in the rating system too.");
+    expect(value).toHaveAttribute("href", path);
+    await userEvent.click(value);
+    await userEvent.click(await next("Open the documents", "This came after the hand-off. If it changes the rating, enter it in the rating system too."));
+    expect(screen.getByTestId("address")).toHaveTextContent("topic=files");
+    await next("Back to the work queue", "This file is done for now. The next one is in your work queue.");
+    act(() => lastChange.set(null));
+  });
+
   it.each(["declined", "withdrawn"])("dates a %s file without a stage change and invents no other details", async (stage) => {
     vi.mocked(api.activity).mockResolvedValue([{ ...moved(stage, HALIMA.name, { reason: "Imported" }), action: "submission.imported" }]);
     const s = file(stage);

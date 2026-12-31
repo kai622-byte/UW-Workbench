@@ -40,7 +40,11 @@ const shown = (value: FactValue, type: string) => type === "money" && value != n
   ? formatAsReported(String(value)) : formatValue(value, type);
 const valueOf = (fact: Fact) => shown(fact.value, fact.value_type) + (fact.estimated ? ", estimated" : "");
 const savedFact = (list: FactList, fact: Fact) => list.facts.find((f) => f.id === fact.id)!;
-const follows = (list: FactList) => list.score_failed ? "unscored" as const : true;
+const NOT_SCORED = " This file is handed off, so the score is not worked out again.";
+const IN_RATING = "If the rating uses this value, change it in the rating system too.";
+/** What a saved value moves: the score, unless the file is handed off. */
+const follows = (list: FactList, handed: boolean, more = "") =>
+  handed ? [NOT_SCORED + more] : list.score_failed ? "unscored" as const : true;
 
 type Filter = "all" | "attention" | "document";
 const DOCUMENT_TYPES: DocumentType[] = [
@@ -87,6 +91,7 @@ export function ReviewPage() {
 
   const submission = useQuery({ queryKey: ["submission", id], queryFn: () => api.submission(id) });
   useOpenFile(id, submission);
+  const handed = submission.data?.stage === "ready_for_rating";
   // A run that differs from the one before the request means the reading has finished.
   const stillReading = (list: DocumentInfo[] | undefined) => {
     if (!waitingFor) return false;
@@ -129,13 +134,15 @@ export function ReviewPage() {
     saved: (answer) => {
       const now = confirmed(answer);
       const mark = pair(count!, now);
-      return { at: "review/all", marks: { confirmed: mark }, follows: follows(answer),
+      return { at: "review/all", marks: { confirmed: mark }, follows: follows(answer, handed),
         did: [`You confirmed ${plural(now - count!, "value")}. Confirmed by a person: `, mark, "."] };
     },
   });
 
   const all = useMemo(() => facts.data?.facts ?? [], [facts.data]);
-  const linked = field ? all.find((f) => f.field === field && f.status === "proposed") : null;
+  // After a hand-off a link leads to a value somebody has changed, whatever its state.
+  const linked = field ? all.find((f) => f.field === field
+    && (handed ? !focus.size || focus.has(f.subject_id) : f.status === "proposed")) : null;
   const selection = choice?.field === field ? choice : linked && { id: linked.id, fromLink: true };
   const selectedId = selection?.id;
   const selected = all.find((fact) => fact.id === selectedId) ?? null;
@@ -170,21 +177,23 @@ export function ReviewPage() {
   const firstFocused = groups.findIndex(focused);
   useEffect(() => {
     // Once per address: a person who then scrolls is not pulled back.
-    if (field && linked && !choice && scrolledTo.current !== field) {
+    const key = params.get("subjects");
+    const address = field + "/" + key;
+    if (scrolledTo.current === address) return;
+    if (field && linked && !choice) {
       const row = listRef.current?.querySelector<HTMLElement>("button[aria-expanded=true]");
       if (!row) return;
-      scrolledTo.current = field;
+      scrolledTo.current = address;
       row.focus({ preventScroll: true });
       row.scrollIntoView({ block: "center" });
       return;
     }
-    const key = params.get("subjects");
-    if (!key || firstFocused < 0 || scrolledTo.current === key) return;
+    if (!key || firstFocused < 0) return;
     // The list is not drawn until the submission, documents and values have all loaded.
     const list = listRef.current;
     const target = list?.querySelector<HTMLElement>(`[data-group="${firstFocused}"]`);
     if (!list || !target) return;
-    scrolledTo.current = key;
+    scrolledTo.current = address;
     // Only the list scrolls; the page and its header stay where they are.
     list.scrollTo({ top: target.offsetTop });
   });
@@ -228,7 +237,7 @@ export function ReviewPage() {
   // The API says what this user may do; the screen only reflects it.
   const can = (name: string) => s.allowed_actions.some((a) => a.name === name && a.allowed);
   const who = whose(s, user?.id);
-  const leadBack = ["triaged", "in_review"].includes(s.stage) && (
+  const leadBack = handed ? s.assigned_underwriter?.id === user?.id : ["triaged", "in_review"].includes(s.stage) && (
     ["yours", "open", "take", "role"].includes(who) ||
     !s.allowed_actions.some((a) => ["decline", "adjust_endorsements"].includes(a.name) && a.role_allows)
   );
@@ -424,9 +433,10 @@ export function ReviewPage() {
                       key={fact.id}
                       file={id}
                       count={count!}
+                      handed={handed}
                       fact={fact}
                       open={fact.id === selectedId}
-                      guide={guide && !done && !confirmAll.isPending}
+                      guide={guide && !handed && !done && !confirmAll.isPending}
                       canReview={can("review_facts")}
                       document={documents.data.find((d) => d.id === fact.document_id) ?? null}
                       onSelect={() => select(fact)}
@@ -435,9 +445,9 @@ export function ReviewPage() {
                         setDone({ id: fact.id, words });
                         reviewed(updated);
                       }}
-                      next={leadBack && done?.id === fact.id ? (
+                      next={leadBack && (done?.id === fact.id || (handed && guide && fact.id === selectedId)) ? (
                         <div className="flex flex-wrap items-center gap-2" ref={focusLink}>
-                          <Next on={guide} bar={{ sentence: done.words }}>
+                          <Next on={guide || handed} bar={{ sentence: done?.words ?? IN_RATING }}>
                             {({ tag, thing }) => (
                               <Link to={back} className={cn(nextLink, "scroll-mb-16")} {...thing}>
                                 {tag}{s.stage === "in_review" ? "Back to the review" : "Back to the file"}
@@ -626,6 +636,7 @@ function focusLink(row: HTMLDivElement | null) {
 function FactRow(props: {
   file: string;
   count: number;
+  handed: boolean;
   guide: boolean;
   fact: Fact;
   open: boolean;
@@ -645,7 +656,7 @@ function FactRow(props: {
     done: (updated) => props.onReviewed(updated, "Confirmed by you."),
     saved: (list) => {
       const value = valueOf(savedFact(list, fact));
-      return { at, follows: follows(list), marks: { confirmed: pair(props.count, confirmed(list)) },
+      return { at, follows: follows(list, props.handed), marks: { confirmed: pair(props.count, confirmed(list)) },
         did: [pair("Unconfirmed", "Confirmed by you"), `. ${fact.label} is still ${value}${fullStop(value)}`] };
     },
   });
@@ -762,6 +773,7 @@ function FactRow(props: {
           {editing && (
             <OverrideForm
               file={props.file}
+              handed={props.handed}
               count={props.count}
               fact={fact}
               onCancel={() => { setEditing(false); setCancelled(true); }}
@@ -780,6 +792,7 @@ function FactRow(props: {
 function OverrideForm(props: {
   file: string;
   count: number;
+  handed: boolean;
   fact: Fact;
   onCancel: () => void;
   onDone: (facts: FactList) => void;
@@ -793,7 +806,8 @@ function OverrideForm(props: {
     shows: (list) => savedFact(list, fact).reviewed_at !== fact.reviewed_at,
     saved: (list) => {
       const now = valueOf(savedFact(list, fact));
-      return { at: "review/" + fact.id, follows: follows(list), marks: { confirmed: pair(props.count, confirmed(list)) },
+      return { at: "review/" + fact.id, marks: { confirmed: pair(props.count, confirmed(list)) },
+        follows: follows(list, props.handed, " " + IN_RATING),
         did: [fact.label + ": ", pair(valueOf(fact), now), fullStop(now)] };
     },
     send: () =>
