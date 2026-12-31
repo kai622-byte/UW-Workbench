@@ -67,6 +67,10 @@ _VEHICLE_TYPES = {
 }
 
 
+def _group_order(g: VehicleGroup) -> tuple[Any, ...]:
+    return g.vehicle_type, g.truck_size is None, g.truck_size, g.created_at, g.id
+
+
 def _vehicle_heading(group: VehicleGroup) -> str:
     kind = _VEHICLE_TYPES.get(group.vehicle_type, words(group.vehicle_type))
     detail = (group.truck_size, group.radius, group.garaging_state)
@@ -131,7 +135,7 @@ class _Labels:
             return "" if record_id in read else ", added by hand"
 
         if name_groups:
-            groups = submission.vehicle_groups
+            groups = sorted(submission.vehicle_groups, key=_group_order)
             headings = [_vehicle_heading(group) for group in groups]
             totals, seen = Counter(headings), Counter[str]()
             for position, (group, name) in enumerate(zip(groups, headings, strict=True)):

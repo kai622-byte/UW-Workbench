@@ -3,9 +3,11 @@
 from __future__ import annotations
 
 import json
+from datetime import timedelta
 from itertools import groupby
 from typing import Any
 
+import pytest
 from app.agent import tools
 from app.enums import RoleKey, Stage
 from app.models import Fact, Submission
@@ -206,3 +208,75 @@ def test_only_conflicts_are_listed_as_conflicts(office: Office) -> None:  # noqa
     assert "loss_run_not_by_line" in codes
     assert [note["code"] for note in shown["conflicts"]] == ["insured_name_differs"]
     assert shown["conflicts"][0] in shown["attention"]
+
+
+@pytest.mark.parametrize("delivered", [False, True])
+def test_confirming_every_value_does_not_make_a_record_added_by_hand(
+    office: Office,  # noqa: F811
+    key: str,  # noqa: F811
+    delivered: bool,
+) -> None:
+    if delivered:
+        s = _delivered(
+            office,
+            key,
+            vehicles=[{"vehicle_type": "special", "count": 3}],
+            claims=[{"claim_number": "A-12", "line": AUTO}],
+        )
+    else:
+        s = office.opens(
+            office.table("loss_run", {"claim_number": "A-12", "line": AUTO}), lines=(AUTO,)
+        )
+    for fact in office.page(s, "/facts")["facts"]:
+        if fact["subject_type"] in ("vehicle_group", "loss"):
+            response = office.client.post(
+                f"/api/facts/{fact['id']}/confirm", headers=office.headers
+            )
+            assert response.status_code == 200, response.text
+    records = [
+        f
+        for f in office.page(s, "/facts")["facts"]
+        if f["subject_type"] in ("vehicle_group", "loss")
+    ]
+    assert {f["status"] for f in records} == {"confirmed"}
+    expected = {"Claim A-12"}
+    if delivered:
+        expected.add("3 vehicles: special types")
+    assert {f["subject_label"] for f in records} == expected
+
+
+@pytest.mark.parametrize("same_time", [True, False])
+def test_equal_groups_keep_their_numbers_after_a_correction(
+    office: Office,  # noqa: F811
+    key: str,  # noqa: F811
+    same_time: bool,
+) -> None:
+    group = {"vehicle_type": "trucks", "count": 3, "total_value": "27000"}
+    s = _delivered(office, key, vehicles=[group | {"unit": "truck"}, group | {"unit": "tractor"}])
+    first, second = sorted(s.vehicle_groups, key=lambda g: g.id)
+    if not same_time:
+        first, second = second, first
+    # Give equal timestamps to the pair in one case and make the higher id older in the other.
+    first.created_at -= timedelta(hours=2)
+    office.db.flush()
+    second.created_at -= timedelta(hours=2 if same_time else 1)
+    office.db.flush()
+    office.db.expire_all()
+    expected = [
+        (str(g.id), f"3 vehicles: trucks, tractors and trailers ({n} of 2)")
+        for n, g in enumerate((first, second), 1)
+    ]
+    assert _runs(office, s, "vehicle_group") == expected
+    value = next(
+        f
+        for f in office.page(s, "/facts")["facts"]
+        if f["field"] == "total_value" and f["subject_id"] == str(first.id)
+    )
+    changed = office.client.post(
+        f"/api/facts/{value['id']}/override",
+        headers=office.headers,
+        json={"value": "21000", "reason": "The broker corrected the value"},
+    )
+    assert changed.status_code == 200, changed.text
+    office.db.expire_all()
+    assert _runs(office, s, "vehicle_group") == expected
