@@ -24,14 +24,15 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Marked, Notice, Tag, Working } from "@/components/ui/marks";
 import { NativeSelect } from "@/components/ui/native-select";
-import { TabNav } from "@/components/ui/tab-nav";
 import { api, type QueueQuery, type QueueTab, type SubmissionListItem } from "@/lib/api";
 import { useAuth } from "@/lib/auth";
 import { formatDate, formatDuration, label, plural } from "@/lib/format";
 import { useKnowsWay } from "@/lib/knows-way";
+import { needsCount, useNeedsYou } from "@/lib/needs-you";
 import { useUrlSearch, useUrlState, type UrlState } from "@/lib/url-state";
 import { cn } from "@/lib/utils";
 
+import { NeedsYouPage, QueueViews } from "./NeedsYou";
 import { PortfolioReturn } from "./PortfolioReturn";
 import { cutWords } from "./portfolio/cuts";
 import { queueLabel, EARLIER, linesExportText, scoreExportText } from "./queue-score";
@@ -81,8 +82,6 @@ function portfolioWords(key: (typeof PORTFOLIO_KEYS)[number], value: string): st
 const helper = columnHelper<SubmissionListItem>();
 const NO_ROWS: SubmissionListItem[] = [];
 const PAGE_SIZE = 50;
-/** Tabs whose rows wait on a person (the file marks them the same way). */
-const WAITING_TABS: QueueTab[] = ["arriving", "waiting"];
 
 function EarlierStructure() {
   return <span className="ml-1.5 whitespace-nowrap text-xs text-muted-foreground">{EARLIER}</span>;
@@ -530,6 +529,16 @@ const defaultSortFor = (tab: QueueTab | "all") => (tab === "to_work" ? "priority
 
 export function WorkQueuePage() {
   const { user } = useAuth();
+  const { params } = useUrlState();
+  const answer = useNeedsYou(user, 10_000);
+  const first = answer.data?.on ? needsCount(answer.data.files) : undefined;
+  if (!params.size && user?.permissions.includes("submission:claim") && answer.data?.on !== false)
+    return <NeedsYouPage answer={answer} />;
+  return <Stages needs={first} />;
+}
+
+function Stages({ needs }: { needs?: number }) {
+  const { user } = useAuth();
   // Tab, filters, sorting, columns and page live in the address bar.
   const url = useUrlState();
   const { get, update } = url;
@@ -662,7 +671,10 @@ export function WorkQueuePage() {
   const tabLabel =
     tab === "all" ? "All" : (tabs?.find((t) => t.key === tab)?.label ?? "");
   const allCount = tabs?.reduce((sum, t) => sum + t.count, 0);
-  const history = tab === "bound" || tab === "closed" || tab === "all";
+  useEffect(() => {
+    if (needs !== undefined && !chosenTab && view && !queue.isPlaceholderData)
+      update({ tab: view.tab });
+  }, [needs, chosenTab, view, queue.isPlaceholderData, update]);
   const selectTab = (key: string) => update({ tab: key, page: "" });
   const portfolioFilters = PORTFOLIO_KEYS.filter((key) => get(key));
 
@@ -733,30 +745,7 @@ export function WorkQueuePage() {
       </header>
       <PortfolioReturn />
 
-      {tabs && (
-        <div className="mt-4 flex flex-wrap items-center gap-2">
-          <TabNav
-            label="Queue tabs"
-            current={tab}
-            onSelect={selectTab}
-            items={tabs
-              .filter((t) => t.key !== "bound" && t.key !== "closed")
-              .map((t) => ({ ...t, waiting: WAITING_TABS.includes(t.key) }))}
-          />
-          <NativeSelect
-            aria-label="History and all files"
-            value={history ? tab : ""}
-            className={history ? "[&_select]:bg-accent [&_select]:font-semibold" : undefined}
-            onChange={(event) => selectTab(event.target.value)}
-          >
-            <option value="" disabled>History and all files</option>
-            {tabs.filter((t) => t.key === "bound" || t.key === "closed").map((t) => (
-              <option key={t.key} value={t.key}>{t.label} {t.count}</option>
-            ))}
-            <option value="all">All {allCount}</option>
-          </NativeSelect>
-        </div>
-      )}
+      {tabs && <QueueViews tabs={tabs} tab={tab} needs={needs} selectTab={selectTab} />}
       {portfolioFilters.length > 0 && (
         <p className="mt-3 flex flex-wrap items-center gap-2 text-sm text-muted-foreground">
           <span>From the portfolio:</span>

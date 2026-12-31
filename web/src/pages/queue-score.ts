@@ -6,7 +6,7 @@ import { TIER_WORDS, wholeScore } from "./submission/triage";
 /** A score kept from the earlier structure is never set beside the new ones unmarked. */
 export const EARLIER = "earlier structure";
 
-export function queueLabel(row: SubmissionListItem) {
+export function queueLabel(row: Pick<SubmissionListItem, "score_state" | "structure" | "score_label">) {
   return row.score_state === "scored" && row.structure !== 1 && row.score_label
     ? row.score_label.replace(/^./, c => c.toUpperCase()) : "";
 }
