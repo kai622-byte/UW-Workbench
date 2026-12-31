@@ -26,9 +26,11 @@ from app.enums import (
     DocumentType,
     FactSource,
     Line,
+    NamedInsuredRelation,
     ReceivedBy,
 )
-from app.models import AskItem, Document, Fact, Submission
+from app.intake.extraction_runs import described_by, read_from
+from app.models import AskItem, Document, Fact, IngestionDelivery, Submission
 from app.risk import findings as risk_findings
 from app.risk.grid import loss_grid
 from app.triage.score import current_score
@@ -178,25 +180,29 @@ def _received_by(db: Session, submission: Submission, item: AskItem) -> Received
         Fact.submission_id == submission.id,
         Fact.updated_at >= item.created_at,
     )
+    recent = select(Document.id).where(
+        Document.organisation_id == submission.organisation_id,
+        Document.submission_id == submission.id,
+        Document.updated_at >= item.created_at,
+    )
     if item.kind == AskItemKind.FIELD:
         query = query.where(Fact.field == item.field)
     elif (
         item.kind in (AskItemKind.LOSS_RUN_YEAR, AskItemKind.LOSS_RUN_BY_LINE)
         or item.field == DocumentType.LOSS_RUN
     ):
-        recent = select(Document.id).where(
-            Document.organisation_id == submission.organisation_id,
-            Document.submission_id == submission.id,
-            Document.type == DocumentType.LOSS_RUN,
-            Document.updated_at >= item.created_at,
-        )
-        query = query.where(
-            Fact.subject_id.in_(_loss_runs_for(submission, item)),
-            or_(
-                Fact.source_type == FactSource.DELIVERY,
-                (Fact.source_type == FactSource.DOCUMENT) & Fact.document_id.in_(recent),
-            ),
-        )
+        ids = _loss_runs_for(submission, item)
+        recent = recent.where(Document.type == DocumentType.LOSS_RUN)
+        if ids and (run_ids := set(db.scalars(recent))):
+            # A repeated reading leaves the facts on the earlier paper.
+            periods, losses = submission.loss_periods, submission.losses
+            starts = {("loss_periods", p.line, p.period_start) for p in periods if p.id in ids}
+            claims = {("claims", c.claim_number) for c in losses if c.claim_number and c.id in ids}
+            keys = starts | claims
+            for doc, run in read_from(db, submission):
+                if doc.id in run_ids and not keys.isdisjoint(described_by(doc, run).values()):
+                    return ReceivedBy.EMAIL
+        query = query.where(Fact.subject_id.in_(ids), Fact.source_type != FactSource.USER)
     else:
         document = db.scalar(
             select(Document)
@@ -214,7 +220,22 @@ def _received_by(db: Session, submission: Submission, item: AskItem) -> Received
             return ReceivedBy.EMAIL if document.inbound_email_id else None
         if item.kind != AskItemKind.NAMED_INSUREDS:
             return None
-        query = query.where(Fact.subject_type == "named_insured")
+        first = NamedInsuredRelation.FIRST_NAMED
+        others = [n.id for n in submission.named_insureds if n.relation != first]
+        query = query.where(Fact.subject_id.in_(others))
+    deliveries = select(IngestionDelivery.id).where(
+        IngestionDelivery.organisation_id == submission.organisation_id,
+        IngestionDelivery.submission_id == submission.id,
+        IngestionDelivery.received_at > item.created_at,
+    )
+    query = query.where(
+        or_(
+            Fact.source_type == FactSource.USER,
+            (Fact.source_type == FactSource.DOCUMENT) & Fact.document_id.in_(recent),
+            # Receipt uses the application clock. Require later creation on the database clock too.
+            (Fact.created_at > item.created_at) & Fact.delivery_id.in_(deliveries),
+        )
+    )
     fact = db.scalar(
         query.order_by(Fact.updated_at.desc().nulls_last(), Fact.created_at.desc()).limit(1)
     )
