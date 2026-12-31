@@ -89,9 +89,10 @@ beforeEach(() => {
       if (path === "/api/brief") return new Response(JSON.stringify(brief));
       if (path === "/api/follow-ups/f1/copied" && init?.method === "POST") {
         copiedCalls.push(path);
-        expect(JSON.parse(String(init.body))).toEqual({ body: followUp.body });
-        if (refused !== undefined) return new Response(JSON.stringify({ code: "follow_up_changed", detail: "Changed", follow_up: refused }), { status: 409 });
-        return new Response(JSON.stringify({ ...followUp, copied_at: "2026-11-20T12:00:00Z" }));
+        const again = copiedCalls.length > 1 && refused;
+        expect(JSON.parse(String(init.body))).toEqual({ body: (again || followUp).body });
+        if (refused !== undefined && !again) return new Response(JSON.stringify({ code: "follow_up_changed", detail: "Changed", follow_up: refused }), { status: 409 });
+        return new Response(JSON.stringify({ ...(again || followUp), copied_at: "2026-11-20T12:00:00Z" }));
       }
       if (path === "/api/follow-ups/f1" && (refused !== null || !copiedCalls.length))
         return new Response(JSON.stringify((copiedCalls.length && refused) || followUp));
@@ -326,10 +327,10 @@ describe("the brief", () => {
     expect(pages.map((page) => client.getQueryState(page)?.isInvalidated)).toEqual([true, true]);
   });
 
-  it.each(["changed", "nothing left"])("refuses an old text and says what is so now: %s", async (kind) => {
+  it.each(["changed", "copied in another window", "nothing left"])("refuses an old text and says what is so now: %s", async (kind) => {
     const writeText = vi.fn(async () => undefined);
     Object.defineProperty(navigator, "clipboard", { value: { writeText }, configurable: true });
-    refused = kind === "changed" ? { ...followUp, body: "Hello Dana, only the roof report" } : null;
+    refused = kind === "nothing left" ? null : { ...followUp, body: "Hello Dana, only the roof report", copied_at: kind === "changed" ? null : "2026-11-20T11:00:00Z" };
     const item = { kind: "follow_up_ready", text: "A follow-up is ready to copy", source: "follow-ups", follow_up_id: "f1", step: 1 };
     brief = { ...base, items: [{ ...item, submission_id: null, reference: null, insured: null, version_id: null, at: null }] };
     renderBrief();
@@ -338,11 +339,14 @@ describe("the brief", () => {
     if (refused) {
       expect(await screen.findByText(/It has been written again: read it and copy it again/)).toBeInTheDocument();
       expect(screen.getByText(refused.body)).toBeInTheDocument();
+      expect(writeText).not.toHaveBeenCalled();
+      await userEvent.click(screen.getByRole("button", { name: "Copy" }));
+      await waitFor(() => expect(writeText).toHaveBeenCalledWith(refused!.body));
     } else {
       expect(await screen.findByText("No longer ready to copy.")).toBeInTheDocument();
       expect(screen.queryByText(/Hello Dana|written again/)).toBeNull();
       expect(screen.queryByRole("button", { name: /Copy|Read and copy/ })).toBeNull();
+      expect(writeText).not.toHaveBeenCalled();
     }
-    expect(writeText).not.toHaveBeenCalled();
   });
 });

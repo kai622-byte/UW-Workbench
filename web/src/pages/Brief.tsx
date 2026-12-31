@@ -477,7 +477,7 @@ export function FollowUpText({ followUp, onDone, onFileCopy }: {
         {followUp.body}
       </pre>
       <p className="text-xs text-faint">You copy it into your own mail; the workbench sends nothing.</p>
-      {!followUp.copied_at && (
+      {(!followUp.copied_at || changed) && (
         <Button variant="outline" size="sm" onClick={() => copy.mutate()} disabled={copy.isPending}>
           Copy
         </Button>

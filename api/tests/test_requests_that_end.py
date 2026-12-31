@@ -443,6 +443,57 @@ def test_copying_records_what_is_due_and_never_what_the_page_sent(mine: Desk, bo
         assert {i for row in rows for i in row.items} == asked and other["id"] in asked
 
 
+def test_copying_ticks_off_what_came_for_a_file_that_joined_later(mine: Desk, book: Book) -> None:
+    """The second file falls due a day after the follow-up was written."""
+    second = Desk(mine.office, mine.arrived)
+    second.opens(combined(second), lines=(GL, AUTO))
+    book.post(second.file, "assign", underwriter_id=str(book.uw.id))
+    mine.asks()
+    with book.on(book.today + timedelta(days=1)):
+        second.office.headers = book.reader
+        second.asks()
+    with a_week_later(book, mine, second):
+        first = mine.page("/follow-up")["follow_up"]
+        assert [f["submission_id"] for f in first["files"]] == [str(mine.file.id)]
+        # Its papers come after that night, and nothing has ticked the request off yet.
+        second.office.adds(second.file, by_line(second, GL), by_line(second, AUTO))
+        assert second.request(BY_LINE)["received_on"] is None
+    with book.on(book.today + timedelta(days=8)):
+        mine.office.headers = book.reader
+        read = mine.page("/follow-up")["follow_up"]
+        assert len(read["files"]) == 2 and read["body"].count(ALL_LINES) == 2
+        path = f"/api/follow-ups/{read['id']}/copied"
+        sent = book.client.post(path, headers=book.reader, json={"body": read["body"]})
+        assert sent.status_code == 409
+        now = sent.json()["follow_up"]
+        assert len(now["files"]) == 2 and now["body"].count(ALL_LINES) == 1
+        assert second.request(BY_LINE)["received_by"] == "email"
+        done = book.client.post(path, headers=book.reader, json={"body": now["body"]})
+        assert done.status_code == 200 and done.json()["body"] == now["body"]
+
+
+def test_a_follow_up_copied_in_another_window_is_copied_only_as_it_was_read(
+    mine: Desk, book: Book
+) -> None:
+    mine.asks()
+    with a_week_later(book, mine):
+        old = mine.page("/follow-up")["follow_up"]
+        mine.post(f"ask/{mine.request('Application')['id']}/received")
+        new = mine.page("/follow-up")["follow_up"]
+        assert old["body"] != new["body"]
+        path = f"/api/follow-ups/{old['id']}/copied"
+        done = book.client.post(path, headers=book.reader, json={"body": new["body"]})
+        assert done.status_code == 200
+        late = book.client.post(path, headers=book.reader, json={"body": old["body"]})
+        assert late.status_code == 409
+        assert late.json()["code"] == "follow_up_changed"
+        now = late.json()["follow_up"]
+        assert now["body"] == new["body"] and now["copied_at"]
+        for same in ({"body": new["body"]}, None):
+            again = book.client.post(path, headers=book.reader, json=same)
+            assert (again.status_code, again.json()["body"]) == (200, new["body"])
+
+
 def test_a_follow_up_held_back_says_until_when(mine: Desk, book: Book) -> None:
     """One follow-up to a contact in so many days, for all its files."""
     second = Desk(mine.office, mine.arrived)

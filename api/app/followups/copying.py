@@ -19,8 +19,8 @@ from sqlalchemy.orm import Session
 from app import activity, clock
 from app.followups import contact as contacts
 from app.followups import numbers, records
-from app.followups.job import ordinal, prepare
-from app.models import FollowUp, Submission, User
+from app.followups.job import due_now, ordinal, prepare
+from app.models import FollowUp, User
 from app.risk import ask
 
 CHANGED = "this follow-up has changed since it was written"
@@ -63,15 +63,15 @@ def copy(db: Session, user: User, follow_up_id: uuid.UUID, read: str | None = No
     records.lock(db, user.organisation_id)
     follow_up = own(db, user, follow_up_id, lock=True)
     if follow_up.copied_at is not None:
+        if read is not None and read != follow_up.body:
+            raise Changed(follow_up)  # copied in another window, with a text not read here
         return follow_up  # copied already: once is all there is to know
     if follow_up.removed_at is not None:
         raise Refused("This follow-up was removed")
     seen = follow_up.body if read is None else read
-    named = records.files_of(db, follow_up)
-    for row in named:
-        submission = db.get(Submission, row.submission_id)
-        if submission is not None:
-            ask.tick_off(db, submission)
+    # Every file the text will cover, those that joined since it was written included.
+    for covered in due_now(db, follow_up):
+        ask.tick_off(db, covered.submission)
     settings = numbers.current(db, user.organisation_id)
     zone = clock.zone(db, user.organisation_id)
     today = clock.today(db, user.organisation_id)
