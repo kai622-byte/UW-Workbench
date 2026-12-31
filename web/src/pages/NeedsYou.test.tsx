@@ -243,6 +243,20 @@ describe("while nothing needs the reader", () => {
 });
 
 describe("the list while it is in use", () => {
+  async function held(...files: NeedsYouFile[]) {
+    vi.useFakeTimers();
+    try {
+      await now(...files);
+      // Let the answer reach the page, then outlast both an immediate and a delayed update.
+      await act(() => vi.advanceTimersByTimeAsync(10));
+      await act(() => vi.advanceTimersByTimeAsync(2_000));
+      expect(screen.getByText("The list has changed.")).toBeVisible();
+      expect(names()).toEqual(["Insured 1 LLC", "Insured 2 LLC"]);
+    } finally {
+      vi.useRealTimers();
+    }
+  }
+
   it("takes a newer answer at once when nobody is in it", async () => {
     open();
     await screen.findByRole("table", { name: "Needs you" });
@@ -255,9 +269,7 @@ describe("the list while it is in use", () => {
     media = ["(pointer: coarse)"];
     open();
     await screen.findByRole("table", { name: "Needs you" });
-    await now(soon, waits);
-    expect(await screen.findByText("The list has changed.")).toBeVisible();
-    expect(names()).toEqual(["Insured 1 LLC", "Insured 2 LLC"]);
+    await held(soon, waits);
     expect(screen.getByRole("button", { name: "Needs you 1" })).toBeVisible();
     await userEvent.click(screen.getByRole("button", { name: "Update the list" }));
     expect(names()).toEqual(["Insured 2 LLC"]);
@@ -273,13 +285,19 @@ describe("the list while it is in use", () => {
     });
     open();
     const table = await screen.findByRole("table", { name: "Needs you" });
-    await now(soon, waits);
-    expect(await screen.findByText("The list has changed.")).toBeVisible();
-    over = false;
-    fireEvent.pointerLeave(table.closest("[data-files]")!.parentElement!);
-    expect(names()).toEqual(["Insured 1 LLC", "Insured 2 LLC"]);
-    await waitFor(() => expect(names()).toEqual(["Insured 2 LLC"]), { timeout: 2000 });
-    vi.restoreAllMocks();
+    try {
+      await held(soon, waits);
+      vi.useFakeTimers();
+      over = false;
+      fireEvent.pointerLeave(table.closest("[data-files]")!.parentElement!);
+      await act(() => vi.advanceTimersByTimeAsync(999));
+      expect(names()).toEqual(["Insured 1 LLC", "Insured 2 LLC"]);
+      await act(() => vi.advanceTimersByTimeAsync(1));
+      expect(names()).toEqual(["Insured 2 LLC"]);
+    } finally {
+      vi.useRealTimers();
+      vi.restoreAllMocks();
+    }
   });
 
   it("takes the first new answer after a visit to a file at once: nobody has aimed at a row yet", async () => {
@@ -314,6 +332,8 @@ describe("the list while it is in use", () => {
       tab.mockReturnValue("visible");
       act(() => void window.dispatchEvent(new Event("visibilitychange")));
       await waitFor(() => expect(count()).toBe(3));
+      await now(due);
+      expect(count()).toBe(4);
     } finally {
       vi.useRealTimers();
       vi.restoreAllMocks();
@@ -326,9 +346,8 @@ describe("the list while it is in use", () => {
     const target = screen.getByRole("link", { name: /Insured 2/ });
     for (let i = 0; i < 20 && target !== document.activeElement; i++) await userEvent.tab();
     expect(target).toHaveFocus();
-    await now(waits);
-    expect(await screen.findByText("The list has changed.")).toBeVisible();
-    expect(screen.getByRole("link", { name: /Insured 2/ })).toHaveFocus();
+    await held(waits);
+    expect(target).toHaveFocus();
   });
 });
 

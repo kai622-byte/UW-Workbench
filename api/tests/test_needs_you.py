@@ -10,7 +10,7 @@ from zoneinfo import ZoneInfo
 
 import pytest
 import time_machine
-from app.enums import FlagColour, Stage
+from app.enums import Evidence, FlagColour, Stage
 from app.followups.job import follow_up_job
 from app.models import (
     ActivityEvent,
@@ -140,7 +140,12 @@ def test_red_flags_wait_until_a_person_decides(
             (spot,) = data["found"]
             data["found"].extend(
                 {**spot, "quote": quote}
-                for quote in ("Visitor assaulted", "gate broken", "in parking lot", "No such loss")
+                for quote in (
+                    "Visitor assaulted",
+                    "parking lot; gate broken",
+                    "in parking lot",
+                    "No such loss",
+                )
             )
         return data
 
@@ -152,8 +157,11 @@ def test_red_flags_wait_until_a_person_decides(
         for f in book.db.scalars(select(SpottedFlag).where(SpottedFlag.submission_id == file.id))
     }
     assert len(flags) == 5
+    assert {quote for quote, flag in flags.items() if flag.evidence != Evidence.VERIFIED} == {
+        "No such loss"
+    }
     # The sample playbook has only red passages and one version.
-    flags.pop("gate broken").colour = FlagColour.GREEN
+    flags.pop("parking lot; gate broken").colour = FlagColour.GREEN
     flags.pop("in parking lot").is_current = False
     flags.pop("No such loss")
     first, second = sorted(flags.values(), key=lambda flag: flag.quote)
