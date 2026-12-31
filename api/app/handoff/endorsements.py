@@ -133,21 +133,6 @@ def _set_unplaced(submission: Submission, names: list[str]) -> None:
         submission.attention = kept
 
 
-def _clear_stale(submission: Submission) -> None:
-    """The recommendations have run again: an attention item saying the endorsement
-    selection may no longer hold has been answered."""
-    kept = [
-        a
-        for a in (submission.attention or [])
-        if not (
-            a.get("code") == "decision_may_not_hold"
-            and a.get("decision") == DecisionKind.ENDORSEMENT_SELECTION.value
-        )
-    ]
-    if kept != (submission.attention or []):
-        submission.attention = kept
-
-
 def fired(
     db: Session, evaluation: RuleEvaluation, unplaced: list[str] | None = None
 ) -> dict[tuple[str, uuid.UUID], uuid.UUID]:
@@ -299,7 +284,7 @@ def recommend(
     decisions.record_basis(
         db, submission, DecisionKind.ENDORSEMENT_SELECTION, reads(db, submission, evaluation), user
     )
-    _clear_stale(submission)
+    decisions.clear_stale(submission, DecisionKind.ENDORSEMENT_SELECTION)
     count = len(now_recommended)
     lines = len({line for line, _ in now_recommended})
     summary = (

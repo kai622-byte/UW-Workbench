@@ -778,6 +778,43 @@ def test_only_work_by_a_person_ends_a_quiet_spell(book: Book, work: str) -> None
             assert datetime.fromisoformat(found["last_moved"]).date() == day
 
 
+@pytest.mark.parametrize("other", [False, True])
+def test_only_an_individual_rescore_settles_the_triage_decision(
+    book: Book, office: Office, other: bool
+) -> None:
+    file = book.assign(30)
+    assert file.stage == Stage.TRIAGED and not file.attention
+
+    def scores() -> int:
+        return sum(e["action"] == "triage.scored" for e in office.log(file))
+
+    before = scores()
+    if other:
+        office.corrects(file, "effective_date", (book.today + timedelta(days=60)).isoformat())
+    else:
+        office.corrects(file, "requested_coverage.general_liability.governing_state", "VT")
+
+    def decisions() -> set[str]:
+        book.db.expire_all()
+        return {
+            note["decision"]
+            for note in file.attention
+            if note.get("code") == "decision_may_not_hold"
+        }
+
+    remaining = {"clearance"} if other else set()
+    assert scores() == before + 1
+    assert decisions() == remaining | {"triage"}
+    assert book.row(file)["group"] == "needs_you"
+    many = book.client.post("/api/triage/rescore", headers=book.manager)
+    assert many.is_success, many.text
+    assert decisions() == remaining | {"triage"}
+    single = book.client.post(f"/api/submissions/{file.id}/triage/rescore", headers=book.manager)
+    assert single.is_success, single.text
+    assert decisions() == remaining
+    assert book.row(file)["group"] == ("needs_you" if other else "moving")
+
+
 def test_every_action_without_an_event_says_whether_it_moves_a_file() -> None:
     import ast
 
