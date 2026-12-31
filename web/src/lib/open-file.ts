@@ -24,7 +24,9 @@ function arrived(file: string, { replied, documents, emails, email_documents: br
     did.push(brought ? `${came} with ${plural(brought, "document")}.`
       : `${came}. ${emails === 1 ? "It has" : "They have"} no document for this file.`);
   }
-  return { file, time: Date.now(), at: "overview", did, seen: {}, marks: {}, followed: [], documents: !!(documents || brought) };
+  // On another topic it stands at the lower edge, as the end of an AI check does.
+  const bar = did.map((word) => typeof word === "string" ? word : `${word.was}, now ${word.now}`).join("").trim();
+  return { file, time: Date.now(), at: "overview", did, bar, seen: {}, marks: {}, followed: [], documents: !!(documents || brought) };
 }
 
 const onShown = (changed: () => void) => focusManager.subscribe(changed);

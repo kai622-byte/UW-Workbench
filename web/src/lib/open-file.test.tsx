@@ -174,11 +174,11 @@ describe("opening a file", () => {
   it("says nothing on the file that somebody has gone on to meanwhile", async () => {
     let says!: (answer: Opened) => void;
     const { post, rerender } = await open(new Promise<Opened>((resolve) => { says = resolve; }));
+    post.mockResolvedValue(nothing);
     rerender(<File id="s2" />);
     expect(post).toHaveBeenLastCalledWith("s2");
-    vi.mocked(post).mockResolvedValue(nothing);
     await act(async () => says({ ...nothing, replied: true }));
-    expect(lastChange.get()?.file).not.toBe("s1");
+    expect(lastChange.get()).toBeNull();
   });
 
   it.each<[string, Partial<Opened>, string | null, boolean]>([
@@ -195,7 +195,9 @@ describe("opening a file", () => {
     // Read since the opening: it knows already.
     kept(["waiting", "s1"], Date.now() + 60_000);
     await open(answer, at);
-    await waitFor(() => expect(api.needsYou).toHaveBeenCalled());
+    // Once: the page follows the list that the shell reads, and asks for none of its own.
+    await act(() => new Promise((later) => setTimeout(later, 30)));
+    expect(api.needsYou).toHaveBeenCalledTimes(1);
     const stale = (...key: string[]) => client.getQueryState(key)?.isInvalidated;
     expect([stale("submission", "s1"), stale("documents", "s1")]).toEqual([again, again]);
     expect([stale("submission", "s2"), stale("waiting", "s1")]).toEqual([false, false]);

@@ -11,7 +11,7 @@ export function useNeedsYou(user: Me | null, interval: number | false = 30_000) 
     queryFn: api.needsYou,
     enabled: !!user?.permissions.includes("submission:claim"),
     staleTime: 0,
-    refetchInterval: interval,
+    refetchInterval: ({ state }) => interval && state.data?.files.some(f => f.running) ? 10_000 : interval,
     refetchOnMount: interval !== false,
     refetchOnWindowFocus: interval !== false,
   });

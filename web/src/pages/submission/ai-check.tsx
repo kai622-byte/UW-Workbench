@@ -10,8 +10,9 @@ import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Working } from "@/components/ui/marks";
 import { Failed, Loading } from "@/components/ui/states";
 import { Marks, Unsaved, WhatChanged } from "@/components/what-changed";
-import { aboutScore, belowScore, checkChanged, costs, partName, partWords, rowWords, scoreLabel, startWords, unfinished, useCheck } from "@/lib/ai-check";
+import { aboutScore, belowScore, checkChanged, costs, partName, partWords, rowWords, runningWords, scoreLabel, startWords, unfinished, useCheck } from "@/lib/ai-check";
 import { api, ApiError, failureWords, type AiCheck, type CheckPart, type SubmissionDetail } from "@/lib/api";
+import { useAuth } from "@/lib/auth";
 import { missingNames, stillOpen } from "@/lib/next-step";
 import { useTopicLink } from "@/lib/url-state";
 import { NotSaved } from "@/lib/use-change";
@@ -58,6 +59,7 @@ export function AiCheckRow({ submission: s, can }: PanelProps) {
   const query = useCheck(s.id);
   const figures = useFigures(s.id);
   const topic = useTopicLink("agent"), triage = useTopicLink("triage");
+  const { user } = useAuth();
   if (query.isError) return <Failed what="the AI check" error={query.error} retry={() => void query.refetch()} />;
   const c = query.data;
   if (!c) return <Loading what="the AI check" />;
@@ -66,7 +68,7 @@ export function AiCheckRow({ submission: s, can }: PanelProps) {
   const link = c.running ? "See the progress" : may && c.ai_on && unfinished(c).length ? "See what it does and costs" : runs && "What the agents found";
   return <div className="space-y-1 border-t border-subtle pt-3">
     <h3 className="type-subheading">AI check</h3>
-    <p>{rowWords(c, figures.score, figures, may)}</p>
+    <p>{rowWords(c, figures.score, figures, may, user?.id)}</p>
     <div className="flex flex-wrap gap-x-4 gap-y-1 empty:hidden">
       {link && <Link className="link" {...topic()}>{link}</Link>}
       {!c.running && flags > 0 && <Link className="link" {...triage(figures.flagsAt)}>{flags === 1 ? "The flag" : "The flags"} in Triage</Link>}
@@ -156,6 +158,7 @@ export function AiCheckCard({ submission: s, can }: PanelProps) {
   const query = useCheck(s.id), client = useQueryClient();
   const { score, flagsAt } = useFigures(s.id);
   const overview = useTopicLink("overview");
+  const { user } = useAuth();
   const heading = useRef<HTMLHeadingElement>(null);
   const locked = useRef(false);
   const [busy, setBusy] = useState(false);
@@ -217,7 +220,7 @@ export function AiCheckCard({ submission: s, can }: PanelProps) {
     <CardHeader><CardTitle ref={heading} tabIndex={-1}>AI check</CardTitle></CardHeader>
     <CardContent className="measure space-y-3">
       {why && <p>{why}</p>}
-      {c.running ? <p>Running. You can go on working.</p> : refusal && <p>{refusal}</p>}
+      {c.running ? <p>{runningWords(c, user?.id)}</p> : refusal && <p>{refusal}</p>}
       <Parts check={c} offer={offer} flagsAt={flagsAt} />
       <WhatChanged at="agent/check" file={s.id} />
       <Unsaved error={error?.failure ?? null} focus={error?.focus} />

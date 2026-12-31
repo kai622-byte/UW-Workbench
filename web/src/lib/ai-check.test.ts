@@ -3,7 +3,7 @@ import { describe, expect, it } from "vitest";
 import type { AiCheck } from "@/lib/api";
 import { aiCheck, doneCheck, part } from "@/test/ai-check";
 
-import { aboutScore, belowScore, checkChanged, costs, flagWords, partWords, rowWords, scoreLabel, startWords, unfinished } from "./ai-check";
+import { aboutScore, belowScore, checkChanged, costs, flagWords, partWords, rowWords, runningWords, scoreLabel, startWords, unfinished } from "./ai-check";
 import { formatDateTime } from "./format";
 import type { Words } from "./what-changed";
 
@@ -22,6 +22,17 @@ describe("a check whose result went with a deleted email", () => {
     const check = doneCheck({ parts: [part("casualty", "deleted"), part("summary", "deleted")] });
     expect(check.parts.map((p) => partWords(check, p))).toEqual(Array(2).fill("Its result was removed when an email was deleted."));
   });
+});
+
+describe("where the result of a running check turns up", () => {
+  const priya = { id: "u1", name: "Priya Example", title: null };
+  it.each([
+    ["in the reader's own list", priya, "u1",
+      "Running. You can go on working here or open another file. This one comes back in “Needs you” when the check is done."],
+    ["with the file's underwriter", priya, "u2", "Running. You can go on working here or leave this file. The result comes back to Priya Example."],
+    ["nowhere: nobody has the file, or the list is off", null, "u1", "Running. You can go on working here or leave this file. The check goes on."],
+  ])("%s", (_, comes_back_to, me, words) =>
+    expect(runningWords(aiCheck({ id: "c1", running: true, comes_back_to }), me)).toBe(words));
 });
 
 describe("what can follow an agent", () => {
@@ -99,7 +110,7 @@ describe("the row in “Continue review”", () => {
     ["not for this person", aiCheck(), "50", NONE, false, "Not run yet. Your access does not include starting it."],
     ["AI off", aiCheck({ ai_on: false }), "50", NONE, true, "Not available here: AI is off. The score of 50 stays preliminary. That does not hold up the review."],
     ["AI off, no score", aiCheck({ ai_on: false }), null, NONE, true, "Not available here: AI is off. That does not hold up the review."],
-    ["running", aiCheck({ id: "c1", running: true }), "50", NONE, true, "Running. You can go on working."],
+    ["running", aiCheck({ id: "c1", running: true }), "50", NONE, true, "Running. You can go on working here or leave this file. The check goes on."],
     ["done, changed", doneCheck(), "35", NONE, true, `Done on ${DONE}: 1 red flag counted, not yet confirmed.`],
     ["done, the same", doneCheck({ after: "50", red: 0, undecided: 0 }), "50", NONE, true, `Done on ${DONE}: no flag counted.`],
     ["done, changed by a person since", doneCheck({ undecided: 0 }), "40", NONE, true, `Done on ${DONE}: 1 red flag counted.`],

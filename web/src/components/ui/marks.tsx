@@ -451,8 +451,8 @@ export function RuleMark({ rule, chip = false, className }: { rule: RuleGave; ch
 /** Work in progress: three dots in the link ink rising in turn, beside the words. */
 export function Working({ children, className }: { children?: ReactNode; className?: string }) {
   return (
-    <span className={cn("inline-flex items-center gap-2", className)}>
-      <span aria-hidden className="inline-flex items-center gap-[3px]">
+    <span className={cn("inline-flex items-baseline gap-2", className)}>
+      <span aria-hidden className="inline-flex items-center gap-[3px] self-center">
         {[0, 150, 300].map((delay) => (
           <span
             key={delay}

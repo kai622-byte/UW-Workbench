@@ -1061,6 +1061,35 @@ describe("opening the file", () => {
     act(() => lastChange.set(null));
     expect(changes()).toEqual([]);
   });
+
+  it("says at the lower edge of another topic what came back, and moves the page nowhere", async () => {
+    const others = vi.mocked(fetch).getMockImplementation()!;
+    const changed = [{ label: "SIC code", was: "5812", now: "1711", by: "Constance Achterberg" }];
+    vi.mocked(fetch).mockImplementation(async (input, init) => String(input).endsWith("/opened")
+      ? Response.json({ replied: false, documents: null, emails: 1, email_documents: 2, changed }) : others(input, init));
+    const scrolls = vi.spyOn(Element.prototype, "scrollIntoView").mockImplementation(() => {});
+    const bar = document.body.appendChild(document.createElement("div"));
+    bar.id = "next-bar";
+    try {
+      renderFile("/submissions/s1?topic=named_insureds");
+      await waitFor(() => expect(bar).toHaveTextContent(
+        "SIC code: 5812, now 1711, changed by Constance Achterberg after the hand-off. An email arrived with 2 documents.See what changedClose",
+      ));
+      expect(changes()).toEqual([]);
+      await userEvent.click(within(bar).getByRole("link", { name: "See what changed" }));
+      await waitFor(() => expect(changes()).toEqual([
+        "SIC code: ~~5812~~ **1711**, changed by Constance Achterberg after the hand-off. An email arrived with 2 documents. Open the documents",
+      ]));
+      expect(bar).toBeEmptyDOMElement();
+      expect(screen.getByRole("heading", { name: "What changed" })).not.toHaveFocus();
+      expect(scrolls).not.toHaveBeenCalled();
+    } finally {
+      cleanup();
+      bar.remove();
+      scrolls.mockRestore();
+      act(() => lastChange.set(null));
+    }
+  });
 });
 
 describe("insured values", () => {

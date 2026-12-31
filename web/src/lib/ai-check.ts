@@ -108,10 +108,17 @@ function incomplete(c: AiCheck, short = false) {
   return blocked.length ? ". " + upper(together(blocked.map(partName))) + " cannot run here." : ".";
 }
 
+/** While it runs: what the reader may do meanwhile, and where the result turns up. */
+export function runningWords({ comes_back_to: to }: AiCheck, me: string | undefined) {
+  if (to && to.id === me)
+    return "Running. You can go on working here or open another file. This one comes back in “Needs you” when the check is done.";
+  return `Running. You can go on working here or leave this file. ${to ? `The result comes back to ${to.name}` : "The check goes on"}.`;
+}
+
 type NoScore = { missing?: string; declines?: boolean };
-export function rowWords(c: AiCheck, score: string | null, none: NoScore, may: boolean) {
+export function rowWords(c: AiCheck, score: string | null, none: NoScore, may: boolean, me?: string) {
   const stays = score ? ` The score of ${score} stays preliminary.` : "";
-  if (c.running) return "Running. You can go on working.";
+  if (c.running) return runningWords(c, me);
   if (changedSince(c)) return aboutScore(c, score, false);
   if (!c.id) {
     if (!c.ai_on) return `Not available here: AI is off.${stays} That does not hold up the review.`;

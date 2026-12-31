@@ -1,17 +1,17 @@
 import { skipToken, useQuery, useQueryClient } from "@tanstack/react-query";
 import { ChevronDown, ChevronRight, Search } from "lucide-react";
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { Link } from "react-router";
 
 import { columnHelper, DataTable, useDataTable } from "@/components/DataTable";
 import { Next, nextLink } from "@/components/next";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
-import { Notice, Working } from "@/components/ui/marks";
+import { Marked, Notice, Tag, Working } from "@/components/ui/marks";
 import { NativeSelect } from "@/components/ui/native-select";
 import { TabNav } from "@/components/ui/tab-nav";
 import type { NeedsYou, NeedsYouFile, QueueTabCount } from "@/lib/api";
-import { formatDate, plural } from "@/lib/format";
+import { ago, firstLower, formatDate, plural } from "@/lib/format";
 import { needsCount, type useNeedsYou } from "@/lib/needs-you";
 import { useMedia } from "@/lib/use-media";
 import { useUrlState } from "@/lib/url-state";
@@ -82,13 +82,32 @@ function Name({ file, next }: { file: NeedsYouFile; next: boolean }) {
   );
 }
 
-function Reason({ file }: { file: NeedsYouFile }) {
+/** How long ago, counting on in place. */
+function Ago({ at }: { at: string }) {
+  const [now, setNow] = useState(() => Date.now());
+  useEffect(() => {
+    const timer = window.setInterval(() => setNow(Date.now()), 30_000);
+    return () => window.clearInterval(timer);
+  }, []);
+  return ago(at, now);
+}
+
+function Reason({ file: { group, title, text, also, new: isNew, failed, running, at } }: { file: NeedsYouFile }) {
+  const due = group === "needs_you";
+  const works = running && <Working>AI check running</Working>;
   return (
     <div className="wrap-anywhere">
-      <p className="type-value">{file.title}</p>
-      <p className="text-body">{file.text}</p>
-      {file.also.length > 0 && (
-        <p className="type-meta text-muted-foreground">Also: {file.also.join(" · ")}</p>
+      <p className={cn("type-value", isNew && "font-semibold")}>
+        {works && !due ? works : failed ? <Marked kind="failed">{title}</Marked> : title}
+        {isNew && <Tag className="ml-2">New</Tag>}
+      </p>
+      <p className="text-body first-letter:uppercase">
+        {text}{at && <>{text && (due ? " · " : " ")}<Ago at={at} /></>}
+      </p>
+      {(also.length > 0 || (works && due)) && (
+        <p className="type-meta text-muted-foreground">
+          Also: {also.join(" · ")}{due && works && <>{also.length > 0 && " · "}{works}</>}
+        </p>
       )}
     </div>
   );
@@ -139,7 +158,7 @@ function Files({ files, label }: { files: NeedsYouFile[]; label: string }) {
   );
 }
 
-function Group({ label, files, words }: { label: string; files: NeedsYouFile[]; words: string }) {
+function Group({ label, files, words }: { label: string; files: NeedsYouFile[]; words: ReactNode }) {
   const client = useQueryClient();
   const key = ["queue-fold", label];
   const { data } = useQuery<boolean>({ queryKey: key, queryFn: skipToken, initialData: false, gcTime: Infinity });
@@ -161,12 +180,17 @@ function Group({ label, files, words }: { label: string; files: NeedsYouFile[]; 
   );
 }
 
+const isHandedOff = (file: NeedsYouFile) => file.stage === "ready_for_rating";
+
 function FileList({ files, days }: { files: NeedsYouFile[]; days: number }) {
   const due = files.filter(f => f.group === "needs_you");
   const waiting = files.filter(f => f.group === "waiting");
   const moving = files.filter(f => f.group === "moving");
   const fresh = moving.filter(f => f.fresh).length;
-  const first = moving[0];
+  const running = waiting.filter(f => f.running).length;
+  const handed = moving.filter(isHandedOff).length;
+  // What is handed off is done: nobody is led back to it.
+  const first = moving.find(f => !isHandedOff(f));
   if (!files.length) return (
     <div className="measure space-y-2 rounded-lg border bg-card p-4">
       <p><span className="type-section-header">No open file is assigned to you.</span>{" "}
@@ -177,25 +201,53 @@ function FileList({ files, days }: { files: NeedsYouFile[]; days: number }) {
   return <>
     {due.length ? (
       <Files files={due} label="Needs you" />
+    ) : files.every(isHandedOff) ? (
+      <div className="space-y-2 rounded-lg border bg-card p-4">
+        <p className="type-section-header">{files.length === 1 ? "Your one file is" : `${files.length === 2 ? "Both" : `All ${files.length}`} of your files are`} handed off.</p>
+        <p className="measure text-body">Nothing to do right now. {files.length === 1 ? "It" : "One"} comes back here when the broker replies, another email arrives or a value on it changes. When you know an outcome, record it on the file under Outcomes.</p>
+      </div>
     ) : (
       <div className="space-y-2 rounded-lg border bg-card p-4">
-        <p className="type-section-header">Nothing is due on your files right now.</p>
-        <p className="measure text-body">A file comes up here when a date passes or is close, when it waits for you, or when nothing has moved for {plural(days, "working day")}.</p>
+        <p className="type-section-header">None of your files needs you right now.</p>
+        <p className="measure text-body">A file comes up here when the broker replies or another email arrives, when an AI check ends, when a date passes or is close, or when nothing has moved for {plural(days, "working day")}.</p>
         {first ? (
           <p>You could {first.fresh ? "start" : "go on"} with <Name file={first} next /></p>
-        ) : <p>{waiting.length === 1 ? "Your one file is waiting on others."
+        ) : <p>{handed ? `${waiting.length} of your files ${waiting.length === 1 ? "is" : "are"} waiting on others, ${handed} handed off.`
+          : waiting.length === 1 ? "Your one file is waiting on others."
           : waiting.length === 2 ? "Both of your files are waiting on others."
           : `All ${waiting.length} of your files are waiting on others.`}</p>}
       </div>
     )}
     <Group label="Waiting on others" files={waiting}
-      words="Nothing for you to do. A file comes up above as soon as it needs you, for example when its date passes." />
+      words={<>{running > 0 && <><Working>{plural(running, "AI check")} running</Working> · </>}Nothing for you to do. A file comes up above as soon as it needs you, for example when its date passes.</>} />
     <Group label="Moving" files={moving}
-      words={`No date is due. New answers from brokers and finished AI checks are in here too. ${fresh} not started yet.`} />
+      words={`In hand, nothing due. ${fresh} not started yet${handed ? `, ${handed} handed off` : ""}.`} />
   </>;
 }
 
 type Answer = ReturnType<typeof useNeedsYou>;
+
+/** What a newer list says that the one on the screen does not, the button that shows it, and the file it leads to. */
+function difference(shown: NeedsYouFile[], newer: NeedsYouFile[]): { words: ReactNode; button: string; to?: string } {
+  const before = new Map(shown.filter(f => f.group === "needs_you").map(f => [f.id, f]));
+  const due = newer.filter(f => f.group === "needs_you");
+  const back = due.filter(f => f.new ? f.at !== before.get(f.id)?.at : !before.has(f.id));
+  const gone = [...before.values()].filter(f => !due.some(d => d.id === f.id));
+  const name = (file: NeedsYouFile) => file.insured || "unknown";
+  const [first] = back;
+  if (first && back.length > 1) return {
+    words: <><span className="type-value">{back.length} files are back.</span> The newest: {name(first)}, {first.title}.</>,
+    button: "Show them", to: first.id,
+  };
+  if (first) return {
+    words: <><span className="type-value">{name(first)}</span> is back: {[first.title, ...firstLower(first.text).split(" · ")].filter(Boolean).join(", ")}.</>,
+    button: "Show it", to: first.id,
+  };
+  return {
+    words: gone.length > 1 ? `${gone.length} files no longer need you.` : gone[0] ? `${name(gone[0])} no longer needs you.` : "The list has changed.",
+    button: "Update the list",
+  };
+}
 
 function List({ data, answer }: { data: NeedsYou; answer: Answer }) {
   const { replace } = useUrlState();
@@ -207,22 +259,29 @@ function List({ data, answer }: { data: NeedsYou; answer: Answer }) {
   if (!shown && answer.isFetchedAfterMount) setShown(data.files);
   const files = shown ?? data.files;
   const changed = files !== data.files;
+  const { words, button, to } = difference(files, data.files);
+  // For a screen reader, once the list has moved by itself.
+  const [said, say] = useState<ReactNode>(null);
   const busy = useCallback(() => touch || area.current?.matches(":hover") || area.current?.querySelector(":focus-visible"), [touch]);
   const cancel = () => window.clearTimeout(timer.current);
   const follow = useCallback((delay: number) => {
     cancel();
     timer.current = window.setTimeout(() => {
-      if (!busy()) setShown(data.files);
+      if (busy()) return;
+      say(difference(files, data.files).words);
+      setShown(data.files);
     }, delay);
-  }, [busy, data.files]);
+  }, [busy, files, data.files]);
   useEffect(() => {
     if (changed && !busy()) follow(0);
     return cancel;
   }, [changed, busy, follow]);
   function update() {
     cancel();
+    say(null);
     setShown(data.files);
-    requestAnimationFrame(() => area.current?.querySelector<HTMLElement>("[data-files] a, [data-files] button:enabled")?.focus());
+    requestAnimationFrame(() => (area.current?.querySelector<HTMLElement>(`[data-files] a[href="/submissions/${to}"]`)
+      ?? area.current?.querySelector<HTMLElement>("[data-files] a, [data-files] button:enabled"))?.focus());
   }
   const count = files.length;
   const due = needsCount(data.files);
@@ -240,13 +299,14 @@ function List({ data, answer }: { data: NeedsYou; answer: Answer }) {
     </p>}
     <QueueViews tabs={data.tabs} tab="needs_you" needs={due} selectTab={tab => replace({ tab })} />
     <div ref={area} onPointerEnter={cancel} onFocus={cancel} onPointerLeave={() => follow(1000)} onBlur={() => follow(1000)}>
-      <div role="status" className="my-2 grid min-h-8 items-center type-meta text-muted-foreground [&>*]:col-start-1 [&>*]:row-start-1">
-        <p className={cn((!due || changed || answer.isError) && "invisible")}>Soonest effective date first. A file leaves when its reason is settled, not when you open it.</p>
-        <div className="flex flex-wrap items-center gap-2">
-          {changed && <>
-            <span className="type-value">The list has changed.</span>
-            <Button variant="outline" size="sm" onClick={update}>Update the list</Button>
-          </>}
+      {/* What changed lies over the usual sentence and, where it is longer, over the head of the table: no row moves. */}
+      <div role="status" className="relative my-2 min-h-8 type-meta text-muted-foreground">
+        <p className={cn("py-1.5", (!due || changed || answer.isError) && "invisible")}>News leaves when you open the file. Work leaves when it is done.</p>
+        <div className="absolute inset-x-0 top-0 z-10 flex flex-wrap items-center gap-2 bg-background">
+          {changed ? <>
+            <span className="text-foreground">{words}</span>
+            <Button variant="outline" size="sm" onClick={update}>{button}</Button>
+          </> : <span className="sr-only">{said}</span>}
           {answer.isError && <Notice kind="failed" plain>
             Not up to date since {new Date(answer.dataUpdatedAt).toLocaleTimeString("en-US", { hour: "numeric", minute: "2-digit" })}. Trying again.
           </Notice>}

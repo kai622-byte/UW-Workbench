@@ -55,7 +55,7 @@ describe("the one button that costs money", () => {
     expect(button.compareDocumentPosition(screen.getByText(/^The agent: a limit/)) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
     await settled();
     click(button);
-    expect(await screen.findByText("Running. You can go on working.")).toBeVisible();
+    expect(await screen.findByText("Running. You can go on working here or leave this file. The check goes on.")).toBeVisible();
     expect(api.startAiCheck).toHaveBeenCalledExactlyOnceWith("s1", ["casualty", "playbook", "summary"], null, false);
     expect(screen.queryByRole("button")).toBeNull();
     // The keyboard goes on from the top of the card, not from a button that costs money.
@@ -89,7 +89,7 @@ describe("the one button that costs money", () => {
     show(page());
     const button = await screen.findByRole("button", PAID);
     act(() => { button.click(); button.click(); });
-    await screen.findByText("Running. You can go on working.");
+    await screen.findByText("Running. You can go on working here or leave this file. The check goes on.");
     expect(api.startAiCheck).toHaveBeenCalledTimes(1);
   });
 
@@ -120,7 +120,7 @@ describe("the one button that costs money", () => {
     vi.mocked(api.startAiCheck).mockRejectedValue(failure);
     vi.mocked(api.aiCheck).mockResolvedValue(RUNNING);
     click(button, 0);
-    expect(await screen.findByText("Running. You can go on working.")).toBeVisible();
+    expect(await screen.findByText("Running. You can go on working here or leave this file. The check goes on.")).toBeVisible();
     expect(screen.queryByRole("alert")).toBeNull();
   });
 
@@ -152,7 +152,7 @@ describe("the one button that costs money", () => {
     expect(screen.queryByRole("alert")).toBeNull();
     vi.mocked(api.aiCheck).mockResolvedValue(RUNNING);
     await act(() => vi.advanceTimersByTimeAsync(200));
-    expect(await screen.findByText("Running. You can go on working.")).toBeVisible();
+    expect(await screen.findByText("Running. You can go on working here or leave this file. The check goes on.")).toBeVisible();
     expect(screen.queryByRole("alert")).toBeNull();
   });
 
@@ -167,7 +167,7 @@ describe("the one button that costs money", () => {
     vi.mocked(api.startAiCheck).mockRejectedValue(new ApiError(409, "The AI check is already running on this file"));
     vi.mocked(api.aiCheck).mockResolvedValue(RUNNING);
     click(button, 0);
-    expect(await screen.findByText("Running. You can go on working.")).toBeVisible();
+    expect(await screen.findByText("Running. You can go on working here or leave this file. The check goes on.")).toBeVisible();
     expect(screen.queryByRole("alert")).toBeNull();
     expect(vi.mocked(api.startAiCheck).mock.calls.map(([, , seen]) => seen)).toEqual([null, null]);
   });
@@ -179,7 +179,7 @@ describe("the one button that costs money", () => {
     vi.mocked(api.aiCheck).mockReturnValue(new Promise((resolve) => { late = resolve; }));
     act(() => { void client.refetchQueries({ queryKey: ["ai-check", "s1"] }); });
     click(button, 0);
-    await screen.findByText("Running. You can go on working.");
+    await screen.findByText("Running. You can go on working here or leave this file. The check goes on.");
     await act(async () => late(aiCheck()));
     await settled();
     expect(screen.queryByRole("button", PAID)).toBeNull();
@@ -194,7 +194,7 @@ describe("the one button that costs money", () => {
     click(button, 0);
     if (lost) act(() => button.blur());
     await act(async () => answer(RUNNING));
-    await screen.findByText("Running. You can go on working.");
+    await screen.findByText("Running. You can go on working here or leave this file. The check goes on.");
     expect(screen.getByRole("heading", { name: "AI check" })).toHaveFocus();
   });
 
@@ -205,7 +205,7 @@ describe("the one button that costs money", () => {
     click(await screen.findByRole("button", PAID), 0);
     act(() => screen.getByLabelText("A note").focus());
     await act(async () => answer(RUNNING));
-    await screen.findByText("Running. You can go on working.");
+    await screen.findByText("Running. You can go on working here or leave this file. The check goes on.");
     expect(screen.getByLabelText("A note")).toHaveFocus();
   });
 
@@ -232,7 +232,7 @@ describe("the one button that costs money", () => {
     await act(() => vi.advanceTimersByTimeAsync(3_100));
     vi.mocked(api.aiCheck).mockResolvedValue(RUNNING);
     click(screen.getByRole("button", { name: "Try again" }));
-    await screen.findByText("Running. You can go on working.");
+    await screen.findByText("Running. You can go on working here or leave this file. The check goes on.");
     expect(screen.queryByRole("alert")).toBeNull();
   });
 
@@ -264,7 +264,7 @@ describe("the one button that costs money", () => {
   it("shows how far each part is while it runs, and offers nothing that costs money", async () => {
     vi.mocked(api.aiCheck).mockResolvedValue({ ...RUNNING, red: 1, parts: [part("casualty", "done", { findings: 2 }), part("playbook", "working"), part("summary", "waiting")] });
     show(page());
-    await screen.findByText("Running. You can go on working.");
+    await screen.findByText("Running. You can go on working here or leave this file. The check goes on.");
     expect(screen.getAllByRole("listitem").map((li) => li.textContent)).toEqual([
       "Casualty agent: 2 findings. They change nothing by themselves.", "Check against the playbook: Working", "Summary: Waiting",
     ]);
@@ -450,7 +450,7 @@ describe("a check that ends while the file is open", () => {
     click(button);
     expect(changes()).toEqual(previous.did);
     await act(async () => answer(second));
-    await screen.findByText("Running. You can go on working.");
+    await screen.findByText("Running. You can go on working here or leave this file. The check goes on.");
     expect(screen.getByRole("heading", { name: "AI check" })).toHaveFocus();
     expect(changes()).toEqual([]);
     again(view("overview"));
@@ -493,7 +493,7 @@ describe("a check that ends while the file is open", () => {
     vi.mocked(api.startAiCheck).mockRejectedValue(answer);
     show(page(file("in_review", 2)));
     click(await screen.findByRole("button", { name: "Run the AI check again (paid)" }), 0);
-    await screen.findByText("Running. You can go on working.");
+    await screen.findByText("Running. You can go on working here or leave this file. The check goes on.");
     await waitFor(() => expect(screen.queryByText("Starting")).toBeNull());
     expect(changes()).toEqual(keep ? previous.did : []);
   });
@@ -505,7 +505,7 @@ describe("a check that ends while the file is open", () => {
     vi.mocked(api.startAiCheck).mockResolvedValue(second);
     show(page(file("in_review", 2)));
     click(await screen.findByRole("button", { name: "Run the AI check again (paid)" }), 0);
-    await screen.findByText("Running. You can go on working.");
+    await screen.findByText("Running. You can go on working here or leave this file. The check goes on.");
     expect(lastChange.get()).toBe(other);
   });
 

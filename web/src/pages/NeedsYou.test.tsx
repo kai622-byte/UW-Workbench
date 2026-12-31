@@ -7,6 +7,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { session, type Me, type NeedsYou, type NeedsYouFile } from "@/lib/api";
 import { AuthProvider, useAuth } from "@/lib/auth";
 import { WorkQueuePage } from "@/pages/WorkQueue";
+import { kinds } from "@/test/marks";
 import { nexts } from "@/test/next";
 
 const underwriter: Me = {
@@ -22,8 +23,9 @@ const underwriter: Me = {
 
 const file = (n: number, group: NeedsYouFile["group"], over: Partial<NeedsYouFile> = {}): NeedsYouFile => ({
   id: `s${n}`, reference: `SUB-2026-0000${n}`, insured: `Insured ${n} LLC`, stage: "in_review", group,
-  fresh: false, title: "In review", text: "Last change on Dec 29", also: [], new: false, failed: false, running: false, at: null, effective_date: "2027-02-01",
-  score: "50.00", score_state: "scored", score_label: "preliminary", structure: 2, tier: "considered", ...over,
+  fresh: false, title: "In review", text: "Last change on Dec 29", also: [], effective_date: "2027-02-01",
+  score: "50.00", score_state: "scored", score_label: "preliminary", structure: 2, tier: "considered",
+  new: false, failed: false, running: false, at: null, ...over,
 });
 const due = file(1, "needs_you", {
   title: "Past its date", text: "Waiting on the broker for loss runs · due 2 days ago", also: ["effective in 3 days"],
@@ -106,6 +108,11 @@ async function now(...files: NeedsYouFile[]) {
 const names = (list = "Needs you") =>
   within(screen.getByRole("table", { name: list })).getAllByRole("link").map((link) => link.textContent!.replace("Next", ""));
 
+/** What the line above the list tells a screen reader, and mostly everyone. */
+const line = () => document.querySelector("[data-files]")!.previousElementSibling as HTMLElement;
+/** The line's button, while the list stands still although a newer answer is there. */
+const offer = () => screen.queryByRole("button", { name: /^(Update the list|Show (it|them))$/ });
+
 describe("the work queue's first view", () => {
   it("opens with the files that need the reader, why, and Next at the first name", async () => {
     open();
@@ -123,7 +130,7 @@ describe("the work queue's first view", () => {
     expect(screen.getByRole("link", { name: "7 files ready to start are assigned to nobody" })).toHaveAttribute(
       "href", "/queue?tab=to_work&underwriter=unassigned",
     );
-    expect(screen.getByText("Soonest effective date first. A file leaves when its reason is settled, not when you open it.")).toBeVisible();
+    expect(screen.getByText("News leaves when you open the file. Work leaves when it is done.")).toBeVisible();
     // The stage views are not asked for until somebody opens one.
     expect(asked.some((url) => url.pathname === "/api/submissions/queue")).toBe(false);
   });
@@ -134,7 +141,7 @@ describe("the work queue's first view", () => {
     expect(others).toHaveTextContent("Waiting on others 1Nothing for you to do. A file comes up above as soon as it needs you, for example when its date passes.");
     const group = screen.getByRole("button", { name: /^Moving/ });
     expect(group).toHaveTextContent(
-      "Moving 2No date is due. New answers from brokers and finished AI checks are in here too. 1 not started yet.",
+      "Moving 2In hand, nothing due. 1 not started yet.",
     );
     expect(group).toHaveAttribute("aria-expanded", "false");
     await userEvent.click(group);
@@ -236,11 +243,11 @@ describe("while nothing needs the reader", () => {
   it("says so, and what could be started", async () => {
     answer = standing(fresh, moving);
     open();
-    expect(await screen.findByText("Nothing is due on your files right now.")).toBeVisible();
-    expect(screen.getByText(/A file comes up here when a date passes/)).toHaveTextContent("when nothing has moved for 5 working days.");
+    expect(await screen.findByText("None of your files needs you right now.")).toBeVisible();
+    expect(screen.getByText(/A file comes up here/)).toHaveTextContent("A file comes up here when the broker replies or another email arrives, when an AI check ends, when a date passes or is close, or when nothing has moved for 5 working days.");
     expect(screen.getByText(/^You could start with/)).toHaveTextContent("Insured 4 LLC");
     expect(nexts()).toEqual(["Insured 4 LLC"]);
-    expect(screen.getByText(/^Soonest effective date first/)).toHaveClass("invisible");
+    expect(screen.getByText(/^News leaves/)).toHaveClass("invisible");
     expect(screen.getByRole("button", { name: "Needs you 0" }).querySelector("svg")).toBeNull();
   });
 
@@ -273,17 +280,47 @@ describe("while nothing needs the reader", () => {
     expect(screen.getByRole("link", { name: "Show everyone's files" })).toHaveAttribute("href", "/queue?underwriter=anyone");
     expect(screen.queryByText(/assigned to you:/)).not.toBeInTheDocument();
   });
+
+  const handed = (n: number, group: NeedsYouFile["group"] = "moving") =>
+    file(n, group, { stage: "ready_for_rating", title: "Ready for rating", text: "Since Dec 31" });
+
+  it("never leads back to a file that is handed off", async () => {
+    answer = standing(handed(7), moving, handed(8));
+    open();
+    expect(await screen.findByText(/^You could go on with/)).toHaveTextContent("Insured 5 LLC");
+    expect(nexts()).toEqual(["Insured 5 LLC"]);
+    expect(screen.getByRole("button", { name: /^Moving/ })).toHaveTextContent("Moving 3In hand, nothing due. 0 not started yet, 2 handed off.");
+  });
+
+  it.each([
+    ["one", [handed(7)], "Your one file is handed off.", "It comes back here when the broker replies"],
+    ["both", [handed(7), handed(8, "waiting")], "Both of your files are handed off.", "One comes back here when the broker replies"],
+    ["all", [handed(7), handed(8, "waiting"), handed(9)], "All 3 of your files are handed off.", "One comes back here when the broker replies"],
+  ])("says that %s is handed off, and Next stands nowhere", async (_, files, title, words) => {
+    answer = standing(...files);
+    open();
+    expect(await screen.findByText(title)).toBeVisible();
+    expect(screen.getByText(/^Nothing to do right now/)).toHaveTextContent(words);
+    expect(nexts()).toEqual([]);
+  });
+
+  it("tells those that wait from those handed off", async () => {
+    answer = standing(waits, handed(7));
+    open();
+    expect(await screen.findByText("1 of your files is waiting on others, 1 handed off.")).toBeVisible();
+    expect(nexts()).toEqual([]);
+  });
 });
 
 describe("the list while it is in use", () => {
-  async function held(...files: NeedsYouFile[]) {
+  async function held(words: string, ...files: NeedsYouFile[]) {
     vi.useFakeTimers();
     try {
       await now(...files);
       // Let the answer reach the page, then outlast both an immediate and a delayed update.
       await act(() => vi.advanceTimersByTimeAsync(10));
       await act(() => vi.advanceTimersByTimeAsync(2_000));
-      expect(screen.getByText("The list has changed.")).toBeVisible();
+      expect(screen.getByText(words)).toBeVisible();
       expect(names()).toEqual(["Insured 1 LLC", "Insured 2 LLC"]);
     } finally {
       vi.useRealTimers();
@@ -295,18 +332,20 @@ describe("the list while it is in use", () => {
     await screen.findByRole("table", { name: "Needs you" });
     await now(soon, waits);
     await waitFor(() => expect(names()).toEqual(["Insured 2 LLC"]));
-    expect(screen.queryByText("The list has changed.")).not.toBeInTheDocument();
+    // Nothing is left to click, and a screen reader hears what has moved.
+    expect(offer()).toBeNull();
+    expect(line()).toHaveTextContent("Insured 1 LLC no longer needs you.");
   });
 
   it("moves no row under a finger until the reader asks, while the number is already the new one", async () => {
     media = ["(pointer: coarse)"];
     open();
     await screen.findByRole("table", { name: "Needs you" });
-    await held(soon, waits);
+    await held("Insured 1 LLC no longer needs you.", soon, waits);
     expect(screen.getByRole("button", { name: "Needs you 1" })).toBeVisible();
     await userEvent.click(screen.getByRole("button", { name: "Update the list" }));
     expect(names()).toEqual(["Insured 2 LLC"]);
-    expect(screen.queryByText("The list has changed.")).not.toBeInTheDocument();
+    expect(offer()).toBeNull();
     await waitFor(() => expect(screen.getByRole("link", { name: "Insured 2 LLC" })).toHaveFocus());
   });
 
@@ -319,7 +358,7 @@ describe("the list while it is in use", () => {
     open();
     const table = await screen.findByRole("table", { name: "Needs you" });
     try {
-      await held(soon, waits);
+      await held("Insured 1 LLC no longer needs you.", soon, waits);
       vi.useFakeTimers();
       over = false;
       fireEvent.pointerLeave(table.closest("[data-files]")!.parentElement!);
@@ -342,10 +381,10 @@ describe("the list while it is in use", () => {
     open("/queue", client);
     expect(await screen.findByRole("table", { name: "Needs you" })).toBeVisible();
     await waitFor(() => expect(names()).toEqual(["Insured 2 LLC"]));
-    expect(screen.queryByText("The list has changed.")).not.toBeInTheDocument();
+    expect(offer()).toBeNull();
     // From then on it stands still.
     await now(waits);
-    expect(await screen.findByText("The list has changed.")).toBeVisible();
+    expect(await screen.findByText("Insured 2 LLC no longer needs you.")).toBeVisible();
   });
 
   it("asks again every ten seconds, and not in a hidden tab", async () => {
@@ -379,8 +418,125 @@ describe("the list while it is in use", () => {
     const target = screen.getByRole("link", { name: /Insured 2/ });
     for (let i = 0; i < 20 && target !== document.activeElement; i++) await userEvent.tab();
     expect(target).toHaveFocus();
-    await held(waits);
+    await held("2 files no longer need you.", waits);
     expect(target).toHaveFocus();
+  });
+});
+
+describe("what came back and what the workbench is doing", () => {
+  const at = () => new Date(Date.now() - 3 * 60_000).toISOString();
+  const replied = (n: number, over: Partial<NeedsYouFile> = {}) =>
+    file(n, "needs_you", { title: "Broker replied", text: "4 documents arrived", new: true, at: at(), ...over });
+  const failed = file(7, "needs_you", {
+    title: "AI check failed", text: "It took more than 10 minutes and was ended · nothing on the file has changed", failed: true, at: at(),
+  });
+  const checks = file(8, "waiting", { title: "AI check running", text: "Started", running: true, at: at() });
+
+  it("marks news as new and a failure as failed, each with its time", async () => {
+    answer = standing(replied(6, { also: ["missing: loss runs"] }), failed, due);
+    open();
+    const table = await screen.findByRole("table", { name: "Needs you" });
+    const [, news, work, old] = within(table).getAllByRole("row");
+    expect(news).toHaveTextContent("Broker repliedNew4 documents arrived · 3 minutes agoAlso: missing: loss runs");
+    expect(within(news!).getByText("Broker replied").closest(".font-semibold")).not.toBeNull();
+    expect(work).toHaveTextContent("AI check failedIt took more than 10 minutes and was ended · nothing on the file has changed · 3 minutes ago");
+    expect(within(work!).getByText("AI check failed").closest(".font-semibold")).toBeNull();
+    expect(within(work!).queryByText("New")).toBeNull();
+    expect(kinds(table)).toEqual(["failed"]);
+    expect(within(old!).queryByText("New")).toBeNull();
+  });
+
+  it("counts the time on without a new answer", async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    try {
+      answer = standing(replied(6));
+      open();
+      expect(await screen.findByText(/3 minutes ago/)).toBeVisible();
+      await act(() => vi.advanceTimersByTimeAsync(60_000));
+      expect(screen.getByText(/4 minutes ago/)).toBeVisible();
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it("says which checks run, in the folded line and in the row", async () => {
+    answer = standing(due, checks, waits);
+    open();
+    const others = await screen.findByRole("button", { name: /^Waiting on others/ });
+    expect(others).toHaveTextContent(
+      "Waiting on others 21 AI check running · Nothing for you to do. A file comes up above as soon as it needs you, for example when its date passes.",
+    );
+    await userEvent.click(others);
+    const [, first] = within(screen.getByRole("table", { name: "Waiting on others" })).getAllByRole("row");
+    expect(first).toHaveTextContent("AI check runningStarted 3 minutes agoInsured 8 LLC");
+    expect(first!.querySelectorAll('[data-mark="progress"]')).toHaveLength(3);
+  });
+
+  it.each([
+    ["beside what else there is", ["effective in 3 days"], "Also: effective in 3 days · AI check running"],
+    ["alone", [], "Also: AI check running"],
+  ])("names a check that runs again beside the reason a file is there for: %s", async (_, also, words) => {
+    answer = standing({ ...due, also, running: true });
+    open();
+    expect((await screen.findByText(/^Also:/)).textContent).toBe(words);
+  });
+
+  it.each([
+    ["one file", () => [replied(6)], "Insured 6 LLC is back: Broker replied, 4 documents arrived.", "Show it"],
+    ["an email nobody waited for", () => [replied(6, { title: "Email arrived", text: "With 2 documents" })],
+      "Insured 6 LLC is back: Email arrived, with 2 documents.", "Show it"],
+    ["one that failed", () => [failed],
+      "Insured 7 LLC is back: AI check failed, it took more than 10 minutes and was ended, nothing on the file has changed.", "Show it"],
+    ["more than one", () => [replied(6), failed], "2 files are back. The newest: Insured 6 LLC, Broker replied.", "Show them"],
+  ])("says what has come back while the list stands still: %s", async (_, came, words, button) => {
+    media = ["(pointer: coarse)"];
+    open();
+    await screen.findByRole("table", { name: "Needs you" });
+    const more = came();
+    await now(...more, due, soon, waits);
+    await waitFor(() => expect(line()).toHaveTextContent(words));
+    expect(names()).toEqual(["Insured 1 LLC", "Insured 2 LLC"]);
+    await userEvent.click(screen.getByRole("button", { name: button }));
+    expect(names().slice(0, more.length)).toEqual(more.map((f) => f.insured));
+    expect(offer()).toBeNull();
+  });
+
+  it("leads to the file that is back where another one stands first, and says it once", async () => {
+    let over = false;
+    const matches = Element.prototype.matches;
+    vi.spyOn(Element.prototype, "matches").mockImplementation(function (this: Element, selector) {
+      return selector === ":hover" ? over : matches.call(this, selector);
+    });
+    try {
+      const old = replied(6);
+      answer = standing(old, due);
+      open();
+      await screen.findByRole("table", { name: "Needs you" });
+      await now(old);
+      await waitFor(() => expect(line()).toHaveTextContent("Insured 1 LLC no longer needs you."));
+      over = true;
+      await now(old, soon);
+      await waitFor(() => expect(line()).toHaveTextContent("Insured 2 LLC is back: Effective soon, effective today."));
+      await userEvent.click(screen.getByRole("button", { name: "Show it" }));
+      expect(names()).toEqual(["Insured 6 LLC", "Insured 2 LLC"]);
+      await waitFor(() => expect(screen.getByRole("link", { name: "Insured 2 LLC" })).toHaveFocus());
+      // Nor is what was said before it read out again.
+      expect(line()).toHaveTextContent(/^News leaves when you open the file. Work leaves when it is done.$/);
+    } finally {
+      vi.restoreAllMocks();
+    }
+  });
+
+  it("says that a file already in the list has news again, but not that its days went on", async () => {
+    media = ["(pointer: coarse)"];
+    const old = replied(6);
+    answer = standing(old, due);
+    open();
+    await screen.findByRole("table", { name: "Needs you" });
+    await now(old, { ...due, text: "Waiting on the broker for loss runs · due 3 days ago" });
+    await waitFor(() => expect(line()).toHaveTextContent("The list has changed."));
+    await now({ ...old, title: "AI check done", text: "Score 62, now 58", at: new Date().toISOString() }, due);
+    await waitFor(() => expect(line()).toHaveTextContent("Insured 6 LLC is back: AI check done, score 62, now 58."));
   });
 });
 

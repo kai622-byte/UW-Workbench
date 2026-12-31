@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { formatAsReported, formatDate, formatDuration, formatMoney, formatValue, label, lineCode, plural } from "@/lib/format";
+import { ago, formatAsReported, formatDate, formatDuration, formatMoney, formatValue, label, lineCode, plural } from "@/lib/format";
 
 describe("formatDuration", () => {
   const now = new Date("2026-11-16T12:00:00Z");
@@ -53,6 +53,20 @@ describe("formatMoney and label", () => {
     expect(lineCode("workers_compensation")).toBe("WC");
     expect(lineCode("employers_liability")).toBe("employers liability");
   });
+});
+
+describe("ago", () => {
+  // Local times: "yesterday" is the reader's own.
+  const now = new Date(2026, 11, 29, 10, 0).getTime();
+  it.each([
+    [new Date(2026, 11, 29, 9, 59, 30), "just now"],
+    [new Date(2026, 11, 29, 10, 0, 20), "just now"],
+    [new Date(2026, 11, 29, 9, 59), "1 minute ago"],
+    [new Date(2026, 11, 29, 9, 1), "59 minutes ago"],
+    [new Date(2026, 11, 28, 22, 0), "12 hours ago"],
+    [new Date(2026, 11, 28, 9, 0), "yesterday"],
+    [new Date(2026, 11, 27, 23, 0), "Dec 27"],
+  ])("%s: %s", (at, words) => expect(ago(at.toISOString(), now)).toBe(words));
 });
 
 describe("formatAsReported", () => {
