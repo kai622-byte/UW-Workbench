@@ -187,3 +187,22 @@ def test_a_record_that_a_person_typed_says_so(office: Office, key: str) -> None:
         "4 vehicles: trucks, tractors and trailers (local)",
         "Claim 4471-B, added by hand",
     ]
+
+
+def test_only_conflicts_are_listed_as_conflicts(office: Office) -> None:  # noqa: F811
+    premiums = [
+        {"line": GL, "amount": "about 40 to 50"},
+        {"line": "property", "amount": "attached"},
+    ]
+    s = office.opens(
+        office.application(insured__legal_name=ALDER, broker__office="Nowhere Office"),
+        office.table("loss_run", {"claim_number": "C-1"}),
+        lines=(GL, "property"), premiums=premiums,
+    )  # fmt: skip
+    office.adds(s, office.application(insured__legal_name="Alder Fabrication Holdings LLC"))
+    shown = office.page(s)
+    codes = [note["code"] for note in shown["attention"]]
+    assert codes[:3] == ["premium_unclear", "premium_unclear", "office_not_matched"]
+    assert "loss_run_not_by_line" in codes
+    assert [note["code"] for note in shown["conflicts"]] == ["insured_name_differs"]
+    assert shown["conflicts"][0] in shown["attention"]

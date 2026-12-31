@@ -476,14 +476,13 @@ def get_conflicts(ctx: ToolContext, args: dict[str, Any]) -> str:
     user = ctx.user(READ)
     submission = ctx.submission(user)
     detail = submission_detail(ctx.db, user, submission)
-    # What the conflicts card counts: values that disagree, as `submission_detail` counts
-    # them; a decision that may not hold, intake's notes and sanctions are not conflicts.
+    # The agent also reads the note that a loss run lacks a breakdown by line.
     items = [
         {"code": a.code, "message": a.message, "fields": a.fields}
         for a in detail.attention
         if a.code not in decisions.KEPT_ATTENTION
     ]
-    return paged({"conflicts": detail.conflict_count}, items, args.get("page"))
+    return paged({"conflicts": len(items)}, items, args.get("page"))
 
 
 def get_earlier_submissions(ctx: ToolContext, args: dict[str, Any]) -> str:

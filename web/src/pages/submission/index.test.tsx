@@ -92,7 +92,7 @@ const submission: SubmissionDetail = {
   losses: [],
   vehicle_groups: [],
   loss_periods: [],
-  conflict_count: 1,
+  conflicts: [{ code: "values_disagree", severity: "warning", message: "Revenue differs", fields: [] }],
   custom_values: {},
   renewal_of_submission_id: null,
   fact_counts: { proposed: 12, confirmed: 0, overridden: 0 },
@@ -1214,11 +1214,30 @@ describe("what comes next, on the page", () => {
     expect(screen.getByDisplayValue("Outside")).toBeVisible();
   });
 
+  it.each([
+    [1, null],
+    [3, null],
+    [4, "1 more is on the review page."],
+    [5, "2 more are on the review page."],
+  ] as const)("lists the first three of %i conflicts and no other note", async (count, more) => {
+    const note = (code: string, message: string) => ({ code, severity: "warning" as const, message, fields: [] });
+    const conflicts = Array.from({ length: count }, (_, n) => note("address_differs", `Address ${n + 1} differs`));
+    shown = { ...mine, conflicts, attention: [note("premium_unclear", "The premium is unclear"), ...conflicts] };
+    renderFile();
+    const card = (await screen.findByRole("heading", { name: "Conflicts" })).closest("section")!;
+    expect(within(card).queryByText(/on the review page/)?.textContent ?? null).toBe(more);
+    expect(within(card).getAllByRole("listitem").map((row) => row.textContent)).toEqual(
+      conflicts.slice(0, 3).map((item) => item.message),
+    );
+    const noun = count === 1 ? "conflict" : "conflicts";
+    expect(within(card).getByText(`${count} ${noun} to check across the documents`)).toBeVisible();
+  });
+
   it("keeps the way to the conflicts only while there is a conflict", async () => {
     shown = mine;
     const client = renderFile();
     expect(await screen.findByRole("link", { name: "Review conflicts" })).toBeVisible();
-    shown = { ...mine, conflict_count: 0 };
+    shown = { ...mine, conflicts: [] };
     await client.invalidateQueries({ queryKey: ["submission", "s1"] });
     await screen.findByText("No conflicting values found.");
     expect(screen.queryByRole("link", { name: /Review conflicts|View sources/ })).toBeNull();

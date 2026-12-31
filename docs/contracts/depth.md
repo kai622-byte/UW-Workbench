@@ -529,7 +529,7 @@ No event kind is added to the event record. The activity log gains `agent.define
 | `list_documents`, `read_page` | The documents with their types and page counts; the text of one page | 2 |
 | `get_facts` | The values of one topic (insured, named insureds, coverages by line, exposure, vehicles, premises and buildings, policies under an excess line with their premium as reported), each with its source, status and flags | 2 |
 | `get_losses` | Claims and loss run periods by line, policy year or amount; the totals as the loss grid has them, as reported, and developed and trended where factors are loaded | 2 |
-| `get_conflicts` | The values the conflicts card holds as disagreeing | 2 |
+| `get_conflicts` | The disagreements on the Conflicts card and the notes on loss runs that are not by line of business | 2 |
 | `get_earlier_submissions` | The same insured's earlier submissions as clearance linked them, with their stage and the values the renewal comparison sets side by side. Nothing of a recorded outcome | 2 |
 | `get_outside_findings` | Workplace safety findings; the hazard and crime grades with their connector and whether they are synthetic; the public hazard findings of section 16; earlier web findings. Never sanctions, which are clearance's alone | 2 |
 | `get_playbook_flags` | The flags held on the file, from rules and from readings, with their status | 4 |

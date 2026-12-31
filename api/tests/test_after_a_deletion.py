@@ -1516,3 +1516,15 @@ def test_a_vehicle_group_needs_a_schedule_that_places_the_vehicle_in_it(
         assert group() == str(groups[0].id)
     office.deletes(added)
     assert group() == (str(groups[1].id) if replacement else None)
+
+
+def test_a_note_that_quotes_a_deleted_document_goes_from_the_value_that_stays(
+    office: Office,
+) -> None:
+    submission = office.opens(office.values({"building_value": 500_000}))
+    added = office.adds(submission, office.values({"building_value": 700_000}))
+    (note,) = office.fact(submission, "building_value").flags
+    assert note.endswith("says 700000")
+    office.deletes(added)
+    fact = office.fact(submission, "building_value")
+    assert (fact.value, fact.flags) == ("500000", [])

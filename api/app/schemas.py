@@ -445,8 +445,7 @@ class SubmissionDetail(SubmissionListItem):
     fact_counts: FactCounts
     # What the checks across its documents found for a person to look at.
     attention: list[FindingOut]
-    # How many of those are values that disagree across documents.
-    conflict_count: int
+    conflicts: list[FindingOut]
     # Values of the fields the configuration owner added, by key; a line's under the line.
     custom_values: dict[str, Any]
     renewal_of_submission_id: uuid.UUID | None

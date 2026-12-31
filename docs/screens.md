@@ -17,7 +17,7 @@ The navy theme (the owner, 20 November 2026). A navy top bar with the product an
 | Decline suggested, Needs information | Shown in place of a score |
 | Likelihood to bind: low, below average, average, above average, high | The broker's record against the book, shown beside the score (the owner, 27 November 2026) |
 | Reasons | What is behind a score, each leading to its evidence |
-| Conflicts | Values that disagree across documents |
+| Conflicts | Values that disagree across documents, in review order. The card shows the first three and says how many more are on the review page. A loss run missing its breakdown by line stays on the review page and in the request to the broker |
 | Submission file, topics | One submission, organised by subject |
 | Undeveloped, untrended | Losses as the loss runs report them: not developed to ultimate and not brought to today's cost level |
 | Waiting on broker | A person has asked the broker for something |
