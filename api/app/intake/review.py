@@ -4,6 +4,7 @@ them, and a person's confirmation or correction of a value."""
 from __future__ import annotations
 
 import uuid
+from collections import Counter
 from datetime import UTC, date, datetime
 from decimal import Decimal
 from typing import Any
@@ -13,6 +14,7 @@ from sqlalchemy.orm import Session, selectinload
 
 from app import activity
 from app import facts as facts_module
+from app.clearance.wording import date_words
 from app.enums import Evidence, ExtractionSlot, FactSource, FactStatus
 from app.extraction import confidence, fields
 from app.models import (
@@ -34,7 +36,7 @@ from app.models import (
 )
 from app.people import names as people_names
 from app.rules.values import LINE_LABELS as _LINE_WORDS
-from app.rules.values import exposure_label
+from app.rules.values import exposure_label, words
 from app.schemas import FactCounts, FactList, FactOut, SlotConfidence
 
 _MODELS: dict[str, type[Any]] = {
@@ -58,10 +60,31 @@ _SUBJECT_ORDER = [
 ]  # fmt: skip
 
 
+_VEHICLE_TYPES = {
+    "public": "public autos",
+    "special": "special types",
+    "dealers_garages": "auto dealers and garages",
+}
+
+
+def _group_order(g: VehicleGroup) -> tuple[Any, ...]:
+    return g.vehicle_type, g.truck_size is None, g.truck_size, g.created_at, g.id
+
+
+def _vehicle_heading(group: VehicleGroup) -> str:
+    kind = _VEHICLE_TYPES.get(group.vehicle_type, words(group.vehicle_type))
+    detail = (group.truck_size, group.radius, group.garaging_state)
+    labels = ", ".join(words(value) for value in detail if value)
+    noun = "vehicle" if group.count == 1 else "vehicles"
+    return f"{group.count} {noun}: {kind}" + (f" ({labels})" if labels else "")
+
+
 class _Labels:
     """Names each record a fact can be about, and sorts facts the way a person reads them."""
 
-    def __init__(self, db: Session, submission: Submission) -> None:
+    def __init__(
+        self, db: Session, submission: Submission, facts: list[Fact], *, name_groups: bool
+    ) -> None:
         self._labels: dict[uuid.UUID, tuple[int, str]] = {
             submission.insured_id: (0, "Insured"),
             submission.id: (0, "Submission"),
@@ -97,11 +120,34 @@ class _Labels:
             self._labels[named.id] = (position, f"Named insured {named.name}")
         for position, vehicle in enumerate(submission.vehicles):
             self._labels[vehicle.id] = (position, f"Vehicle {vehicle.vin}")
+        for position, run in enumerate(submission.loss_periods):
+            self._labels[run.id] = (
+                position,
+                f"Loss run, {_LINE_WORDS[run.line].lower()}, "
+                f"{date_words(run.period_start)} to {date_words(run.period_end)}",
+            )
+
+        # A correction keeps the original source. A single value from a document or delivery
+        # is enough to tell that the person did not enter the whole record.
+        read = {f.subject_id for f in facts if f.source_type != FactSource.USER}
+
+        def added_by_hand(record_id: uuid.UUID) -> str:
+            return "" if record_id in read else ", added by hand"
+
+        if name_groups:
+            groups = sorted(submission.vehicle_groups, key=_group_order)
+            headings = [_vehicle_heading(group) for group in groups]
+            totals, seen = Counter(headings), Counter[str]()
+            for position, (group, name) in enumerate(zip(groups, headings, strict=True)):
+                seen[name] += 1
+                number = f" ({seen[name]} of {totals[name]})" if totals[name] > 1 else ""
+                self._labels[group.id] = (position, name + number + added_by_hand(group.id))
         claims = sorted(
             submission.losses, key=lambda c: (c.date_of_loss or date.min, c.claim_number or "")
         )
         for position, loss in enumerate(claims):
-            self._labels[loss.id] = (position, f"Claim {loss.claim_number or '(no number)'}")
+            label = f"Claim {loss.claim_number or '(no number)'}"
+            self._labels[loss.id] = (position, label + added_by_hand(loss.id))
 
     def label(self, fact: Fact) -> str:
         if fact.subject_type == "submission" and fact.field.startswith("requested_coverage."):
@@ -175,10 +221,10 @@ def _needs_attention(fact: Fact) -> bool:
     )
 
 
-def fact_list(db: Session, submission: Submission) -> FactList:
+def fact_list(db: Session, submission: Submission, *, name_groups: bool = True) -> FactList:
     """Every fact on the submission, sorted and labelled for the review screen, with counts."""
     facts = list(db.scalars(select(Fact).where(Fact.submission_id == submission.id)))
-    labels = _Labels(db, submission)
+    labels = _Labels(db, submission, facts, name_groups=name_groups)
     reviewers = people_names(db, (f.reviewed_by_user_id for f in facts), submission.organisation_id)
     facts.sort(key=labels.sort_key)
     counts = FactCounts()

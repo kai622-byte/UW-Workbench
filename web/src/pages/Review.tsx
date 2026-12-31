@@ -159,8 +159,9 @@ export function ReviewPage() {
     const grouped: { name: string; facts: Fact[] }[] = [];
     for (const fact of shown) {
       const last = grouped.at(-1);
-      if (last && last.name === fact.subject_label) last.facts.push(fact);
-      else grouped.push({ name: fact.subject_label, facts: [fact] });
+      if (last && last.name === fact.subject_label && last.facts[0]?.subject_id === fact.subject_id) {
+        last.facts.push(fact);
+      } else grouped.push({ name: fact.subject_label, facts: [fact] });
     }
     return grouped;
   }, [shown]);

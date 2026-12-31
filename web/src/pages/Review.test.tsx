@@ -349,6 +349,19 @@ describe("ReviewPage", () => {
     expect(screen.getByText(/Read by/)).toHaveTextContent("builtin 1.0.0+claude-opus-5-5 · 3 values");
   });
 
+  it("keeps two records apart that read alike", async () => {
+    const claim = (id: string, record: string, field: string, value: string) =>
+      fact({ id, subject_type: "loss", subject_id: record, subject_label: "Claim 4471-B", field, label: field, value });
+    facts = [
+      claim("f1", "l1", "Paid", "100"), claim("f2", "l1", "Status", "open"),
+      claim("f3", "l2", "Paid", "200"), claim("f4", "l2", "Status", "closed"),
+    ];
+    renderReview();
+    const headings = await screen.findAllByRole("heading", { name: "Claim 4471-B" });
+    expect(headings.map((h) => within(h.parentElement!).getAllByRole("listitem").length)).toEqual([2, 2]);
+    expect(headings.at(-1)?.parentElement).toHaveTextContent(/200.*closed/i);
+  });
+
   it("highlights a value's source when it is clicked", async () => {
     const user = userEvent.setup();
     renderReview();

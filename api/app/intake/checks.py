@@ -592,6 +592,34 @@ def _name_key(name: str) -> str:
     return re.sub(r"[^a-z0-9]", "", name.lower())
 
 
+def _current_carriers(
+    documents: list[DocumentValues], lines: list[str] | None, effective: date | None
+) -> list[tuple[str, str]]:
+    """An undated run may be current. The issuer can be an administrator, so prefer
+    the carrier on the policy period itself."""
+    periods = [
+        (doc, period)
+        for doc in documents
+        if doc.kind == DocumentType.LOSS_RUN
+        for period in doc.items("loss_periods").values() or [{}]
+        if not lines or not period.get("line") or period["line"] in lines
+    ]
+    effective = effective or max(
+        (p["period_end"] for _, p in periods if p.get("period_end")), default=None
+    )
+    # Compare the components so that a February 29 anniversary also works in a shorter year.
+    cutoff = (effective.year - 1, effective.month, effective.day) if effective else None
+    current: list[tuple[str, str]] = []
+    for document, period in periods:
+        end = period.get("period_end")
+        if cutoff and end and (end.year, end.month, end.day) <= cutoff:
+            continue
+        carrier = period.get("carrier") or document.values.get("loss_run.carrier")
+        if carrier and (document.filename, carrier) not in current:
+            current.append((document.filename, carrier))
+    return current
+
+
 def cross_document(
     documents: list[DocumentValues], email_reading: dict[str, Any] | None = None
 ) -> list[Finding]:
@@ -617,7 +645,7 @@ def cross_document(
 
     application = next((d for d in documents if d.kind == DocumentType.APPLICATION), None)
 
-    # Effective date: the email against the application.
+    emailed = None
     if application and email_reading and email_reading.get("effective_date"):
         stated = application.values.get("submission.effective_date")
         try:
@@ -635,18 +663,18 @@ def cross_document(
                 ["submission.effective_date"],
             )
 
-    # Current carrier on the application against the carrier that issued the loss run.
     if application and application.values.get("submission.prior_carrier"):
         carrier = application.values["submission.prior_carrier"]
-        for document in documents:
-            other = document.values.get("loss_run.carrier")
-            if other and _name_key(str(other)) != _name_key(str(carrier)):
-                disagreement(
-                    "carrier_differs",
-                    "The current carrier",
-                    [(application.filename, carrier), (document.filename, other)],
-                    ["submission.prior_carrier"],
-                )
+        lines = application.values.get("submission.lines") or (email_reading or {}).get("lines")
+        effective = application.values.get("submission.effective_date") or emailed
+        current = _current_carriers(documents, lines, effective)
+        if current and all(_name_key(other) != _name_key(carrier) for _, other in current):
+            disagreement(
+                "carrier_differs",
+                "The current carrier",
+                [(application.filename, carrier), *current],
+                ["submission.prior_carrier"],
+            )
 
     # Premises on the application against the rows of the statement of values.
     if application:

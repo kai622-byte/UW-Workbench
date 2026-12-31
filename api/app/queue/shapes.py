@@ -504,11 +504,7 @@ def submission_detail(db: Session, user: User, submission: Submission) -> Submis
         vehicle_groups=submission.vehicle_groups,
         loss_periods=submission.loss_periods,
         attention=submission.attention,
-        # The checks across documents: values that disagree. Other attention items
-        # (a decision that may no longer hold, intake's own notes) are not conflicts.
-        conflict_count=sum(
-            1 for a in submission.attention if a.get("code") not in decisions.KEPT_ATTENTION
-        ),
+        conflicts=decisions.conflicts(submission),
         custom_values=submission.custom_values or {},
         renewal_of_submission_id=renewed.id if renewed else None,
         document_count=len(submission.documents),

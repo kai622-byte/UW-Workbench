@@ -8,8 +8,10 @@ from datetime import date
 from decimal import Decimal
 from typing import Any
 
+import pytest
 from app.enums import DocumentType, Evidence
 from app.extraction import fields, sheets
+from app.extraction.builtin import loss_runs, spreadsheet
 from app.extraction.interface import (
     ExtractedValue,
     ExtractionResult,
@@ -21,6 +23,7 @@ from app.intake.checks import DocumentValues
 from app.models import Fact, Submission
 from sqlalchemy import select
 from sqlalchemy.orm import Session
+from test_after_a_deletion import ALDER, Office, office  # noqa: F401
 from uw_evals.answer_key_model import AnswerKeyModel
 from uw_evals.dataset import SampleInbox as Inbox
 from uw_synth.documents import RenderedDocument, Variant, render_documents
@@ -313,6 +316,9 @@ def test_documents_that_disagree_are_caught(inbox: Inbox) -> None:
             "buildings[0].street": {"value": "1 Different St"},
         },
     )
+    for view in views:
+        for i in view.items("loss_periods"):
+            view.values.pop(f"loss_periods[{i}].carrier", None)
     email = {"insured_name": views[0].values["insured.legal_name"], "effective_date": "2020-01-01"}
     findings = checks.cross_document(views, email)
     assert {f.code for f in findings} == {
@@ -323,6 +329,163 @@ def test_documents_that_disagree_are_caught(inbox: Inbox) -> None:
     }
     name = next(f for f in findings if f.code == "insured_name_differs")
     assert "Somebody Else Ltd." in name.message and name.fields == ["insured.legal_name"]
+
+
+GL, WC = "general_liability", "workers_compensation"
+OSPREY, GREY, ELM = "Osprey Mutual", "Greyfriars Indemnity", "Elm Peak Mutual"
+# The issuer on the paper and each period's line, starting year and own carrier.
+Run = tuple[str | None, list[tuple[str, int, str | None]]]
+FORMER: Run = (GREY, [(GL, 2022, None), (GL, 2023, None)])
+
+
+def _carriers(
+    desk: Office,
+    papers: list[Run],
+    effective: bool = True,
+    *,
+    email_lines: tuple[str, ...] = (GL, WC),
+    application_lines: bool = True,
+) -> list[dict[str, Any]]:
+    values = {
+        "submission__prior_carrier": OSPREY,
+        "submission__lines": "General liability, Workers compensation",
+    }
+    if not application_lines:
+        del values["submission__lines"]
+    if effective:
+        values["submission__effective_date"] = "2027-02-01"
+    files = [desk.application(**values)]
+    for issuer, periods in papers:
+        said = {"loss_run.insured_name": ALDER}
+        if issuer:
+            said["loss_run.carrier"] = issuer
+        for n, (line, year, carrier) in enumerate(periods):
+            prefix = f"loss_periods[{n}]."
+            said[prefix + "line"] = line
+            said[prefix + "period_start"] = f"{year}-02-01"
+            said[prefix + "period_end"] = f"{year + 1}-02-01"
+            if carrier:
+                said[prefix + "carrier"] = carrier
+        cells = [
+            {"field": path, "sheet": "Sheet", "cell": f"B{i}"} for i, path in enumerate(said, 1)
+        ]
+        files.append(desk._file("loss_run", list(said.items()), {"cells": cells}))
+    submission = desk.opens(
+        *files,
+        lines=email_lines,
+        effective="2027-02-01" if effective else "",
+    )
+    notes = desk.page(submission)["attention"]
+    return [note for note in notes if note["code"] == "carrier_differs"]
+
+
+@pytest.fixture
+def read_periods(monkeypatch: pytest.MonkeyPatch) -> None:
+    """Read periods from the cells of the workbook as well as claims."""
+    monkeypatch.setattr(loss_runs, "extract_spreadsheet", spreadsheet.extract_cells)
+
+
+@pytest.mark.parametrize(
+    "papers",
+    [
+        pytest.param([(OSPREY, [(GL, 2026, None)]), (GREY, [(WC, 2026, None)])], id="another line"),
+        pytest.param([("OSPREY MUTUAL.", [(GL, 2026, None)]), FORMER], id="changed carrier"),
+        pytest.param([FORMER], id="only former years"),
+        pytest.param([(GREY, [("commercial_auto", 2026, None)])], id="unrequested line"),
+        pytest.param([("Elm Peak Claims", [(GL, 2026, OSPREY)])], id="administrator"),
+        pytest.param([(None, [])], id="no carrier"),
+    ],
+)
+def test_a_second_or_a_former_carrier_is_no_conflict(
+    office: Office,  # noqa: F811
+    read_periods: None,
+    papers: list[Run],
+) -> None:
+    assert _carriers(office, papers) == []
+
+
+@pytest.mark.parametrize(
+    ("effective", "papers", "named"),
+    [
+        pytest.param(True, [FORMER, (GREY, [(GL, 2026, None)])], [(3, GREY)], id="current carrier"),
+        pytest.param(
+            True,
+            [(GREY, [(GL, 2026, None)]), (ELM, [(WC, 2026, None)])],
+            [(2, GREY), (3, ELM)],
+            id="neither line matches",
+        ),
+        pytest.param(
+            True,
+            [(OSPREY, [(GL, 2026, GREY), (WC, 2026, GREY)])],
+            [(2, GREY)],
+            id="same carrier on two lines",
+        ),
+        pytest.param(True, [(GREY, [])], [(2, GREY)], id="undated"),
+        pytest.param(
+            False,
+            [(GREY, [(GL, 2025, None), (GL, 2026, None)])],
+            [(2, GREY)],
+            id="no effective date",
+        ),
+        pytest.param(
+            False,
+            [(OSPREY, [(GL, 2025, None)]), (GREY, [(GL, 2026, None)])],
+            [(3, GREY)],
+            id="latest year only",
+        ),
+        pytest.param(
+            True,
+            [(OSPREY, [(GL, 2026, GREY), (WC, 2026, ELM)])],
+            [(2, GREY), (2, ELM)],
+            id="two periods on one paper",
+        ),
+    ],
+)
+def test_the_current_carrier_is_in_doubt_when_no_current_loss_run_is_that_carriers(
+    office: Office,  # noqa: F811
+    read_periods: None,
+    effective: bool,
+    papers: list[Run],
+    named: list[tuple[int, str]],
+) -> None:
+    (note,) = _carriers(office, papers, effective)
+    assert note["fields"] == ["submission.prior_carrier"]
+    said = "; ".join(f"loss_run-{index}.xlsx says {name}" for index, name in named)
+    assert (
+        note["message"] == "Across documents: The current carrier differs: "
+        f"application-1.xlsx says Osprey Mutual; {said}"
+    )
+
+
+@pytest.mark.parametrize(
+    ("requested", "line", "conflict"),
+    [
+        ((GL,), WC, False),
+        ((), WC, True),
+        ((GL,), "", True),
+    ],
+)
+def test_only_an_explicitly_unrequested_line_can_rule_out_a_carrier(
+    office: Office,  # noqa: F811
+    read_periods: None,
+    requested: tuple[str, ...],
+    line: str,
+    conflict: bool,
+) -> None:
+    notes = _carriers(
+        office, [(GREY, [(line, 2026, None)])], email_lines=requested, application_lines=False
+    )
+    assert bool(notes) is conflict
+
+
+def test_the_applications_lines_take_precedence_over_the_emails_for_carriers(
+    office: Office,  # noqa: F811
+    read_periods: None,
+) -> None:
+    auto = "commercial_auto"
+    papers: list[Run] = [(GREY, [(auto, 2026, None)]), (ELM, [(WC, 2026, None)])]
+    (note,) = _carriers(office, papers, email_lines=(auto,))
+    assert ELM in note["message"] and GREY not in note["message"]
 
 
 # -- through the pipeline: a failed check reaches the reviewer ------------------------
@@ -461,3 +624,37 @@ def fields_spec(field: str) -> Any:
     path = fields.parse_path(field, DocumentType.APPLICATION)
     assert path is not None
     return path.spec
+
+
+@pytest.mark.parametrize(
+    ("application_date", "email_date", "last_start", "conflict"),
+    [
+        ("", "2027-02-01", 2023, False),
+        ("", "2027-02-01", 2026, True),
+        ("2024-02-01", "2027-02-01", 2023, True),
+        ("", "no date", 2023, True),
+    ],
+)
+def test_the_email_dates_the_carrier_comparison_only_without_an_application_date(
+    office: Office,  # noqa: F811
+    read_periods: None,
+    application_date: str,
+    email_date: str,
+    last_start: int,
+    conflict: bool,
+) -> None:
+    stated = {"submission__prior_carrier": OSPREY}
+    if application_date:
+        stated["submission__effective_date"] = application_date
+    values = {"loss_run.carrier": GREY}
+    for i, year in enumerate((2022, last_start)):
+        prefix = f"loss_periods[{i}]."
+        values[prefix + "line"] = GL
+        values[prefix + "period_start"] = f"{year}-02-01"
+        values[prefix + "period_end"] = f"{year + 1}-02-01"
+    cells = [{"field": p, "sheet": "Sheet", "cell": f"B{n}"} for n, p in enumerate(values, 1)]
+    run = office._file("loss_run", list(values.items()), {"cells": cells})
+    s = office.opens(office.application(**stated), run, lines=(GL,), effective=email_date)
+    codes = [note["code"] for note in office.page(s)["conflicts"]]
+    assert codes.count("carrier_differs") == int(conflict)
+    assert codes.count("effective_date_differs") == int(bool(application_date))

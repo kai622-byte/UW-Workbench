@@ -304,8 +304,7 @@ export interface SubmissionDetail extends SubmissionListItem {
   loss_periods: LossPeriod[];
   fact_counts: FactCounts;
   attention: Finding[];
-  /** How many attention items are values that disagree across documents. */
-  conflict_count: number;
+  conflicts: Finding[];
   /** Values of the fields the configuration owner added; a line's under the line. */
   custom_values: Record<string, unknown>;
   renewal_of_submission_id: string | null;

@@ -17,7 +17,7 @@ The navy theme (the owner, 20 November 2026). A navy top bar with the product an
 | Decline suggested, Needs information | Shown in place of a score |
 | Likelihood to bind: low, below average, average, above average, high | The broker's record against the book, shown beside the score (the owner, 27 November 2026) |
 | Reasons | What is behind a score, each leading to its evidence |
-| Conflicts | Values that disagree across documents |
+| Conflicts | Values that disagree across documents, in review order. The card shows the first three and says how many more are on the review page. A loss run missing its breakdown by line stays on the review page and in the request to the broker |
 | Submission file, topics | One submission, organised by subject |
 | Undeveloped, untrended | Losses as the loss runs report them: not developed to ultimate and not brought to today's cost level |
 | Waiting on broker | A person has asked the broker for something |
@@ -771,7 +771,7 @@ Every count opens the queue with the same filters. Premium appears only as a lis
 
 ## 11. Intake, email and review screens
 
-Intake shows whether automatic reading is available. Expand “How documents are read” to see the reader for each document type and model details. The review screen shows the SIC code, each line's governing state, vehicles and loss periods. The Loss runs topic reuses its document view.
+Intake shows whether automatic reading is available. Expand “How documents are read” to see the reader for each document type and model details. The review screen shows the SIC code, each line's governing state, vehicles and loss periods. Each loss run period and each vehicle group has a heading of its own that says what it is: “Loss run, general liability, Feb 21, 2022 to Feb 21, 2023”. The periods stand by line, the oldest first; a record that a person typed in ends with “added by hand”. The Loss runs topic reuses its document view.
 
 ### Deleting a received email
 

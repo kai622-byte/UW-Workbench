@@ -204,7 +204,8 @@ function InsuredCard({ submission: s }: PanelProps) {
 
 /** What the checks across documents found: values that disagree, totals that do not add up. */
 function ConflictsCard({ submission: s }: PanelProps) {
-  const count = s.conflict_count;
+  const count = s.conflicts.length;
+  const more = count - 3;
   return (
     <Card>
       <CardHeader>
@@ -226,11 +227,14 @@ function ConflictsCard({ submission: s }: PanelProps) {
             </p>
             <NoticeList
               aria-label="Conflicts across documents"
-              items={s.attention.slice(0, 3).map((item) => ({
+              items={s.conflicts.slice(0, 3).map((item) => ({
                 kind: attentionMark(item),
                 text: item.message,
               }))}
             />
+            {more > 0 && (
+              <p className="type-meta">{more} more {more === 1 ? "is" : "are"} on the review page.</p>
+            )}
           </>
         )}
         <p className="text-xs text-faint">
