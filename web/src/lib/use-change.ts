@@ -24,6 +24,7 @@ export function seen(client: QueryClient, file: string): Seen {
     triage: read<Triage>("triage"),
     open: read<Findings>("findings")?.needs_attention,
     endorsements: count(read<Handoff>("handoff")),
+    warnings: read<Handoff>("handoff")?.warnings?.filter((w) => !w.stays).length,
   };
 }
 

@@ -1,12 +1,14 @@
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { act, render, screen, waitFor } from "@testing-library/react";
+import { act, cleanup, render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { MemoryRouter } from "react-router";
-import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, onTestFinished, vi } from "vitest";
 
 import { api, type Findings, type Handoff, type SubmissionDetail, type Triage } from "@/lib/api";
 
+import { formatDateTime } from "@/lib/format";
 import { aiCheck, doneCheck } from "@/test/ai-check";
+import { marked } from "@/test/changed";
 import { nexts } from "@/test/next";
 
 import { HANDOFF_TOPICS } from "./handoff";
@@ -14,22 +16,23 @@ import { HANDOFF_TOPICS } from "./handoff";
 vi.mock("@/lib/auth", () => ({ useAuth: () => ({ user: { id: "priya", name: "Priya Venkataraman", organisation: { id: "o1" } } }) }));
 
 const Endorsements = HANDOFF_TOPICS[0]!.content;
+const AT = "2026-12-31T14:02:00Z";
 const file = (stage: string, version = 7) =>
   ({
     id: "s1", stage, version, lines: [], assigned_underwriter: { id: "priya", name: "Priya Venkataraman" },
     allowed_actions: ["hand_off", "adjust_endorsements"].map((name) => ({ name, allowed: true, role_allows: true, reason: null })),
   }) as unknown as SubmissionDetail;
-const recommended = { lines: [], waiting: null, version_number: 3, current_version_number: 3, version_is_current: true, ran_at: "2026-12-29T15:00:00Z", stale: [], handed_off: null } as unknown as Handoff;
+const recommended = { lines: [], waiting: null, version_number: 3, current_version_number: 3, version_is_current: true, ran_at: "2026-12-29T15:00:00Z", stale: [], handed_off: null, warnings: [] } as unknown as Handoff;
 
 let client: QueryClient;
-function show(more = {}) {
+function show(more = {}, may = ["hand_off", "adjust_endorsements"]) {
   const onChanged = vi.fn();
   const onDecided = vi.fn();
   client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
   render(
     <QueryClientProvider client={client}>
       <MemoryRouter initialEntries={["/submissions/s1?topic=endorsements"]}>
-        <Endorsements submission={{ ...file("in_review"), ...more }} can={(name) => ["hand_off", "adjust_endorsements"].includes(name)} onChanged={onChanged} onDecided={onDecided} />
+        <Endorsements submission={{ ...file("in_review"), ...more }} can={(name) => may.includes(name)} onChanged={onChanged} onDecided={onDecided} />
       </MemoryRouter>
     </QueryClientProvider>,
   );
@@ -177,6 +180,64 @@ describe("the hand-off", () => {
     expect(button).toBeDisabled();
     expect(nexts()).toEqual([]);
     expect(button.previousElementSibling).toHaveClass("invisible");
+  });
+
+  const value = { code: "decision_may_not_hold", label: "SIC code", was: "4767", now: "5812", text: "Changed after triage.", stays: null };
+  const paper = (n: number) => ({ code: "loss_run_not_by_line", label: null, was: null, now: null, text: `Paper ${n}`, stays: null });
+  const flag = { ...paper(0), text: "Clearance flag.", stays: "clearance" };
+  const lines = () => screen.queryAllByRole("listitem").map(marked);
+  const HEAD = /Handing off settles/;
+
+  it("names above the button what the click settles, and first what stays open", async () => {
+    vi.mocked(api.handoff).mockResolvedValue({ ...recommended, stale: ["Sic code has changed"], warnings: [flag, { ...flag, text: "A follow-up.", stays: "drafts" }, value, ...[1, 2, 3, 4, 5].map(paper)] } as Handoff);
+    show();
+    expect((await screen.findByText(HEAD)).parentElement).toHaveTextContent(
+      "6 warnings. Handing off settles them: they stay in Activity and no longer bring this file back to you.");
+    expect(lines()).toEqual(["Clearance flag. Clearance", "A follow-up. Review broker requests",
+      "SIC code: ~~4767~~ **5812**. Changed after triage.", "Paper 1", "Paper 2", "Paper 3", "Paper 4"]);
+    expect(screen.getByRole("link", { name: "Clearance" })).toHaveAttribute("href", "/submissions/s1?topic=clearance");
+    await userEvent.click(screen.getByRole("button", { name: "Show 1 more" }));
+    expect(lines()).toHaveLength(8);
+    const button = screen.getByRole("button", { name: "Hand off ready for rating" });
+    expect(screen.getByText("Paper 5").compareDocumentPosition(button)).toBe(Node.DOCUMENT_POSITION_FOLLOWING);
+  });
+
+  it("speaks of one, and of none where only what stays is open or there is nothing", async () => {
+    vi.mocked(api.handoff).mockResolvedValue({ ...recommended, warnings: [value] } as Handoff);
+    show();
+    expect((await screen.findByText(HEAD)).parentElement).toHaveTextContent(
+      "1 warning. Handing off settles it: it stays in Activity and no longer brings this file back to you.");
+    for (const warnings of [[flag], []]) {
+      cleanup();
+      vi.mocked(api.handoff).mockResolvedValue({ ...recommended, warnings } as Handoff);
+      show();
+      await screen.findByRole("button", { name: "Hand off ready for rating" });
+      expect(screen.queryByText(HEAD)).toBeNull();
+      expect(lines()).toHaveLength(warnings.length);
+    }
+  });
+
+  it("promises nothing to who may only read, and shows them the same warnings", async () => {
+    vi.mocked(api.handoff).mockResolvedValue({ ...recommended, warnings: [flag, value] } as Handoff);
+    show({}, []);
+    expect(await screen.findByRole("list", { name: "Warnings before the hand-off" })).toBeVisible();
+    expect(lines()).toHaveLength(2);
+    expect(screen.queryByText(HEAD)).toBeNull();
+  });
+
+  it("says afterwards what was settled and what has changed since, and nothing at the top", async () => {
+    const complaint = vi.spyOn(console, "error");
+    onTestFinished(() => complaint.mockRestore());
+    vi.mocked(api.handoff).mockResolvedValue({ ...recommended, stale: ["Sic code has changed since the hand-off"], handed_off: {
+      by: { id: "priya", name: "Priya Venkataraman" }, at: AT, note: null, endorsements: {}, settled: ["SIC code changed after triage", "A loss run came in", "A loss run came in"],
+      changed_since: [{ field: "sic_code", subject_id: "i1", label: "SIC code", was: "5812", now: "1711", by: "Constance Achterberg", at: AT }],
+    } } as unknown as Handoff);
+    show({ stage: "ready_for_rating" });
+    expect(await screen.findByText("Settled with it:")).toBeVisible();
+    expect(lines()).toEqual(["SIC code changed after triage", "A loss run came in", "A loss run came in"]);
+    expect(complaint).not.toHaveBeenCalled();
+    expect(marked(screen.getByText(/^Changed since/))).toBe(`Changed since: SIC code ~~5812~~ **1711**, by Constance Achterberg on ${formatDateTime(AT)}`);
+    expect(screen.queryByText(/Sic code has changed/)).toBeNull();
   });
 
   it("leads on once handed off, with the note as typed", async () => {

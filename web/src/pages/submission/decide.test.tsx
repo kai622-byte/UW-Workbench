@@ -198,6 +198,16 @@ describe("every other decision", () => {
     expect(counted()).toHaveLength(files);
   });
 
+  it.each([[2, " Warnings: ~~2~~ **0**, kept in Activity."], [0, ""]])("a hand-off says that it settled %i warnings", async (n, words) => {
+    answers = { [PATH.hand_off]: json({ ...file("ready_for_rating", 8), stage_label: "Ready for rating" }) };
+    const { run, client } = mount();
+    const open = { stays: "clearance" };
+    client.setQueryData(["handoff", "s1"], { ran_at: null, warnings: [open, ...Array.from({ length: n }, () => ({ stays: null }))] });
+    await run("hand_off");
+    expect(lastChange.get()!.did.map((w) => (typeof w === "string" ? w : `~~${w.was}~~ **${w.now}**`)).join(""))
+      .toBe(`You handed the file off. Stage: ~~Triaged~~ **Ready for rating**.${words} In the work queue it is now under Ready for rating.`);
+  });
+
   it.each([
     ["send_on", "in_review", "In review", "overview", "You sent the file on to review without payroll. Stage: ~~Triaged~~ **In review**. In the work queue it is now under In review."],
     ["withdraw", "withdrawn", "Withdrawn", "triage/decisions", "You withdrew this file. Stage: ~~Triaged~~ **Withdrawn**. In the work queue it is now under Closed, in “History and all files”."],

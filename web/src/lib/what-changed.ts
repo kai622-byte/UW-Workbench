@@ -6,7 +6,7 @@ import { firstLower, label, lineCode } from "@/lib/format";
 export type Mark = { was?: string; now: string; why?: string };
 export type Words = (string | Mark)[];
 export type MarksByName = Record<string, Mark>;
-export type Seen = { triage?: Triage; open?: number; endorsements?: number | null };
+export type Seen = { triage?: Triage; open?: number; endorsements?: number | null; warnings?: number };
 export type Change = {
   file: string; version?: number; time: number; at: string; did: Words; seen: Seen;
   marks: MarksByName; followed: Words | "waiting" | "failed" | "unscored"; entry?: RegExp; by?: string;
@@ -64,9 +64,9 @@ export function movedInQueue(from: SubmissionDetail, to: SubmissionDetail) {
   return inQueue(from) === inQueue(to) ? "" : ` In the work queue it is now under ${inQueue(to)}.`;
 }
 
-export function stageChange(from: SubmissionDetail, to: SubmissionDetail, extra = "") {
+export function stageChange(from: SubmissionDetail, to: SubmissionDetail, extra: Words = []) {
   const stage = pair(from.stage_label, to.stage_label);
-  const did: Words = [" Stage: ", stage, "." + extra + movedInQueue(from, to)];
+  const did: Words = [" Stage: ", stage, ".", ...extra, movedInQueue(from, to)];
   const marks: MarksByName = { stage };
   if (to.stage === "in_review") marks["topic:endorsements"] = { now: "" };
   if (to.stage === "ready_for_rating") marks["topic:outcomes"] = { now: "" };
