@@ -492,7 +492,9 @@ def test_a_file_somebody_worked_on_says_to_work(
     file = cleared.file
     arriving = book.row(file)
     assert (arriving["title"], arriving["fresh"]) == ("Arriving", False)
-    # The click that brings it to triage is somebody's, and is no work on it.
+    # Neither what was done while it arrived nor the click that brings it to triage is work
+    # on it there.
+    book.post(file, "notes", text="The broker calls it urgent")
     scores_the_book(book)
     new = book.row(file)
     assert (new["title"], new["fresh"]) == ("Not started yet", True)
