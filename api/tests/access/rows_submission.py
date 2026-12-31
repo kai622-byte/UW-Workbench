@@ -12,6 +12,7 @@ READ = P.SUBMISSION_READ
 ROWS = [
     ("GET", "/api/submissions", READ, EVERYONE),
     ("GET", "/api/submissions/queue", READ, EVERYONE),
+    ("GET", "/api/submissions/needs-you", P.SUBMISSION_CLAIM, {R.UNDERWRITER}),
     ("GET", "/api/submissions/filters", READ, EVERYONE),
     ("GET", "/api/submissions/tabs", READ, EVERYONE),
     ("GET", "/api/submissions/{submission_id}", READ, EVERYONE),

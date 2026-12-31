@@ -46,6 +46,8 @@ Choosing a role signs in immediately as its demo account. The top bar shows the 
 └──────────────────────────────────────────────────────────────────────────────────────┘  for roles allowed
 ```
 
+Beside "Work queue", show the count from "Needs you" with the waiting mark. A screen reader hears "1 file needs you" or "2 files need you". Leave it out at zero, for anyone without `submission:claim`, and while "File status and follow-ups" is off.
+
 The configuration owner's entry is named from that role's title. "Approvals" shows a count when something waits. Since 7 December 2026, for whoever reads submissions, the foot of the menu holds the key to a line's colour (section 12, "The owner's changes of 7 December 2026").
 
 Select your name in the top bar for Theme, Start page on this browser, Show the next step on this browser and Sign out (plan section 14, points 76 and 81). The start page defaults to Work queue for readers of submissions and Brief for everyone else. Offer only permitted pages, including Portfolio for those who can read it. Remember the choice separately for each person and organisation in the browser. Theme stays on the account. The top bar keeps Suggest where permitted and shows “File status and follow-ups” (depth contract 18). People who can change it see the organisation-wide switch. Everyone else sees “on” or “off”. Switching off asks once, in place: "Switch off for everyone at (the organisation)? Follow-ups prepared and not yet copied are withdrawn, and the brief stops saying where files stand." No signal colour: on and off are routine states.
@@ -59,6 +61,60 @@ Count each file once when the person starts a review, sends the file on, decline
 | For a screen reader, with the thing that carries the label | "Next step"; the frame of the values page is named "Confirm or correct" |
 
 ## 2. Work queue
+
+### Needs you
+
+For a person with `submission:claim`, open the plain queue here from the menu, the start page, the submission file or the brief. Show all their open files, from received to ready for rating, in three groups. List "Needs you" first by effective date, then fold "Waiting on others" by due date and "Moving" with files still to start first. Unknown dates come last. Keep an opened group open until sign-out or reload. Leave empty groups closed. The unassigned count opens "To work" filtered to "Unassigned". Search opens "All" for "Anyone".
+
+| Where | Words |
+|---|---|
+| Heading, and the field beside it | "Work queue" · "Search all files" |
+| The sum | "**8 open files are assigned to you:** 2 need you · 1 waiting on others · 5 moving." One file: "1 open file is assigned to you: 1 needs you · …" |
+| Behind it | the link "16 files ready to start are assigned to nobody" ("1 file ready to start is assigned to nobody"), which opens "To work" with "Unassigned"; nothing at zero |
+| Views | "Needs you ⚠ 2" · "By stage" · the five stages with their numbers · "History and all files" |
+| Views on a small window | "Needs you ⚠ 2" and one choice, "Other views", in two groups: "By stage", "History and all files" |
+| Above the list | "Soonest effective date first. A file leaves when its reason is settled, not when you open it." |
+| In its place | "The list has changed." **Update the list** · "Not up to date since 3:12 PM. Trying again." |
+| Heads | "Why it needs you" (for a screen reader in the folded groups: "Where it stands") · "Insured" · "Score" · "Tier" · "Effective" |
+| Folded | "**Waiting on others** 1 · Nothing for you to do. A file comes up above as soon as it needs you, for example when its date passes." |
+| Folded | "**Moving** 5 · No date is due. New answers from brokers and finished AI checks are in here too. 4 not started yet." |
+| Nothing is due | "**Nothing is due on your files right now.** A file comes up here when a date passes or is close, when it waits for you, or when nothing has moved for 5 working days." The number is the setting's |
+| Below it | "You could start with [insured]" for a file not started, "You could go on with [insured]" for another. If all wait: "All 3 of your files are waiting on others.", "Both of your files are waiting on others.", "Your one file is waiting on others." |
+| No file at all | "**No open file is assigned to you.** A file comes to you when somebody assigns it to you, or when you upload its email under Intake and choose “Assign to me”." **Show everyone's files** |
+| Not loaded | "Could not load your files: [reason]" **Try again** **Open To work** |
+
+The first applicable reason in this table leads the row. List the remaining reasons after "Also:".
+
+| Reason | Second line |
+|---|---|
+| Waiting on you | "For the roof report · since Dec 21 · due Jan 6" or "… · no date given" |
+| Past its date | "Waiting on the broker for loss runs · due 2 days ago" |
+| 1 red flag to confirm | "Found by the AI check on Dec 29" |
+| 1 item needs attention | the item itself, in the words it already has |
+| Follow-up ready to copy | "The first follow-up to the broker · 3 things asked". Count only the things due now. |
+| Two follow-ups, no reply | "Call the broker or close the file" |
+| Effective soon | "Effective in 2 days", "Effective today" |
+| Effective date passed | "3 days ago" |
+| Nothing has moved | "For 6 working days" |
+
+Include an open wait with the other reasons, as in "Also: waiting on the broker for loss runs, due Jan 6".
+
+In the folded groups, give each file its position and date.
+
+| Where it stands | Second line |
+|---|---|
+| Waiting on the broker | The same as "Waiting on you" |
+| Not started yet | "Assigned to you on Dec 29" or "Assigned to you" when the date is unknown |
+| In review | "Last change on Dec 29" |
+| Ready for rating or Arriving | "Since Dec 29" |
+
+Put “Next” at the first insured under “Needs you”. When nothing is due, put it beside the suggested file from “Moving”. Leave it out if all files are waiting or there are none. Below 1,184 pixels put the five cells together in one. At 390 pixels show the whole first row in the window. Keep the list within 1,180 pixels on wider screens.
+
+The menu and tab use the same answer. Ask every ten seconds in the queue, every thirty on another page, and immediately on return or after a change. Pause while the tab is hidden. Keep rows still under the pointer or keyboard and on a touch screen. Show the new count and offer "Update the list". Otherwise show the new rows one second after the reader leaves them. A failed refresh keeps the last list with the time of the last answer.
+
+### Lists by stage
+
+For everyone else and while "File status and follow-ups" is off, open here as before. A stage, filter or search in the address also opens here. Keep the stage when the last filter goes. Where "Needs you" is available it comes before the stages and takes the waiting mark. Otherwise keep the waiting marks on "Arriving" and "Waiting on broker".
 
 ```
 Work queue                                                                    7 submissions
@@ -306,7 +362,7 @@ Square brackets mark what comes from the file. An old value is written here as ~
 | Confirm all | Values page, above the list | "You confirmed [12] values. Confirmed by a person: ~~2~~ **14**." [Numbers] |
 | Confirm a flag | Triage, at the flag | "You confirmed the flag." [Numbers] |
 | Dismiss a flag | the same | "You dismissed the flag; it no longer counts." [Numbers] |
-| Assign to me | where the button was: in the next step, in Triage's top box, or in the file's header | "This file is assigned to you now. In the work queue it is under “Assigned to me”." When a colleague had the file: "This file is assigned to you now, no longer to [old name]. …" The header's name carries its mark too: "Assigned to ~~[old name]~~ **[your name]**" |
+| Assign to me | where the button was: in the next step, in Triage's top box, or in the file's header | "This file is assigned to you now. In the work queue it is now one of your open files." When a colleague had the file: "This file is assigned to you now, no longer to [old name]. …" The header's name carries its mark too: "Assigned to ~~[old name]~~ **[your name]**" |
 | Assign to somebody, or to nobody | header only, no row | "Assigned to ~~[old name]~~ **[new name]**", "~~[old name]~~ **Unassigned**". A screen reader hears "Underwriter: before [old name], now [new name]." |
 | Record a wait | Findings, below the form | "New: **the file waits on [the broker] for [loss runs], until [Jan 6].**" If the queue moves it: "In the work queue it is now under Waiting on broker." |
 | End a wait | the same | "The wait on [the broker] has ended." If the queue moves it: "In the work queue the file is under In review again." |
@@ -1279,6 +1335,7 @@ Where the team's files stand                                  (only for a person
 
 - **Words.** "New since (the day of the last brief)", "Where your files stand", "Needs you", "Waiting on others", "Moving", "Where the team's files stand". A manager's title in a row is the role's own name from the API, never written into the screen.
 - **A row** is one or two lines of plain words: the reference as a link to the file, the insured, then the stage and its working days, the wait, the follow-up step and the effective date. A value not held is "unknown".
+- **Red flags to confirm.** A current, undecided red playbook flag verified in a document on a triaged file or one in review adds the file to "Needs you" and to the manager's "Needs them" count. A file counts once however many reasons it has. The brief shows what the same rule as the queue found at the time it was written.
 - **Marks.** Only a row under "Needs you" carries a mark: the waiting mark with its words, one for each reason. No row is tinted, as in the work queue. The count beside "Needs you" is a `WaitingCount`; the other counts are plain.
 - **A follow-up** opens in place: the whole text, the files it covers, and Copy. Nothing is sent and no send button is drawn; a line under the text says the person copies it into their own mail. After copying, the row says "copied (the date)".
 - **The team's files** is the shared table component with no paging: numbers right-aligned and tabular, each row opening the work queue narrowed to that underwriter.

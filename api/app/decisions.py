@@ -109,6 +109,15 @@ class FactChange:
     value_changed: bool
 
 
+def clear_stale(submission: Submission, decision: DecisionKind) -> None:
+    """A person has reconsidered this decision on this file."""
+    submission.attention = [
+        a
+        for a in submission.attention
+        if not (a.get("code") == "decision_may_not_hold" and a.get("decision") == decision.value)
+    ]
+
+
 def record_basis(
     db: Session,
     submission: Submission,

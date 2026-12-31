@@ -12,8 +12,9 @@ from typing import Any
 
 from sqlalchemy.orm import Session
 
+from app import decisions
 from app.auth.permissions import Permission
-from app.enums import ScoreState, Stage
+from app.enums import DecisionKind, ScoreState, Stage
 from app.models import Score, Submission, User
 from app.workflow.core import Action
 from app.workflow.ownership import assigned_to_you
@@ -183,7 +184,8 @@ def rescore(db: Session, submission: Submission, user: User) -> None:
     from app.triage import run
 
     try:
-        run.rescore(db, submission, user)
+        if run.rescore(db, submission, user) is not None:
+            decisions.clear_stale(submission, DecisionKind.TRIAGE)
     except run.NotReady as exc:
         raise Refused(str(exc)) from None
 
@@ -192,10 +194,12 @@ def drop_line(
     db: Session, submission: Submission, user: User, line: str, reason: str | None
 ) -> None:
     """Drop one line with a reason (DP10); never the last, which is a decline."""
+    from app.risk import ask
     from app.triage import lines
 
     try:
         lines.drop(db, submission, user, line, reason)
+        ask.tick_off(db, submission)
     except lines.Refused as exc:
         raise Refused(str(exc)) from None
 

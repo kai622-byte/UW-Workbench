@@ -38,7 +38,6 @@ from app.enums import (
 from app.followups import contact as contacts
 from app.followups import switch
 from app.followups.job import ordinal
-from app.followups.records import files_of
 from app.models import (
     Approval,
     Brief,
@@ -245,6 +244,15 @@ def _from_standing(entry: dict[str, Any], kind: str, key: str, words: str) -> di
     }
 
 
+def ready_files(entries: list[dict[str, Any]]) -> dict[str, list[dict[str, Any]]]:
+    """One prepared follow-up can still be due for only some of its files."""
+    ready: dict[str, list[dict[str, Any]]] = {}
+    for entry in entries:
+        if key := entry["follow_up"]["follow_up_id"]:
+            ready.setdefault(key, []).append(entry)
+    return ready
+
+
 def say_once(
     db: Session,
     organisation: Organisation,
@@ -261,20 +269,22 @@ def say_once(
         return 0
     said = _said_before(db, user, brief.for_date)
     found: list[dict[str, Any]] = []
+    due = ready_files(standing["files"])
     ready = db.scalars(
         select(FollowUp)
         .where(
             FollowUp.organisation_id == organisation.id,
             FollowUp.user_id == user.id,
+            FollowUp.id.in_(due.keys()),
             FollowUp.copied_at.is_(None),
             FollowUp.removed_at.is_(None),
         )
         .order_by(FollowUp.written_at)
     ).all()
     for follow_up in ready:
-        files = files_of(db, follow_up)
-        step = max((f.step for f in files), default=1)
-        things = sum(len(f.items or []) for f in files)
+        files = due[str(follow_up.id)]
+        step = max(f["follow_up"]["step"] for f in files)
+        things = sum(f["follow_up"]["due"] for f in files)
         words = contacts.words(db, contacts.of_follow_up(follow_up))
         which = "A follow-up" if step == 1 else f"A {ordinal(step)} follow-up"
         found.append(
@@ -288,7 +298,7 @@ def say_once(
                 "follow_up_id": str(follow_up.id),
                 "step": step,
                 # The files it covers, so a deleted email's file takes the line with it.
-                "submission_ids": [str(f.submission_id) for f in files],
+                "submission_ids": [f["submission_id"] for f in files],
             }
         )
     for entry in standing.get("files", []):

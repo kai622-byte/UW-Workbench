@@ -218,18 +218,33 @@ MAPPED: dict[str, Mapping] = {
     "factors.loaded": lambda entry: [Spec(EventKind.TABLE_LOADED, measures={"table": "factors"})],
 }
 
+# These actions have no event of their own, but count as movement on a file
+# when a person did them (F5).
+FILE_WORK = frozenset({
+    "submission.note_added", "submission.renewal_marked", "submission.renewal_cleared",
+    "submission.unassigned", "submission.line_restored",
+    "record.added", "record.removed", "record.restored",
+    "claim.excluded", "claim.included", "handoff.endorsement_added", "handoff.endorsement_removed",
+    "handoff.recommended", "draft.written", "sanctions.resolved", "ai_check.started",
+    "outside_data.asked", "outside_data.requested",
+    "outside_finding.hidden", "outside_finding.shown",
+    "agent.finding_hidden", "agent.finding_shown",
+    "document.classified", "email.resolved", "feedback.given",
+    "clearance.letter_recorded", "clearance.letter_rejected", "clearance.letter_rescinded",
+    "clearance.same_insured_confirmed",
+})  # fmt: skip
+
 # Actions that make no event: corrections of the record itself, configuration drafting,
 # housekeeping, and steps whose event is the stage change they lead to.
-NOT_EVENTS: frozenset[str] = frozenset(
+NOT_EVENTS: frozenset[str] = FILE_WORK | frozenset(
     {
+        "ai_check.finished",
         # The underwriter agents (depth contract section 17, amendment point 5): a run is
         # a reading, decides nothing and makes no event.
         "agent.accepted",
         "agent.cancelled",
         "agent.defined",
-        "agent.finding_hidden",
         "agent.finding_recorded",
-        "agent.finding_shown",
         "agent.run_failed",
         "agent.run_finished",
         "agent.run_started",
@@ -237,21 +252,14 @@ NOT_EVENTS: frozenset[str] = frozenset(
         "agent.settings_changed",
         "review.reserved",
         "export.authorized",
-        "claim.excluded",
-        "claim.included",
         "clearance.cleared_without_minimum",  # the stage change to cleared is the event
         "clearance.escalated",  # listed for revoking; the revocation counts
         "clearance.extended",  # a reply moved cleared_until
         "clearance.letter_effective",  # letters, a record of their own
-        "clearance.letter_recorded",
-        "clearance.letter_rejected",
-        "clearance.letter_rescinded",
         "clearance.reply_after_lapse",  # a reply that could not take the insured back
         "clearance.settings_changed",  # configuration, logged
-        "sanctions.resolved",  # a person's decision on an outside finding
         "sanctions.not_screened",  # OFAC's lists not held: nothing was screened
         "clearance.flag_withdrawn",
-        "clearance.same_insured_confirmed",
         "clearance.same_insured_matched",
         "config.discarded",
         "config.drafted",
@@ -264,7 +272,6 @@ NOT_EVENTS: frozenset[str] = frozenset(
         "delivery.rejected",
         "delivery.taken_in_again",
         "delivery.waiting",
-        "document.classified",
         "document.extraction_failed",
         "email.attachment_opened",  # documents taken from an attached email, not received
         "email.deleted",
@@ -275,8 +282,6 @@ NOT_EVENTS: frozenset[str] = frozenset(
         "installation.retention",
         "installation.reconciled",
         "email.read",
-        "email.resolved",
-        "feedback.given",
         "field.added",
         "field.changed",
         "field.rejected",
@@ -291,36 +296,25 @@ NOT_EVENTS: frozenset[str] = frozenset(
         "guide.replied",
         "guide.reply_failed",
         "guide.uploaded",
-        "handoff.endorsement_added",
-        "handoff.endorsement_removed",
         "handoff.handed_off",  # the stage change to ready for rating is `completed`
         "outcome.line_premium_reported",  # a figure, not a milestone
         "outcome.line_premium_replaced",
         "outcome_import.loaded",  # each outcome it lands is its own event
         "outcome_import.row_settled",
         "outcome_import.row_dismissed",
-        "handoff.recommended",
         "handoff.waiting",
         "ingestion.key_issued",
         "ingestion.key_revoked",
         "ingestion.sender_created",
-        "outside_data.requested",
-        "outside_data.asked",  # a request to the public sources; its answer is logged
-        "outside_finding.hidden",
-        "outside_finding.shown",
         "passage.decided",
         "flag.retired",  # a flag stops counting after a reading
         "playbook.read",  # each flag it spots is its own event
         "playbook.read_failed",
         "portfolio.target_removed",
         "portfolio.target_set",
-        "draft.written",  # a draft is text to copy; copying it is the event
         "follow_up.prepared",  # likewise a follow-up, written by the tick
         "ask.item_not_needed",  # no longer missing, with nothing received
         "premises.position_cleared",  # a premises' address corrected
-        "record.added",
-        "record.removed",  # DP12: a correction of the record itself
-        "record.restored",
         "rule.added",
         "rule.decided",
         "rule.edited",
@@ -329,11 +323,6 @@ NOT_EVENTS: frozenset[str] = frozenset(
         "rules.decided",
         "rules.evaluated",
         "submission.follow_up_failed",
-        "submission.note_added",
-        "submission.renewal_cleared",
-        "submission.renewal_marked",
-        "submission.unassigned",
-        "submission.line_restored",  # undoes a drop; the score is the event
         "assignment.rules_changed",  # the manager's list, logged
         "replay.ran",  # a replay is never current and changes no score
         "assistant.started",  # the design assistant's draft, a copy

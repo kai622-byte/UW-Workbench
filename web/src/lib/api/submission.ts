@@ -73,6 +73,22 @@ export interface SubmissionListItem {
   likelihood_to_bind_words?: string | null;
   score_label?: string | null;
 }
+export interface NeedsYouFile extends Pick<SubmissionListItem,
+  "id" | "reference" | "stage" | "effective_date" | "score" | "score_state" | "score_label" | "structure" | "tier"
+> {
+  insured: string | null;
+  group: "needs_you" | "waiting" | "moving";
+  title: string;
+  text: string;
+  also: string[];
+}
+export interface NeedsYou {
+  on: boolean;
+  files: NeedsYouFile[];
+  tabs: QueueTabCount[];
+  unassigned: number;
+  quiet_days: number;
+}
 export interface SubmissionPage {
   items: SubmissionListItem[];
   total: number;
@@ -394,6 +410,7 @@ async function workQueue(query: QueueQuery & { anyone: boolean }) {
 
 export const submissionApi = {
   workQueue,
+  needsYou: () => request<NeedsYou>("/submissions/needs-you"),
   submissions: (query: QueueQuery) =>
     request<SubmissionPage>(`/submissions${queryString(query)}`),
   queueFilters: () => request<QueueFilters>("/submissions/filters"),

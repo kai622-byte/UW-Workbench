@@ -9,7 +9,7 @@ import uuid
 from datetime import datetime
 
 from pydantic import BaseModel
-from sqlalchemy import select
+from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
 from app.enums import Decision, Evidence, FlagColour, GuideNoteKind, SpottedFlagStatus
@@ -27,6 +27,7 @@ from app.models import (
 )
 from app.people import summaries
 from app.schemas import UserSummary
+from app.workflow.playbook import STAGES
 
 
 class FlagPassageOut(BaseModel):
@@ -86,6 +87,26 @@ def counts(flag: SpottedFlag) -> bool:
         and flag.evidence == Evidence.VERIFIED
         and flag.status != SpottedFlagStatus.DISMISSED
     )
+
+
+def red_to_confirm(
+    db: Session, organisation_id: uuid.UUID, files: list[Submission]
+) -> dict[uuid.UUID, tuple[int, datetime]]:
+    """Count only the document flags a person can still decide, with the latest reading."""
+    rows = db.execute(
+        select(SpottedFlag.submission_id, func.count(), func.max(SpottedFlag.created_at))
+        .where(
+            SpottedFlag.organisation_id == organisation_id,
+            SpottedFlag.submission_id.in_([s.id for s in files if s.stage in STAGES]),
+            SpottedFlag.document_id.is_not(None),
+            SpottedFlag.is_current,
+            SpottedFlag.evidence == Evidence.VERIFIED,
+            SpottedFlag.colour == FlagColour.RED,
+            SpottedFlag.status == SpottedFlagStatus.RECORDED,
+        )
+        .group_by(SpottedFlag.submission_id)
+    )
+    return {sid: (count, at) for sid, count, at in rows}
 
 
 def flags_out(db: Session, user: User, submission: Submission) -> FlagsOut:

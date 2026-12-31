@@ -54,11 +54,15 @@ def _open(follow_up: FollowUp) -> None:
 def readable(org: uuid.UUID) -> ColumnElement[bool]:
     """A draft's text covers all its files, even if only one led to this request."""
     visible = select(Submission.id).where(Submission.organisation_id == org).correlate(None)
-    files = select(FollowUpFile.follow_up_id).correlate(None)
+    files = (
+        select(FollowUpFile.follow_up_id)
+        .where(FollowUpFile.follow_up_id == FollowUp.id, FollowUp.organisation_id == org)
+        .correlate(FollowUp)
+    )
     hidden = files.where(
         (FollowUpFile.organisation_id != org) | FollowUpFile.submission_id.not_in(visible)
     )
-    return FollowUp.id.not_in(hidden) & (FollowUp.id.in_(files) | FollowUp.removed_at.is_not(None))
+    return ~hidden.exists() & (files.exists() | FollowUp.removed_at.is_not(None))
 
 
 def hidden_references(db: Session, user: User, ids: set[uuid.UUID]) -> set[uuid.UUID]:

@@ -15,12 +15,12 @@ from app.enums import ActorType, QueueTab
 from app.key_figures import KeyFiguresOut, key_figures
 from app.models import Submission, User
 from app.queue import filters as filtering
-from app.queue import shapes
+from app.queue import needs_you, shapes
 from app.queue.filters import QueueFilterParams
 from app.queue.shapes import SortKey
 from app.risk import shapes as risk_shapes
 from app.risk.schemas import FindingsOut, WaitingViewOut
-from app.routers.common import check_allowed, get_submission_or_404
+from app.routers.common import check_allowed, get_submission_or_404, no_store
 from app.schemas import (
     ActivityEventOut,
     AssignRequest,
@@ -74,6 +74,13 @@ def work_queue(
     return shapes.queue_view(
         db, user, filters, tab, sort, order, page, page_size, anyone, include_filters
     )
+
+
+@router.get("/needs-you", dependencies=[Depends(no_store)])
+def my_files(
+    db: DbSession, user: Annotated[User, Depends(require(Permission.SUBMISSION_CLAIM))]
+) -> needs_you.NeedsYou:
+    return needs_you.needs_you(db, user)
 
 
 @router.get("/tabs")
