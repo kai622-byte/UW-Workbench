@@ -1341,7 +1341,7 @@ Where the team's files stand                                  (only for a person
 - **The team's files** is the shared table component with no paging: numbers right-aligned and tabular, each row opening the work queue narrowed to that underwriter.
 - **An earlier day** shows what stood that day; a brief written before this was built says "not written that day" under the two new headings.
 - **Switched off** (depth contract 18): where the two sections would be, one line of plain words, "File status and follow-ups are switched off for (the organisation)", and for a person who may change it, "Switch it on in the top bar". The list of what is new stays. On a file the Drafts panel then shows neither line below.
-- **On a file,** the Drafts panel shows "part of a follow-up to (the contact) covering N files" with the same text and Copy, and "a follow-up to (the contact) was last copied (the date)" above the template list.
+- **On a file,** the menu and the entry under “Drafts for the broker” show “Follow-up ready to copy” with the same triangle as the queue. The entry also gives the last copy date.
 
 ### Requests to the broker and the follow-up
 
@@ -1350,6 +1350,10 @@ Under “Drafts for the broker”, each open request has an outlined **Mark as r
 Below the list, “What changed” shows ~~open request~~ **marked as received**. The next draft leaves it out. **Ask again** shows ~~marked as received~~ **open request**, still asked Dec 17, 2026. Activity records “Marked as received” and “Asked for again”.
 
 The note about the loss run without lines stays under Files and on the overview with “Marked as received Dec 31, 2026 by a person. The file still does not have them.” It leaves the counts until the request is opened again. A later loss run without lines counts in its own right.
+
+The entry says “To Rosalind Lindqvist at Greywether Risk Partners, covering 3 files” with **Read and copy**. Omit “covering” for one file. The entry goes after copying and when nothing on this file is due. The last copy date stays. When the contact was written to recently, the entry gives the next day instead, for example “The next follow-up to Rosalind Lindqvist at Greywether Risk Partners can go out on Jan 15. There are 7 days between two follow-ups to one contact.”
+
+**Read and copy** shows only what is due now, here and in the brief. When the text changes before **Copy**, the new text appears with “This follow-up has changed since it was written. It has been written again: read it and copy it again.” When there is nothing left to ask, “No longer ready to copy.” replaces the text.
 
 ### Hazard and crime grades from public sources (depth contract 16)
 

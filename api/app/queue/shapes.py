@@ -54,6 +54,7 @@ from app.schemas import (
     SubmissionPage,
     UserSummary,
 )
+from app.tick import standing
 from app.triage import score as scoring
 from app.triage import tiers
 
@@ -506,6 +507,7 @@ def submission_detail(db: Session, user: User, submission: Submission) -> Submis
         vehicle_groups=submission.vehicle_groups,
         loss_periods=submission.loss_periods,
         attention=attention,
+        follow_up_ready=standing.follow_up_ready(db, user, submission),
         conflicts=decisions.conflicts(attention),
         custom_values=submission.custom_values or {},
         renewal_of_submission_id=renewed.id if renewed else None,

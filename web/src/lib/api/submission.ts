@@ -324,6 +324,7 @@ export interface SubmissionDetail extends SubmissionListItem {
   /** Values of the fields the configuration owner added; a line's under the line. */
   custom_values: Record<string, unknown>;
   renewal_of_submission_id: string | null;
+  follow_up_ready: boolean;
   document_count: number;
   allowed_actions: AllowedAction[];
 }

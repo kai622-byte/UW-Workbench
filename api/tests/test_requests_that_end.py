@@ -3,6 +3,9 @@ a follow-up shows where it is (depth contract 4.2 and 15)."""
 
 from __future__ import annotations
 
+import uuid
+from collections.abc import Iterator
+from contextlib import contextmanager
 from datetime import timedelta
 from typing import Any
 
@@ -10,9 +13,10 @@ import pytest
 from app import listeners
 from app.clearance import engine
 from app.clearance.wording import date_words
-from app.models import AskItem, Document, Submission
+from app.followups.job import follow_up_job
+from app.models import AskItem, Document, FollowUp, FollowUpFile, Submission
 from app.triage import run as triage
-from sqlalchemy import event, update
+from sqlalchemy import event, select, update
 from test_after_a_deletion import GL, File, Office
 from test_after_a_deletion import every_cell as every_cell
 from test_after_a_deletion import office as office
@@ -291,6 +295,147 @@ def test_a_single_value_says_where_a_person_enters_it(desk: Desk, book: Book) ->
     assert desk.request(item["label"])["by_hand"].endswith(
         "The file still does not have it: enter it in Triage."
     )
+
+
+@contextmanager
+def a_week_later(book: Book, *desks: Desk) -> Iterator[None]:
+    """The day the follow-up is prepared."""
+    day = book.today + timedelta(weeks=1)
+    with book.on(day):
+        for desk in desks:
+            desk.office.headers = book.reader
+        follow_up_job(book.db, book.org, day)
+        yield
+
+
+def test_whoever_opens_a_follow_up_reads_what_is_still_missing(mine: Desk, book: Book) -> None:
+    mine.asks()
+    with a_week_later(book, mine):
+        first = mine.page("/follow-up")["follow_up"]
+        assert f"- {ALL_LINES} (asked" in first["body"]
+        path = f"/api/follow-ups/{first['id']}"
+        written = book.db.get_one(FollowUp, uuid.UUID(first["id"]))
+        other = mine.request("Application")
+
+        mine.adds(by_line(mine, GL))
+        mine.post(f"ask/{other['id']}/received")
+        left = f"- {BY_LINE}: still missing for commercial auto (asked"
+        read = mine.page("/follow-up")["follow_up"]
+        assert left in read["body"] and other["label"] not in read["body"]
+        assert other["id"] not in [i["id"] for i in read["files"][0]["items"]]
+        # The brief and the person's list open the same text, and none of the three wrote it.
+        assert book.client.get(path, headers=book.reader).json() == read
+        assert book.client.get("/api/follow-ups", headers=book.reader).json()["ready"] == [read]
+        book.db.refresh(written)
+        assert written.body == first["body"]
+
+        old = book.client.post(f"{path}/copied", headers=book.reader, json={"body": first["body"]})
+        assert old.status_code == 409 and old.json()["follow_up"]["body"] == read["body"]
+        book.db.refresh(written)
+        assert written.body == read["body"] and written.copied_at is None
+        done = book.client.post(f"{path}/copied", headers=book.reader, json={"body": read["body"]})
+        assert done.status_code == 200 and done.json()["body"] == read["body"]
+
+
+def test_copying_records_what_is_due_and_never_what_the_page_sent(mine: Desk, book: Book) -> None:
+    mine.asks()
+    with a_week_later(book, mine):
+        first = mine.page("/follow-up")["follow_up"]
+        path = f"/api/follow-ups/{first['id']}/copied"
+        other = mine.request("Application")
+        mine.post(f"ask/{other['id']}/received")
+        read = mine.page("/follow-up")["follow_up"]
+        sent = book.client.post(path, headers=book.reader, json={"body": read["body"] + " Thanks"})
+        assert sent.status_code == 409
+        assert sent.json()["follow_up"]["body"] == read["body"]
+        kept = book.db.get_one(FollowUp, uuid.UUID(first["id"]))
+        assert kept.body == read["body"] and kept.copied_at is None
+        tampered = book.client.post(
+            path, headers=book.reader, json={"body": read["body"] + " Thanks"}
+        )
+        assert tampered.status_code == 409
+        book.db.refresh(kept)
+        assert kept.body == read["body"] and kept.copied_at is None
+        mine.post(f"ask/{other['id']}/again")
+        read = mine.page("/follow-up")["follow_up"]
+        done = book.client.post(path, headers=book.reader, json={"body": read["body"]})
+        assert done.status_code == 200, done.text
+        kept = book.db.get_one(FollowUp, uuid.UUID(first["id"]))
+        assert kept.body == read["body"]
+        asked = {i["id"] for f in read["files"] for i in f["items"]}
+        rows = book.db.scalars(select(FollowUpFile).where(FollowUpFile.follow_up_id == kept.id))
+        assert {i for row in rows for i in row.items} == asked and other["id"] in asked
+
+
+def test_a_follow_up_held_back_says_until_when(mine: Desk, book: Book) -> None:
+    """One follow-up to a contact in so many days, for all its files."""
+    second = Desk(mine.office, mine.arrived)
+    second.opens(combined(second), lines=(GL, AUTO))
+    book.post(second.file, "assign", underwriter_id=str(book.uw.id))
+    assert second.file.producer_id == mine.file.producer_id
+    mine.asks()
+    second.asks()
+    with a_week_later(book, mine, second):
+        page = second.page("/follow-up")
+        assert page["follow_up"] and page["held_until"] is page["days_between"] is None
+        drafts = mine.post("drafts", template="follow_up")["drafts"]
+        (own,) = [draft for draft in drafts if draft["template"] == "follow_up"]
+        mine.post(f"drafts/{own['id']}/copy")
+
+        def held() -> tuple[object, ...]:
+            found = second.page("/follow-up")
+            return found["follow_up"], found["held_until"], found["days_between"]
+
+        today = book.today + timedelta(weeks=1)
+        assert held() == (None, str(today + timedelta(days=7)), 7)
+        assert second.page()["follow_up_ready"] is False
+        opened = book.client.get(f"/api/follow-ups/{page['follow_up']['id']}", headers=book.reader)
+        assert opened.status_code == 404
+        # The day and the number are the setting's.
+        owner = book.sign_in("margarethe")
+        for path, change in [
+            ("settings", {"broker_contact_days": 10}),
+            ("switch", {"on": False}),
+        ]:
+            changed = book.client.put(f"/api/tick/{path}", headers=owner, json=change)
+            assert changed.is_success, changed.text
+            if path == "settings":
+                assert held() == (None, str(today + timedelta(days=10)), 10)
+        assert held() == (None, None, None)
+
+
+def test_the_file_says_that_a_follow_up_is_ready_when_the_list_does(
+    mine: Desk,
+    book: Book,
+) -> None:
+    def ready() -> tuple[bool, bool]:
+        row = book.row(mine.file)
+        listed = any("follow-up is ready" in w.lower() for w in (row["title"], *row["also"]))
+        shown: bool = mine.page()["follow_up_ready"]
+        return shown, listed or row["title"] == "Follow-up ready to copy"
+
+    mine.asks()
+    assert ready() == (False, False)
+    with a_week_later(book, mine):
+        assert ready() == (True, True)
+        others = book.client.get(f"/api/submissions/{mine.file.id}", headers=book.manager)
+        assert others.json()["follow_up_ready"] is False
+        path = f"/api/follow-ups/{mine.page('/follow-up')['follow_up']['id']}"
+        # Nothing in it is due while all is marked, so nobody can open it.
+        requests = [i["id"] for i in mine.page("/ask")["items"]]
+        for request in requests:
+            mine.post(f"ask/{request}/received")
+        assert mine.page("/follow-up")["follow_up"] is None
+        assert book.client.get(path, headers=book.reader).status_code == 404
+        assert book.client.get("/api/follow-ups", headers=book.reader).json()["ready"] == []
+        assert ready() == (False, False)
+        for request in requests:
+            mine.post(f"ask/{request}/again")
+        assert ready() == (True, True)
+        found = mine.page("/follow-up")["follow_up"]
+        copied = book.client.post(f"/api/follow-ups/{found['id']}/copied", headers=book.reader)
+        assert copied.status_code == 200
+        assert ready() == (False, False)
 
 
 def test_more_files_with_a_combined_loss_run_ask_the_database_no_more_often(

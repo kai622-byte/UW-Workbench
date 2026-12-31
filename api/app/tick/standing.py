@@ -158,6 +158,8 @@ def _ready_by_file(db: Session, org: uuid.UUID, ids: list[uuid.UUID]) -> dict[uu
         .join(FollowUp, FollowUp.id == FollowUpFile.follow_up_id)
         .join(Submission, Submission.id == FollowUpFile.submission_id)
         .where(
+            FollowUpFile.organisation_id == org,
+            Submission.organisation_id == org,
             FollowUpFile.submission_id.in_(ids),
             FollowUp.organisation_id == org,
             records.readable(org),
@@ -438,7 +440,7 @@ def team(
 
 
 def _entries(
-    db: Session, context: Context, person: uuid.UUID | None = None
+    db: Session, context: Context, person: uuid.UUID | None = None, only: uuid.UUID | None = None
 ) -> dict[uuid.UUID, list[dict[str, Any]]]:
     organisation, as_of = context.organisation, context.as_of
     query = select(Submission).where(
@@ -448,6 +450,8 @@ def _entries(
     )
     if person is not None:
         query = query.where(Submission.assigned_underwriter_id == person)
+    if only is not None:
+        query = query.where(Submission.id == only)
     open_files = list(db.scalars(query.order_by(Submission.reference)))
     ids = [s.id for s in open_files]
     by_file = steps.file_steps(db, open_files, as_of, context.settings, context.zone)
@@ -485,9 +489,42 @@ def _entries(
                 len(attention[submission.id]),
             )
         )
+        if only is not None:
+            entry = by_user[user_id][-1]
+            entry["held_until"] = until
+            if entry["follow_up"]["state"] == "ready":
+                entry["prepared"] = ready[submission.id]
         if person is not None and (current := attention[submission.id]):
             by_user[user_id][-1]["first_note"] = current[0]["message"]
     return by_user
+
+
+def follow_up(
+    db: Session, user: User, file: Submission
+) -> tuple[FollowUp | None, date | None, int | None]:
+    """Ask the live list for just this file, including a hold even if another step ran out."""
+    org = user.organisation_id
+    if file.assigned_underwriter_id != user.id or not switch.is_on(db, org):
+        return None, None, None
+    settings = numbers.current(db, org)
+    context = Context(
+        db.get_one(Organisation, org), clock.today(db, org), settings, clock.zone(db, org)
+    )
+    for entry in _entries(db, context, user.id, file.id).get(user.id, []):
+        if day := entry["held_until"]:
+            return None, day, settings.broker_contact_days
+        return entry.get("prepared"), None, None
+    return None, None, None
+
+
+def follow_up_ready(db: Session, user: User, file: Submission) -> bool:
+    if file.assigned_underwriter_id != user.id or not has_permission(
+        user.role_keys, Permission.SUBMISSION_NOTE
+    ):
+        return False
+    if not _ready_by_file(db, user.organisation_id, [file.id]):
+        return False
+    return follow_up(db, user, file)[0] is not None
 
 
 def of_person(db: Session, context: Context, person: uuid.UUID) -> list[dict[str, Any]]:

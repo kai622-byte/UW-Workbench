@@ -342,7 +342,7 @@ export function SubmissionPage() {
               <TopicSection
                 topic={topic}
                 shown={topic.key === page.shown}
-                attention={topic.key === "overview" ? null : attention(topic)}
+                attention={topic.key === "overview" || topic.key === "drafts" ? null : attention(topic)}
                 panel={panel}
                 parts={topic.parts ? parts : undefined}
               />

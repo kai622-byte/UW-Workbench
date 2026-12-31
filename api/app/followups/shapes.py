@@ -10,7 +10,7 @@ from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from app.followups import contact as contacts
-from app.followups import numbers, records, switch
+from app.followups import job, numbers, records, switch
 from app.followups.job import ordinal
 from app.models import (
     ActivityEvent,
@@ -21,6 +21,7 @@ from app.models import (
     TickSettings,
     User,
 )
+from app.risk import ask
 
 
 class FollowUpItemOut(BaseModel):
@@ -66,6 +67,8 @@ class FileFollowUpOut(BaseModel):
     contact: str | None
     follow_up: FollowUpOut | None
     last_copied_at: datetime | None
+    held_until: date | None = None
+    days_between: int | None = None
 
 
 class TickSettingOut(BaseModel):
@@ -122,8 +125,19 @@ def _name(db: Session, user_id: uuid.UUID | None) -> str | None:
     return user.name if user else None
 
 
-def follow_up_out(db: Session, follow_up: FollowUp) -> FollowUpOut:
-    files = records.files_of(db, follow_up)
+def ready_out(db: Session, follow_up: FollowUp) -> FollowUpOut | None:
+    if follow_up.copied_at or follow_up.removed_at:
+        return follow_up_out(db, follow_up)
+    planned = job.due_now(db, follow_up)
+    if not planned:
+        return None
+    return follow_up_out(db, follow_up, planned)
+
+
+def follow_up_out(
+    db: Session, follow_up: FollowUp, planned: list[records.Planned] | None = None
+) -> FollowUpOut:
+    files = records.rows(follow_up, planned) if planned else records.files_of(db, follow_up)
     ids = [uuid.UUID(str(i)) for f in files for i in f.items or []]
     items = (
         {
@@ -150,7 +164,11 @@ def follow_up_out(db: Session, follow_up: FollowUp) -> FollowUpOut:
                 step=row.step,
                 step_words=ordinal(row.step),
                 items=[
-                    FollowUpItemOut(id=item.id, label=item.label, asked_on=item.asked_on)
+                    FollowUpItemOut(
+                        id=item.id,
+                        label=ask.words(submission, item) if planned and submission else item.label,
+                        asked_on=item.asked_on,
+                    )
                     for i in row.items or []
                     if (item := items.get(uuid.UUID(str(i)))) is not None
                     and item.submission_id == row.submission_id
@@ -158,11 +176,17 @@ def follow_up_out(db: Session, follow_up: FollowUp) -> FollowUpOut:
             )
         )
     out_files.sort(key=lambda f: f.reference or "")
+    contact = contacts.of_follow_up(follow_up)
+    text = (
+        job.body(db, db.get(User, follow_up.user_id), contact, planned)
+        if planned
+        else follow_up.body
+    )
     return FollowUpOut(
         id=follow_up.id,
-        contact=contacts.words(db, contacts.of_follow_up(follow_up)),
+        contact=contacts.words(db, contact),
         written_for=_name(db, follow_up.user_id),
-        body=follow_up.body,
+        body=text,
         written_at=follow_up.written_at,
         copied_at=follow_up.copied_at,
         copied_by=_name(db, follow_up.copied_by_user_id),

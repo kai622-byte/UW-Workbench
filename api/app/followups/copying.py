@@ -12,7 +12,6 @@ counts from it, and on every file named an activity entry `draft.copied` (the ev
 from __future__ import annotations
 
 import uuid
-from datetime import datetime
 
 from sqlalchemy import select
 from sqlalchemy.orm import Session
@@ -20,7 +19,7 @@ from sqlalchemy.orm import Session
 from app import activity, clock
 from app.followups import contact as contacts
 from app.followups import numbers, records
-from app.followups.job import ordinal, plan, prepare
+from app.followups.job import ordinal, prepare
 from app.models import FollowUp, Submission, User
 from app.risk import ask
 
@@ -58,21 +57,16 @@ def own(db: Session, user: User, follow_up_id: uuid.UUID, *, lock: bool = False)
     return found
 
 
-def copy(
-    db: Session, user: User, follow_up_id: uuid.UUID, read: datetime | None = None
-) -> FollowUp:
-    """Mark the follow-up copied. `read` is when the text the person has on screen was
-    written: a follow-up written again since is refused as changed, as it is when what
-    it names is no longer what is due. Raises `NotFound`, `Refused`, or `Changed` once
-    it has been written again (the caller commits that before answering)."""
+def copy(db: Session, user: User, follow_up_id: uuid.UUID, read: str | None = None) -> FollowUp:
+    """Compare what the reader saw with the text prepared under the lock. With no
+    text supplied, the reader has only seen the previously stored draft."""
     records.lock(db, user.organisation_id)
     follow_up = own(db, user, follow_up_id, lock=True)
     if follow_up.copied_at is not None:
         return follow_up  # copied already: once is all there is to know
     if follow_up.removed_at is not None:
         raise Refused("This follow-up was removed")
-    if read is not None and read != follow_up.written_at:
-        raise Changed(follow_up)  # the text on screen is not the one there is now
+    seen = follow_up.body if read is None else read
     named = records.files_of(db, follow_up)
     for row in named:
         submission = db.get(Submission, row.submission_id)
@@ -82,10 +76,10 @@ def copy(
     zone = clock.zone(db, user.organisation_id)
     today = clock.today(db, user.organisation_id)
     contact = contacts.of_follow_up(follow_up)
-    planned = plan(db, user.organisation_id, user.id, contact, today, settings, zone)
-    if records.signature(planned) != records.signature_of(db, follow_up):
-        _, again = prepare(db, user.organisation_id, user.id, contact, today, settings, zone)
-        raise Changed(again)
+    _, current = prepare(db, user.organisation_id, user.id, contact, today, settings, zone)
+    if current is None or current.body != seen:
+        raise Changed(current)
+    named = records.files_of(db, current)
     records.mark_copied(db, follow_up, user.id, clock.now(db, user.organisation_id))
     words = contacts.words(db, contact)
     count = len(named)

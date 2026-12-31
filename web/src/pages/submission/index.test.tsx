@@ -99,6 +99,7 @@ const submission: SubmissionDetail = {
   attention: [
     { code: "values_disagree", severity: "warning", message: "Revenue differs", fields: [] },
   ],
+  follow_up_ready: false,
   document_count: 2,
   allowed_actions: [],
 };
@@ -2047,6 +2048,15 @@ describe("the way back from another topic before review", () => {
     await userEvent.click(screen.getByRole("button", { name: "Cancel" }));
     expect(nexts()).toEqual(before);
     expect(moving()).toBe(0);
+  });
+
+  it("names a follow-up that is ready in the menu, and at the top of no page", async () => {
+    shown = { ...mine, follow_up_ready: true };
+    open("drafts", async () => Response.json(waits(null)));
+    await screen.findByText("No draft written yet.");
+    const nav = screen.getByRole("navigation", { name: "Topics" });
+    expect(within(nav).getByRole("button", { name: /^Drafts for the broker/ })).toHaveTextContent("Follow-up ready to copy");
+    expect(screen.getAllByText("Follow-up ready to copy")).toHaveLength(1);
   });
 
   it.each([

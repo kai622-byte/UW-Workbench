@@ -19,7 +19,7 @@ import { Unsaved, WhatChanged } from "@/components/what-changed";
 import { WrittenByAI } from "@/components/ui/written-by-ai";
 import { api, type Ask, type AskItemInfo, type DraftInfo, type SubmissionDetail } from "@/lib/api";
 import { useAuth } from "@/lib/auth";
-import { formatDate, formatDateTime, plural } from "@/lib/format";
+import { formatDate, formatDateTime, formatDay, plural } from "@/lib/format";
 import { useChange } from "@/lib/use-change";
 import { pair } from "@/lib/what-changed";
 import { FollowUpText, useStandingSwitch } from "@/pages/Brief";
@@ -133,6 +133,10 @@ function DraftView({ draft, s, can }: { draft: DraftInfo; s: SubmissionDetail; c
     onSuccess: (data) => {
       setCopyFailed(false);
       queryClient.setQueryData(["drafts", s.id], data);
+      if (draft.template === "follow_up") {
+        void queryClient.invalidateQueries({ queryKey: ["file-follow-up"] });
+        void queryClient.invalidateQueries({ queryKey: ["submission"] });
+      }
     },
   });
   // Recorded as copied only once the text is on the clipboard, or the person says they
@@ -218,27 +222,40 @@ function ContactFollowUp({ s }: { s: SubmissionDetail }) {
   // Read again once closed: copied, it no longer stands here, and the last copy moves.
   const close = () => {
     setOpen(false);
-    void queryClient.invalidateQueries({ queryKey: ["file-follow-up", s.id] });
+    void queryClient.invalidateQueries({ queryKey: ["file-follow-up"] });
   };
   const found = useQuery({ queryKey: ["file-follow-up", s.id], queryFn: () => api.fileFollowUp(s.id) });
   // Neither line while file status and follow-ups are switched off (depth contract 18).
   const switched = useStandingSwitch();
   if (switched.data?.on === false) return null;
   if (!found.data || !found.data.contact) return null;
-  const { contact, follow_up: followUp, last_copied_at: lastCopied } = found.data;
+  const { contact, follow_up: followUp, last_copied_at: lastCopied, held_until, days_between } = found.data;
   return (
     <div className="space-y-2" aria-label="Follow-up to the contact" role="group">
+      {open && !followUp && <p>No longer ready to copy.</p>}
+      {held_until && days_between != null && (
+        <p>The next follow-up to {contact} can go out on {formatDay(held_until)}. There {days_between === 1 ? "is" : "are"} {plural(days_between, "day")} between two follow-ups to one contact.</p>
+      )}
       {followUp && (
         <div className="space-y-2">
+          {!followUp.copied_at && <Marked kind="waiting">Follow-up ready to copy</Marked>}
           <p className="flex flex-wrap items-baseline gap-x-3">
             <span>
-              Part of a follow-up to {followUp.contact} covering {plural(followUp.files.length, "file")}
+              To {followUp.contact}{followUp.files.length > 1 && `, covering ${plural(followUp.files.length, "file")}`}
             </span>
             <Button variant="link" size="sm" className="h-auto px-0" aria-expanded={open} onClick={() => (open ? close() : setOpen(true))}>
               {open ? "Close" : "Read and copy"}
             </Button>
           </p>
-          {open && <FollowUpText followUp={followUp} onDone={close} />}
+          {open && (
+            <FollowUpText
+              followUp={followUp}
+              onDone={close}
+              onFileCopy={(copied) => queryClient.setQueryData(["file-follow-up", s.id], {
+                ...found.data, follow_up: copied, last_copied_at: copied.copied_at,
+              })}
+            />
+          )}
         </div>
       )}
       <p className="type-meta">
@@ -353,6 +370,7 @@ export const DRAFTS_TOPIC: Topic = {
   key: "drafts",
   label: "Drafts for the broker",
   content: DraftsTopic,
+  attention: (s) => s.follow_up_ready ? "Follow-up ready to copy" : null,
   // Drafts stay to read once the file has closed; a file still arriving has none.
   hasData: (s) => offered(s, "copy_draft") || !["received", "extracted"].includes(s.stage),
 };

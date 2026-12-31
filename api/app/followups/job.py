@@ -148,6 +148,19 @@ def plan(
     return planned
 
 
+def due_now(db: Session, follow_up: FollowUp) -> list[Planned]:
+    org = follow_up.organisation_id
+    return plan(
+        db,
+        org,
+        follow_up.user_id,
+        contacts.of_follow_up(follow_up),
+        clock.today(db, org),
+        numbers.current(db, org),
+        clock.zone(db, org),
+    )
+
+
 def ready_for(
     db: Session, organisation_id: uuid.UUID, user_id: uuid.UUID, contact: Contact
 ) -> FollowUp | None:
