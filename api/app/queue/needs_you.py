@@ -110,7 +110,7 @@ def _reason(
             return words, attention, also
         case "follow_up_ready":
             step = ordinal(entry["follow_up"]["step"])
-            count = entry["open_asks"]
+            count = entry["follow_up"]["due"]
             asked = "1 thing" if count == 1 else f"{count} things"
             text = f"The {step} follow-up to the broker · {asked} asked"
             return "Follow-up ready to copy", text, also

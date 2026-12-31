@@ -524,3 +524,147 @@ def test_more_files_ask_the_database_no_more_often(book: Book) -> None:
     assert len(brokers) == 6
     assert max(counts) <= 35
     assert len(set(counts)) == 1
+
+
+def request_items(book: Book, file: Submission, template: str = "missing_information") -> list[Row]:
+    existing = book.client.get(f"/api/submissions/{file.id}/drafts", headers=book.reader)
+    seen = {d["id"] for d in existing.json()["drafts"]}
+    drafts = book.post(file, "drafts", template=template)["drafts"]
+    (draft,) = [d for d in drafts if d["id"] not in seen]
+    book.post(file, f"drafts/{draft['id']}/copy")
+    return requests_on(book, file)
+
+
+def requests_on(book: Book, file: Submission) -> list[Row]:
+    answer = book.client.get(f"/api/submissions/{file.id}/ask", headers=book.reader)
+    assert answer.is_success, answer.text
+    return list(answer.json()["items"])
+
+
+def other_file(book: Book, key: str, dataset: Dataset) -> Submission:
+    body = _small(
+        "second",
+        dataset.brokers[0].producers[0].email,
+        [
+            {"path": "insured.legal_name", "value": "Mallow Lift LLC"},
+            {"path": "submission.lines", "value": ["general_liability"]},
+        ],
+    )
+    file = _submission(book.db, _post(book.client, key, body).json())
+    book.post(file, "assign", underwriter_id=str(book.uw.id))
+    return file
+
+
+def ready_messages(book: Book) -> list[Row]:
+    items = book.client.get("/api/brief", headers=book.reader).json()["items"]
+    return [item for item in items if item["kind"] == "follow_up_ready"]
+
+
+@pytest.mark.parametrize(
+    "change,state",
+    [
+        ("received", "none"),
+        ("copied", "copied"),
+        ("dated", "not_due"),
+        ("contact", "held"),
+        ("one", "ready"),
+    ],
+)
+def test_a_prepared_follow_up_has_to_be_due_now(
+    book: Book,
+    undated: Submission,
+    key: str,
+    dataset: Dataset,
+    change: str,
+    state: str,
+) -> None:
+    other = other_file(book, key, dataset)
+    with book.on(book.today - timedelta(days=7)):
+        requests = sorted(request_items(book, undated), key=lambda item: item["label"])
+        assert len(requests) >= 2
+        for item in requests[2:]:
+            book.post(undated, f"ask/{item['id']}/received")
+        if change == "contact":
+            request_items(book, other)
+    follow_up_job(book.db, book.org, book.today)
+    assert book.row(undated)["text"] == "The first follow-up to the broker · 2 things asked"
+    if change in ("received", "one"):
+        for item in requests[: 1 if change == "one" else 2]:
+            book.post(undated, f"ask/{item['id']}/received")
+        if change == "one":
+            # Newly requested items are open too but have no step due yet.
+            assert len(request_items(book, undated)) > len(requests)
+    elif change == "dated":
+        book.post(
+            undated,
+            "waiting-on",
+            party="broker",
+            thing="the application",
+            due_on=book.today.isoformat(),
+        )
+    else:
+        request_items(book, other if change == "contact" else undated, "follow_up")
+    row = book.row(undated)
+    entry = book.entry(undated)
+    assert entry["follow_up"]["state"] == state
+    assert (row["title"] == "Follow-up ready to copy") == (state == "ready")
+    assert ("follow_up_ready" in [m["kind"] for m in entry["marks"]]) == (state == "ready")
+    assert entry["group"] == row["group"]
+    messages = ready_messages(book)
+    team = book.picture(manager=True)["team"]["underwriters"]
+    counts = next(r for r in team if r["user_id"] == str(book.uw.id))
+    assert counts["to_copy"] == len(messages) == int(state == "ready")
+    if state == "ready":
+        assert row["text"] == "The first follow-up to the broker · 1 thing asked"
+        assert "1 thing asked" in messages[0]["text"]
+
+
+def test_both_files_of_a_prepared_follow_up_must_be_readable(
+    book: Book, undated: Submission, key: str, dataset: Dataset
+) -> None:
+    from app.auth import cases
+
+    other = other_file(book, key, dataset)
+    with book.on(book.today - timedelta(days=7)):
+        request_items(book, undated)
+        request_items(book, other)
+    follow_up_job(book.db, book.org, book.today)
+    path = f"/api/submissions/{undated.id}/follow-up"
+
+    def draft() -> Row | None:
+        response = book.client.get(path, headers=book.reader)
+        assert response.is_success, response.text
+        result: Row | None = response.json()["follow_up"]
+        return result
+
+    made = draft()
+    assert made and len(made["files"]) == 2
+    assert book.row(undated)["title"] == "Follow-up ready to copy"
+    book.post(other, "assign", underwriter_id=None)
+    cases.restrict(book.db, book.uw)
+    assert draft() is None
+    assert book.row(undated)["title"] != "Follow-up ready to copy"
+
+
+def test_dropping_a_line_ends_its_unanswered_request(book: Book) -> None:
+    file = book.assign(47)
+    assert len(file.lines) == 2
+    items = request_items(book, file, "missing_loss_runs")
+    wanted = min((i for i in items if i["line"]), key=lambda i: i["label"])
+    for i in items:
+        if i != wanted:
+            book.post(file, f"ask/{i['id']}/received")
+    for weeks in [1, 2]:
+        with book.on(book.today + timedelta(weeks=weeks)):
+            request_items(book, file, "follow_up")
+    with book.on(book.today + timedelta(weeks=3)):
+        assert book.row(file)["title"] == "Two follow-ups, no reply"
+        book.post(
+            file, "triage/drop-line", line=wanted["line"], reason="Insured no longer requests it"
+        )
+        closed = next(i for i in requests_on(book, file) if i["id"] == wanted["id"])
+        assert closed["received_on"] and closed["received_by"] is None
+        after = book.row(file)
+        assert "no reply" not in str([after["title"], after["also"]])
+        history = book.client.get(f"/api/submissions/{file.id}/activity", headers=book.reader)
+        assert "No longer missing, but not received: " + wanted["label"] in history.text

@@ -135,24 +135,25 @@ def last_movements(db: Session, submissions: list[Submission]) -> dict[uuid.UUID
     return found
 
 
-def _ready_by_file(db: Session, ids: list[uuid.UUID]) -> dict[uuid.UUID, tuple[FollowUp, int]]:
-    """For each file, its underwriter's follow-up not yet copied that names it, with its
-    step there."""
+def _ready_by_file(db: Session, org: uuid.UUID, ids: list[uuid.UUID]) -> dict[uuid.UUID, FollowUp]:
+    """For each file, its underwriter's follow-up not yet copied that names it."""
     if not ids:
         return {}
     rows = db.execute(
-        select(FollowUpFile.submission_id, FollowUpFile.step, FollowUp)
+        select(FollowUpFile.submission_id, FollowUp)
         .join(FollowUp, FollowUp.id == FollowUpFile.follow_up_id)
         .join(Submission, Submission.id == FollowUpFile.submission_id)
         .where(
             FollowUpFile.submission_id.in_(ids),
+            FollowUp.organisation_id == org,
+            records.readable(org),
             # Only the follow-up of the underwriter the file is assigned to now.
             FollowUp.user_id == Submission.assigned_underwriter_id,
             FollowUp.copied_at.is_(None),
             FollowUp.removed_at.is_(None),
         )
     ).all()
-    return {sid: (follow_up, step) for sid, step, follow_up in rows}
+    return dict(rows)
 
 
 @dataclass
@@ -182,7 +183,7 @@ def file_entry(
     submission: Submission,
     file_steps: steps.FileSteps,
     moved_at: datetime,
-    ready: tuple[FollowUp, int] | None,
+    ready: FollowUp | None,
     held_until: date | None,
     parties: dict[WaitingParty, str],
     red: tuple[int, datetime] | None,
@@ -244,12 +245,13 @@ def file_entry(
         detail.append(f"{_days(open_asks, 'thing')} asked")
     follow_up: dict[str, Any] = {"state": "none", "step": None, "copied_on": None,
                                  "follow_up_id": None, "text": None}  # fmt: skip
-    if ready is not None:
-        made, step = ready
+    if ready is not None and file_steps.step is not None and held_until is None:
+        step = file_steps.step
         follow_up.update(
             state="ready",
             step=step,
-            follow_up_id=str(made.id),
+            follow_up_id=str(ready.id),
+            due=len(file_steps.due),
             text=f"the {ordinal(step)} follow-up is ready, not copied",
         )
         marks.append({"kind": "follow_up_ready", "text": "a follow-up is ready to copy"})
@@ -436,7 +438,7 @@ def _entries(
     ids = [s.id for s in open_files]
     by_file = steps.file_steps(db, open_files, as_of, context.settings, context.zone)
     moved = last_movements(db, open_files)
-    ready = _ready_by_file(db, ids)
+    ready = _ready_by_file(db, organisation.id, ids)
     red = red_to_confirm(db, organisation.id, open_files)
     parties = {p: party_words(db, organisation.id, p) for p in WaitingParty}
     held: dict[tuple[uuid.UUID, contacts.Contact], date | None] = {}
@@ -481,17 +483,7 @@ def _gather(
         organisation, as_of, numbers.current(db, organisation.id), clock.zone(db, organisation)
     )
     by_user = _entries(db, context)
-    ready_counts: dict[uuid.UUID, int] = dict(
-        db.execute(
-            select(FollowUp.user_id, func.count())
-            .where(
-                FollowUp.organisation_id == organisation.id,
-                FollowUp.copied_at.is_(None),
-                FollowUp.removed_at.is_(None),
-            )
-            .group_by(FollowUp.user_id)
-        ).all()
-    )
+    ready_counts = {user: len(briefs.ready_files(entries)) for user, entries in by_user.items()}
     return by_user, ready_counts
 
 
