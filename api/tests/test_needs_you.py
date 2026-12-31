@@ -3,25 +3,46 @@
 from __future__ import annotations
 
 from collections.abc import Callable, Iterator
+from contextlib import contextmanager
 from datetime import UTC, date, datetime, time, timedelta
 from typing import Any
+from zoneinfo import ZoneInfo
 
 import pytest
 import time_machine
 from app.enums import FlagColour, Stage
-from app.models import Organisation, SpottedFlag, Submission, User
+from app.followups.job import follow_up_job
+from app.models import (
+    ActivityEvent,
+    AiCheck,
+    Event,
+    Organisation,
+    SpottedFlag,
+    Submission,
+    User,
+    WaitingOn,
+)
 from app.tick import brief, standing
 from fastapi.testclient import TestClient
-from sqlalchemy import select
+from sqlalchemy import event, func, select
 from sqlalchemy.orm import Session
+from test_after_a_deletion import Office
+from test_after_a_deletion import office as office
 from test_ai_check import Model, Page
 from test_ai_check import ai as ai
+from test_ingestion import _post, _small, _submission
+from test_ingestion import key as key
 from uw_evals.agent_replay import skill_files
 from uw_evals.playbook import PlaybookAnswerKey
 from uw_synth import Dataset
 
 SignIn = Callable[[str], dict[str, str]]
 Row = dict[str, Any]
+PATH = "/api/submissions/needs-you"
+
+
+def words(day: date) -> str:
+    return f"{day:%b} {day.day}"
 
 
 class Book:
@@ -51,6 +72,23 @@ class Book:
         file = self.file(number)
         self.post(file, "assign", underwriter_id=str(self.uw.id))
         return file
+
+    @contextmanager
+    def on(self, day: date) -> Iterator[None]:
+        reader, manager = self.reader, self.manager
+        with time_machine.travel(datetime.combine(day, time(17), UTC)):
+            self.reader, self.manager = self.sign_in("priya"), self.sign_in("constance")
+            yield
+        self.reader, self.manager = reader, manager
+
+    def queue(self) -> Row:
+        response = self.client.get(PATH, headers=self.reader)
+        assert response.status_code == 200, response.text
+        result: Row = response.json()
+        return result
+
+    def row(self, file: Submission) -> Row:
+        return next(f for f in self.queue()["files"] if f["id"] == str(file.id))
 
     def write(self) -> None:
         brief.write_briefs(self.db, self.org, self.today)
@@ -118,13 +156,21 @@ def test_red_flags_wait_until_a_person_decides(
     flags.pop("gate broken").colour = FlagColour.GREEN
     flags.pop("in parking lot").is_current = False
     flags.pop("No such loss")
-    book.db.flush()
     first, second = sorted(flags.values(), key=lambda flag: flag.quote)
+    first.created_at = datetime.combine(book.today, time(1), UTC)
+    second.created_at = first.created_at - timedelta(days=1)
+    book.db.flush()
     assert [m["text"] for m in book.entry(file)["marks"]] == ["2 red flags to confirm"]
+    found = book.row(file)
+    assert (found["title"], found["text"]) == (
+        "2 red flags to confirm",
+        f"Found by the AI check on {words(book.today - timedelta(days=1))}",
+    )
     book.post(file, f"flags/{first.id}/confirm")
+    assert book.row(file)["title"] == "1 red flag to confirm"
     assert [m["text"] for m in book.entry(file)["marks"]] == ["1 red flag to confirm"]
     book.post(file, f"flags/{second.id}/dismiss", reason="The same incident")
-    assert book.entry(file)["group"] == "moving"
+    assert book.entry(file)["group"] == book.row(file)["group"] == "moving"
 
 
 def test_a_red_flag_nobody_can_decide_any_more_asks_for_nothing(
@@ -132,7 +178,7 @@ def test_a_red_flag_nobody_can_decide_any_more_asks_for_nothing(
 ) -> None:
     assert book.entry(flagged)["group"] == "needs_you"
     book.post(flagged, "hand-off", note="Ready")
-    assert book.entry(flagged)["group"] == "moving"
+    assert book.entry(flagged)["group"] == book.row(flagged)["group"] == "moving"
 
 
 def test_the_brief_written_at_that_moment_says_the_same(book: Book, flagged: Submission) -> None:
@@ -149,12 +195,37 @@ def test_the_brief_written_at_that_moment_says_the_same(book: Book, flagged: Sub
     counts = next(r for r in team if r["user_id"] == str(book.uw.id))
     assert counts["needs_them"] == sum(f["group"] == "needs_you" for f in files)
 
+    assert [(f["id"], f["group"]) for f in book.queue()["files"]] == [
+        (f["submission_id"], f["group"]) for f in files
+    ]
 
-def test_where_the_others_stand(book: Book) -> None:
+
+@pytest.fixture
+def undated(book: Book, key: str, dataset: Dataset) -> Submission:
+    body = _small(
+        "unknown-date",
+        dataset.brokers[0].producers[0].email,
+        [
+            {"path": "insured.legal_name", "value": "Lowhill Works LLC"},
+            {"path": "submission.lines", "value": ["general_liability"]},
+        ],
+    )
+    file = _submission(book.db, _post(book.client, key, body).json())
+    book.post(file, "assign", underwriter_id=str(book.uw.id))
+    assert file.effective_date is None
+    return file
+
+
+def test_where_the_others_stand(book: Book, undated: Submission) -> None:
     earlier = book.assign(7)
     later = book.assign(44)
     new = book.assign(4)
-    start = book.assign(30)
+    with book.on(book.today - timedelta(days=5)):
+        start = book.assign(30)
+        book.post(start, "assign", underwriter_id=None)
+    given = book.today - timedelta(days=1)
+    with book.on(given):
+        book.assign(30)
     assert start.stage == Stage.TRIAGED
     assert earlier.effective_date and later.effective_date
     assert earlier.effective_date < later.effective_date
@@ -166,3 +237,282 @@ def test_where_the_others_stand(book: Book) -> None:
     assert [
         row["submission_id"] for row in book.picture()["files"] if row["submission_id"] in ours
     ] == ours
+    handed, review = book.file(19), book.assign(49)
+    last = max(book.today, review.stage_entered_at.astimezone(ZoneInfo(book.org.timezone)).date())
+    book.post(review, "notes", text="Checked the address")
+    selected = [later, earlier, start, handed, new, review, undated]
+    rows = [f for f in book.queue()["files"] if f["id"] in {str(s.id) for s in selected}]
+    assert [f["id"] for f in rows] == [str(s.id) for s in selected]
+    day = words(book.today)
+
+    def since(file: Submission) -> str:
+        return "Since " + words(
+            file.stage_entered_at.astimezone(ZoneInfo(book.org.timezone)).date()
+        )
+
+    assert [(f["group"], f["title"], f["text"]) for f in rows] == [
+        ("waiting", "Waiting on the broker", f"For loss runs · since {day} · due {words(due)}"),
+        ("waiting", "Waiting on the broker", f"For loss runs · since {day} · no date given"),
+        ("moving", "Not started yet", f"Assigned to you on {words(given)}"),
+        ("moving", "Ready for rating", since(handed)),
+        ("moving", "Arriving", since(new)),
+        ("moving", "In review", f"Last change on {words(last)}"),
+        ("moving", "Arriving", since(undated)),
+    ]
+
+
+@pytest.mark.parametrize(
+    ("days", "title", "text"),
+    [
+        (14, "Effective soon", "Effective in 14 days"),
+        (1, "Effective soon", "Effective in 1 day"),
+        (0, "Effective soon", "Effective today"),
+        (-1, "Effective date passed", "1 day ago"),
+        (-3, "Effective date passed", "3 days ago"),
+    ],
+)
+def test_an_effective_date_close_by_or_passed(book: Book, days: int, title: str, text: str) -> None:
+    file = book.file(4)
+    assert file.effective_date
+    with book.on(file.effective_date - timedelta(days=days)):
+        book.assign(4)
+        found = book.row(file)
+    assert (found["group"], found["title"], found["text"], found["also"]) == (
+        "needs_you",
+        title,
+        text,
+        [],
+    )
+
+
+def test_a_wait_on_the_reader_and_one_past_its_date(book: Book) -> None:
+    on_me, late = book.assign(44), book.assign(30)
+    due = book.today + timedelta(days=4)
+    book.post(on_me, "waiting-on", party="underwriter", thing="a decision", due_on=due.isoformat())
+    past = book.today - timedelta(days=2)
+    with book.on(past):
+        book.post(late, "waiting-on", party="broker", thing="loss runs", due_on=past.isoformat())
+    first, second = book.row(on_me), book.row(late)
+    assert (first["title"], first["text"]) == (
+        "Waiting on you",
+        f"For a decision · since {words(book.today)} · due {words(due)}",
+    )
+    assert (second["title"], second["text"]) == (
+        "Past its date",
+        "Waiting on the broker for loss runs · due 2 days ago",
+    )
+    assert first["also"] == [] and second["also"] == []
+
+
+def test_the_most_pressing_reason_comes_first_and_the_others_follow(book: Book) -> None:
+    file = book.assign(58)
+    due = book.today + timedelta(days=9)
+    book.post(file, "waiting-on", party="broker", thing="loss runs", due_on=due.isoformat())
+    found = book.row(file)
+    assert found["title"] == "1 item needs attention"
+    assert found["text"] == file.attention[0]["message"]
+    assert found["also"] == [
+        "effective in 6 days",
+        f"waiting on the broker for loss runs, due {words(due)}",
+    ]
+
+
+@pytest.mark.parametrize("days", [None, 9])
+def test_a_waiting_file_comes_up_when_its_effective_date_is_close_until_the_hand_off(
+    book: Book, days: int | None
+) -> None:
+    file = book.assign(7)
+    assert file.effective_date
+    day = file.effective_date - timedelta(days=5)
+    due = (day + timedelta(days=days)).isoformat() if days else None
+    with book.on(day):
+        book.post(file, "waiting-on", party="broker", thing="loss runs", due_on=due)
+        before = book.row(file)
+        assert (before["group"], before["title"]) == ("needs_you", "Effective soon")
+        book.post(file, "hand-off", note="Ready")
+        after = book.row(file)
+        assert (after["group"], after["title"]) == ("waiting", "Waiting on the broker")
+
+
+def test_nothing_has_moved(book: Book, undated: Submission) -> None:
+    with book.on(book.today + timedelta(days=8)):
+        row = book.row(undated)
+        assert (row["title"], row["text"]) == ("Nothing has moved", "For 6 working days")
+
+
+@pytest.mark.parametrize("copies", [0, 2])
+def test_a_follow_up_ready_and_two_without_a_reply(
+    book: Book, undated: Submission, copies: int
+) -> None:
+    draft = book.post(undated, "drafts", template="missing_information")["drafts"][0]
+    book.post(undated, f"drafts/{draft['id']}/copy")
+    count = len(draft["items"])
+    assert count > 1
+    for step in range(copies + 1):
+        day = book.today + timedelta(weeks=step + 1)
+        with book.on(day):
+            follow_up_job(book.db, book.org, day)
+            if step < copies:
+                ready = book.client.get(
+                    f"/api/submissions/{undated.id}/follow-up", headers=book.reader
+                ).json()["follow_up"]
+                copied = book.client.post(
+                    f"/api/follow-ups/{ready['id']}/copied", headers=book.reader
+                )
+                assert copied.status_code == 200, copied.text
+            else:
+                found = book.row(undated)
+    expected = (
+        ("Two follow-ups, no reply", "Call the broker or close the file")
+        if copies
+        else (
+            "Follow-up ready to copy",
+            f"The first follow-up to the broker · {count} things asked",
+        )
+    )
+    assert (found["title"], found["text"]) == expected
+
+
+def test_every_open_file_of_the_reader_and_no_other(book: Book, undated: Submission) -> None:
+    book.post(undated, "waiting-on", party="underwriter", thing="a date")
+    body = book.queue()
+    mine = book.db.scalars(
+        select(Submission.id).where(
+            Submission.organisation_id == book.org.id,
+            Submission.assigned_underwriter_id == book.uw.id,
+            Submission.stage.in_(
+                ["received", "extracted", "cleared", "triaged", "in_review", "ready_for_rating"]
+            ),
+        )
+    ).all()
+    files = body["files"]
+    assert len(files) == len(mine) and {f["id"] for f in files} == {str(i) for i in mine}
+    open_tabs = [t["count"] for t in body["tabs"] if t["key"] not in ("bound", "closed")]
+    assert sum(open_tabs) == len(files)
+    due = [f["effective_date"] for f in files if f["group"] == "needs_you"]
+    assert due[-1] is None and len(set(due)) >= 3
+    assert due == sorted(due, key=lambda d: d or "9999-12-31")
+
+
+def test_the_files_nobody_has_taken_are_the_ones_the_link_opens(book: Book) -> None:
+    file = book.file(11)
+    assert file.assigned_underwriter_id is None
+    book.post(file, "waiting-on", party="broker", thing="loss runs")
+    listed = book.client.get(
+        "/api/submissions/queue", headers=book.reader, params={"tab": "to_work", "unassigned": True}
+    ).json()["results"]
+    assert listed["total"] and book.queue()["unassigned"] == listed["total"]
+
+
+def test_it_shows_the_score_as_the_list_does(book: Book) -> None:
+    files = book.queue()["files"]
+    params: Row = {"page_size": 200, "underwriter_id": str(book.uw.id), "open": True}
+    listed = book.client.get("/api/submissions", headers=book.reader, params=params)
+    items = {i["id"]: i for i in listed.json()["items"]}
+    fields = ("score", "score_state", "score_label", "structure", "tier", "effective_date")
+    assert any(f["score"] for f in files)
+    for f in files:
+        assert {k: f[k] for k in fields} == {k: items[f["id"]][k] for k in fields}
+
+
+def test_switched_off_it_says_so_and_names_no_file(book: Book) -> None:
+    changed = book.client.put(
+        "/api/tick/switch", headers=book.sign_in("margarethe"), json={"on": False}
+    )
+    assert changed.status_code == 200
+    assert book.queue() == {"on": False, "files": [], "unassigned": 0, "quiet_days": 0, "tabs": []}
+
+
+def test_who_cannot_claim_a_file_is_refused(book: Book) -> None:
+    assert book.client.get(PATH, headers=book.manager).status_code == 403
+
+
+@pytest.mark.parametrize("document", [False, True])
+def test_asking_marks_nothing_as_seen_and_changes_no_file(
+    book: Book, flagged: Submission, office: Office, document: bool
+) -> None:
+    assert book.row(flagged)["score_label"] == "recalculated"
+    db = book.db
+    if document:
+        office.adds(flagged, office.values({"building_value": 500_000}))
+    else:
+        book.post(flagged, "notes", text="Another change")
+
+    def state() -> tuple[Any, ...]:
+        db.flush()
+        db.expire_all()
+        files = db.execute(
+            select(
+                Submission.id,
+                Submission.version,
+                Submission.updated_at,
+                Submission.stage,
+                Submission.attention,
+            ).order_by(Submission.id)
+        )
+        return (
+            db.scalar(select(func.count()).select_from(Event)),
+            db.scalar(select(func.count()).select_from(ActivityEvent)),
+            list(files),
+            db.execute(
+                select(WaitingOn.id, WaitingOn.updated_at, WaitingOn.ended_at).order_by(
+                    WaitingOn.id
+                )
+            ).all(),
+        )
+
+    before = state()
+    label = book.row(flagged)["score_label"]
+    assert label == ("preliminary" if document else "recalculated")
+    db.flush()
+    assert (
+        db.scalar(select(AiCheck.seen_version).where(AiCheck.submission_id == flagged.id))
+        == flagged.version
+    )
+    assert state() == before
+    statements: list[str] = []
+
+    def note(conn: Any, cursor: Any, statement: str, *_: Any) -> None:
+        statements.append(statement.split()[0].upper())
+
+    connection = db.connection()
+    event.listen(connection, "before_cursor_execute", note)
+    try:
+        assert book.row(flagged)["score_label"] == label
+        db.flush()
+    finally:
+        event.remove(connection, "before_cursor_execute", note)
+    assert 0 < len(statements) <= 35
+    assert not {"INSERT", "UPDATE", "DELETE"}.intersection(statements)
+    assert state() == before
+    listed = book.client.get(
+        "/api/submissions/queue",
+        headers=book.reader,
+        params={"tab": "in_review", "underwriter_id": str(book.uw.id)},
+    ).json()["results"]
+    assert next(f for f in listed["items"] if f["id"] == str(flagged.id))["score_label"] == label
+
+
+def test_more_files_ask_the_database_no_more_often(book: Book) -> None:
+    statements: list[str] = []
+
+    def note(conn: Any, cursor: Any, statement: str, *_: Any) -> None:
+        statements.append(statement)
+
+    db = book.db
+    connection = db.connection()
+    event.listen(connection, "before_cursor_execute", note)
+    try:
+        counts = []
+        brokers = set()
+        for number in (11, 13, 15, 18, 22, 23):
+            brokers.add(book.assign(number).broker_id)
+            db.expire_all()
+            statements.clear()
+            book.queue()
+            counts.append(len(statements))
+    finally:
+        event.remove(connection, "before_cursor_execute", note)
+    assert len(brokers) == 6
+    assert max(counts) <= 35
+    assert len(set(counts)) == 1
