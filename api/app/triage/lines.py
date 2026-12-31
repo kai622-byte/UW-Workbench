@@ -17,7 +17,6 @@ from sqlalchemy.orm import Session
 from app import activity, decisions
 from app.enums import DecisionKind, Line
 from app.models import DecisionBasis, Fact, Submission, User
-from app.risk import ask
 from app.rules.values import LINE_LABELS
 
 DROPPED = "submission.line_dropped"
@@ -119,7 +118,6 @@ def drop(db: Session, submission: Submission, user: User, line: str, reason: str
     )
     db.flush()
     _rescore(db, submission, user)
-    ask.tick_off(db, submission)
 
 
 def restore(db: Session, submission: Submission, user: User, line: str) -> None:

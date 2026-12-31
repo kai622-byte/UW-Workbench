@@ -194,10 +194,12 @@ def drop_line(
     db: Session, submission: Submission, user: User, line: str, reason: str | None
 ) -> None:
     """Drop one line with a reason (DP10); never the last, which is a decline."""
+    from app.risk import ask
     from app.triage import lines
 
     try:
         lines.drop(db, submission, user, line, reason)
+        ask.tick_off(db, submission)
     except lines.Refused as exc:
         raise Refused(str(exc)) from None
 
