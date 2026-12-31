@@ -1048,6 +1048,19 @@ describe("opening the file", () => {
     unmount();
     expect(openFile.current).toBeNull();
   });
+
+  // On a file still arriving the overview has no card "Next step" to hold the row.
+  it.each(["received", "extracted", "cleared", "triaged", "in_review", "ready_for_rating"])("says once that the broker replied, on a file that is %s", async (stage) => {
+    shown = { ...submission, stage } as SubmissionDetail;
+    const others = vi.mocked(fetch).getMockImplementation()!;
+    vi.mocked(fetch).mockImplementation(async (input, init) => String(input).endsWith("/opened")
+      ? Response.json({ replied: true, documents: 2, emails: 0, email_documents: 0, changed: [] }) : others(input, init));
+    renderFile();
+    await screen.findByRole("heading", { name: "Larchmere Kitchen LLC" });
+    await waitFor(() => expect(changes()).toEqual(["The broker replied. 2 documents arrived. Open the documents"]));
+    act(() => lastChange.set(null));
+    expect(changes()).toEqual([]);
+  });
 });
 
 describe("insured values", () => {

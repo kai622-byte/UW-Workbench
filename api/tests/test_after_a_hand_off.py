@@ -23,6 +23,10 @@ from test_needs_you import book as book
 
 Row = dict[str, Any]
 RESTS: tuple[str, str, list[str]] = ("moving", "Ready for rating", [])
+# What an opening answers when nothing is new.
+NOTHING: Row = {
+    "replied": False, "documents": None, "emails": 0, "email_documents": 0, "changed": [],
+}  # fmt: skip
 
 
 class Desk:
@@ -51,9 +55,13 @@ class Desk:
         self.office.headers = self.book.sign_in(who)
         self.office.corrects(self.file, field, value)
 
-    def opens(self) -> None:
+    def opens(self, who: str = "priya") -> Row:
+        """Somebody opens the file: what the page is told is new to them."""
         opened = f"/api/submissions/{self.file.id}/opened"
-        assert self.book.client.post(opened, headers=self.book.reader).is_success
+        done = self.book.client.post(opened, headers=self.book.sign_in(who))
+        assert done.status_code == 200, done.text
+        new: Row = done.json()
+        return new
 
     def hands_off(self) -> None:
         self.book.post(self.file, "hand-off", note="Ready")
@@ -268,9 +276,19 @@ def test_a_value_somebody_else_changes_after_it_comes_back_once(desk: Desk) -> N
         assert desk.says() == ("needs_you", "Changed since the hand-off", [])
         assert desk.text() == "SIC code 1711, now 1731 · by Constance Achterberg"
         # Two decisions read the first value and only triage the second; the newest first.
+        state = desk.office.fact(file, STATE).value
         desk.changes(STATE, "VT")
         assert desk.text() == "Governing state and 1 more value · by Constance Achterberg"
-        desk.opens()
+        # The file says it once, and to nobody else.
+        by = {"by": "Constance Achterberg"}
+        assert desk.opens("constance") == NOTHING
+        assert desk.opens() == NOTHING | {
+            "changed": [
+                {"label": "Governing state", "was": state, "now": "VT", **by},
+                {"label": "SIC code", "was": "1711", "now": "1731", **by},
+            ]
+        }
+        assert desk.opens() == NOTHING
         assert desk.says() == RESTS
         desk.changes("sic_code", "1799")
         assert desk.text() == "SIC code 1731, now 1799 · by Constance Achterberg"
@@ -328,6 +346,25 @@ def test_a_file_taken_back_counts_as_before_and_the_next_hand_off_settles_again(
     with desk.later():
         desk.changes("sic_code", "1799")
         assert desk.text().startswith("SIC code 1731, now 1799")
+
+
+def test_switched_off_neither_the_opening_nor_the_ai_check_speaks_of_the_list(desk: Desk) -> None:
+    book, page = desk.book, f"/api/submissions/{desk.file.id}/ai-check"
+
+    def comes_back_to() -> Any:
+        return book.client.get(page, headers=book.reader).json()["comes_back_to"]
+
+    assert comes_back_to()["name"] == book.uw.name
+    with desk.later(0):
+        desk.hands_off()
+    with desk.later():
+        desk.changes("sic_code", "1711")
+        off = book.client.put(
+            "/api/tick/switch", headers=book.sign_in("margarethe"), json={"on": False}
+        )
+        assert off.status_code == 200, off.text
+        assert desk.opens() == NOTHING
+        assert comes_back_to() is None
 
 
 def test_an_email_a_colleague_saves_on_it_comes_back_and_its_own_does_not(desk: Desk) -> None:

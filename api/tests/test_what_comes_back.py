@@ -33,7 +33,7 @@ from app.tick.shapes import brief_out
 from sqlalchemy import func, select, update
 from test_after_a_deletion import ALDER, BIRCH, File, Office
 from test_after_a_deletion import office as office
-from test_after_a_hand_off import Desk
+from test_after_a_hand_off import NOTHING, Desk
 from test_ai_check import PLAYBOOK_TASK, SUMMARY_TASK, Later, Model, Page
 from test_ai_check import ai as ai
 from test_needs_you import Book
@@ -210,12 +210,11 @@ def test_the_brokers_answer_is_news_until_the_file_is_opened(
     reader.waits()
     reader.comes(*reader.papers(papers))
     assert reader.news() == ("Broker replied", f"You waited for loss runs · {came}")
-    # Another person's look takes nothing from its underwriter.
-    book = reader.book
-    looked = f"/api/submissions/{reader.file.id}/opened"
-    assert book.client.post(looked, headers=book.sign_in("constance")).is_success
+    # Another person's look says nothing and takes nothing from its underwriter.
+    assert reader.opens("constance") == NOTHING
     assert reader.news()[0] == "Broker replied"
-    reader.opens()
+    assert reader.opens() == NOTHING | {"replied": True, "documents": papers}
+    assert reader.opens() == NOTHING
     assert reader.says() == RESTS
 
 
@@ -274,6 +273,7 @@ def test_an_answer_deleted_since_says_nothing_it_cannot_know(reader: Reader) -> 
     email = reader.comes()
     reader.office.deletes(email)
     assert reader.news() == ("Broker replied", "")
+    assert reader.opens() == NOTHING | {"replied": True}
 
 
 def test_a_wait_a_person_ended_is_no_news(reader: Reader) -> None:
@@ -308,7 +308,10 @@ def test_an_email_nobody_waited_for_is_news_until_the_file_is_opened(
     assert reader.news() == said and reader.also() == []
     # The time of the newest.
     assert datetime.fromisoformat(reader.book.row(reader.file)["at"]) > before
-    reader.opens()
+    came = {"emails": len(brought), "email_documents": sum(brought)}
+    assert reader.opens("constance") == NOTHING
+    assert reader.opens() == NOTHING | came
+    assert reader.opens() == NOTHING
     assert reader.says() == RESTS
 
 
@@ -398,6 +401,8 @@ def test_an_email_that_ended_a_wait_is_said_once(reader: Reader) -> None:
     assert reader.news()[0] == "Broker replied" and reader.also() == ["an email arrived"]
     reader.comes()
     assert reader.news()[0] == "Broker replied" and reader.also() == ["2 emails arrived"]
+    answer = {"replied": True, "documents": 1, "emails": 2, "email_documents": 2}
+    assert reader.opens() == NOTHING | answer
 
 
 def test_an_email_counts_from_when_it_was_sorted_and_read(reader: Reader) -> None:

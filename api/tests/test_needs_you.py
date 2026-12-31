@@ -769,7 +769,7 @@ def test_only_work_by_a_person_ends_a_quiet_spell(book: Book, work: str) -> None
         book.today = day
         assert "nothing_moved" in {m["kind"] for m in book.entry(file)["marks"]}
         if work == "opened":
-            assert book.client.post(base + "/opened", headers=book.reader).status_code == 204
+            assert book.client.post(base + "/opened", headers=book.reader).status_code == 200
         elif work == "note":
             book.post(file, "notes", text="Called the broker")
         elif work == "draft":

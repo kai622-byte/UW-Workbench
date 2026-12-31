@@ -50,6 +50,13 @@ beforeEach(() => {
 });
 afterEach(() => { act(() => lastChange.set(null)); vi.restoreAllMocks(); });
 
+it("leads from the broker's reply to the documents it brought", () => {
+  act(() => lastChange.set({ ...START, started: undefined, did: ["The broker replied. 2 documents arrived."], documents: true }));
+  show(<WhatChanged file="s1" page="overview"><Arrived submission={file} /></WhatChanged>);
+  expect(changes()).toEqual(["The broker replied. 2 documents arrived. Open the documents"]);
+  expect(screen.getByRole("link", { name: "Open the documents" })).toHaveAttribute("href", "/?topic=files");
+});
+
 describe("what the start of the review has brought", () => {
   it.each([[["findings", "triage"]], [["triage", "findings"]]])("never announces an earlier reading, or half of the new one, while it is on its way: first %s", async ([first, second]) => {
     const pending = new Promise<never>(() => {});

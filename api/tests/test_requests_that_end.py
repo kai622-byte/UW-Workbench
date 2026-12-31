@@ -703,7 +703,7 @@ def test_a_file_somebody_worked_on_says_to_work(
             thumbs_up(cleared, book)
         else:
             opened = book.client.post(f"/api/submissions/{file.id}/opened", headers=book.reader)
-            assert opened.status_code == 204
+            assert opened.status_code == 200
         row = book.row(file)
     if started:
         assert (row["fresh"], row["title"], row["text"]) == (

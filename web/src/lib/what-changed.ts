@@ -13,7 +13,7 @@ export type Change = {
   bar?: string; check?: string;
   trigger?: WeakRef<HTMLButtonElement>;
   consequence?: (event: ActivityEvent) => boolean;
-  started?: boolean; results?: { endorsements?: Words; cost?: Words; open?: Words; pending?: Words };
+  documents?: boolean; started?: boolean; results?: { endorsements?: Words; cost?: Words; open?: Words; pending?: Words };
 };
 
 export const fullStop = (value: string) => value.endsWith(".") ? "" : ".";
