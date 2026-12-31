@@ -278,6 +278,7 @@ export function GradesPanel({ submission: s, can }: PanelProps) {
       void queryClient.invalidateQueries({ queryKey: ["activity", s.id] });
       void queryClient.invalidateQueries({ queryKey: ["triage", s.id] });
       void queryClient.invalidateQueries({ queryKey: ["summary", s.id] });
+      void queryClient.invalidateQueries({ queryKey: ["submissions"] });
     }
     wasWorking.current = working;
   }, [working, queryClient, s.id]);

@@ -114,6 +114,7 @@ export function ReviewPage() {
     void queryClient.invalidateQueries({ queryKey: ["submission", id] });
     void queryClient.invalidateQueries({ queryKey: ["findings", id] });
     void queryClient.invalidateQueries({ queryKey: ["ask", id] });
+    void queryClient.invalidateQueries({ queryKey: ["submissions"] });
   }, [finished, id, queryClient]);
 
   function reviewed(updated: FactList) {

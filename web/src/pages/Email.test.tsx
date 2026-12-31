@@ -1,5 +1,5 @@
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { render, screen, waitFor, within } from "@testing-library/react";
+import { act, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { MemoryRouter, Route, Routes, useLocation } from "react-router";
 import { beforeEach, describe, expect, it, vi } from "vitest";
@@ -216,6 +216,17 @@ describe("EmailPage", () => {
     expect(
       screen.getByText(/a submission is opened once the email has been read/),
     ).toBeInTheDocument();
+  });
+
+  it("asks for the lists of files again once the email has been read", async () => {
+    detail = { ...base, status: "received", submissions: [], kind: "unknown" };
+    const client = renderEmail();
+    const again = vi.spyOn(client, "invalidateQueries");
+    await screen.findByText(/a submission is opened once the email has been read/);
+    expect(again).not.toHaveBeenCalled();
+    detail = base;
+    await act(() => client.refetchQueries({ queryKey: ["email", "e1"] }));
+    await waitFor(() => expect(again).toHaveBeenCalledExactlyOnceWith({ queryKey: ["submissions"] }));
   });
 
   it("lists the reasons an email needs review", async () => {

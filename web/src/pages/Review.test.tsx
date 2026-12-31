@@ -646,6 +646,18 @@ describe("ReviewPage", () => {
     delete (Element.prototype as Partial<Element>).scrollTo;
   });
 
+  it("asks for the lists of files again once a document has been read again", async () => {
+    const client = renderReview();
+    await userEvent.click(await screen.findByRole("button", { name: "Read again" }));
+    const again = vi.spyOn(client, "invalidateQueries");
+    const read = () => again.mock.calls.filter(([filters]) => filters?.queryKey?.[0] === "submissions");
+    await act(() => client.refetchQueries({ queryKey: ["documents", "s1"] }));
+    expect(read()).toHaveLength(0);
+    listed = documents.map((d) => ({ ...d, latest_run: { ...d.latest_run!, id: "later" } }));
+    await act(() => client.refetchQueries({ queryKey: ["documents", "s1"] }));
+    await waitFor(() => expect(read()).toHaveLength(1));
+  });
+
   it("offers no review or document actions unless the API allows them", async () => {
     actions = ACTIONS.map((a) => ({ ...a, allowed: false, reason: "Your role does not allow this" }));
     const user = userEvent.setup();

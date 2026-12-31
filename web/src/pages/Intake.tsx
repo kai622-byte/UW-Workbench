@@ -15,6 +15,7 @@ import {
   TableHeader,
   TableRow,
 } from "@/components/ui/table";
+import { useAskAfter } from "@/lib/needs-you";
 import { api, type EmailListItem, type MailboxInfo } from "@/lib/api";
 import { useAuth } from "@/lib/auth";
 import { formatDateTime, formatDuration, label, plural } from "@/lib/format";
@@ -56,6 +57,7 @@ export function IntakePage() {
     refetchInterval: (query) =>
       query.state.data?.items.some((email) => email.status === "received") ? 2000 : false,
   });
+  useAskAfter(!!emails.data?.items.some((email) => email.status === "received"));
   const refresh = async () => {
     // The list's first read may still be on its way, asked before this change: invalidating
     // joins a first read rather than asking again, so the change would never be listed.
