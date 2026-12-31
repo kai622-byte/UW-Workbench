@@ -224,8 +224,8 @@ def needs_you(db: Session, user: User) -> NeedsYou:
     mine = [Submission.organisation_id == org, Submission.assigned_underwriter_id == user.id]
     entries = standing.of_person(db, context, user.id)
     long_ago = datetime.now(UTC) - check.LEFT_AFTER
-    if any(e["running"] and when(e["running"]) < long_ago for e in entries):
-        check.reap_left(db, *mine)
+    old = any(e["running"] and when(e["running"]) < long_ago for e in entries)
+    if old and check.reap_left(db, *mine):
         entries = standing.of_person(db, context, user.id)
     ids = [uuid.UUID(e["submission_id"]) for e in entries]
     conditions = [*mine, Submission.id.in_(ids)]

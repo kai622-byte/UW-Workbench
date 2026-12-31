@@ -112,7 +112,9 @@ def _reply(ended: list[Any], emails: dict[str, Any], seen: datetime) -> list[Mar
         return []
     things = list(dict.fromkeys(thing for _, thing, _ in came if thing))
     known = [email.documents for *_, email in came if email]
-    said = {"thing": _and(things) if things else None, "documents": sum(known) if known else None}
+    # No number where a deleted one may have brought what the others did not.
+    count = sum(known) if any(known) or len(known) == len(came) else None
+    said = {"thing": _and(things) if things else None, "documents": count}
     return [_mark("reply", "the broker replied", max(at for at, *_ in came), **said)]
 
 

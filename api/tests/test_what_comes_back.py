@@ -11,7 +11,7 @@ from typing import Any
 
 import pytest
 import time_machine
-from app import activity, llm
+from app import activity, llm, tick
 from app.ai_check import check
 from app.clearance import engine
 from app.config import get_settings
@@ -31,7 +31,7 @@ from app.queue import needs_you
 from app.tick import standing
 from app.tick.shapes import brief_out
 from app.workflow import OPEN_STAGES
-from sqlalchemy import func, select, update
+from sqlalchemy import event, func, select, update
 from test_after_a_deletion import ALDER, BIRCH, File, Office
 from test_after_a_deletion import office as office
 from test_after_a_hand_off import NOTHING, Desk
@@ -152,6 +152,11 @@ class Reader(Desk):
         assert row["new"] and row["group"] == "needs_you"
         assert datetime.fromisoformat(row["at"]) <= datetime.now(UTC)
         return row["title"], row["text"]
+
+    def written(self) -> Row:
+        """The file in the brief as it stands, not written again."""
+        files = self.book.picture()["files"]
+        return next(f for f in files if f["submission_id"] == str(self.file.id))
 
     def others(self) -> list[User]:
         users = self.book.db.scalars(select(User).where(User.is_active))
@@ -276,6 +281,20 @@ def test_an_answer_deleted_since_says_nothing_it_cannot_know(reader: Reader) -> 
     reader.office.deletes(email)
     assert reader.news() == ("Broker replied", "")
     assert reader.opens() == NOTHING | {"replied": True}
+
+
+@pytest.mark.parametrize(("papers", "came"), [(0, ""), (1, " · 1 document arrived")])
+def test_beside_a_deleted_answer_one_without_a_document_says_no_number(
+    reader: Reader, papers: int, came: str
+) -> None:
+    """The deleted one may have brought some."""
+    reader.waits()
+    email = reader.comes(*reader.papers(2))
+    reader.waits("a drawing")
+    reader.comes(*reader.papers(papers))
+    reader.office.deletes(email)
+    assert reader.news() == ("Broker replied", f"You waited for a drawing{came}")
+    assert reader.opens() == NOTHING | {"replied": True, "documents": papers or None}
 
 
 @pytest.mark.parametrize(
@@ -637,10 +656,50 @@ def test_a_check_the_workbench_left_is_ended(reader: Reader, first: str) -> None
     with time_machine.travel(datetime.now(UTC) + check.LEFT_AFTER + timedelta(minutes=30)):
         # Whichever is asked first ends it.
         if first == "the brief":
-            entry = reader.book.entry(reader.file)
+            run = tick.run(reader.book.db, reader.book.org, reader.book.today)
+            assert run.jobs["reap_job"] == {"ended": 1}
+            entry = reader.written()
             assert [mark["kind"] for mark in entry["marks"]] == ["check_failed"]
             assert (entry["group"], entry["running"]) == ("needs_you", None)
         assert reader.news()[0] == "AI check failed"
+
+
+def test_switching_on_ends_a_check_left_behind_before_it_waits_for_the_follow_ups(
+    reader: Reader,
+) -> None:
+    """A deletion locks the file first and the follow-ups after it, and so does this: else each
+    could wait for the other."""
+    book, db = reader.book, reader.book.db
+    reader.checks(ends=False)
+    at = db.scalars(select(AiCheck.started_at)).one()
+    db.execute(update(AiCheck).values(updated_at=at))
+    book.write()
+    statements: list[str] = []
+
+    def note(conn: Any, cursor: Any, statement: str, *_: Any) -> None:
+        statements.append(statement)
+
+    with time_machine.travel(datetime.now(UTC) + check.LEFT_AFTER + timedelta(minutes=30)):
+        owner = book.sign_in("margarethe")
+        for on in (False, True):
+            if on:
+                run = tick.run(db, book.org, book.today)
+                assert run.jobs["reap_job"] == {"ended": 0, "switched_off": 1}
+            statements.clear()
+            event.listen(db.connection(), "before_cursor_execute", note)
+            try:
+                done = book.client.put("/api/tick/switch", headers=owner, json={"on": on})
+            finally:
+                event.remove(db.connection(), "before_cursor_execute", note)
+            assert done.is_success, done.text
+        # Without another word of the tick, today's brief says how the check ended.
+        book.reader = book.sign_in("priya")
+        assert [mark["kind"] for mark in reader.written()["marks"]] == ["check_failed"]
+    files = [
+        n for n, said in enumerate(statements) if "FROM submission" in said and "FOR UPDATE" in said
+    ]
+    follow_ups = [n for n, said in enumerate(statements) if "pg_advisory_xact_lock" in said]
+    assert files and max(files) < min(follow_ups)
 
 
 @pytest.mark.parametrize(

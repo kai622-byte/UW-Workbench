@@ -559,6 +559,75 @@ def test_a_failing_job_fails_switching_on_and_it_stays_off(
     assert [e.details["after"] for e in logged(db, "tick.switch_changed")] == [False]
 
 
+@pytest.fixture
+def own(engine: Engine, restore_seeded_book: Callable[[], None]) -> Iterator[Session]:
+    """A session as a request has it, without the savepoint of `db` around it: what it commits
+    is there for others at once, and stays when the rest is taken back."""
+    try:
+        with Session(engine) as session:
+            yield session
+    finally:
+        restore_seeded_book()
+
+
+@pytest.mark.parametrize("fails", [True, False])
+def test_switching_on_is_one_action_and_holds_the_lock_to_its_end(
+    engine: Engine,
+    own: Session,
+    today_is: Callable[[date], None],
+    monkeypatch: pytest.MonkeyPatch,
+    monday: date,
+    fails: bool,
+) -> None:
+    """The person's request commits, and nothing before it: a job that fails half way leaves
+    no trace, and meanwhile nobody else sees the change or gets the follow-up lock."""
+    today_is(monday)
+    org = organisation_of(own)
+    people = list(own.scalars(select(User).order_by(User.name)))
+    uw = next(u for u in people if RoleKey.UNDERWRITER in u.role_keys)
+    owner = next(u for u in people if RoleKey.CONFIGURATION_OWNER in u.role_keys)
+    where = place(own)
+    due_file(own, uw, where, monday)
+    briefs.write_briefs(own, org, monday)
+    assert switch.change(own, owner, False)
+    own.commit()
+    key = func.hashtext(f"follow-ups:{org.id}")
+    seen: list[tuple[bool, bool]] = []
+
+    def look() -> None:
+        """As another request: whether the lock is free, and whether it is on."""
+        with Session(engine) as other:
+            free = other.scalar(select(func.pg_try_advisory_xact_lock(key)))
+            seen.append((bool(free), switch.is_on(other, org.id)))
+
+    real = standing._gather
+
+    def gather(*args: Any) -> Any:
+        assert ready(own, uw, where), "the follow-up job ran before"
+        look()
+        if fails:
+            raise RuntimeError("a file the job cannot read")
+        return real(*args)
+
+    monkeypatch.setattr(standing, "_gather", gather)
+    if fails:
+        with pytest.raises(RuntimeError, match="cannot read"):
+            switch.change(own, owner, True)
+        own.rollback()
+    else:
+        assert switch.change(own, owner, True)
+        look()
+        own.commit()
+    assert switch.is_on(own, org.id) is not fails
+    assert len(ready(own, uw, where)) == (0 if fails else 1)
+    changes = [False] if fails else [False, True]
+    assert [e.details["after"] for e in logged(own, "tick.switch_changed")] == changes
+    assert (brief_of(own, uw, monday).standing == switch.OFF_PICTURE) is fails
+    assert seen == [(False, False)] * (1 if fails else 2)
+    look()
+    assert seen[-1] == (True, not fails)
+
+
 def test_the_picture_is_gathered_again_when_the_switch_changed_meanwhile(
     db: Session, uw: User, owner: User, where: Place, monkeypatch: pytest.MonkeyPatch, monday: date
 ) -> None:

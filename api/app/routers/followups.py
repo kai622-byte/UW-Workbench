@@ -19,6 +19,7 @@ from fastapi.responses import JSONResponse
 from pydantic import BaseModel
 from sqlalchemy import select
 
+from app.ai_check.check import reap_left
 from app.auth.deps import CurrentUser, DbSession, require
 from app.auth.permissions import Permission, has_permission
 from app.config import get_settings
@@ -37,7 +38,7 @@ from app.followups.shapes import (
     settings_out,
     switch_out,
 )
-from app.models import FollowUp, User
+from app.models import FollowUp, Submission, User
 from app.routers.common import get_submission_or_404, no_store
 from app.tick import standing
 
@@ -184,6 +185,9 @@ def put_switch(db: DbSession, user: ConfigEditor, body: SwitchIn) -> SwitchOut:
         raise HTTPException(
             409, "Only the scheduled daily brief is supported for this installation."
         )
+    if body.on:
+        # Before the change takes the follow-up lock (`reap_left`).
+        reap_left(db, Submission.organisation_id == user.organisation_id)
     switch.change(db, user, body.on)
     db.flush()
     return switch_out(db, user, True)

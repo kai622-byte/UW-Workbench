@@ -407,7 +407,7 @@ Which warnings can begin after a hand-off:
 
 Each route has its rows in `api/tests/access/`.
 
-**The tick** (amends section 7). "Write follow-up drafts for asks past `follow_up_days`" becomes "prepare one follow-up for each underwriter and contact with items due (F7, F8)": the tick no longer writes a `draft` of template `follow_up`. A last job writes the standing picture into each person's brief (F2 to F6). Both are safe to run again for the same day. The tick still never declines, moves a stage, confirms a fact, sends anything or changes a point or a weight.
+**The tick** (amends section 7). "Write follow-up drafts for asks past `follow_up_days`" becomes "prepare one follow-up for each underwriter and contact with items due (F7, F8)": the tick no longer writes a `draft` of template `follow_up`. A last job writes the standing picture into each person's brief (F2 to F6). The job before it ends the AI checks the workbench left behind when it stopped (section 24), so that the picture says how they ended; it ends none while the switch of section 18 is off. All are safe to run again for the same day. The tick still never declines, moves a stage, confirms a fact, sends anything or changes a point or a weight.
 
 **What it changes elsewhere.**
 
@@ -655,7 +655,7 @@ Not tried: listing sites for limited networking or for one web tool; a result lo
 | S3 | What off stops | Nothing says what came back (section 15, F3): no list, no number, no tab, no row on the file, and a running AI check does not say to whom it comes back. The tick prepares no follow-up (F7, F8), writes no standing picture for a person or a team (F2 to F6), and writes none of the items `follow_up_ready`, `follow_ups_unanswered`, `nothing_moved`, `past_due` and `effective_soon` (F9) |
 | S4 | What off leaves | The rest of the brief: a stage entered, the broker's reply, a spotted flag, clearance's items, a quote with no outcome, versions waiting for approval. A person's own drafts, the follow-up template included, are written and copied as before. The tick's numbers can still be changed. The daily lines section 15 retired (`attention`, `waiting`, `unassigned`) are **not** written while it is off: off is not the brief as it was before section 15 |
 | S5 | Switching off acts at once | In the same action, every prepared follow-up not yet copied is withdrawn, and today's brief of each person loses its standing picture and its section 15 items, keeping every other item. A copied follow-up is never changed. An earlier day's brief keeps what it said |
-| S6 | Switching on acts at once | In the same action the follow-up job and the standing job run for today. No other job runs and no model is called |
+| S6 | Switching on acts at once | In the same action the follow-up job and the standing job run for today. AI checks left behind are ended first, before the follow-up lock is taken. No other job runs and no model is called |
 | S7 | Counting is not paused | Days pass and copies count while it is off, a person's own follow-up included. When it is on again a thing asked may be due at once, at the step its copies give it |
 | S8 | It is enforced in the tick | The jobs read the switch. Hiding the sections on a screen while the jobs still ran would leave follow-ups prepared and steps counting unseen, and is not this switch |
 
@@ -663,7 +663,7 @@ Not tried: listing sites for limited networking or for one web tool; a result lo
 
 **Actions and routes** (amends section 3). Read the switch: every signed-in person. Change it: `config:edit`. Each has its row in `api/tests/access/`. The change is logged as `tick.switch_changed` and makes no event; no event kind is added.
 
-**The tick** (amends section 7). While the switch is off the follow-up job withdraws what is prepared and not copied and prepares nothing, the standing job writes an empty picture, and the brief leaves out the five items of S3. Every other job is unchanged.
+**The tick** (amends section 7). While the switch is off the follow-up job withdraws what is prepared and not copied and prepares nothing, the standing job writes an empty picture, no AI check left behind is ended, and the brief leaves out the five items of S3. Every other job is unchanged.
 
 **The screens.** In the top bar, beside Theme: "File status and follow-ups", a switch for a person who may change it and the plain words "on" or "off" for everyone else. Switching off asks once, in place, naming the organisation, since it is for everyone. On and off are routine states and carry no signal colour. While it is off the Brief page says so in one line where the two sections would be, the Drafts panel shows neither of section 15's lines, and the form for the tick's numbers says which five have no effect.
 

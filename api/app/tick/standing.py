@@ -621,11 +621,6 @@ def standing_job(db: Session, organisation: Organisation, as_of: date) -> dict[s
         is None
     ):
         return {"pictures": 0}
-    if switch.is_on(db, organisation.id):
-        from app.ai_check.check import reap_left  # it loads the queue, which loads this
-
-        reap_left(db, Submission.organisation_id == organisation.id)
-        db.commit()  # else a file stays locked while this waits for the follow-up lock
     # The switch's row as it stood before gathering: if it changed by the time the lock is
     # held (an off and an on meanwhile), the picture is gathered again under the lock.
     stamp = _switch_stamp(db, organisation.id)

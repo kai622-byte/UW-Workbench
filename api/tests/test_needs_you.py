@@ -10,8 +10,10 @@ from zoneinfo import ZoneInfo
 
 import pytest
 import time_machine
+from app.ai_check import check
 from app.enums import Evidence, FlagColour, Stage
 from app.followups.job import follow_up_job
+from app.main import app
 from app.models import (
     ActivityEvent,
     AiCheck,
@@ -24,11 +26,11 @@ from app.models import (
 )
 from app.tick import brief, standing
 from fastapi.testclient import TestClient
-from sqlalchemy import event, func, select
+from sqlalchemy import event, func, select, update
 from sqlalchemy.orm import Session
 from test_after_a_deletion import Office
 from test_after_a_deletion import office as office
-from test_ai_check import Model, Page
+from test_ai_check import Later, Model, Page
 from test_ai_check import ai as ai
 from test_ingestion import _post, _small, _submission
 from test_ingestion import key as key
@@ -547,6 +549,42 @@ def test_more_files_ask_the_database_no_more_often(book: Book) -> None:
     assert len(brokers) == 6
     assert max(counts) <= 35
     assert len(set(counts)) == 1
+
+
+@pytest.mark.parametrize(("alive", "more"), [("a part", 1), ("an agent", 7)])
+def test_a_check_that_works_for_long_is_not_worked_out_twice(
+    book: Book, ai: Model, agent_replay: Callable[..., Any], alive: str, more: int
+) -> None:
+    """However long ago it began, one with a sign of life is not over. The list asks whether it
+    is, and is worked out once."""
+    file, db = book.assign(41), book.db
+    skill_files(db)
+    agent_replay("main.json")
+    app.dependency_overrides[check.get_scheduler] = Later
+    assert Page(book.client, book.reader, file).press().status_code == 202
+    began = db.scalars(select(AiCheck.started_at)).one()
+    statements: list[str] = []
+
+    def note(conn: Any, cursor: Any, statement: str, *_: Any) -> None:
+        statements.append(statement)
+
+    connection = db.connection()
+    event.listen(connection, "before_cursor_execute", note)
+    try:
+        asked = []
+        for minutes in (1, 14):
+            at = began + timedelta(minutes=minutes)
+            sign = at - timedelta(seconds=5) if alive == "a part" else began
+            db.execute(update(AiCheck).values(updated_at=sign))
+            db.expire_all()
+            with time_machine.travel(at):
+                book.reader = book.sign_in("priya")
+                statements.clear()
+                assert book.row(file)["title"] == "AI check running"
+                asked.append(len(statements))
+    finally:
+        event.remove(connection, "before_cursor_execute", note)
+    assert asked[0] <= 34 and asked[1] <= asked[0] + more
 
 
 def request_items(book: Book, file: Submission, template: str = "missing_information") -> list[Row]:

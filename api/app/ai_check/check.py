@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 import uuid
-from datetime import UTC, datetime, timedelta
+from datetime import UTC, date, datetime, timedelta
 from decimal import Decimal
 
 from fastapi import BackgroundTasks
@@ -20,7 +20,7 @@ from app.enums import ActorType, AgentKind, AgentRunStatus, AiCheckPart, Stage
 from app.followups import switch
 from app.guide import spotting
 from app.intake.deletion import DECIDED
-from app.models import AgentFinding, AgentRun, AiCheck, Submission, User
+from app.models import AgentFinding, AgentRun, AiCheck, Organisation, Submission, User
 from app.people import user_summary
 from app.risk import summary
 from app.schemas import UserSummary
@@ -355,13 +355,22 @@ def reap(db: Session, file: Submission) -> list[AiCheck]:
     return checks
 
 
-def reap_left(db: Session, *files: ColumnElement[bool]) -> None:
+def reap_left(db: Session, *files: ColumnElement[bool]) -> int:
     """End the checks the workbench left on these files when it stopped, before anybody says
-    how the files stand."""
-    left = AiCheck.finished_at.is_(None) & (AiCheck.started_at < datetime.now(UTC) - LEFT_AFTER)
+    how the files stand; returns how many have ended. It locks those files: whoever needs the
+    follow-up lock too takes that one after them, as a deletion does. The caller commits."""
+    left = AiCheck.finished_at.is_(None) & (AiCheck.updated_at < datetime.now(UTC) - LEFT_AFTER)
     found = select(Submission).join(AiCheck, AiCheck.submission_id == Submission.id)
-    for file in db.scalars(found.where(left, *files).order_by(Submission.id)).all():
-        reap(db, file)
+    old = db.scalars(found.where(left, *files).order_by(Submission.id)).all()
+    return sum(c.finished_at is not None for file in old for c in reap(db, file)[:1])
+
+
+def reap_job(db: Session, organisation: Organisation, as_of: date) -> dict[str, int]:
+    """Tick job (`JOBS`), before the standing picture: a step of its own, so that no file is
+    locked while the picture waits for the follow-up lock."""
+    if not switch.is_on(db, organisation.id):
+        return {"ended": 0, "switched_off": 1}
+    return {"ended": reap_left(db, Submission.organisation_id == organisation.id)}
 
 
 def _summary_current(db: Session, file: Submission) -> bool | None:
