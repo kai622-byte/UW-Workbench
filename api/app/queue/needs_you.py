@@ -13,13 +13,14 @@ from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
 from app import clock
-from app.enums import EventKind, QueueTab, ScoreState, Stage, Tier
+from app.enums import QueueTab, ScoreState, Stage, Tier
 from app.followups import numbers, switch
 from app.followups.job import ordinal
-from app.models import Event, Organisation, Submission, User
+from app.models import Organisation, Submission, User
 from app.queue import shapes, tabs
 from app.schemas import QueueTabCount, SubmissionListItem
 from app.tick import standing
+from app.tick.brief import _capital
 
 
 class NeedsYouFile(BaseModel):
@@ -77,17 +78,20 @@ def _reason(
     entry: dict[str, Any],
     file: SubmissionListItem,
     attention: str,
-    assigned: datetime | None,
     zone: ZoneInfo,
 ) -> tuple[str, str, list[str]]:
     wait = entry["wait"]
-    marks = {m["kind"]: m for m in entry["marks"]}
+    # What came back stands before the work.
+    marks = sorted(
+        entry["marks"], key=lambda m: _ORDER.index(m["kind"]) if m["kind"] in _ORDER else -1
+    )
     if not marks:
         if wait and entry["group"] == "waiting":
             return f"Waiting on {wait['party_words']}", _wait(wait)[1], []
         if entry["fresh"]:
-            when = f" on {_day(assigned.astimezone(zone).date())}" if assigned else ""
-            return "Not started yet", f"Assigned to you{when}", []
+            assigned = entry["assigned_at"] and datetime.fromisoformat(entry["assigned_at"])
+            on = f" on {_day(assigned.astimezone(zone).date())}" if assigned else ""
+            return "Not started yet", f"Assigned to you{on}", []
         if file.stage in (Stage.TRIAGED, Stage.IN_REVIEW):
             moved = datetime.fromisoformat(entry["last_moved"])
             title = "In review" if file.stage == Stage.IN_REVIEW else "To work"
@@ -95,9 +99,9 @@ def _reason(
         title = "Ready for rating" if file.stage == Stage.READY_FOR_RATING else "Arriving"
         return title, f"Since {_day(file.stage_entered_at.astimezone(zone).date())}", []
 
-    first, *rest = [marks[k] for k in _ORDER if k in marks]
+    first, *rest = marks
     also = [str(mark["text"]) for mark in rest]
-    if wait and not ("waits_on_you" in marks or "past_due" in marks):
+    if wait and not {"waits_on_you", "past_due"} & {mark["kind"] for mark in marks}:
         also.append(_wait(wait)[2])
     words = str(first["text"])
     match first["kind"]:
@@ -127,8 +131,10 @@ def _reason(
                     also,
                 )
             return "Effective soon", words.capitalize(), also
-        case _:
+        case "nothing_moved":
             return "Nothing has moved", words.removeprefix("nothing has moved ").capitalize(), also
+        case _:
+            return _capital(words), "", also
 
 
 def needs_you(db: Session, user: User) -> NeedsYou:
@@ -150,26 +156,12 @@ def needs_you(db: Session, user: User) -> NeedsYou:
         db, user, conditions, None, "reference", "asc", 1, max(1, len(ids)), total=len(ids)
     )
     files = {file.id: file for file in page.items}
-    assigned = dict(
-        db.execute(
-            select(Event.submission_id, func.max(Event.occurred_at))
-            .where(
-                Event.organisation_id == org,
-                Event.submission_id.in_(ids),
-                Event.kind == EventKind.ASSIGNED,
-                Event.measures["to_user_id"].astext == str(user.id),
-            )
-            .group_by(Event.submission_id)
-        ).all()
-    )
     result = []
     for sid, entry in zip(ids, entries, strict=True):
         if sid not in files:
             continue
         file = files[sid]
-        title, text, also = _reason(
-            entry, file, entry.get("first_note") or "unknown", assigned.get(sid), context.zone
-        )
+        title, text, also = _reason(entry, file, entry.get("first_note") or "unknown", context.zone)
         result.append(
             NeedsYouFile(
                 id=sid,

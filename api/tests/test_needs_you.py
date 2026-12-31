@@ -66,7 +66,23 @@ class Book:
         )
         assert response.is_success, response.text
         result: Row = response.json()
+        if path == "assign" and data["underwriter_id"]:
+            self.sees(file)  # else "Assigned to you" stands before all the rest
         return result
+
+    def sees(self, *files: Submission) -> None:
+        """The reader opens the files, after all that has happened on them: the seed ran later
+        than the day these tests stand on."""
+        for file in files:
+            last = self.db.scalar(
+                select(func.max(Event.occurred_at)).where(Event.submission_id == file.id)
+            )
+            assert last
+            with time_machine.travel(max(last, datetime.now(UTC)) + timedelta(seconds=1)):
+                opened = self.client.post(
+                    f"/api/submissions/{file.id}/opened", headers=self.sign_in("priya")
+                )
+                assert opened.is_success, opened.text
 
     def assign(self, number: int) -> Submission:
         file = self.file(number)
@@ -125,6 +141,7 @@ def flagged(book: Book, ai: Model, agent_replay: Callable[..., Any]) -> Submissi
     result = page.press()
     assert result.status_code == 202, result.text
     assert page.view()["undecided"] == 1
+    book.sees(file)
     return file
 
 
@@ -152,6 +169,7 @@ def test_red_flags_wait_until_a_person_decides(
     monkeypatch.setattr(ai, "_spots", PlaybookAnswerKey(extra))
     page = Page(book.client, book.reader, file)
     assert page.press().status_code == 202
+    book.sees(file)
     flags = {
         f.quote: f
         for f in book.db.scalars(select(SpottedFlag).where(SpottedFlag.submission_id == file.id))
@@ -252,7 +270,7 @@ def test_where_the_others_stand(book: Book, undated: Submission) -> None:
     last = datetime.fromisoformat(book.entry(review)["last_moved"]).date() + timedelta(days=1)
     with book.on(last):
         book.post(review, "notes", text="Checked the address")
-    selected = [later, earlier, start, handed, new, review, undated]
+    selected = [later, earlier, start, new, review, undated, handed]
     rows = [f for f in book.queue()["files"] if f["id"] in {str(s.id) for s in selected}]
     assert [f["id"] for f in rows] == [str(s.id) for s in selected]
     day = words(book.today)
@@ -266,10 +284,10 @@ def test_where_the_others_stand(book: Book, undated: Submission) -> None:
         ("waiting", "Waiting on the broker", f"For loss runs · since {day} · due {words(due)}"),
         ("waiting", "Waiting on the broker", f"For loss runs · since {day} · no date given"),
         ("moving", "Not started yet", f"Assigned to you on {words(given)}"),
-        ("moving", "Ready for rating", since(handed)),
         ("moving", "Arriving", since(new)),
         ("moving", "In review", f"Last change on {words(last)}"),
         ("moving", "Arriving", since(undated)),
+        ("moving", "Ready for rating", since(handed)),
     ]
 
 
@@ -387,9 +405,8 @@ def test_a_follow_up_ready_and_two_without_a_reply(
 
 def test_every_open_file_of_the_reader_and_no_other(book: Book, undated: Submission) -> None:
     book.post(undated, "waiting-on", party="underwriter", thing="a date")
-    body = book.queue()
     mine = book.db.scalars(
-        select(Submission.id).where(
+        select(Submission).where(
             Submission.organisation_id == book.org.id,
             Submission.assigned_underwriter_id == book.uw.id,
             Submission.stage.in_(
@@ -397,8 +414,10 @@ def test_every_open_file_of_the_reader_and_no_other(book: Book, undated: Submiss
             ),
         )
     ).all()
+    book.sees(*mine)
+    body = book.queue()
     files = body["files"]
-    assert len(files) == len(mine) and {f["id"] for f in files} == {str(i) for i in mine}
+    assert len(files) == len(mine) and {f["id"] for f in files} == {str(s.id) for s in mine}
     open_tabs = [t["count"] for t in body["tabs"] if t["key"] not in ("bound", "closed")]
     assert sum(open_tabs) == len(files)
     due = [f["effective_date"] for f in files if f["group"] == "needs_you"]
@@ -1043,6 +1062,7 @@ def test_an_outside_flag_without_a_document_does_not_need_confirmation(
         ]
     }
     assert Page(book.client, book.reader, file).press().status_code == 202
+    book.sees(file)
     flags = book.db.scalars(select(SpottedFlag).where(SpottedFlag.submission_id == file.id)).all()
     assert any(
         f.evidence == Evidence.VERIFIED

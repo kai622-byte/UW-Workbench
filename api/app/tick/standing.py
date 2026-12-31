@@ -59,6 +59,7 @@ from app.models import (
     User,
 )
 from app.tick import brief as briefs
+from app.tick.returned import FIRST_LOOK, Returned, returned, when
 
 # Something arriving for a file is movement, whoever brought it (F5).
 ARRIVING = (
@@ -231,13 +232,14 @@ def file_entry(
     parties: dict[WaitingParty, str],
     red: tuple[int, datetime] | None,
     attention: int,
+    came: Returned,
 ) -> dict[str, Any]:
     """One row of the standing picture: the values of F2, the marks and the group. A hand-off
     settles what called before it: after it a date, a wait or a follow-up calls only if it
     began later (F3)."""
     as_of, settings, zone = context.as_of, context.settings, context.zone
     unknown: list[str] = []
-    marks: list[dict[str, str]] = []
+    marks: list[dict[str, Any]] = list(came.marks)
     handed = submission.stage_entered_at if submission.stage == Stage.READY_FOR_RATING else None
     handed_on = handed.astimezone(zone).date() if handed else date.min
     stage_days = business_days.between(submission.stage_entered_at.astimezone(zone).date(), as_of)
@@ -286,7 +288,9 @@ def file_entry(
     nothing_moved = quiet_applies and quiet >= settings.quiet_days
     if nothing_moved:
         words = f"nothing has moved for {_days(quiet, 'working day')}"
-        marks.append({"kind": "nothing_moved", "text": words})
+        looked = [mark for mark in marks if mark["kind"] not in FIRST_LOOK]
+        unopened = {"unopened": True} if len(looked) < len(marks) and not came.opened else {}
+        marks = [*looked, {"kind": "nothing_moved", "text": words, **unopened}]
 
     detail: list[str] = []
     open_asks = len(file_steps.items)
@@ -369,7 +373,7 @@ def file_entry(
 
     if marks:
         group = "needs_you"
-    elif wait is not None and wait.party != WaitingParty.UNDERWRITER:
+    elif came.running or (wait is not None and wait.party != WaitingParty.UNDERWRITER):
         group = "waiting"
     else:
         group = "moving"
@@ -395,6 +399,8 @@ def file_entry(
         and not (worked_at and worked_at > submission.stage_entered_at),
         "quiet_days": quiet if quiet_applies else None,
         "marks": marks,
+        "running": came.running,
+        "assigned_at": came.assigned_at.isoformat() if came.assigned_at else None,
         "group": group,
         "line": " · ".join(parts),
         "detail": " · ".join(detail),
@@ -402,23 +408,29 @@ def file_entry(
     }
 
 
-def _order(entry: dict[str, Any]) -> tuple[int, bool, str, str, str]:
-    group = entry["group"]
-    due = entry["wait"]["due_on"] if group == "waiting" else None
-    started = group == "moving" and not entry["fresh"]
-    last = date.max.isoformat()
-    return (
-        GROUPS.index(group),
-        started,
-        due or last,
-        entry["effective_date"] or last,
-        entry["reference"],
-    )
+def _order(entry: dict[str, Any]) -> tuple[Any, ...]:
+    """The groups; what is new first, the newest on top and a file just given to the person
+    after the others; an AI check at work before the other waits; in hand, a file not started
+    first and one handed off last; then the soonest day, unknown last: when the wait is due
+    for a file waiting on others, else the effective date. A stored brief of an earlier
+    version does not say of a file whether it was started."""
+    group, day, place = entry["group"], entry["effective_date"], (1, False, 0.0)
+    if news := next((mark for mark in entry["marks"] if mark.get("new")), None):
+        place = (0, news["kind"] == "assigned", -when(news).timestamp())
+    elif group == "waiting":
+        place = (0 if entry.get("running") else 1, False, 0)
+        day = (entry["wait"] or {}).get("due_on")
+    elif group == "moving" and not entry.get("fresh", True):
+        place = (3 if entry["stage"] == Stage.READY_FOR_RATING else 2, False, 0)
+    return GROUPS.index(group), *place, day or date.max.isoformat(), entry["reference"]
 
 
 def picture(entries: list[dict[str, Any]], written_at: datetime) -> dict[str, Any]:
     """A person's files in the order of the work queue (F3)."""
     files = sorted(entries, key=_order)
+    for entry in files:
+        # A brief stays as it was written, and the paper that gave a value can be deleted.
+        entry["marks"] = [{k: m[k] for k in m if k != "values"} for m in entry["marks"]]
     return {
         "written_at": written_at.isoformat(),
         "files": files,
@@ -495,6 +507,7 @@ def _entries(
     moved, worked = last_movements(db, open_files)
     ready = _ready_by_file(db, organisation.id, ids)
     red = red_to_confirm(db, organisation.id, open_files)
+    came = returned(db, organisation.id, open_files)
     parties = {p: party_words(db, organisation.id, p) for p in WaitingParty}
     held: dict[tuple[uuid.UUID, contacts.Contact], date | None] = {}
     by_user: dict[uuid.UUID, list[dict[str, Any]]] = defaultdict(list)
@@ -524,6 +537,7 @@ def _entries(
                 parties,
                 red.get(submission.id),
                 len(attention[submission.id]),
+                came[submission.id],
             )
         )
         if only is not None:

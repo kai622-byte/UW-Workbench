@@ -51,6 +51,10 @@ class Desk:
         self.office.headers = self.book.sign_in(who)
         self.office.corrects(self.file, field, value)
 
+    def opens(self) -> None:
+        opened = f"/api/submissions/{self.file.id}/opened"
+        assert self.book.client.post(opened, headers=self.book.reader).is_success
+
     def hands_off(self) -> None:
         self.book.post(self.file, "hand-off", note="Ready")
 

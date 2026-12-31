@@ -110,3 +110,8 @@ def of(db: Session, submission: Submission) -> list[Note]:
     """All of a file's, the settled ones last."""
     found = _current(db, [submission])[submission.id]
     return sorted(found, key=lambda n: bool(n.get("settled")))
+
+
+def changes(file: Submission) -> list[dict[str, Any]]:
+    """The last change of each value a decision read, as `app.decisions` noted it."""
+    return [note["changed"] for note in file.attention or [] if note.get("changed")]
