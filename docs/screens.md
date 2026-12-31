@@ -76,10 +76,10 @@ For a person with `submission:claim`, open the plain queue here from the menu, t
 | Above the list | "Soonest effective date first. A file leaves when its reason is settled, not when you open it." |
 | In its place | "The list has changed." **Update the list** · "Not up to date since 3:12 PM. Trying again." |
 | Heads | "Why it needs you" (for a screen reader in the folded groups: "Where it stands") · "Insured" · "Score" · "Tier" · "Effective" |
-| Folded | "**Waiting on others** 1 · Nothing for you to do. A file comes up above when its date passes or, before the hand-off, when its effective date is close." |
+| Folded | "**Waiting on others** 1 · Nothing for you to do. A file comes up above as soon as it needs you, for example when its date passes." |
 | Folded | "**Moving** 5 · No date is due. New answers from brokers and finished AI checks are in here too. 4 not started yet." |
 | Nothing is due | "**Nothing is due on your files right now.** A file comes up here when a date passes or is close, when it waits for you, or when nothing has moved for 5 working days." The number is the setting's |
-| Below it | "You could start with [insured]" for a file not started, "You could go on with [insured]" for another. If all wait: "All 3 of your files are waiting on others.", "Your one file is waiting on others." |
+| Below it | "You could start with [insured]" for a file not started, "You could go on with [insured]" for another. If all wait: "All 3 of your files are waiting on others.", "Both of your files are waiting on others.", "Your one file is waiting on others." |
 | No file at all | "**No open file is assigned to you.** A file comes to you when somebody assigns it to you, or when you upload its email under Intake and choose “Assign to me”." **Show everyone's files** |
 | Not loaded | "Could not load your files: [reason]" **Try again** **Open To work** |
 
@@ -91,7 +91,7 @@ The first applicable reason in this table leads the row. List the remaining reas
 | Past its date | "Waiting on the broker for loss runs · due 2 days ago" |
 | 1 red flag to confirm | "Found by the AI check on Dec 29" |
 | 1 item needs attention | the item itself, in the words it already has |
-| Follow-up ready to copy | "The first follow-up to the broker · 3 things asked" |
+| Follow-up ready to copy | "The first follow-up to the broker · 3 things asked". Count only the things due now. |
 | Two follow-ups, no reply | "Call the broker or close the file" |
 | Effective soon | "Effective in 2 days", "Effective today" |
 | Effective date passed | "3 days ago" |
@@ -104,7 +104,7 @@ In the folded groups, give each file its position and date.
 | Where it stands | Second line |
 |---|---|
 | Waiting on the broker | The same as "Waiting on you" |
-| Not started yet | "Assigned to you on Dec 29" |
+| Not started yet | "Assigned to you on Dec 29" or "Assigned to you" when the date is unknown |
 | In review | "Last change on Dec 29" |
 | Ready for rating or Arriving | "Since Dec 29" |
 
