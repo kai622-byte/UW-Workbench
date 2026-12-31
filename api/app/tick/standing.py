@@ -1,7 +1,7 @@
 """Where the files stand (depth contract 15, F2 to F6): the tick's last job.
 
 For each active person with a brief that day, `brief.standing.files`: one entry for each
-open submission assigned to them, from extracted to ready for rating, with the stage and
+open submission assigned to them, from received to ready for rating, with the stage and
 its working days, the open wait, the effective date and the days to it, the ask items
 still open, the follow-up step, the attention items, its marks and its group (F3). For a
 person who holds `submission:assign`, `brief.standing.team`: the counts of F4 for each
@@ -35,7 +35,8 @@ from app.clearance import business_days
 from app.enums import EventActor, EventKind, RoleKey, Stage, WaitingParty
 from app.followups import contact as contacts
 from app.followups import numbers, records, steps, switch
-from app.followups.job import STAGES, blocked_until, ordinal
+from app.followups.job import blocked_until, ordinal
+from app.guide.flags import red_to_confirm
 from app.key_figures import days_to_effective  # K3a
 from app.models import (
     Brief,
@@ -184,6 +185,7 @@ def file_entry(
     ready: tuple[FollowUp, int] | None,
     held_until: date | None,
     parties: dict[WaitingParty, str],
+    red: tuple[int, datetime] | None,
 ) -> dict[str, Any]:
     """One row of the standing picture: the values of F2, the marks and the group."""
     as_of, settings, zone = context.as_of, context.settings, context.zone
@@ -294,6 +296,15 @@ def file_entry(
         marks.append({"kind": "effective_soon", "text": effective_words})
     detail.append(effective_words)
 
+    if red:
+        count, spotted = red
+        marks.append(
+            {
+                "kind": "red_flags",
+                "text": f"{_days(count, 'red flag')} to confirm",
+                "day": spotted.astimezone(zone).date().isoformat(),
+            }
+        )
     attention = len(submission.attention or [])
     if attention:
         marks.append(
@@ -337,14 +348,23 @@ def file_entry(
     }
 
 
-def _order(entry: dict[str, Any]) -> tuple[int, str, str]:
-    day = entry["effective_date"]
-    return (0 if day else 1, day or "", entry["reference"])
+def _order(entry: dict[str, Any]) -> tuple[int, bool, str, str, str]:
+    group = entry["group"]
+    due = entry["wait"]["due_on"] if group == "waiting" else None
+    started = group == "moving" and entry["stage"] != Stage.TRIAGED
+    last = date.max.isoformat()
+    return (
+        GROUPS.index(group),
+        started,
+        due or last,
+        entry["effective_date"] or last,
+        entry["reference"],
+    )
 
 
 def picture(entries: list[dict[str, Any]], written_at: datetime) -> dict[str, Any]:
-    """A person's files, by group in F3's order, soonest effective date first."""
-    files = sorted(entries, key=lambda e: (GROUPS.index(e["group"]), *_order(e)))
+    """A person's files in the order of the work queue (F3)."""
+    files = sorted(entries, key=_order)
     return {
         "written_at": written_at.isoformat(),
         "files": files,
@@ -401,34 +421,30 @@ def team(
     }
 
 
-def _gather(
-    db: Session, organisation: Organisation, as_of: date
-) -> tuple[dict[uuid.UUID, list[dict[str, Any]]], dict[uuid.UUID, int]]:
-    """Each underwriter's file entries for `as_of`, and the follow-ups ready to copy by
-    underwriter: the picture before it is written into the briefs."""
-    context = Context(
-        organisation, as_of, numbers.current(db, organisation.id), clock.zone(db, organisation)
+def _entries(
+    db: Session, context: Context, person: uuid.UUID | None = None
+) -> dict[uuid.UUID, list[dict[str, Any]]]:
+    organisation, as_of = context.organisation, context.as_of
+    query = select(Submission).where(
+        Submission.organisation_id == organisation.id,
+        Submission.stage.in_(workflow.OPEN_STAGES),
+        Submission.assigned_underwriter_id.is_not(None),
     )
-    open_files = db.scalars(
-        select(Submission)
-        .where(
-            Submission.organisation_id == organisation.id,
-            Submission.stage.in_(STAGES),
-            Submission.assigned_underwriter_id.is_not(None),
-        )
-        .order_by(Submission.reference)
-    ).all()
+    if person is not None:
+        query = query.where(Submission.assigned_underwriter_id == person)
+    open_files = list(db.scalars(query.order_by(Submission.reference)))
     ids = [s.id for s in open_files]
-    by_file = steps.file_steps(db, list(open_files), as_of, context.settings, context.zone)
-    moved = last_movements(db, list(open_files))
+    by_file = steps.file_steps(db, open_files, as_of, context.settings, context.zone)
+    moved = last_movements(db, open_files)
     ready = _ready_by_file(db, ids)
+    red = red_to_confirm(db, organisation.id, open_files)
     parties = {p: party_words(db, organisation.id, p) for p in WaitingParty}
     held: dict[tuple[uuid.UUID, contacts.Contact], date | None] = {}
     by_user: dict[uuid.UUID, list[dict[str, Any]]] = defaultdict(list)
     for submission in open_files:
         user_id = submission.assigned_underwriter_id
         assert user_id is not None
-        found = contacts.of(submission)
+        found = contacts.of(submission) if by_file[submission.id].step is not None else None
         until = None
         if found is not None:
             key = (user_id, found)
@@ -448,8 +464,23 @@ def _gather(
                 ready.get(submission.id),
                 until,
                 parties,
+                red.get(submission.id),
             )
         )
+    return by_user
+
+
+def of_person(db: Session, context: Context, person: uuid.UUID) -> list[dict[str, Any]]:
+    return sorted(_entries(db, context, person).get(person, []), key=_order)
+
+
+def _gather(
+    db: Session, organisation: Organisation, as_of: date
+) -> tuple[dict[uuid.UUID, list[dict[str, Any]]], dict[uuid.UUID, int]]:
+    context = Context(
+        organisation, as_of, numbers.current(db, organisation.id), clock.zone(db, organisation)
+    )
+    by_user = _entries(db, context)
     ready_counts: dict[uuid.UUID, int] = dict(
         db.execute(
             select(FollowUp.user_id, func.count())
