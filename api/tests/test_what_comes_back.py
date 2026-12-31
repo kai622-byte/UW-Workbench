@@ -624,7 +624,8 @@ def test_a_check_somebody_else_started_names_them(reader: Reader) -> None:
     )
 
 
-def test_a_check_the_workbench_left_is_ended(reader: Reader) -> None:
+@pytest.mark.parametrize("first", ["the brief", "the list"])
+def test_a_check_the_workbench_left_is_ended(reader: Reader, first: str) -> None:
     reader.checks(ends=False)
     assert reader.says()[1] == "AI check running"
     # Its last sign of life has the database's own date.
@@ -634,10 +635,11 @@ def test_a_check_the_workbench_left_is_ended(reader: Reader) -> None:
     with time_machine.travel(datetime.now(UTC) + check.LEFT_AFTER - timedelta(minutes=1)):
         assert reader.says()[1] == "AI check running"
     with time_machine.travel(datetime.now(UTC) + check.LEFT_AFTER + timedelta(minutes=30)):
-        # The brief is written before anybody looks at the list.
-        entry = reader.book.entry(reader.file)
-        assert [mark["kind"] for mark in entry["marks"]] == ["check_failed"]
-        assert (entry["group"], entry["running"]) == ("needs_you", None)
+        # Whichever is asked first ends it.
+        if first == "the brief":
+            entry = reader.book.entry(reader.file)
+            assert [mark["kind"] for mark in entry["marks"]] == ["check_failed"]
+            assert (entry["group"], entry["running"]) == ("needs_you", None)
         assert reader.news()[0] == "AI check failed"
 
 
