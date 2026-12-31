@@ -216,7 +216,7 @@ function DraftView({ draft, s, can }: { draft: DraftInfo; s: SubmissionDetail; c
  * the last follow-up to that contact was copied. It refuses nothing: a person may still
  * write a follow-up of their own below at any time, the switch off or on.
  */
-function ContactFollowUp({ s }: { s: SubmissionDetail }) {
+function ContactFollowUp({ s, writes }: { s: SubmissionDetail; writes: boolean }) {
   const queryClient = useQueryClient();
   const [open, setOpen] = useState(false);
   // Read again once closed: copied, it no longer stands here, and the last copy moves.
@@ -234,7 +234,7 @@ function ContactFollowUp({ s }: { s: SubmissionDetail }) {
     <div className="space-y-2" aria-label="Follow-up to the contact" role="group">
       {open && !followUp && <p>No longer ready to copy.</p>}
       {held_until && days_between != null && (
-        <p>The next follow-up to {contact} can go out on {formatDay(held_until)}. There {days_between === 1 ? "is" : "are"} {plural(days_between, "day")} between two follow-ups to one contact.</p>
+        <p>The next follow-up to {contact} can go out on {formatDay(held_until)}. There {days_between === 1 ? "is" : "are"} {plural(days_between, "day")} between two follow-ups to one contact.{writes && " If it cannot wait, write one yourself below."}</p>
       )}
       {followUp && (
         <div className="space-y-2">
@@ -302,7 +302,7 @@ function DraftsTopic({ submission: s, can, onChanged }: PanelProps) {
         title="Drafts for the broker"
         meta="Copy the draft into your email to send it. The workbench does not send email to brokers."
       >
-        {user?.permissions.includes("submission:note") && <ContactFollowUp s={s} />}
+        {user?.permissions.includes("submission:note") && <ContactFollowUp s={s} writes={can("copy_draft")} />}
         {can("copy_draft") && (
           <form
             aria-label="Write a draft"

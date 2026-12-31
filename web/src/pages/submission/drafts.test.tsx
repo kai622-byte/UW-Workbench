@@ -15,12 +15,12 @@ vi.mock("@/lib/auth", () => ({ useAuth: () => ({ user }) }));
 afterEach(() => { user.permissions = []; act(() => lastChange.set(null)); });
 
 const file = (more: object = {}) => ({ id: "s1", follow_up_ready: false, ...more }) as SubmissionDetail;
-function show(s: SubmissionDetail, drafts: DraftInfo[] = []) {
+function show(s: SubmissionDetail, drafts: DraftInfo[] = [], writes = true) {
   const client = new QueryClient();
   vi.spyOn(api, "drafts").mockResolvedValue({ drafts, model_configured: false, templates: [] });
   const Panel = DRAFTS_TOPIC.content;
   render(<QueryClientProvider client={client}><MemoryRouter>
-    <Panel submission={s} can={(action) => action === "copy_draft"} onChanged={vi.fn()} />
+    <Panel submission={s} can={(action) => writes && action === "copy_draft"} onChanged={vi.fn()} />
   </MemoryRouter></QueryClientProvider>);
   return client;
 }
@@ -187,16 +187,18 @@ it("asks for the follow-up again after one of the person's own was copied", asyn
 });
 
 it.each([
-  [null, null, ""],
-  ["2027-01-15", 7, "The next follow-up to Rosalind Lindqvist can go out on Jan 15. There are 7 days between two follow-ups to one contact."],
-  ["2027-01-09", 1, "The next follow-up to Rosalind Lindqvist can go out on Jan 9. There is 1 day between two follow-ups to one contact."],
-] as const)("offers no follow-up with nothing due, or held until %s", async (held_until, days_between, words) => {
+  [null, null, true, ""],
+  ["2027-01-15", 7, true, "The next follow-up to Rosalind Lindqvist can go out on Jan 15. There are 7 days between two follow-ups to one contact. If it cannot wait, write one yourself below."],
+  ["2027-01-15", 7, false, "The next follow-up to Rosalind Lindqvist can go out on Jan 15. There are 7 days between two follow-ups to one contact."],
+  ["2027-01-09", 1, true, "The next follow-up to Rosalind Lindqvist can go out on Jan 9. There is 1 day between two follow-ups to one contact. If it cannot wait, write one yourself below."],
+] as const)("offers no follow-up with nothing due, or held until %s, %s days, with the form below: %s", async (held_until, days_between, writes, words) => {
   user.permissions = ["submission:note"];
   vi.spyOn(api, "ask").mockResolvedValue({ missing: [], items: [] });
   vi.spyOn(api, "standingSwitch").mockResolvedValue({ on: true } as never);
   const contact = "Rosalind Lindqvist";
   vi.spyOn(api, "fileFollowUp").mockResolvedValue({ contact, last_copied_at: null, follow_up: null, held_until, days_between });
-  show(file());
+  show(file(), [], writes);
+  expect(!!(await screen.findByText("No draft written yet.")) && !!screen.queryByRole("form", { name: "Write a draft" })).toBe(writes);
   const entry = await screen.findByRole("group", { name: "Follow-up to the contact" });
   expect(entry).toHaveTextContent(words + "No follow-up to Rosalind Lindqvist has been copied yet", { normalizeWhitespace: true });
   expect(entry.querySelector("button, [data-mark]")).toBeNull();

@@ -1352,7 +1352,7 @@ Below the list, “What changed” shows ~~open request~~ **marked as received**
 
 The note about the loss run without lines stays under Files and on the overview with “Marked as received Dec 31, 2026 by a person. The file still does not have them.” It leaves the counts until the request is opened again. A later loss run without lines counts in its own right.
 
-The entry says “To Rosalind Lindqvist at Greywether Risk Partners, covering 3 files” with **Read and copy**. Omit “covering” for one file. The entry goes after copying and when nothing on this file is due. The last copy date stays. When the contact was written to recently, the entry gives the next day instead, for example “The next follow-up to Rosalind Lindqvist at Greywether Risk Partners can go out on Jan 15. There are 7 days between two follow-ups to one contact.”
+The entry says “To Rosalind Lindqvist at Greywether Risk Partners, covering 3 files” with **Read and copy**. Omit “covering” for one file. The entry goes after copying and when nothing on this file is due. The last copy date stays. When the contact was written to recently, the entry gives the next day instead, for example “The next follow-up to Rosalind Lindqvist at Greywether Risk Partners can go out on Jan 15. There are 7 days between two follow-ups to one contact. If it cannot wait, write one yourself below.” Leave out the last sentence for a person who has no form to write a draft.
 
 **Read and copy** shows only what is due now, here and in the brief. When the text changes before **Copy**, the new text appears with “This follow-up has changed since it was written. It has been written again: read it and copy it again.” When there is nothing left to ask, “No longer ready to copy.” replaces the text.
 
