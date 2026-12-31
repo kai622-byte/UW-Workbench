@@ -712,3 +712,32 @@ def test_a_new_run_still_counts_after_correcting_its_line(desk: Office) -> None:
     desk.adds(s, _periods(desk, 2026, line="commercial_auto"))
     desk.corrects(s, "line", GL)
     assert _closed(desk, s, item) == "email"
+
+
+@pytest.mark.parametrize(
+    ("end", "received"), [("2022-08-01", None), (None, None), ("2023-03-01", "email")]
+)
+def test_a_repeated_period_must_reach_the_end_on_file(
+    desk: Office, end: str | None, received: str | None
+) -> None:
+    def paper(until: str | None) -> File:
+        values = {"loss_periods[0].line": GL, "loss_periods[0].period_start": "2022-02-01"}
+        if until:
+            values["loss_periods[0].period_end"] = until
+        cells = [{"field": p, "sheet": "Sheet", "cell": f"B{n}"} for n, p in enumerate(values, 1)]
+        return desk._file("loss_run", list(values.items()), {"cells": cells})
+
+    s = desk.opens(paper("2022-08-01"), lines=(GL,))
+    item = _requested(desk, s, "2022")
+    desk.adds(s, paper(end))
+    desk.corrects(s, "period_end", "2023-02-01")
+    assert _closed(desk, s, item) == received
+
+
+@pytest.mark.parametrize("line", ["commercial_auto", None])
+def test_a_repeated_claim_must_name_the_line_on_file(desk: Office, line: str | None) -> None:
+    s = desk.opens(_loss_run(desk, "commercial_auto", periods=False), lines=(GL,))
+    item = _requested(desk, s, "General liability: loss run")
+    desk.adds(s, _loss_run(desk, line, periods=False))
+    desk.corrects(s, "line", GL)
+    assert _closed(desk, s, item) is None

@@ -6,12 +6,13 @@ import json
 from datetime import timedelta
 from itertools import groupby
 from typing import Any
+from uuid import UUID
 
 import pytest
 from app.agent import tools
 from app.enums import RoleKey, Stage
-from app.models import Fact, Submission
-from sqlalchemy import func, select
+from app.models import Fact, Submission, VehicleGroup
+from sqlalchemy import event, func, select
 from test_after_a_deletion import ALDER, Office, office  # noqa: F401
 from test_agent_bounds import context, every_page, person, run_row
 from test_ingestion import _post, _small, _submission, key  # noqa: F401
@@ -251,17 +252,24 @@ def test_equal_groups_keep_their_numbers_after_a_correction(
     key: str,  # noqa: F811
     same_time: bool,
 ) -> None:
+    # With equal times the smaller id is written second. Otherwise the older group
+    # must come first even though the database returns it second and its id is larger.
+    ids = iter((2, 1) if same_time else (1, 2))
+
+    def give_id(session: object, row: object) -> None:
+        if isinstance(row, VehicleGroup):
+            row.id = UUID(int=next(ids))
+
+    event.listen(office.db, "transient_to_pending", give_id)
     group = {"vehicle_type": "trucks", "count": 3, "total_value": "27000"}
     s = _delivered(office, key, vehicles=[group | {"unit": "truck"}, group | {"unit": "tractor"}])
-    first, second = sorted(s.vehicle_groups, key=lambda g: g.id)
-    if not same_time:
-        first, second = second, first
-    # Give equal timestamps to the pair in one case and make the higher id older in the other.
-    first.created_at -= timedelta(hours=2)
-    office.db.flush()
-    second.created_at -= timedelta(hours=2 if same_time else 1)
-    office.db.flush()
-    office.db.expire_all()
+    if same_time:
+        first, second = sorted(s.vehicle_groups, key=lambda g: g.id)
+    else:
+        second, first = s.vehicle_groups
+        first.created_at -= timedelta(hours=1)
+        office.db.flush()
+        office.db.expire_all()
     expected = [
         (str(g.id), f"3 vehicles: trucks, tractors and trailers ({n} of 2)")
         for n, g in enumerate((first, second), 1)

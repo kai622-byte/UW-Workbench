@@ -29,7 +29,8 @@ from app.enums import (
     NamedInsuredRelation,
     ReceivedBy,
 )
-from app.intake.extraction_runs import described_by, read_from
+from app.intake.checks import DocumentValues
+from app.intake.extraction_runs import read_from, typed_values
 from app.models import AskItem, Document, Fact, IngestionDelivery, Submission
 from app.risk import findings as risk_findings
 from app.risk.grid import loss_grid
@@ -196,12 +197,18 @@ def _received_by(db: Session, submission: Submission, item: AskItem) -> Received
         if ids and (run_ids := set(db.scalars(recent))):
             # A repeated reading leaves the facts on the earlier paper.
             periods, losses = submission.loss_periods, submission.losses
-            starts = {("loss_periods", p.line, p.period_start) for p in periods if p.id in ids}
-            claims = {("claims", c.claim_number) for c in losses if c.claim_number and c.id in ids}
-            keys = starts | claims
+            ends = {(p.line, p.period_start): p.period_end for p in periods if p.id in ids}
+            claims = {(c.line, c.claim_number) for c in losses if c.claim_number and c.id in ids}
             for doc, run in read_from(db, submission):
-                if doc.id in run_ids and not keys.isdisjoint(described_by(doc, run).values()):
-                    return ReceivedBy.EMAIL
+                if doc.id in run_ids:
+                    dv = DocumentValues(doc.id, doc.filename, doc.type, typed_values(run, doc.type))
+                    for p in dv.items("loss_periods").values():
+                        key = p.get("line"), p.get("period_start")
+                        if key in ends and p.get("period_end") and p["period_end"] >= ends[key]:
+                            return ReceivedBy.EMAIL
+                    for row in dv.items("claims").values():
+                        if (row.get("line"), row.get("claim_number")) in claims:
+                            return ReceivedBy.EMAIL
         query = query.where(Fact.subject_id.in_(ids), Fact.source_type != FactSource.USER)
     else:
         document = db.scalar(
