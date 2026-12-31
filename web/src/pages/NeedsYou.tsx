@@ -98,7 +98,7 @@ function Reason({ file: { group, title, text, also, new: isNew, failed, running,
   return (
     <div className="wrap-anywhere">
       <p className={cn("type-value", isNew && "font-semibold")}>
-        {works && !due ? works : failed ? <Marked kind="failed">{title}</Marked> : title}
+        {works && !due ? works : failed ? <Marked kind="failed" className="items-baseline [&>svg]:mt-0 [&>svg]:self-center">{title}</Marked> : title}
         {isNew && <Tag className="ml-2">New</Tag>}
       </p>
       <p className="text-body first-letter:uppercase">
