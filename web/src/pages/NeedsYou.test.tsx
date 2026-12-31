@@ -25,15 +25,18 @@ const file = (n: number, group: NeedsYouFile["group"], over: Partial<NeedsYouFil
   id: `s${n}`, reference: `SUB-2026-0000${n}`, insured: `Insured ${n} LLC`, stage: "in_review", group,
   fresh: false, title: "In review", text: "Last change on Dec 29", also: [], effective_date: "2027-02-01",
   score: "50.00", score_state: "scored", score_label: "preliminary", structure: 2, tier: "considered",
-  new: false, failed: false, running: false, at: null, ...over,
+  waits: false, new: false, failed: false, running: false, at: null, ...over,
 });
 const due = file(1, "needs_you", {
   title: "Past its date", text: "Waiting on the broker for loss runs · due 2 days ago", also: ["effective in 3 days"],
 });
 const soon = file(2, "needs_you", { title: "Effective soon", text: "Effective today", effective_date: null, tier: null, score_state: null });
-const waits = file(3, "waiting", { title: "Waiting on the broker", text: "For loss runs · since Dec 21 · due Jan 6" });
+const waits = file(3, "waiting", { waits: true, title: "Waiting on the broker", text: "For loss runs · since Dec 21 · due Jan 6" });
 const fresh = file(4, "moving", { stage: "triaged", fresh: true, title: "Not started yet", text: "Assigned to you on Dec 29" });
 const moving = file(5, "moving");
+/** Their own pages lead back to the queue, though the date or the work on them stays. */
+const done = file(7, "needs_you", { stage: "ready_for_rating", title: "Past its date" });
+const asks = file(8, "needs_you", { waits: true, title: "Effective soon" });
 
 let me: Me;
 let answer: NeedsYou;
@@ -239,6 +242,51 @@ describe("the work queue's first view", () => {
   });
 });
 
+describe("where Next stands", () => {
+  const news = { new: true, title: "Broker replied", at: "2026-12-30T13:00:00Z" };
+
+  it.each([
+    ["passes over a file that is handed off", [done, due], ["Insured 1 LLC"]],
+    ["passes over a file that waits on somebody else", [asks, due], ["Insured 1 LLC"]],
+    ["stands at a file handed off with something new", [{ ...done, ...news }, due], ["Insured 7 LLC"]],
+    ["stands at a file that waits with something new", [{ ...asks, ...news }, due], ["Insured 8 LLC"]],
+    ["passes over several, and stands at one", [done, asks, soon, due], ["Insured 2 LLC"]],
+    ["stands nowhere where all lead back", [done, asks], []],
+    ["does not go on with one under Waiting on others", [done, waits], []],
+  ])("%s", async (_, files, words) => {
+    answer = standing(...files);
+    open();
+    expect(await screen.findByRole("table", { name: "Needs you" })).toBeVisible();
+    expect(names()).toEqual(files.filter((f) => f.group === "needs_you").map((f) => f.insured));
+    expect(nexts()).toEqual(words);
+    expect(screen.queryByText(/^You could/)).not.toBeInTheDocument();
+  });
+
+  it.each([
+    ["start", fresh, "Insured 4 LLC"],
+    ["go on", moving, "Insured 5 LLC"],
+  ])("goes on below the list where every file in it leads back: %s", async (way, first, insured) => {
+    answer = standing(done, asks, { ...done, id: "s9", group: "moving" }, first);
+    open();
+    expect(await screen.findByText(new RegExp(`^You could ${way} with`))).toHaveTextContent(insured);
+    expect(nexts()).toEqual([insured]);
+    // These two files do need them.
+    expect(screen.queryByText(/None of your files needs you/)).not.toBeInTheDocument();
+  });
+
+  it("stays where it is while the list is held, and moves with it", async () => {
+    media = ["(pointer: coarse)"];
+    answer = standing(due, soon);
+    open();
+    await screen.findByRole("table", { name: "Needs you" });
+    await now({ ...due, waits: true }, soon);
+    expect(await screen.findByRole("button", { name: "Update the list" })).toBeVisible();
+    expect(nexts()).toEqual(["Insured 1 LLC"]);
+    await userEvent.click(screen.getByRole("button", { name: "Update the list" }));
+    expect(nexts()).toEqual(["Insured 2 LLC"]);
+  });
+});
+
 describe("while nothing needs the reader", () => {
   it("says so, and what could be started", async () => {
     answer = standing(fresh, moving);
@@ -369,6 +417,21 @@ describe("the list while it is in use", () => {
     } finally {
       vi.useRealTimers();
       vi.restoreAllMocks();
+    }
+  });
+
+  it.each(["pointerLeave", "blur"] as const)("tells nobody of a change when there was none: %s", async (left) => {
+    open();
+    const table = await screen.findByRole("table", { name: "Needs you" });
+    const area = table.closest("[data-files]")!.parentElement!;
+    vi.useFakeTimers();
+    try {
+      fireEvent.pointerEnter(area);
+      fireEvent[left](left === "blur" ? within(table).getAllByRole("link")[0]! : area);
+      await act(() => vi.advanceTimersByTimeAsync(2_000));
+      expect(line()).toHaveTextContent(/^News leaves when you open the file. Work leaves when it is done.$/);
+    } finally {
+      vi.useRealTimers();
     }
   });
 

@@ -91,7 +91,7 @@ What came back stands before every other reason, with "New" beside it and the re
 
 | What came back | Second line |
 |---|---|
-| Broker replied | "You waited for loss runs · 4 documents arrived · 3 minutes ago", "… · an answer without a document · …" |
+| Broker replied | "You waited for loss runs · 4 documents arrived · 3 minutes ago", "… · an answer without a document · …". Several answers: "You waited for loss runs and a statement of values · 5 documents arrived · 3 minutes ago", with the time of the newest |
 | Email arrived, 2 emails arrived | "With 2 documents · 20 minutes ago", "No document for this file · …" |
 | AI check done | "Score 50, now 35 · just now", "Score still 50", "Score now 50" when there was none, "The guide still suggests declining", "No score yet: information is missing". Behind it, where it is so: "· the summary could not be written" |
 | AI check not complete | "The property agent failed · the score of 50 stays preliminary · just now", "The property agent reached its limit of $3.00 · …", "The property agent failed and the check against the playbook failed · …" |
@@ -132,7 +132,7 @@ In the folded groups, give each file its position and date.
 | In review | "Last change on Dec 29" |
 | Ready for rating or Arriving | "Since Dec 29" |
 
-Put “Next” at the first insured under “Needs you”. When nothing is due, put it beside the suggested file from “Moving”. Never put it on a file that is handed off, unless something new brought that file to "Needs you". Leave it out if all files are waiting or handed off, or if there are none. Below 1,184 pixels put the five cells together in one. At 390 pixels show the whole first row in the window. Keep the list within 1,180 pixels on wider screens.
+Put “Next” at the first insured under “Needs you” whose own page does not lead straight back to the queue. So pass over a file that is handed off and one that waits on somebody else before the day given, unless something new brought it to "Needs you". Such a file keeps its place. When nothing is due, put “Next” beside the suggested file from “Moving”. Where every file under “Needs you” is passed over, show that suggestion on its own below the list. Leave “Next” out if all files are waiting or handed off, or if there are none. Below 1,184 pixels put the five cells together in one. At 390 pixels show the whole first row in the window. Keep the list within 1,180 pixels on wider screens.
 
 The menu and tab use the same answer. Ask every ten seconds in the queue, every thirty on another page or every ten there while an AI check runs on one of the person's files, and immediately on return or after a change. One click asks once. Pause while the tab is hidden. Keep rows still under the pointer or keyboard and on a touch screen. Show the new count and say above the list what changed, with "Show it", "Show them" or "Update the list". The line lies over its place and, where it is longer, over the head of the table, so that no row moves. A screen reader hears it, also after the list has moved by itself. Otherwise show the new rows one second after the reader leaves them. A failed refresh keeps the last list with the time of the last answer.
 

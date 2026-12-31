@@ -359,7 +359,7 @@ No migration, permission, grant, route or response shape changes. Left as they a
 
 | What happened | How long it calls |
 |---|---|
-| The broker's answer ended a wait | News. If an email ended a wait, only the answer is said |
+| The broker's answer ended a wait | News. Every answer since the last look counts, also when another wait ended after it. Several are one piece of news, with all they were asked for. If an email ended a wait, only the answer is said |
 | An email came onto the file later and nobody waited for it | News, except to the person who uploaded, forwarded or sorted it. Not the email that started the file. Several are one piece of news |
 | The AI check ended, in review | News. If a part of it is missing it is work too: it stays after the opening, until another check starts or the review ends |
 | The person's own file was triaged: "Ready for your decision", or "Information is missing" | News. Only if a person had given them the file before the triage |
@@ -368,10 +368,10 @@ No migration, permission, grant, route or response shape changes. Left as they a
 
 - **News** leaves when the file's underwriter opens it (DP4). Nobody else's opening takes it away. Nothing from before the file was theirs is news.
 - **An answer or an email counts from when its documents have been read,** which can be minutes after it came. A second reading brings nothing back.
-- **A hand-off settles what called before it:** current attention items, a date that has passed, a wait on the underwriter, a follow-up that is due, two follow-ups without a reply, and all news. Its time is `submission.stage_entered_at`. After it a file comes back only through what begins later, each by a time of its own: news, a date that passes, a wait that begins, a follow-up that falls due. A date of the day of the hand-off counts as later. A follow-up counts from the day it fell due, not from the request.
+- **A hand-off settles what called before it:** current attention items, a date that has passed, a wait on the underwriter, a follow-up that is due, two follow-ups without a reply, and all news. Its time is `submission.stage_entered_at`. After it a file comes back only through what begins later, each by a time of its own: news, a date that passes, a wait that begins, a follow-up that falls due. A date of the day of the hand-off counts as later. A follow-up counts from the day it fell due, not from the request. The brief and the manager's counts say the same as the list. A follow-up the hand-off settled is offered on the file's own page only.
 - **A possible sanctions match is never silenced,** whatever its time.
 - **A file taken back** counts its warnings as before. The next hand-off settles by its own time.
-- **Times are compared, never sentences.** A warning reads the same when its value changes again, so a warning about a changed value keeps the last change: when, by whom, which value, from what to what. An expiring premium is named without its figures. When an email is deleted, a value that went with it reads "a deleted value".
+- **Times are compared, never sentences.** A warning reads the same when its value changes again, so a warning about a changed value keeps the last change of each place where a value of that name stands: when, by whom, which value, from what to what. A place that is back at what the decision read loses its change. An expiring premium is named without its figures. When an email is deleted, a value that went with it reads "a deleted value". The change is said of whoever deleted the email, but only where the value is another than before: what another paper or a person says too was changed by nobody.
 
 Which warnings can begin after a hand-off:
 

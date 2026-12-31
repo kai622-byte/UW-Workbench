@@ -869,6 +869,32 @@ def test_a_stored_brief_names_no_value_and_an_older_one_still_opens(
     assert {f["submission_id"] for f in shown()} == set(before)
 
 
+@pytest.mark.parametrize(
+    ("party", "due", "asked", "waits"),
+    [
+        ("broker", 3, 0, True),
+        ("broker", 1, 1, True),
+        ("broker", 1, 2, False),
+        ("manager", None, 0, True),
+        ("underwriter", None, 0, False),
+        (None, None, 0, False),
+    ],
+)
+def test_the_list_says_which_files_can_only_wait(
+    reader: Reader, party: str | None, due: int | None, asked: int, waits: bool
+) -> None:
+    """As the file's own page does: one whose day has passed is the reader's again."""
+    if party:
+        day = (reader.day + timedelta(days=due)).isoformat() if due else None
+        reader.book.post(reader.file, "waiting-on", party=party, thing="it", due_on=day)
+    with reader.later(asked):
+        assert reader.book.row(reader.file)["waits"] == waits
+        page = reader.book.client.get(
+            f"/api/submissions/{reader.file.id}/waiting-on", headers=reader.book.reader
+        ).json()["current"]
+        assert waits == bool(page and not page["overdue"] and page["party"] != "underwriter")
+
+
 # -- the sample book -------------------------------------------------------------------------
 
 

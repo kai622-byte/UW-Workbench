@@ -13,6 +13,7 @@ import { TabNav } from "@/components/ui/tab-nav";
 import type { NeedsYou, NeedsYouFile, QueueTabCount } from "@/lib/api";
 import { ago, firstLower, formatDate, plural } from "@/lib/format";
 import { needsCount, type useNeedsYou } from "@/lib/needs-you";
+import { leadsOn } from "@/lib/next-step";
 import { useMedia } from "@/lib/use-media";
 import { useUrlState } from "@/lib/url-state";
 import { cn } from "@/lib/utils";
@@ -127,13 +128,14 @@ function Files({ files, label }: { files: NeedsYouFile[]; label: string }) {
   const url = useUrlState();
   const narrow = useMedia("(width < 74rem)");
   const due = label === "Needs you";
+  const next = due ? files.find(leadsOn)?.id : undefined;
   const columns = useMemo(() => {
     const header = due ? "Why it needs you" : "Where it stands";
-    const name = (file: NeedsYouFile, index: number) => <Name file={file} next={due && index === 0} />;
+    const name = (file: NeedsYouFile) => <Name file={file} next={file.id === next} />;
     if (narrow) return [helper.display({ id: "file", header, cell: ({ row }) => (
       <>
         <Reason file={row.original} />
-        {name(row.original, row.index)}
+        {name(row.original)}
         <p className="flex flex-wrap items-center gap-x-3 gap-y-1">
           {score(row.original)}{tier(row.original)}{effective(row.original)}
         </p>
@@ -141,12 +143,12 @@ function Files({ files, label }: { files: NeedsYouFile[]; label: string }) {
     ) })];
     return [
       helper.display({ id: "why", header, cell: ({ row }) => <Reason file={row.original} /> }),
-      helper.display({ id: "insured", header: "Insured", cell: ({ row }) => name(row.original, row.index) }),
+      helper.display({ id: "insured", header: "Insured", cell: ({ row }) => name(row.original) }),
       helper.display({ id: "score", header: "Score", meta: { numeric: true }, cell: ({ row }) => score(row.original) }),
       helper.display({ id: "tier", header: "Tier", cell: ({ row }) => tier(row.original) }),
       helper.display({ id: "effective", header: "Effective", cell: ({ row }) => effective(row.original) }),
     ];
-  }, [due, narrow]);
+  }, [due, next, narrow]);
   const table = useDataTable({ columns, data: files, url, defaultSort: "", getRowId: file => file.id });
   return (
     <div className={cn(!narrow && [
@@ -189,8 +191,8 @@ function FileList({ files, days }: { files: NeedsYouFile[]; days: number }) {
   const fresh = moving.filter(f => f.fresh).length;
   const running = waiting.filter(f => f.running).length;
   const handed = moving.filter(isHandedOff).length;
-  // What is handed off is done: nobody is led back to it.
-  const first = moving.find(f => !isHandedOff(f));
+  const first = moving.find(leadsOn);
+  const goOn = first && <p>You could {first.fresh ? "start" : "go on"} with <Name file={first} next /></p>;
   if (!files.length) return (
     <div className="measure space-y-2 rounded-lg border bg-card p-4">
       <p><span className="type-section-header">No open file is assigned to you.</span>{" "}
@@ -199,9 +201,10 @@ function FileList({ files, days }: { files: NeedsYouFile[]; days: number }) {
     </div>
   );
   return <>
-    {due.length ? (
+    {due.length ? <>
       <Files files={due} label="Needs you" />
-    ) : files.every(isHandedOff) ? (
+      {goOn && !due.some(leadsOn) && <div className="mt-3 rounded-lg border bg-card p-4">{goOn}</div>}
+    </> : files.every(isHandedOff) ? (
       <div className="space-y-2 rounded-lg border bg-card p-4">
         <p className="type-section-header">{files.length === 1 ? "Your one file is" : `${files.length === 2 ? "Both" : `All ${files.length}`} of your files are`} handed off.</p>
         <p className="measure text-body">Nothing to do right now. {files.length === 1 ? "It" : "One"} comes back here when the broker replies, another email arrives or a value on it changes. When you know an outcome, record it on the file under Outcomes.</p>
@@ -210,9 +213,7 @@ function FileList({ files, days }: { files: NeedsYouFile[]; days: number }) {
       <div className="space-y-2 rounded-lg border bg-card p-4">
         <p className="type-section-header">None of your files needs you right now.</p>
         <p className="measure text-body">A file comes up here when the broker replies or another email arrives, when an AI check ends, when a date passes or is close, or when nothing has moved for {plural(days, "working day")}.</p>
-        {first ? (
-          <p>You could {first.fresh ? "start" : "go on"} with <Name file={first} next /></p>
-        ) : <p>{handed ? `${waiting.length} of your files ${waiting.length === 1 ? "is" : "are"} waiting on others, ${handed} handed off.`
+        {goOn ?? <p>{handed ? `${waiting.length} of your files ${waiting.length === 1 ? "is" : "are"} waiting on others, ${handed} handed off.`
           : waiting.length === 1 ? "Your one file is waiting on others."
           : waiting.length === 2 ? "Both of your files are waiting on others."
           : `All ${waiting.length} of your files are waiting on others.`}</p>}
@@ -266,12 +267,13 @@ function List({ data, answer }: { data: NeedsYou; answer: Answer }) {
   const cancel = () => window.clearTimeout(timer.current);
   const follow = useCallback((delay: number) => {
     cancel();
+    if (!changed) return;
     timer.current = window.setTimeout(() => {
       if (busy()) return;
       say(difference(files, data.files).words);
       setShown(data.files);
     }, delay);
-  }, [busy, files, data.files]);
+  }, [busy, changed, files, data.files]);
   useEffect(() => {
     if (changed && !busy()) follow(0);
     return cancel;

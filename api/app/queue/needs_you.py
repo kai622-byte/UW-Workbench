@@ -16,7 +16,7 @@ from sqlalchemy.orm import Session
 
 from app import clock
 from app.ai_check import check
-from app.enums import QueueTab, ScoreState, Stage, Tier
+from app.enums import QueueTab, ScoreState, Stage, Tier, WaitingParty
 from app.followups import numbers, switch
 from app.followups.job import ordinal
 from app.models import Organisation, Submission, User
@@ -36,6 +36,8 @@ class NeedsYouFile(BaseModel):
     stage: Stage
     group: str
     fresh: bool
+    # On somebody else, and not past the day given: nothing for the reader to do but wait.
+    waits: bool
     title: str
     text: str
     also: list[str]
@@ -235,7 +237,8 @@ def needs_you(db: Session, user: User) -> NeedsYou:
     for sid, entry in zip(ids, entries, strict=True):
         if sid not in files:
             continue
-        file = files[sid]
+        file, wait = files[sid], entry["wait"]
+        waits = bool(wait) and wait["party"] != WaitingParty.UNDERWRITER and not wait["late_days"]
         marks = sorted(
             entry["marks"], key=lambda m: -1 if m.get("new") else _ORDER.index(m["kind"])
         )
@@ -250,6 +253,7 @@ def needs_you(db: Session, user: User) -> NeedsYou:
                 stage=file.stage,
                 group=entry["group"],
                 fresh=entry["fresh"],
+                waits=waits,
                 title=title,
                 text=text,
                 also=also,

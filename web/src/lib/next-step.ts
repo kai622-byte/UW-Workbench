@@ -1,4 +1,4 @@
-import type { Findings, Handoff, SubmissionDetail, Triage, WaitingView } from "./api";
+import type { Findings, Handoff, NeedsYouFile, SubmissionDetail, Triage, WaitingView } from "./api";
 import { firstLower, formatDay } from "./format";
 
 export type StepLink = { words: string } & ({ path: string } | { topic: string });
@@ -83,6 +83,8 @@ export function valueToCheck(s: SubmissionDetail, findings?: Findings) {
 }
 
 export const QUEUE = { words: "Back to the work queue", path: "/queue" };
+/** Whether the work queue leads to this file: else its own page sends "Next" straight back (`QUEUE`). News goes with the opening. */
+export const leadsOn = (file: NeedsYouFile) => file.new || !(file.waits || file.stage === "ready_for_rating");
 export const HANDED_OFF = "This file is done for now. The next one is in your work queue.";
 export const BROKER_REQUESTS = { words: "Review broker requests", topic: "drafts" };
 const TRIAGE = { words: "Go to Triage", topic: "triage" };

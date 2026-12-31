@@ -80,6 +80,8 @@ export interface NeedsYouFile extends Pick<SubmissionListItem,
   group: "needs_you" | "waiting" | "moving";
   /** Under "To work", and nobody has worked on it since it came there. */
   fresh: boolean;
+  /** Waiting on somebody else, and not past the day given. */
+  waits: boolean;
   title: string;
   text: string;
   also: string[];
