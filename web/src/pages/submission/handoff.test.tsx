@@ -202,6 +202,13 @@ describe("the hand-off", () => {
     expect(screen.getByText("Paper 5").compareDocumentPosition(button)).toBe(Node.DOCUMENT_POSITION_FOLLOWING);
   });
 
+  it("puts one full stop after a name that ends with one", async () => {
+    vi.mocked(api.handoff).mockResolvedValue({ ...recommended, warnings: [{ ...value, label: "Legal name", was: "Vesperhill Group", now: "Vesperhill Group Inc." }] } as Handoff);
+    show();
+    await screen.findByText(HEAD);
+    expect(lines()).toEqual(["Legal name: ~~Vesperhill Group~~ **Vesperhill Group Inc.** Changed after triage."]);
+  });
+
   it("speaks of one, and of none where only what stays is open or there is nothing", async () => {
     vi.mocked(api.handoff).mockResolvedValue({ ...recommended, warnings: [value] } as Handoff);
     show();

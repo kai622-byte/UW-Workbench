@@ -292,7 +292,7 @@ const WARNINGS_SHOWN = 5;
 function OpenWarningLine({ warning: w }: { warning: OpenWarning }) {
   const topic = useTopicLink(w.stays ?? "");
   return <>
-    {w.label && w.now && <>{w.label}: <Value mark={{ was: w.was ?? undefined, now: w.now }} />. </>}{w.text}
+    {w.label && w.now && <>{w.label}: <Value mark={{ was: w.was ?? undefined, now: w.now }} />{fullStop(w.now)} </>}{w.text}
     {w.stays && <>{" "}<Link className="link" {...topic()}>{w.stays === "drafts" ? "Review broker requests" : "Clearance"}</Link></>}
   </>;
 }
