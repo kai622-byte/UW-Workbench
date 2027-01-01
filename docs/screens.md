@@ -60,7 +60,8 @@ Select your name in the top bar for Theme, Start page on this browser, Show the 
 | Scroll, click or key elsewhere | Goes on |
 | Typing in a field, also in an open form | Rests, starts again 3 seconds after the last key |
 | The keyboard is on the thing | Only the label moves, so the focus ring stays visible |
-| A request runs; after a refusal | No label; label without movement while the message is there. After "Cancel" without a refusal it moves again |
+| A request runs | No label |
+| The answer to something this person just did on this page says no | The label rests while the message can be seen, and for nothing else. A message that was there when the page opened, or that came without a click of theirs, never stops it: an agent that failed, a card that could not be loaded. After "Cancel" without a refusal it moves again |
 | Bar at the lower edge, topic list, row under the pointer | The same rhythm. Bar and thing never move together |
 | Two windows; paid button; reduced motion | Each window for itself, also when not in front; never; never |
 

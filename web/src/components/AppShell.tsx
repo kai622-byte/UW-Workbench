@@ -254,7 +254,7 @@ function AccountSettings({ user }: { user: Me }) {
               >
                 {choices.map(({ path, label }) => <option key={path} value={path}>{label}</option>)}
               </NativeSelect>
-              {error && <Notice kind="failed" role="alert">This browser could not save your start page.</Notice>}
+              {error && <Notice kind="failed" role="alert" data-refused>This browser could not save your start page.</Notice>}
             </div>
           )}
           {user.permissions.includes("submission:read") && (

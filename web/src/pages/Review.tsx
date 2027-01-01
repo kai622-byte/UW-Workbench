@@ -745,7 +745,7 @@ function FactRow(props: {
             )}
           </dl>
           {canReview && !editing && (
-            <Next on={frame && !confirm.isPending} reserve={frame} still={confirm.isError}
+            <Next on={frame && !confirm.isPending} reserve={frame}
               bar={{ sentence: "Confirm the value or correct it.", go: "Go to " + fact.label }}>
               {({ tag, thing }) => (
                 <div className="flex items-center gap-2">

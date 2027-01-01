@@ -189,7 +189,7 @@ function HazardFindingRow({
           Hidden{f.hidden_by ? ` by ${f.hidden_by}` : ""}: {f.hidden_reason}
         </p>
       )}
-      {hide.error && <Notice kind="failed">{hide.error.message}</Notice>}
+      {hide.error && <Notice kind="failed" role="alert">{hide.error.message}</Notice>}
       {open && (
         <ReasonForm
           label={f.hidden ? "Why show it again" : "Why hide this finding"}

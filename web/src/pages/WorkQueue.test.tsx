@@ -702,6 +702,25 @@ describe("WorkQueuePage", () => {
       expect(moves()).toEqual(["Insured 1 LLC"]);
     });
 
+    it("stands still beside the message that not every chosen file could be assigned", async () => {
+      testClock({ runs: true });
+      currentMe = manager;
+      renderQueue();
+      await userEvent.click(await screen.findByRole("checkbox", { name: "Choose SUB-2026-00001" }));
+      await later(500);
+      expect(moves()).toEqual(["Insured 1 LLC"]);
+      const usual = vi.mocked(fetch).getMockImplementation()!;
+      vi.mocked(fetch).mockImplementation((input, init) => init?.method === "POST"
+        ? Promise.resolve(Response.json({ detail: "It was handed off" }, { status: 409 })) : usual(input, init));
+      const assign = within(screen.getByRole("group", { name: "Assign the chosen submissions" }));
+      await userEvent.selectOptions(assign.getByRole("combobox"), "nobody");
+      await userEvent.click(assign.getByRole("button", { name: "Assign" }));
+      expect(await screen.findByRole("alert")).toHaveTextContent("1 submission not assigned, still chosen: It was handed off");
+      await later(1000);
+      expect(nexts()).toEqual(["Insured 1 LLC"]);
+      expect(moves()).toEqual([]);
+    });
+
     it("goes along with the keyboard, and stays in the first row for a finger", async () => {
       testClock({ runs: true });
       rows.push(row(6, { assigned_underwriter: rows[0]!.assigned_underwriter }));

@@ -723,6 +723,22 @@ describe("ReviewPage", () => {
       expect(moves()).toEqual(["Confirm, Correct"]);
     });
 
+    it("stands still beside the message that the confirmation of all others was refused", async () => {
+      testClock({ runs: true });
+      on = { stage: "in_review", assigned_underwriter: priya };
+      actions = [...ACTIONS, allowed("adjust_endorsements")];
+      renderReview(link);
+      await screen.findByRole("group", { name: "Confirm or correct" });
+      const usual = vi.mocked(fetch).getMockImplementation()!;
+      vi.mocked(fetch).mockImplementation((input, init) => String(input).endsWith("/facts/confirm")
+        ? Promise.resolve(Response.json({ detail: "Not now" }, { status: 409 })) : usual(input, init));
+      await userEvent.click(screen.getByRole("button", { name: "Confirm 4 verified, unflagged" }));
+      expect(await screen.findByRole("alert")).toHaveTextContent("Nothing changed. Not now.");
+      await later(1000);
+      expect(nexts()).toEqual(["Confirm, Correct"]);
+      expect(moves()).toEqual([]);
+    });
+
     it("stands open with its source, and can be closed", async () => {
       renderReview(link);
       const revenue = await screen.findByRole("button", { name: /Annual revenue/, expanded: true });

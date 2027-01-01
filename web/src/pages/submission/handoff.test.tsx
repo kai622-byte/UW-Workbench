@@ -280,6 +280,31 @@ describe("the hand-off", () => {
     expect(onDecided).not.toHaveBeenCalled();
   });
 
+  it.each<[string, () => Promise<unknown>]>([
+    ["the recommendations once more", () => userEvent.click(screen.getByRole("button", { name: "Run the recommendations again" }))],
+    ["an endorsement on one line", async () => {
+      await userEvent.click(screen.getByRole("button", { name: "Add an endorsement…" }));
+      await userEvent.selectOptions(screen.getByRole("combobox", { name: "Endorsement" }), "CG-1");
+      await userEvent.type(screen.getByPlaceholderText("Why, for the log"), "The broker asked");
+      await userEvent.click(screen.getByRole("button", { name: "Add" }));
+    }],
+  ])("stands still beside the message that this was refused: %s", async (_what, act) => {
+    testClock({ runs: true });
+    vi.stubGlobal("fetch", async () => Response.json({ detail: "Not now" }, { status: 409 }));
+    vi.mocked(api.handoff).mockResolvedValue({ ...recommended, lines: [{
+      line: "general_liability", label: "General liability", selections: [], could_not_evaluate: [], could_not_evaluate_labels: [],
+    }], catalogue: [{ id: "e1", code: "CG-1" }] } as unknown as Handoff);
+    show();
+    await screen.findByRole("button", { name: "Hand off ready for rating" });
+    await later(500);
+    expect(moves()).toEqual(["Hand off ready for rating"]);
+    await act();
+    expect(await screen.findByRole("alert")).toHaveTextContent("Nothing changed. Not now.");
+    await later(4000);
+    expect(nexts()).toEqual(["Hand off ready for rating"]);
+    expect(moves()).toEqual([]);
+  });
+
   it("keeps the page and the note when a later read of the endorsements fails, and offers another try when the first does", async () => {
     vi.mocked(api.handoff).mockRejectedValueOnce(new TypeError("Failed to fetch"));
     const button = () => screen.queryByRole("button", { name: "Hand off ready for rating" });

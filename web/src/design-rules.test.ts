@@ -11,8 +11,7 @@
  *     Triage topic's tier table, where the Tier column beside it writes the word;
  *   - the key to a line's colour (the tier legend) anywhere but the app shell;
  *   - a reason's tiers drawn as tier marks anywhere but the overview's Score card;
- *   - the label "Next" drawn anywhere but in components/next.tsx, which keeps it to one, and in
- *     the submission file's topic list;
+ *   - the label "Next" drawn anywhere but in components/next.tsx, which keeps it to one;
  *   - weight above 600, except the out-of-guideline number in the marks; <b> or <strong>;
  *   - text, chips, fields or charts below WCAG AA contrast, in the light or the dark theme
  *     (a line's tier as text in its colour on the light panel is the owner's named
@@ -211,6 +210,19 @@ describe("design rules in the source", () => {
     const paid = ["pages/submission/ai-check.tsx"];
     expect(pages.filter(({ text }) => tags(text).some((tag) => !/\bvariant=/.test(tag))).map((f) => f.name)).toEqual(paid);
     expect(FILES.filter(({ text }) => text.includes("CircleDollarSign")).map((f) => f.name)).toEqual(paid);
+  });
+
+  it("say that an action was refused aloud and in the answer's own words, by which “Next” knows to rest beside it", () => {
+    const pages = FILES.filter(({ name }) => /^(pages\/(submission\/|Review\.|WorkQueue\.)|components\/[^/]+$)/.test(name));
+    const messages = pages.flatMap(({ name, text }) => {
+      const read = new Set([...text.matchAll(/const (\w+) = useQuery\b/g)].map(([, query]) => query));
+      return [...text.matchAll(/<Notice kind="failed"([^>]*)>(.*?)<\/Notice>/gs)].flatMap(([, how = "", words = ""]) => {
+        const action = /\b(\w+)\.error\b/.exec(words)?.[1];
+        return action && !read.has(action) ? [{ at: `${name}: ${action}`, kept: how.includes('role="alert"') && /\.message\b/.test(words) }] : [];
+      });
+    });
+    expect(messages.length).toBeGreaterThan(25);
+    expect(messages.filter(({ kept }) => !kept).map(({ at }) => at)).toEqual([]);
   });
 
   it("keep shadows, gradients and weights above 600 out of the stylesheet", () => {

@@ -1,5 +1,6 @@
-import { act, cleanup, fireEvent, render, screen } from "@testing-library/react";
-import { useState } from "react";
+import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
+import { act, cleanup, fireEvent, render as draw, screen } from "@testing-library/react";
+import { useState, type ReactNode } from "react";
 import { flushSync } from "react-dom";
 import { afterEach, beforeEach, describe, expect, it, onTestFinished, vi } from "vitest";
 
@@ -34,9 +35,13 @@ afterEach(() => {
 });
 
 const press = vi.fn();
+const client = new QueryClient();
+const render = (page: ReactNode) => draw(page, { wrapper: ({ children }) => <QueryClientProvider client={client}>{children}</QueryClientProvider> });
+afterEach(() => client.clear());
 type Props = Partial<Parameters<typeof Next>[0]>;
-const tree = (props: Props = {}) => (
+const tree = (props: Props = {}, message?: ReactNode) => (
   <main>
+    {message}
     <Next on bar={{ sentence: "Look through them.", go: "Go to the hand-off" }} {...props}>
       {({ tag, thing }) => <>{tag}<button type="button" onClick={press} {...thing}>Hand off</button></>}
     </Next>
@@ -107,7 +112,7 @@ describe("the bar", () => {
   it("watches only a real target and offers no bar for an open form", () => {
     const watch = vi.spyOn(IntersectionObserver.prototype, "observe");
     try {
-      const { rerender } = render(tree({ bar: undefined, still: true }));
+      const { rerender } = render(tree({ bar: undefined }));
       expect(watch).toHaveBeenCalledExactlyOnceWith(button());
       see(0, 5000);
       expect(nexts()).toEqual([]);
@@ -290,8 +295,13 @@ describe("the movement", () => {
     expect(moving()).toEqual(["Next", "Start"]);
   });
 
-  it("is not there after a refusal", () => {
-    const { rerender } = render(tree({ still: true }));
+  /** Somebody did something, and the answer was no. */
+  const refuse = () => act(() => client.getMutationCache().build(client, { mutationFn: () => Promise.reject(new Error("Not now")) }).execute(undefined).catch(() => {}));
+  const message = (words: string, more = {}) => <p role="alert" {...more}>{words}</p>;
+
+  it("is not there while the page says that something was refused, wherever it says so", async () => {
+    await refuse();
+    const { rerender } = render(tree({}, message("Nothing changed. Not now.")));
     see(1);
     pass(60_000);
     expect(nexts()).toEqual(["Hand off"]);
@@ -299,8 +309,37 @@ describe("the movement", () => {
     rerender(tree());
     pass(500);
     expect(moving()).toEqual(thing);
-    rerender(tree({ still: true }));
+    rerender(tree({}, message("Not now")));
+    pass(500);
+    expect(nexts()).toEqual(["Hand off"]);
     expect(moving()).toEqual([]);
+    rerender(tree({}, message("Only 4 pictures", { "data-refused": true })));
+    pass(60_000);
+    expect(moving()).toEqual([]);
+  });
+
+  it.each<[string, ReactNode]>([
+    ["that is on a topic not shown", <div hidden>{message("Not now")}</div>],
+    ["that is folded away", <details><summary>Flags</summary>{message("Not now")}</details>],
+    ["that something could not be loaded", message("Could not load findings. The workbench did not answer.")],
+    ["that an agent failed", message("The model is overloaded.")],
+  ])("goes on beside a message %s, also after a refusal", async (_what, words) => {
+    await refuse();
+    render(tree({}, words));
+    see(1);
+    pass(500);
+    expect(moving()).toEqual(thing);
+    pass(60_000);
+    expect(moving()).toEqual(thing);
+  });
+
+  it("goes on where the connection was lost and a card says the same as the refusal before it", async () => {
+    await refuse();
+    await act(() => client.fetchQuery({ queryKey: ["card"], retry: false, queryFn: () => Promise.reject(new Error("Not now")) }).catch(() => {}));
+    render(tree({}, message("Could not load the premises: Not now")));
+    see(1);
+    pass(500);
+    expect(moving()).toEqual(thing);
   });
 
   it("begins anew between the bar and the thing, and not where the bar only turns its arrow", () => {

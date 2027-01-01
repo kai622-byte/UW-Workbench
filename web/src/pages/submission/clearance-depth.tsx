@@ -66,7 +66,7 @@ export function ReasonAction({
         </Button>
         {run.isPending && <Working>Saving</Working>}
       </div>
-      {run.isError && <Notice kind="failed">{run.error.message}</Notice>}
+      {run.isError && <Notice kind="failed" role="alert">{run.error.message}</Notice>}
     </div>
   );
 }
@@ -250,7 +250,7 @@ function RescissionForm({
         Record the rescission
       </Button>
       {run.isPending && <Working>Saving</Working>}
-      {run.isError && <Notice kind="failed">{run.error.message}</Notice>}
+      {run.isError && <Notice kind="failed" role="alert">{run.error.message}</Notice>}
     </div>
   );
 }
@@ -381,7 +381,7 @@ function RecordLetterForm({
         </Button>
         {record.isPending && <Working>Saving</Working>}
       </div>
-      {record.isError && <Notice kind="failed">{record.error.message}</Notice>}
+      {record.isError && <Notice kind="failed" role="alert">{record.error.message}</Notice>}
     </form>
   );
 }
@@ -479,7 +479,7 @@ function SanctionsDecision({ submissionId, version, match, onDone }: { submissio
         ))}
         {decide.isPending && <Working>Saving</Working>}
       </div>
-      {decide.isError && <Notice kind="failed">{decide.error.message}</Notice>}
+      {decide.isError && <Notice kind="failed" role="alert">{decide.error.message}</Notice>}
     </div>
   );
 }

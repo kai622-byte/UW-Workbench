@@ -276,7 +276,8 @@ export function useBoxesBesideName(file: string, shown: string, part: string | n
       setPadding(0);
       return;
     }
-    const nameCentre = rowTop + (b.top + b.bottom) / 2 - n.top;
+    // The list begins above its row, by the room it keeps for the rings.
+    const nameCentre = rowTop + (b.top + b.bottom) / 2 - n.top - (parseFloat(getComputedStyle(nav).paddingTop) || 0);
     setPadding(Math.max(0, Math.min(nameCentre - band / 2 - bandTop, room)));
   }, [shown, place]);
 
@@ -556,8 +557,10 @@ export function TopicList(props: {
     <nav
       ref={navRef}
       aria-label="Topics"
-      className="shrink-0 overflow-y-auto md:sticky md:w-max md:max-w-[212px] md:self-start"
-      style={{ top: props.top + 16, maxHeight: `max(10rem, calc(100vh - ${props.top + 32}px))` }}
+      // The list scrolls by itself and cuts off what lies outside it: the 4px are for the rings
+      // around its topics, and move none of them.
+      className="-my-1 -ml-1 shrink-0 overflow-y-auto py-1 pl-1 md:sticky md:w-max md:max-w-[216px] md:self-start"
+      style={{ top: props.top + 12, maxHeight: `max(10.5rem, calc(100vh - ${props.top + 24}px))` }}
     >
       <ul className="max-md:flex max-md:flex-wrap max-md:items-start max-md:gap-0.5 md:space-y-0.5">
         {main.map(choice)}

@@ -28,7 +28,7 @@ import { waitingQuery } from "./risk/waiting";
 import type { PanelProps } from "./shared";
 import { activityQuery } from "./submission";
 
-export function Way({ link, sentence, still, onClick }: { link: StepLink; sentence?: string; still?: boolean; onClick?: () => void }) {
+export function Way({ link, sentence, onClick }: { link: StepLink; sentence?: string; onClick?: () => void }) {
   const topic = useTopicLink("topic" in link ? link.topic : "");
   const [params] = useSearchParams();
   const files = params.get("files");
@@ -37,7 +37,7 @@ export function Way({ link, sentence, still, onClick }: { link: StepLink; senten
   };
   if (!sentence) return <Link className="link" {...destination}>{link.words}</Link>;
   return (
-    <NextLabel on bar={{ sentence }} still={still}>
+    <NextLabel on bar={{ sentence }}>
       {({ tag, thing }) => <Link className={nextLink} {...destination} {...thing} onClick={onClick}>{tag}{link.words}</Link>}
     </NextLabel>
   );

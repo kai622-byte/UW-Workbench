@@ -1,3 +1,4 @@
+import { useQueryClient, type QueryClient } from "@tanstack/react-query";
 import { createContext, useContext, useEffect, useLayoutEffect, useState, type ReactNode } from "react";
 import { createPortal } from "react-dom";
 
@@ -110,10 +111,21 @@ const STANDS = 500, TYPED = 3000, CHANGED = 1500;
 // Kept for the whole window: the first key in a box can hand the label on to its button.
 let typed = 0;
 
+/** Whether the page still says no to something this person did. Nothing else stops the label: an agent
+ * that failed, or a card that could not be loaded, can stand on a file for days. */
+function refused(client: QueryClient) {
+  const said = (all: { state: { error: Error | null } }[]) => all.flatMap(({ state }) => state.error?.message || []);
+  const unread = said(client.getQueryCache().getAll());
+  const answers = said(client.getMutationCache().getAll()).filter((words) => !unread.includes(words));
+  return [...document.querySelectorAll("[role=alert]")].some((message) => !message.closest("[hidden], details:not([open])")
+    && (message.matches("[data-refused]") || answers.some((words) => message.textContent!.includes(words))));
+}
+
 /** Whether the thing, or the bar while it is away, moves: from when the page stands still, without end.
  * The rhythm is in `index.css`. Ring and label carry the mark together, so they never run apart. */
 function useMoving(play: boolean, here: boolean) {
   const [moving, move] = useState(false);
+  const client = useQueryClient();
   // Before the browser paints: what moved in the bar would flash at the thing.
   useLayoutEffect(() => {
     if (!play) return;
@@ -122,7 +134,12 @@ function useMoving(play: boolean, here: boolean) {
     function wait() {
       const now = Date.now();
       window.clearTimeout(timer);
-      timer = window.setTimeout(() => move(true), Math.max(STANDS, typed + TYPED - now, changed + CHANGED - now));
+      timer = window.setTimeout(look, Math.max(STANDS, typed + TYPED - now, changed + CHANGED - now));
+    }
+    // Twice a second from then on: a message can come, go or be folded away anywhere on the page.
+    function look() {
+      move(!refused(client));
+      wait();
     }
     function rest() {
       move(false);
@@ -160,16 +177,15 @@ function useMoving(play: boolean, here: boolean) {
       window.removeEventListener("focusout", leave, true);
       move(false);
     };
-  }, [play, here]);
+  }, [play, here, client]);
   return moving || undefined;
 }
 
-export function Next({ on, bar, paid, behind, still, reserve, children }: {
+export function Next({ on, bar, paid, behind, reserve, children }: {
   on: boolean;
   bar?: { sentence: string; go?: string };
   paid?: boolean;
   behind?: boolean;
-  still?: boolean;
   reserve?: boolean;
   children: (parts: Parts) => ReactNode;
 }) {
@@ -198,7 +214,7 @@ export function Next({ on, bar, paid, behind, still, reserve, children }: {
     window.addEventListener("scroll", turn, true);
     return () => window.removeEventListener("scroll", turn, true);
   }, [away, target]);
-  const moving = useMoving(!still && !paid && !!(here || away), !!here);
+  const moving = useMoving(!paid && !!(here || away), !!here);
 
   function lead() {
     const node = target!;

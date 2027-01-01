@@ -2057,6 +2057,99 @@ describe("the way through the file", () => {
     act(() => showNextStep(me as unknown as Me, true));
   });
 
+  /** Every change is refused; what is read is what the tests above read, but for `more`. */
+  function refuse(more: (path: string) => Response | undefined = () => undefined) {
+    testClock({ runs: true });
+    const usual = vi.mocked(fetch).getMockImplementation()!;
+    vi.mocked(fetch).mockImplementation(async (input, init) => init?.method && init.method !== "GET"
+      ? Response.json({ detail: "Not now" }, { status: 409 }) : more(String(input)) ?? usual(input, init));
+  }
+  const press = async (name: string | RegExp) => userEvent.click(await screen.findByRole("button", { name }));
+  const topic = (name: RegExp) => userEvent.click(within(screen.getByRole("navigation", { name: "Topics" })).getByRole("button", { name, hidden: true }));
+
+  it.each<[string, string, string, () => Promise<unknown>]>([
+    ["a decision, and the form is cancelled", "triage", "decline", async () => {
+      await press("Decline…");
+      await userEvent.type(screen.getByPlaceholderText("Why, for the log"), "Outside our appetite");
+      await press("Decline");
+      await screen.findByRole("alert");
+      await press("Cancel");
+    }],
+    ["an assignment in the head of the file", "coverages", "assign", async () => {
+      await screen.findByRole("option", { name: "Halima Osei" });
+      await userEvent.selectOptions(screen.getByRole("combobox", { name: "Assign underwriter" }), "Halima Osei");
+    }],
+    ["the start of the AI check", "agent", "run_agent", async () => fireEvent.click(await screen.findByRole("button", { name: "Run the AI check (paid)" }))],
+    ["a note", "activity", "add_note", async () => {
+      await userEvent.type(await screen.findByRole("textbox", { name: /note/i }), "Called the broker");
+      await press("Add note");
+    }],
+    ["a renewal, which the page did not read out before", "renewal", "set_renewal", () => press("Not a renewal")],
+  ])("stands still while the page says that this was refused, and only there: %s", async (_what, place, name, act) => {
+    refuse((path) => path.endsWith("/queue-filters") || path.endsWith("/filters") ? Response.json({ underwriters: [{ id: "u2", name: "Halima Osei" }], offices: [] }) : undefined);
+    shown = { ...mine, is_renewal: true, score_state: "scored", allowed_actions: [...mine.allowed_actions, action(name)] } as unknown as SubmissionDetail;
+    renderFile("/submissions/s1?topic=" + place);
+    await act();
+    expect(await screen.findByRole("alert")).toHaveTextContent("Not now");
+    await later(4000);
+    expect(nexts()).toEqual(["Overview"]);
+    expect(moves()).toEqual([]);
+    if (place === "coverages") return;
+    // The topic keeps its message, but nobody sees it from here.
+    await topic(/^Coverages/);
+    await later(1000);
+    expect(moves()).toEqual(["Overview"]);
+    await topic(new RegExp({ triage: "^Triage", agent: "^AI check", activity: "^Activity", renewal: "^Renewal" }[place]!));
+    await later(1000);
+    expect(moves()).toEqual([]);
+  });
+
+  it("moves beside an agent that failed and a card that could not be loaded, also after a refusal elsewhere", async () => {
+    const failed = { id: "r1", agent: "casualty", status: "failed", steps: [], requested_by: { name: "Priya Venkataraman" }, requested_at: "2026-11-23T15:00:00Z", finished_at: "2026-11-23T15:02:00Z",
+      seconds: 120, run_cap: "3.00", list_cost: "0.14", failure: "The model is overloaded", skill_files_version: 1, definition: null, is_current: true, findings: [], web_findings: [], web_answers: [], searches: 0 };
+    refuse((path) => path.endsWith("/ai-check") ? new Response("", { status: 503 }) : path.endsWith("/agent")
+      ? Response.json({ submission_version: 1, agents: [{ agent: "casualty", label: "Casualty", lines: [], runs: [failed] }], has_runs: true, not_available_steps: [] }) : undefined);
+    shown = { ...mine, allowed_actions: [...mine.allowed_actions, action("add_note")] } as unknown as SubmissionDetail;
+    renderFile("/submissions/s1?topic=activity");
+    await userEvent.type(await screen.findByRole("textbox", { name: /note/i }), "Called the broker");
+    await press("Add note");
+    expect(await screen.findByRole("alert")).toHaveTextContent("Not now");
+    await topic(/^AI check/);
+    await waitFor(() => expect(screen.getAllByRole("alert").map((e) => e.textContent)).toEqual(
+      [expect.stringContaining("Could not load the AI check."), expect.stringContaining("The model is overloaded")]));
+    await later(4000);
+    expect(moves()).toEqual(["Overview"]);
+  });
+
+  it("moves where the connection was lost for an action and then for a card with the same words: in doubt it goes on", async () => {
+    testClock({ runs: true });
+    const usual = vi.mocked(fetch).getMockImplementation()!;
+    let lost = true;
+    vi.mocked(fetch).mockImplementation((input, init) => lost && (init?.method === "POST" || String(input).endsWith("/named-insureds"))
+      ? Promise.reject(new TypeError("Failed to fetch")) : usual(input, init));
+    shown = { ...mine, allowed_actions: [...mine.allowed_actions, action("add_note")] } as unknown as SubmissionDetail;
+    const client = renderFile("/submissions/s1?topic=activity");
+    await userEvent.type(await screen.findByRole("textbox", { name: "Note" }), "Called the broker");
+    await press("Add note");
+    expect(await screen.findByRole("alert")).toHaveTextContent("Failed to fetch");
+    await later(4000);
+    expect(moves()).toEqual([]);
+    // The refusal is not on this page, and what is there is no answer to anything.
+    await topic(/^Named insureds/);
+    expect(await screen.findByRole("alert")).toHaveTextContent("Could not load the named insureds: Failed to fetch");
+    await later(1000);
+    expect(moves()).toEqual(["Overview"]);
+    await topic(/^Activity/);
+    expect(screen.getByRole("alert")).toHaveTextContent("Failed to fetch");
+    await later(1000);
+    expect(moves()).toEqual(["Overview"]);
+    // Once the card is there, the words can only be the answer.
+    lost = false;
+    await act(() => client.refetchQueries({ queryKey: ["named-insureds"] }));
+    await later(1000);
+    expect(moves()).toEqual([]);
+  });
+
   it("takes the label off the open topic until the file has been read again", async () => {
     shown = mine;
     const client = renderFile();

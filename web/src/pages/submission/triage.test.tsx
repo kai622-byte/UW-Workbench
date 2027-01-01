@@ -1029,6 +1029,38 @@ describe("Triage in two parts", () => {
     expect(moves()).toEqual([]);
   });
 
+  it.each<[string, string, () => Promise<unknown>]>([
+    ["a line dropped", "drop_line", async () => {
+      await userEvent.click(screen.getByRole("button", { name: "Drop a line…", hidden: true }));
+      await userEvent.selectOptions(screen.getByRole("combobox", { name: "Line to drop", hidden: true }), "excess");
+      await userEvent.type(screen.getByPlaceholderText("Why, for the log"), "Elsewhere");
+      await userEvent.click(screen.getByRole("button", { name: "Drop the line", hidden: true }));
+    }],
+    ["a missing value entered", "enter_value", async () => {
+      await userEvent.type(screen.getByRole("textbox", { name: /Number of employees/ }), "12");
+      await userEvent.click(screen.getByRole("button", { name: "Enter" }));
+    }],
+  ])("stands still beside the message that this was refused, and moves once it is folded away: %s", async (_what, may, act) => {
+    testClock({ runs: true });
+    answer = { ...triage, missing: [{ field: "insured.employee_count", label: "Number of employees", rules: 1, blocks_decline: false }],
+      enterable: [{ path: "insured.employee_count", label: "Number of employees", kind: "integer", hint: null, choices: [], has_value: false, value: null, may_be_estimated: false }] } as unknown as Triage;
+    renderPanel(["move_to_review", "decline", "withdraw", may]);
+    await ready();
+    const decisions = ["Start risk review, Decline…, Withdraw…"];
+    await later(500);
+    expect(moves()).toEqual(decisions);
+    vi.mocked(fetch).mockResolvedValueOnce(Response.json({ detail: "Not now" }, { status: 409 }));
+    await act();
+    const message = await screen.findByRole("alert");
+    expect(message).toHaveTextContent("Nothing changed. Not now.");
+    await later(4000);
+    expect(nexts()).toEqual(decisions);
+    expect(moves()).toEqual([]);
+    message.closest("details")!.open = false;
+    await later(1000);
+    expect(moves()).toEqual(decisions);
+  });
+
   it("tells a manager to ask the broker for somebody else's file, and points at nothing", async () => {
     answer = { ...triage, missing: [{ field: "years_in_business", label: "Years in business", rules: 1, blocks_decline: true }] };
     renderPanel(["decline", "withdraw"], vi.fn(), { ...submission, assigned_underwriter: { id: "u2", name: "Halima Osei" } } as SubmissionDetail);

@@ -502,7 +502,7 @@ function BulkAssign({
         {assign.isPending && <Working>Assigning</Working>}
       </div>
       {failed.length > 0 && (
-        <Notice kind="failed" plain role="alert">
+        <Notice kind="failed" plain role="alert" data-refused>
           {plural(failed.length, "submission")} not assigned, still chosen: {failed[0]!.reason}
         </Notice>
       )}

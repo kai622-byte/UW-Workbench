@@ -173,6 +173,11 @@ test("from the queue to the hand-off by doing what each page says", async ({ pag
   // Another topic only points back at the way; the hand-off is where it was.
   await page.getByRole("navigation", { name: "Topics" }).getByRole("button", { name: /^Coverages/ }).click();
   await leadsTo(page, "Overview");
+  // The list cuts off what lies outside it, and the ring reaches 10 pixels around the first topic's name.
+  expect(await page.getByRole("navigation", { name: "Topics" }).evaluate((list) => {
+    const edge = list.getBoundingClientRect(), name = list.querySelector("[data-topic=overview] > span")!.getBoundingClientRect();
+    return Math.min(name.top - edge.top, name.left - edge.left);
+  })).toBeGreaterThanOrEqual(10);
   await press(page, await next(page));
   await leadsTo(page, "Endorsements and hand-off");
   await press(page, endorsements);
@@ -201,8 +206,10 @@ const rhythm = (thing: Locator) => thing.evaluate((element) => {
   const shown = Object.fromEntries([120, 1120, 5000, 9120, 13_000, 17_120].map((time) => [time, at(time)]));
   return { plays: plays.map((one) => { const { duration, delay, iterations } = one.effect!.getTiming(); return [duration, delay, iterations]; }), shown };
 });
-/** When it began: the same after a click elsewhere, and another one if it has begun again. */
-const began = (thing: Locator) => thing.evaluate((element) => element.getAnimations().map((one) => one.startTime));
+/** When it began: the same after a click elsewhere, and another one if it has begun again. The browser
+ * begins it a frame or more after the mark is there, and has no time for it until then. */
+const began = (thing: Locator) => thing.evaluate((element) =>
+  Promise.all(element.getAnimations().map(async (one) => (await one.ready).startTime)));
 
 /** Small steps of the wheel until the label stands at the thing, and a few more as a trackpad runs out. */
 async function glideTo(page: Page, thing: Locator) {
