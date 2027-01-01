@@ -2100,7 +2100,16 @@ describe("the way through the file", () => {
       vi.mocked(fetch).mockImplementation(async (input, init) => answers[String(input).split("/").pop()!]?.() ?? usual(input, init));
     });
 
-    it("reads the warnings anew with the button, and keeps the note", async () => {
+    const FAILS = [["", false], [", also where the reading fails at first", true]] as const;
+    const notReached = () => Response.json({ detail: "Not reached" }, { status: 503 });
+    /** What is still shown may be old: that is said and read aloud, with a way to ask again. */
+    async function asksAgain(what: string) {
+      expect(await screen.findByRole("alert")).toHaveTextContent(`Could not load ${what}. Not reached. Try again`);
+      await userEvent.click(screen.getByRole("button", { name: "Try again" }));
+      await waitFor(() => expect(screen.queryByRole("alert")).toBeNull());
+    }
+
+    it.each(FAILS)("reads the warnings anew with the button, and keeps the note%s", async (_where, fails) => {
       answers = { handoff: handoff(), "hand-off": () => {
         shown = { ...mine, version: 2, hold: match };
         answers.handoff = handoff(waits);
@@ -2113,8 +2122,14 @@ describe("the way through the file", () => {
       expect(await screen.findByText(/^Not handed off\./)).toBeVisible();
       expect(await screen.findByText(waits)).toBeVisible();
       shown = { ...mine, version: 3 };
-      answers.handoff = handoff("Confirmed sanctions match: Karvella Shipping. This stays open after the hand-off.");
+      const decided = handoff("Confirmed sanctions match: Karvella Shipping. This stays open after the hand-off.");
+      answers.handoff = fails ? notReached : decided;
       await later(31_000);
+      if (fails) {
+        await screen.findByRole("alert");
+        answers.handoff = decided;
+        await asksAgain("the endorsements");
+      }
       expect(await screen.findByRole("button", { name: "Hand off ready for rating" })).toBeEnabled();
       expect(await screen.findByText(/^Confirmed sanctions match/)).toBeVisible();
       expect(screen.queryByText(waits)).toBeNull();
@@ -2133,7 +2148,7 @@ describe("the way through the file", () => {
     });
 
     // The one decided was about a file they cannot open: what the page says of the hold stays.
-    it.each([["", false], [", also where the reading fails at first", true]])("takes the decided flag off Clearance and keeps the reason typed at another%s", async (_where, fails) => {
+    it.each(FAILS)("takes the decided flag off Clearance and keeps the reason typed at another%s", async (_where, fails) => {
       shown = { ...mine, hold: { what: "flag", count: 1, reason: `Decide the clearance flag first: ${about}` } };
       answers = { clearance: clearance(flag("a", true), flag("b", false)) };
       renderFile("/submissions/s1?topic=clearance");
@@ -2141,12 +2156,12 @@ describe("the way through the file", () => {
       expect(open()).toEqual(["Flag a", "Flag b"]);
       shown = { ...shown, version: 2 };
       const decided = clearance(flag("a", true), flag("b", false, true));
-      answers.clearance = fails ? () => Response.json({ detail: "Not reached" }, { status: 503 }) : decided;
+      answers.clearance = fails ? notReached : decided;
       await later(31_000);
       if (fails) {
-        expect(await screen.findByRole("alert")).toHaveTextContent(/^Could not load clearance\./);
+        await screen.findByRole("alert");
         answers.clearance = decided;
-        await userEvent.click(screen.getByRole("button", { name: "Try again" }));
+        await asksAgain("clearance");
       }
       await waitFor(() => expect(open()).toEqual(["Flag a"]));
       expect(within(screen.getByRole("list", { name: "Resolved flags" })).getByText("Flag b")).toBeVisible();
