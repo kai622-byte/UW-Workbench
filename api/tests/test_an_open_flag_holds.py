@@ -345,6 +345,12 @@ def test_of_two_flags_each_is_decided_by_who_may(
             answer = "not_the_same" if kind == ClearanceKind.SAME_INSURED else "carry_on"
             return decides_about(manager, other, answer)
 
+        # Of the two, only the one they may decide is counted and named.
+        book.reader = through_gateway(book.client, monkeypatch, book.db, book.uw)
+        about = f"possibly the same insured as {known.insured.legal_name}"
+        why = f"Decide the clearance flag first: {about}"
+        assert told(desk)["hold"] == {"what": "flag", "reason": why, "count": 1}
+
         if first == "the underwriter":
             answered = own()
             # Not found in their own view is not gone: it waits for who may look.
@@ -384,6 +390,25 @@ def test_what_their_own_view_cannot_find_stays_until_clearance_sees_every_file(d
         engine.run(book.db, desk.file)
         assert engine.open_findings(book.db, desk.file) == []
         assert desk.file.stage == Stage.CLEARED
+
+
+def test_a_flag_about_a_file_they_may_open_goes_when_it_no_longer_fits(desk: Desk) -> None:
+    book = desk.book
+    with desk.later(0):
+        other = second(desk, ClearanceKind.SAME_INSURED)
+        known = alike(desk)
+        found = {
+            flag.other_submission_id: flag for flag in engine.open_findings(book.db, desk.file)
+        }
+        assert set(found) == {other.id, known.id}
+        other.insured.tax_id = "00-7777777"
+        answer = (ClearanceResolution.NOT_THE_SAME, "Another owner", book.uw)
+        restricted(
+            book.db,
+            book.uw,
+            lambda: resolve_clearance(book.db, desk.file, found[known.id], *answer),
+        )
+        assert engine.open_findings(book.db, desk.file) == []
 
 
 def test_a_colleagues_decision_is_news(desk: Desk) -> None:
