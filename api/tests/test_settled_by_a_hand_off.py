@@ -623,7 +623,7 @@ def test_a_removed_premises_is_named_while_its_paper_is_there_and_never_in_the_l
         assert desk.says() == RESTS
 
 
-@pytest.mark.parametrize("outcome", ["bound", "lost", None])
+@pytest.mark.parametrize("outcome", ["bound", "lost", "withdrawn", None])
 def test_they_stay_settled_with_the_outcome_and_are_open_again_when_taken_back(
     papers: Desk, outcome: str | None
 ) -> None:
@@ -642,3 +642,18 @@ def test_they_stay_settled_with_the_outcome_and_are_open_again_when_taken_back(
             assert (text, False) in warned(papers) and len(warned(papers)) == 3
             # The hand-off read it as well, and nothing changed after it.
             assert above(papers) == lines
+
+
+@pytest.mark.parametrize("taken_back", [False, True])
+def test_withdrawn_from_the_review_settles_nothing(papers: Desk, taken_back: bool) -> None:
+    text = loss_run(papers)
+    with papers.later(0):
+        papers.changes("sic_code", "1711")
+        if taken_back:
+            papers.hands_off()
+            move_stage(papers.book.db, papers.file, Stage.IN_REVIEW)
+        before = warned(papers)
+        papers.book.post(papers.file, "withdraw", reason="The insured stays where it is")
+        assert papers.file.stage == Stage.WITHDRAWN
+        assert warned(papers) == before
+        assert (text, False) in before and not [done for _, done in before if done]

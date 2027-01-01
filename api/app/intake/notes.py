@@ -21,6 +21,7 @@ from app.property.records import without_address
 
 Note = dict[str, Any]
 BY_LINE = "loss_run_not_by_line"
+_STANDS = (Stage.READY_FOR_RATING, Stage.BOUND, Stage.LOST, Stage.WITHDRAWN)
 
 
 def uncovered(file: Submission, covered: set[str]) -> list[str]:
@@ -114,8 +115,7 @@ def of(db: Session, submission: Submission) -> list[Note]:
     to read; one about a value stands beside the hand-off and in the log, unless it changed
     again. Which papers' were settled, the hand-off's own list says: they carry no time."""
     found = _current(db, [submission])[submission.id]
-    after = submission.stage in (Stage.READY_FOR_RATING, Stage.BOUND, Stage.LOST)
-    if found and after and (event := last_hand_off(db, submission)):
+    if found and (event := last_hand_off(db, submission, stands=True)):
         listed = {line.get("same") for line in (event.details or {}).get("settled", [])}
         day = event.occurred_at.astimezone(clock.zone(db, submission.organisation_id)).date()
         kept = []
@@ -142,14 +142,20 @@ def same(message: str) -> str:
     return hashlib.sha256(without_address(message).encode()).hexdigest()[:16]
 
 
-def last_hand_off(db: Session, submission: Submission) -> ActivityEvent | None:
-    return db.scalar(
+def last_hand_off(db: Session, file: Submission, stands: bool = False) -> ActivityEvent | None:
+    """If it has to stand, none once the file went back to work after it. An outcome, also
+    "withdrawn", leaves it standing."""
+    kind = ActivityEvent.action == "handoff.handed_off"
+    if stands:
+        kind |= ActivityEvent.details["to_stage"].astext.not_in(_STANDS)
+    last = db.scalar(
         select(ActivityEvent)
         .where(
-            ActivityEvent.organisation_id == submission.organisation_id,
-            ActivityEvent.submission_id == submission.id,
-            ActivityEvent.action == "handoff.handed_off",
+            ActivityEvent.organisation_id == file.organisation_id,
+            ActivityEvent.submission_id == file.id,
+            kind,
         )
         .order_by(ActivityEvent.occurred_at.desc())
         .limit(1)
     )
+    return last if last and last.action == "handoff.handed_off" else None
