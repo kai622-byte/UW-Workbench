@@ -68,6 +68,7 @@ test("the start of a review runs no AI, and with AI off the page says so and the
 
   await page.goto(`/submissions/${id}?topic=endorsements`);
   await expect(page.getByText(/the score of 50 is preliminary\. You can hand off anyway\.$/i)).toBeVisible();
+  await expect(page.getByText(/^Recommended under endorsement rules v\d+/)).toBeVisible();
   await page.getByRole("button", { name: "Hand off ready for rating" }).click();
   await expect(page.getByRole("heading", { name: "Ready for rating" })).toBeVisible();
   await expect(score(page)).toContainText("The AI check was not run.");
@@ -230,7 +231,7 @@ for (const action of ["Decline", "Withdraw", "Hand off ready for rating"]) {
     if (!handoff) {
       await topic.getByRole("button", { name: action + "…" }).click();
       await topic.getByPlaceholder("Why, for the log").fill("The review has ended.");
-    }
+    } else await expect(topic.getByText(/^Recommended under endorsement rules v\d+/)).toBeVisible();
     await expect(topic).toContainText("The AI check is still running.");
     await topic.getByRole("button", { name: action, exact: true }).click();
     const row = changed(page);
