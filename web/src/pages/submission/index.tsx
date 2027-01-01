@@ -137,6 +137,8 @@ export function SubmissionPage() {
         return api.submission(id);
       }
     },
+    // Somebody else can end the hold while the page is open.
+    refetchInterval: ({ state: { data } }) => data?.hold ? 30_000 : false,
   });
   useOpenFile(id, submission);
   const tabs = useFileTabs(id);

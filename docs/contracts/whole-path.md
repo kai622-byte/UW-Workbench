@@ -474,7 +474,7 @@ Confirmed by the owner on 17 November 2026:
 | A-C3 | Incumbent protection and the qualifying submission are built in `m2a-clearance` now | Part A. The rest waits for the depth contract step |
 | A-C4 | A clearance lasts 60 days without follow-through | Confirmed 17 November 2026 (second round). `cleared_until` is the day of clearance plus 60 days; each follow-through moves it to that day plus 60 (B2) |
 | A-C5 | Any reply from the broker is follow-through, and a hold kept alive without substance can be revoked | Confirmed 17 November 2026 (second round). A follow-up email or a delivery on the submission keeps the clearance. When the replies have been nothing substantial, a person escalates the case, and the CUO or the head of the profit centre may revoke the clearance, with a reason (B2) |
-| A-C6 | A flag found after clearance can be resolved until the hand-off | Confirmed 17 November 2026 (second round). `resolve_clearance` is offered from extracted to in review; not once the submission is ready for rating. Section 3's row is changed to match |
+| A-C6 | A flag found after clearance can be resolved until the hand-off | Confirmed 17 November 2026 (second round). `resolve_clearance` is offered from extracted to in review; not once the submission is ready for rating. Section 3's row is changed to match. In review it holds the hand-off until it is decided (1 January 2027; depth contract, section 15) |
 
 Proposed as defaults and approved by the owner, as written, on 17 November 2026; the alternative beside each is kept as the record of what was not chosen:
 

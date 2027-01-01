@@ -27,7 +27,7 @@ def hand_off(db: Session, submission: Submission, user: User, note: str | None =
     if submission.stage != Stage.IN_REVIEW:
         raise endorsements.Refused("Only a submission in review is handed off")
     # A name or a match may have come since the hand-off was offered: read the hold again.
-    if held := holds.reason(submission, fresh=True):
+    if held := holds.reason(submission, user, fresh=True):
         raise endorsements.Refused(held)
     evaluation = current_evaluation(db, submission, EvaluationKind.ENDORSEMENT_RULES)
     org = submission.organisation_id

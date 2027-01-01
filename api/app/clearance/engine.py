@@ -231,6 +231,19 @@ def _findings(db: Session, submission: Submission, kind: ClearanceKind) -> list[
     )
 
 
+def _open_in_view(db: Session, findings: list[ClearanceFinding]) -> list[ClearanceFinding]:
+    """The open flags that this run may renew or take back. A person's own session may show it
+    only some of the files, and what it cannot find there is not gone: a flag about such a file
+    stays as it is, for who may open it or for the next run that sees every file."""
+    from app.clearance import queries
+
+    flags = [f for f in findings if f.status == FindingStatus.OPEN]
+    if not flags or not db.info.get("case_restricted"):
+        return flags
+    seen = queries.counterparts(db, flags[0].organisation_id, flags)
+    return [flag for flag, (_, hidden) in zip(flags, seen, strict=True) if not hidden]
+
+
 def _withdraw(db: Session, submission: Submission, finding: ClearanceFinding, why: str) -> None:
     """An open flag that no longer applies is taken away, and the log says so."""
     _log(
@@ -350,6 +363,7 @@ def _match_insured(db: Session, submission: Submission) -> None:
             mine = root
             break
 
+    in_view = _open_in_view(db, existing)
     still_near: set[uuid.UUID] = set()
     for root, (match, other) in ordered:
         if root == mine:
@@ -357,8 +371,8 @@ def _match_insured(db: Session, submission: Submission) -> None:
         still_near.add(root)
         if answered(root, match, other):
             # An open flag shows what matches now.
-            for finding in existing:
-                if roots_of.get(finding.id) == root and finding.status == FindingStatus.OPEN:
+            for finding in in_view:
+                if roots_of.get(finding.id) == root:
                     finding.basis = match.basis(insured, other)
                     finding.other_insured_id = other.id
             continue
@@ -382,9 +396,7 @@ def _match_insured(db: Session, submission: Submission) -> None:
             None,
             {"finding_id": str(finding.id), "kind": "same_insured", "basis": finding.basis},
         )
-    for finding in existing:
-        if finding.status != FindingStatus.OPEN:
-            continue
+    for finding in in_view:
         about = roots_of.get(finding.id)
         if about is None or about == mine or about not in still_near:
             _withdraw(db, submission, finding, "the insureds no longer look alike")
@@ -586,14 +598,12 @@ def _raise_flags(
             wanted[(clash[0], other.id)] = clash[1]
     existing = [f for kind in _CLASH_KINDS for f in _findings(db, submission, kind)]
     have = {(f.kind, f.other_submission_id) for f in existing}
-    for finding in existing:
-        key = (finding.kind, finding.other_submission_id)
-        if finding.status == FindingStatus.OPEN and key not in wanted:
+    for finding in _open_in_view(db, existing):
+        now = wanted.get((ClearanceKind(finding.kind), finding.other_submission_id))
+        if now is None:
             _withdraw(db, submission, finding, "the submissions no longer clash")
-        elif finding.status == FindingStatus.OPEN:
-            now = wanted.get(key)
-            if now is not None and finding.basis != now:
-                finding.basis = now  # an open flag shows what clashes now
+        elif finding.basis != now:
+            finding.basis = now  # an open flag shows what clashes now
     for (kind, other_id), basis in wanted.items():
         if (kind, other_id) in have:
             continue

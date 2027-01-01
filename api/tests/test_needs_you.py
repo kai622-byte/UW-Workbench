@@ -11,13 +11,22 @@ from zoneinfo import ZoneInfo
 import pytest
 import time_machine
 from app.ai_check import check
-from app.enums import Evidence, FlagColour, Stage
+from app.enums import (
+    ClearanceKind,
+    ClearanceResolution,
+    Evidence,
+    FindingStatus,
+    FlagColour,
+    Stage,
+)
 from app.followups.job import follow_up_job
 from app.main import app
 from app.models import (
     ActivityEvent,
     AiCheck,
+    ClearanceFinding,
     Event,
+    Insured,
     Organisation,
     SpottedFlag,
     Submission,
@@ -25,6 +34,7 @@ from app.models import (
     WaitingOn,
 )
 from app.tick import brief, standing
+from app.workflow.clearance import resolve_clearance
 from fastapi.testclient import TestClient
 from sqlalchemy import event, func, select, update
 from sqlalchemy.orm import Session
@@ -34,6 +44,7 @@ from test_ai_check import Later, Model, Page
 from test_ai_check import ai as ai
 from test_ingestion import _post, _small, _submission
 from test_ingestion import key as key
+from test_limited_reader import seeded, through_gateway
 from uw_evals.agent_replay import skill_files
 from uw_evals.playbook import PlaybookAnswerKey
 from uw_synth import Dataset
@@ -550,6 +561,134 @@ def test_more_files_ask_the_database_no_more_often(book: Book) -> None:
     assert len(brokers) == 6
     assert max(counts) <= 35
     assert len(set(counts)) == 1
+
+
+@pytest.mark.parametrize(("own_files_only", "most"), [(False, 36), (True, 40)])
+def test_more_flags_ask_the_database_no_more_often(
+    book: Book, monkeypatch: pytest.MonkeyPatch, own_files_only: bool, most: int
+) -> None:
+    """The list reads the other files of all its flags at once, also where it may not name them."""
+    db, asked, counts = book.db, list[str](), []
+    mine, theirs, *files = [book.assign(number) for number in (2, 1, 11, 13, 15, 18, 22, 23)]
+    theirs.assigned_underwriter_id = seeded(db, "Dexter").id
+    for number, file in enumerate(files):
+        file.stage = Stage.IN_REVIEW
+        other = theirs if number % 2 else mine
+        alike = number in (2, 3)
+        known = {"other": {"insured_id": str(other.insured_id)}} if alike else {}
+        policy = {"incumbent": "other", "incumbent_policy": mine.reference} if number > 3 else {}
+        db.add(
+            ClearanceFinding(
+                organisation_id=file.organisation_id,
+                submission_id=file.id,
+                kind=(
+                    ClearanceKind.DUPLICATE,
+                    ClearanceKind.SAME_INSURED,
+                    ClearanceKind.COMPETING_BROKER,
+                )[number // 2],
+                other_submission_id=other.id,
+                other_insured_id=other.insured_id if alike else None,
+                basis={"other_reference": other.reference, **known, **policy},
+                status=FindingStatus.OPEN,
+            )
+        )
+        file.assigned_underwriter_id = None
+    db.flush()
+    if own_files_only:
+        book.reader = through_gateway(book.client, monkeypatch, db, book.uw)
+
+    def note(conn: Any, cursor: Any, statement: str, *_: Any) -> None:
+        asked.append(statement)
+
+    connection = db.connection()
+    event.listen(connection, "before_cursor_execute", note)
+    try:
+        for file in files:
+            file.assigned_underwriter_id = book.uw.id
+            db.flush()
+            db.expire_all()
+            asked.clear()
+            listed = {f["id"]: f["title"] for f in book.queue()["files"]}
+            counts.append(len(asked))
+    finally:
+        event.remove(connection, "before_cursor_execute", note)
+    titles = [listed[str(file.id)] for file in files]
+    waits = "Waiting on a clearance decision" if own_files_only else "1 clearance flag to decide"
+    assert titles == ["1 clearance flag to decide", waits] * 3
+    assert max(counts) <= most
+    # The first flag about a file they may not open reads who decides it.
+    assert len(set(counts[1:])) == 1
+
+
+@pytest.mark.parametrize("own_files_only", [False, True])
+@pytest.mark.parametrize("what", ["decided", "names no file"])
+def test_twenty_files_ask_the_database_as_often_as_one(
+    book: Book, monkeypatch: pytest.MonkeyPatch, own_files_only: bool, what: str
+) -> None:
+    """The news of a flag that a manager decided, every second one about a file that the
+    underwriter may not open, and a flag about an insured that has no file."""
+    db, asked, counts = book.db, list[str](), []
+    mine, theirs, *files = db.scalars(select(Submission).order_by(Submission.reference).limit(22))
+    mine.assigned_underwriter_id = book.uw.id
+    theirs.assigned_underwriter_id = seeded(db, "Dexter").id
+    for number, file in enumerate(files):
+        file.stage, file.assigned_underwriter_id = Stage.IN_REVIEW, book.uw.id
+        file.effective_date = None
+        alone = Insured(organisation_id=book.org.id, legal_name=f"Without A File {number}")
+        other = theirs if number % 2 else mine
+        db.add(alone)
+        db.flush()
+        flag = ClearanceFinding(
+            organisation_id=book.org.id,
+            submission_id=file.id,
+            kind=ClearanceKind.DUPLICATE if what == "decided" else ClearanceKind.SAME_INSURED,
+            other_submission_id=other.id if what == "decided" else None,
+            other_insured_id=None if what == "decided" else alone.id,
+            basis={"other_reference": other.reference} if what == "decided" else {},
+            status=FindingStatus.OPEN,
+        )
+        db.add(flag)
+        db.flush()
+        if what == "decided":
+            book.sees(file)
+            answer = (ClearanceResolution.CARRY_ON, "Known", seeded(db, "Constance"))
+            last = db.scalar(select(func.max(Event.occurred_at)))
+            assert last
+            with time_machine.travel(last + timedelta(seconds=1)):
+                resolve_clearance(db, file, flag, *answer)
+        file.assigned_underwriter_id = None
+    db.flush()
+    if own_files_only:
+        book.reader = through_gateway(book.client, monkeypatch, db, book.uw)
+
+    def note(conn: Any, cursor: Any, statement: str, *_: Any) -> None:
+        asked.append(statement)
+
+    connection = db.connection()
+    event.listen(connection, "before_cursor_execute", note)
+    try:
+        for some in (files[:1], files[:5], files):
+            for file in some:
+                file.assigned_underwriter_id = book.uw.id
+            db.flush()
+            db.expire_all()
+            asked.clear()
+            listed = {f["id"]: f for f in book.queue()["files"]}
+            counts.append(len(asked))
+    finally:
+        event.remove(connection, "before_cursor_execute", note)
+    for number, file in enumerate(files):
+        row = listed[str(file.id)]
+        title, text = row["title"], row["text"]
+        if what == "decided":
+            hidden = own_files_only and number % 2
+            said = "" if hidden else "Carry on · by Constance Achterberg"
+            assert (title, text) == ("Clearance flag decided", said)
+        elif own_files_only:
+            assert "waiting on a clearance decision" in [title.lower(), *row["also"]]
+        else:
+            assert text.startswith(f"Possibly the same insured as Without A File {number} ")
+    assert len(set(counts)) == 1, counts
 
 
 @pytest.mark.parametrize(("alive", "more"), [("a part", 1), ("an agent", 7)])

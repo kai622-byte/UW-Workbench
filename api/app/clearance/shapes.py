@@ -12,7 +12,7 @@ from sqlalchemy.orm import Session
 
 from app import clock, workflow
 from app.auth.permissions import Permission, has_permission
-from app.clearance import engine, letters, queries, renewal, sanctions, window, wording
+from app.clearance import engine, holds, letters, queries, renewal, sanctions, window, wording
 from app.clearance import settings as clearance_settings
 from app.clearance.schemas import (
     BrokerChoiceOut,
@@ -36,7 +36,7 @@ from app.clearance.schemas import (
     SettingOut,
     SubmissionBrief,
 )
-from app.enums import ClearanceKind, FindingStatus, Line, RoleKey, SanctionsResolution
+from app.enums import ClearanceKind, FindingStatus, Line, RoleKey, SanctionsResolution, Stage
 from app.models import (
     ActivityEvent,
     Broker,
@@ -110,11 +110,12 @@ def item(
     submission = submission or db.get_one(Submission, finding.submission_id)
     other, hidden = queries.counterpart(db, user, finding)
     if hidden:
-        # The stored basis and free-form resolution may repeat the other party's details.
+        # The stored basis and free-form resolution may repeat the other party's details, and
+        # the kind and the answer say what the other file is to this one.
         out = ClearanceFindingOut.model_validate(finding)
         out.other_submission_id = out.other_insured_id = None
         out.basis = {}
-        out.reason = None
+        out.kind = out.resolution = out.reason = None
         return FindingItemOut(
             finding=out,
             raised_at=finding.created_at,
@@ -125,6 +126,9 @@ def item(
             choices=[],
             resolution_label=None,
             can_resolve=False,
+            elsewhere=f"{holds.elsewhere(db, org, 'this')}. They find it in Clearance."
+            if finding.status == FindingStatus.OPEN
+            else None,
         )
     other_insured = _same_org(
         db.get(Insured, finding.other_insured_id) if finding.other_insured_id else None, org
@@ -244,8 +248,10 @@ def queue(
         "received": Submission.received_at.desc() if descending else Submission.received_at.asc(),
     }
     total = tabs[[t.key for t in tabs].index(tab)].count
+    # The flags that hold a hand-off stand before the others.
+    first = [Submission.stage != Stage.IN_REVIEW] if tab == sort == "waiting" else []
     found = db.scalars(
-        query.order_by(columns[sort], Submission.reference)
+        query.order_by(*first, columns[sort], Submission.reference)
         .limit(page_size)
         .offset((page - 1) * page_size)
     ).all()

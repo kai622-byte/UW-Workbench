@@ -29,9 +29,9 @@ ADJUST_ENDORSEMENTS = Action(
 
 def _held_or_not_yours(submission: Submission, user: User) -> str | None:
     """Why the hand-off is refused: what clearance holds, before whose submission it is."""
-    from app.clearance import holds  # a sanctions match or a lapse holds it
+    from app.clearance import holds  # a match, a flag or a lapse holds it
 
-    return holds.reason(submission) or assigned_to_you(submission, user)
+    return holds.reason(submission, user) or assigned_to_you(submission, user)
 
 
 HAND_OFF = Action(

@@ -3098,7 +3098,7 @@ def test_reassignment_hides_cached_match_and_its_basis(db: Session, book: Book) 
     db.flush()
     result = clearance(db, user, mine)
     assert known.legal_name not in str(activity_events(db, user, mine))
-    assert result.findings[0].finding.kind == ClearanceKind.SAME_INSURED
+    assert result.findings[0].finding.kind is None
     for secret in (known.legal_name, str(known.id), str(other.id), other.reference, known.street):
         assert secret and secret not in result.model_dump_json()
     [finding] = _open(db, mine)

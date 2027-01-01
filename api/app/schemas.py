@@ -211,6 +211,15 @@ class AllowedActionOut(Out):
     role_allows: bool
 
 
+class HoldOut(Out):
+    """What a person decides before the hand-off (`app.clearance.holds`): why, in words for the
+    reader, and how many of it they can decide themselves."""
+
+    what: Literal["match", "flag"]
+    reason: str
+    count: int
+
+
 class LineTierOut(BaseModel):
     line: Line
     label: str
@@ -453,6 +462,9 @@ class SubmissionDetail(SubmissionListItem):
     follow_up_ready: bool
     document_count: int
     allowed_actions: list[AllowedActionOut]
+    hold: HoldOut | None
+    # Handed off with a clearance flag open: what it is about and what to do, for this reader.
+    flag_open: str | None
 
 
 class StageCount(BaseModel):
@@ -1190,7 +1202,8 @@ class HitRatioOut(BaseModel):
 
 class ClearanceFindingOut(Out):
     id: uuid.UUID
-    kind: ClearanceKind
+    # Empty for a reader who may not open the other file.
+    kind: ClearanceKind | None
     other_submission_id: uuid.UUID | None
     other_insured_id: uuid.UUID | None
     basis: dict[str, Any]

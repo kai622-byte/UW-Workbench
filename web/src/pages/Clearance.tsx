@@ -68,7 +68,7 @@ function WaitingWhy({ row }: { row: ClearanceRow }) {
   if (!item) return null; // the last tab's rows, kept while this tab's arrive
   return (
     <div className="max-w-md space-y-3">
-      <Marked kind="waiting">{item.why}</Marked>
+      <Marked kind="waiting">{item.submission.stage === "in_review" && "Holds the hand-off. "}{item.why}</Marked>
       {item.can_resolve ? (
       <ResolveForm
         item={item}
@@ -79,7 +79,7 @@ function WaitingWhy({ row }: { row: ClearanceRow }) {
         }}
       />
       ) : (
-        <p className="text-xs text-faint">{notResolvableWords(item.submission.stage)}</p>
+        <p className="text-xs text-faint">{notResolvableWords(item)}</p>
       )}
     </div>
   );

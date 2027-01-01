@@ -59,6 +59,8 @@ class FindingItemOut(BaseModel):
     resolution_label: str | None
     # Whether the person asking may resolve it now.
     can_resolve: bool
+    # Who decides an open flag about a file they may not open.
+    elsewhere: str | None = None
 
 
 class EarlierSubmissionOut(SubmissionLinkOut):

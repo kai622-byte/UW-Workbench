@@ -16,6 +16,7 @@ from sqlalchemy.orm import Session
 
 from app import clock
 from app.ai_check import check
+from app.clearance import holds
 from app.enums import QueueTab, ScoreState, Stage, Tier, WaitingParty
 from app.followups import numbers, switch
 from app.followups.job import ordinal
@@ -72,6 +73,7 @@ _ORDER = (
     *UNFINISHED,
     "waits_on_you",
     "past_due",
+    "clearance_flag",
     "red_flags",
     "attention",
     "follow_up_ready",
@@ -132,6 +134,9 @@ def _news(file: SubmissionListItem, mark: dict[str, Any]) -> tuple[str, list[str
             count = mark["documents"]
             came = f"with {_count(count, 'document')}" if count else "no document for this file"
             return "Email arrived" if mark["emails"] == 1 else _capital(mark["text"]), [came]
+        case "flag_decided":
+            said = [mark["label"], f"by {mark['by']}"] if mark["label"] else []
+            return "Clearance flag decided", said
         case "check_done":
             unwritten = ["the summary could not be written"] if mark["unwritten"] else []
             return "AI check done", [_score(file, mark["before"]), *unwritten]
@@ -155,17 +160,23 @@ def _reason(
     file: SubmissionListItem,
     marks: list[dict[str, Any]],
     attention: str,
+    decider: str,
     zone: ZoneInfo,
 ) -> tuple[str, str, list[str]]:
     wait = entry["wait"]
     also = [str(mark["text"]) for mark in marks[1:]]
     if wait and not {"waits_on_you", "past_due"} & {mark["kind"] for mark in marks}:
         also.append(_wait(wait)[2])
+    if elsewhere := entry["flags_elsewhere"]:
+        if not (marks or wait or entry["running"]):
+            day = _day(datetime.fromisoformat(elsewhere).astimezone(zone).date())
+            return "Waiting on a clearance decision", f"By {decider} · since {day}", []
+        also.append("waiting on a clearance decision")
     if not marks:
         if running := entry["running"]:
             return "AI check running", f"Started by {running.get('by', 'you')}", also
         if entry["group"] == "waiting":
-            return f"Waiting on {wait['party_words']}", _wait(wait)[1], []
+            return f"Waiting on {wait['party_words']}", _wait(wait)[1], also[1:]
         if entry["fresh"]:
             assigned = entry["assigned_at"] and datetime.fromisoformat(entry["assigned_at"])
             on = f" on {_day(assigned.astimezone(zone).date())}" if assigned else ""
@@ -185,6 +196,8 @@ def _reason(
         case "past_due":
             who = _wait(wait)[0]
             return "Past its date", f"Waiting on {who} · {words}", also
+        case "clearance_flag":
+            return words, f"{_capital(entry['first_flag'])} · holds the hand-off", also
         case "red_flags":
             return words, f"Found by the AI check on {_day(date.fromisoformat(first['day']))}", also
         case "attention":
@@ -240,17 +253,20 @@ def needs_you(db: Session, user: User) -> NeedsYou:
     files = {file.id: file for file in page.items}
     # The real day, for a look has the real time, also where an administrator has moved "today".
     today = clock.real_today(db, organisation)
+    elsewhere = any(entry["flags_elsewhere"] for entry in entries)
+    decider = holds.decider(db, org) if elsewhere else ""
     result = []
     for sid, entry in zip(ids, entries, strict=True):
         if sid not in files:
             continue
         file, wait = files[sid], entry["wait"]
         waits = bool(wait) and wait["party"] != WaitingParty.UNDERWRITER and not wait["late_days"]
+        waits = waits or (bool(entry["flags_elsewhere"]) and not entry["decides_here"])
         marks = sorted(
             entry["marks"], key=lambda m: -1 if m.get("new") else _ORDER.index(m["kind"])
         )
         title, text, also = _reason(
-            entry, file, marks, entry.get("first_note") or "unknown", context.zone
+            entry, file, marks, entry.get("first_note") or "unknown", decider, context.zone
         )
         if file.stage == Stage.READY_FOR_RATING and marks and not marks[0].get("new"):
             handed_on = file.stage_entered_at.astimezone(context.zone).date()

@@ -173,6 +173,8 @@ export interface ClearanceItem {
   resolution_label: string | null;
   /** Whether the signed-in person may resolve it now. */
   can_resolve: boolean;
+  /** Who decides an open flag about a file they may not open. */
+  elsewhere?: string | null;
 }
 
 export interface SubmissionClearance {

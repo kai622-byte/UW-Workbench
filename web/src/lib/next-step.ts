@@ -1,5 +1,6 @@
 import type { Findings, Handoff, NeedsYouFile, SubmissionDetail, Triage, WaitingView } from "./api";
 import { firstLower, formatDay } from "./format";
+import { fullStop } from "./what-changed";
 
 export type StepLink = { words: string } & ({ path: string } | { topic: string; place?: string });
 export interface Step {
@@ -9,6 +10,10 @@ export interface Step {
   link?: StepLink;
   claim?: boolean;
   held?: boolean;
+  /** Fewer words, for the bar. */
+  bar?: string;
+  /** A way for a reader who is not on it: a link without "Next". */
+  plain?: boolean;
 }
 
 type Value = { field: string; label: string };
@@ -60,7 +65,8 @@ export function menuLabel(
     return back;
   }
   if (s.stage === "in_review" && topic !== "endorsements") {
-    if (topic === "clearance" && handoffStatus(s).reason) return null;
+    // There "Next" stands at what they decide. Where nobody can decide anything, nowhere.
+    if (topic === "clearance" && (s.hold ? s.hold.count && goesOn(who) : handoffStatus(s).reason)) return null;
     return "overview";
   }
   return null;
@@ -203,6 +209,18 @@ export function handoffStatus(s: SubmissionDetail) {
   return { clear: false, reason: handoff.reason };
 }
 
+const stop = (text: string) => text + fullStop(text);
+/** What a person decides before the hand-off, and the reader's way from it: to the decision, or past a file that somebody else decides. */
+export function onHold(s: SubmissionDetail, me?: string) {
+  const { hold } = s;
+  if (!hold || !(hold.count || action(s, "hand_off")?.role_allows)) return null;
+  const several = hold.count < 2 ? "" : hold.what === "match" ? "es" : "s";
+  return {
+    sentence: stop(hold.reason), bar: stop(hold.reason.split(/: |, because/)[0]!), plain: !goesOn(whose(s, me)),
+    link: hold.count ? { words: `Decide the ${hold.what}${several}`, topic: "clearance" } : QUEUE,
+  };
+}
+
 export function inReview(s: SubmissionDetail, me: string | undefined, { value, wait, recommended }: Known & { recommended: number | null }): Step {
   const who = whose(s, me);
   const other = s.assigned_underwriter && who !== "yours";
@@ -210,16 +228,20 @@ export function inReview(s: SubmissionDetail, me: string | undefined, { value, w
     return check(s, value);
   const assign = unassigned(s, who);
   if (assign) return assign;
-  const { clear, reason: why } = handoffStatus(s);
-  const sentence = value?.label ?? wait ?? (why
-    ? `This file cannot be handed off yet. ${why.replace(/\.$/, "")}.`
-    : lookThrough(recommended, clear));
+  const hold = onHold(s, me);
+  const { clear, reason } = handoffStatus(s);
+  const why = s.hold?.reason ?? reason;
+  const sentence = value?.label ?? wait ?? (why ? `This file cannot be handed off yet. ${stop(why)}` : lookThrough(recommended, clear));
+  const decide = !value && !wait && hold && { heading: "On hold", ...hold, sentence };
+  if (decide && s.hold!.count) return decide;
   if (other) return {
     heading: `Next step for ${s.assigned_underwriter!.name}`, sentence,
     note: who === "manage" ? "You can do this too, because you can assign files."
       : value && who === "role" ? null : decision(s)?.reason,
   };
   if (wait) return { heading: "Next step", sentence, link: QUEUE };
+  if (decide) return { ...decide, sentence: `${sentence} They find it in Clearance. When it is decided, this file comes up in your Work queue. If they block it, you find it under Closed, in History and all files.`,
+    note: "You do not have to send anything. If it is urgent, talk to them." };
   if (why) return { heading: "On hold", sentence, link: { words: "Clearance", topic: "clearance" }, held: true };
   return { heading: "Next step", sentence, link: { words: "Endorsements and hand-off", topic: "endorsements" } };
 }

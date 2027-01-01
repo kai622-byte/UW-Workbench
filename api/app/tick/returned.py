@@ -23,7 +23,17 @@ from sqlalchemy.dialects.postgresql import distinct_on
 from sqlalchemy.orm import Session
 
 from app.agent import kinds
-from app.enums import AgentRunStatus, AiCheckPart, EmailLinkRole, EventKind, ScoreState, Stage
+from app.auth import cases
+from app.clearance.wording import RESOLUTION_LABELS
+from app.enums import (
+    AgentRunStatus,
+    AiCheckPart,
+    ClearanceResolution,
+    EmailLinkRole,
+    EventKind,
+    ScoreState,
+    Stage,
+)
 from app.intake import notes
 from app.models import (
     ActivityEvent,
@@ -119,6 +129,30 @@ def _reply(ended: list[Any], emails: dict[str, Any], seen: datetime) -> list[Mar
     return [_mark("reply", "the broker replied", max(at for at, *_ in came), **said)]
 
 
+def _decided(
+    db: Session, organisation_id: uuid.UUID, files: list[Submission], last: dict[Any, Any]
+) -> dict[uuid.UUID, Mark]:
+    """The last flag on each file that somebody else decided. About a file its underwriter may
+    not open it says neither how nor by whom, as the log does."""
+    from app.clearance import queries  # it loads the workflow, which loads this
+
+    by_reader: dict[Any, dict[uuid.UUID, Any]] = defaultdict(dict)
+    for file in files:
+        if row := last.get((file.id, EventKind.CLEARANCE_FLAG_RESOLVED)):
+            by_reader[file.assigned_underwriter_id][file.id] = row
+    marks = {}
+    for user_id, rows in by_reader.items():
+        with cases.reader(db, db.get_one(User, user_id)) as reader:
+            answers = {key: row.details for key, row in rows.items()}
+            shown = queries.visible_answers(reader, organisation_id, answers)
+        for key, row in rows.items():
+            label = RESOLUTION_LABELS[ClearanceResolution(row.details["resolution"])]
+            said = {"label": label, "by": row.name} if key in shown else {"label": None, "by": None}
+            at = row.Event.occurred_at
+            marks[key] = _mark("flag_decided", "a clearance flag was decided", at, **said)
+    return marks
+
+
 def _emails(came: list[Any]) -> Mark:
     """The emails nobody waited for, as one piece of news."""
     text = "an email arrived" if len(came) == 1 else f"{len(came)} emails arrived"
@@ -154,6 +188,9 @@ def _last_events(
     the log keeps of it."""
     theirs = Event.actor_user_id == Submission.assigned_underwriter_id
     triaged = (Event.kind == EventKind.TRIAGED) & (Submission.stage == Stage.TRIAGED)
+    decided = (Event.kind == EventKind.CLEARANCE_FLAG_RESOLVED) & (
+        Submission.stage == Stage.IN_REVIEW
+    )
     lacks = Score.factors["missing"].label("lacks")
     answered = Event.measures.contains({"party": "broker", "ended_by": "reply"})
     each = case((Event.kind == EventKind.WAITING_ENDED, Event.id))
@@ -170,6 +207,7 @@ def _last_events(
             (Event.kind == EventKind.ASSIGNED)
             | (Event.kind == EventKind.WAITING_ENDED) & answered
             | (Event.kind == EventKind.FILE_OPENED) & theirs
+            | decided & (Event.actor_user_id != Submission.assigned_underwriter_id)
             | triaged,
         )
         .ext(distinct_on(Event.submission_id, Event.kind, each))
@@ -245,6 +283,7 @@ def returned(
     ids = [s.id for s in files]
     last, answers = _last_events(db, organisation_id, ids)
     emails = _later_emails(db, organisation_id, ids)
+    decided = _decided(db, organisation_id, files, last)
     checks: dict[uuid.UUID, list[AiCheck]] = defaultdict(list)
     names: dict[uuid.UUID, str] = {}
     for check, name in db.execute(
@@ -289,6 +328,7 @@ def returned(
         # Without any of the three nothing is new: nobody knows since when it is theirs.
         seen = max(looks, default=datetime.max.replace(tzinfo=UTC))
         news = _reply(answers[file.id], emails[file.id], seen)
+        news += [decided[file.id]] if file.id in decided else []
         if theirs := checks.get(file.id):
             check = theirs[0]
             by_other = check.started_by_user_id != file.assigned_underwriter_id
