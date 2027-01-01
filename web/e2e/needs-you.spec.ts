@@ -43,7 +43,8 @@ async function follow(page: Page, name: string | RegExp) {
   await next(page).click();
 }
 
-/** As when somebody comes back to the window: the list is asked for at once. */
+/** As when somebody comes back to the window: the list is asked for at once. Its rows hold still
+ * under a resting pointer, so move the pointer away before waiting for one to change. */
 const look = (page: Page) => page.evaluate(() => window.dispatchEvent(new Event("visibilitychange")));
 
 async function fileOfPriya(page: Page, called: string) {
@@ -420,6 +421,8 @@ test("who clicks nothing but Next comes to every file with a step of its own, an
     }
     const stands = async () => `${page.url()} ${(await next(page).allTextContents()).join()}`;
     const before = await stands();
+    // After a click in the bar the page takes no press for a moment.
+    await expect(page.locator("[data-settling]")).toHaveCount(0);
     // At a value it stands before two buttons, "Confirm" and "Correct". A page just opened can
     // still take the thing away that the last one showed: then nothing was clicked.
     const thing = next(page).and(page.locator("a, button")).or(next(page).getByRole("button").first()).first();

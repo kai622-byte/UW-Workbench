@@ -3,7 +3,7 @@ import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testi
 import userEvent from "@testing-library/user-event";
 import { StrictMode } from "react";
 import { MemoryRouter, Route, Routes, useLocation } from "react-router";
-import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, onTestFinished, vi } from "vitest";
 
 import { openFile, session, type Findings, type Me, type Opened, type SubmissionDetail } from "@/lib/api";
 import { showNextStep } from "@/lib/knows-way";
@@ -11,7 +11,8 @@ import { NEEDS_YOU } from "@/lib/needs-you";
 import { lastChange } from "@/lib/what-changed";
 import { aiCheck } from "@/test/ai-check";
 import { changes, marked } from "@/test/changed";
-import { nexts } from "@/test/next";
+import { later, testClock } from "@/test/clock";
+import { moves, nexts } from "@/test/next";
 import { SubmissionPage } from "@/pages/submission";
 
 import { byKey } from "./shared";
@@ -1671,6 +1672,24 @@ describe("what comes next, on the page", () => {
     expect(document.querySelector("[data-settling]")).toBeNull();
   });
 
+  it.each([["the button", true], ["the button", false], ["Enter", true], ["Enter", false]])("gives the keyboard to what changed, even if the next frame comes before the form goes (by %s, with labels: %s)", async (by, labels) => {
+    const frames = vi.spyOn(window, "requestAnimationFrame").mockImplementation((draw) => { queueMicrotask(() => draw(0)); return 0; });
+    showNextStep(me as unknown as Me, labels);
+    onTestFinished(() => {
+      frames.mockRestore();
+      showNextStep(me as unknown as Me, true);
+    });
+    shown = mine;
+    answering(answer({ ...mine, version: 2, stage: "declined", stage_label: "Declined", allowed_actions: [] } as SubmissionDetail));
+    renderFile("/submissions/s1?topic=triage");
+    await userEvent.click(await screen.findByRole("button", { name: "Decline…" }));
+    await userEvent.type(screen.getByPlaceholderText("Why, for the log"), "Outside the appetite" + (by === "Enter" ? "{Enter}" : ""));
+    if (by === "the button") await userEvent.click(screen.getByRole("button", { name: "Decline" }));
+    expect(await screen.findByText("Reason: Outside the appetite")).toBeVisible();
+    expect(screen.queryByRole("button", { name: "Decline…" })).not.toBeInTheDocument();
+    expect(document.activeElement).toHaveTextContent(/^What changed$/);
+  });
+
   it.each(["declined", "withdrawn"] as const)("leads back only for the person who closed the unassigned file (%s)", async (stage) => {
     shown = { ...mine, stage, stage_label: stage, assigned_underwriter: null, allowed_actions: [] };
     const usual = vi.mocked(fetch).getMockImplementation()!;
@@ -2017,6 +2036,7 @@ describe("the way through the file", () => {
   const mine = { ...submission, stage: "in_review", assigned_underwriter: { id: "u1", name: "Priya Venkataraman" }, allowed_actions: [action("adjust_endorsements"), action("hand_off"), action("review_facts")] } as unknown as SubmissionDetail;
 
   it("carries one label on the page: on the overview, and on another topic at the way back to it", async () => {
+    testClock({ runs: true });
     shown = mine;
     renderFile();
     expect(await screen.findByRole("link", { name: "Check the value and its source" })).toBeVisible();
@@ -2025,7 +2045,8 @@ describe("the way through the file", () => {
     await userEvent.click(within(list).getByRole("button", { name: /^Coverages/ }));
     expect(nexts()).toEqual(["Overview"]);
     expect(within(list).getByText("Overview", { selector: ".link" })).toBeVisible();
-    expect(document.querySelectorAll("[data-moving]")).toHaveLength(0);
+    await later(500);
+    expect(moves()).toEqual(["Overview"]);
     await userEvent.click(within(list).getByRole("button", { name: "Overview" }));
     expect(nexts()).toEqual(["Check the value and its source"]);
     expect(within(list).queryByText("Overview", { selector: ".link" })).toBeNull();
@@ -2034,6 +2055,99 @@ describe("the way through the file", () => {
     await userEvent.click(within(list).getByRole("button", { name: /^Coverages/ }));
     expect(nexts()).toEqual([]);
     act(() => showNextStep(me as unknown as Me, true));
+  });
+
+  /** Every change is refused; what is read is what the tests above read, but for `more`. */
+  function refuse(more: (path: string) => Response | undefined = () => undefined) {
+    testClock({ runs: true });
+    const usual = vi.mocked(fetch).getMockImplementation()!;
+    vi.mocked(fetch).mockImplementation(async (input, init) => init?.method && init.method !== "GET"
+      ? Response.json({ detail: "Not now" }, { status: 409 }) : more(String(input)) ?? usual(input, init));
+  }
+  const press = async (name: string | RegExp) => userEvent.click(await screen.findByRole("button", { name }));
+  const topic = (name: RegExp) => userEvent.click(within(screen.getByRole("navigation", { name: "Topics" })).getByRole("button", { name, hidden: true }));
+
+  it.each<[string, string, string, () => Promise<unknown>]>([
+    ["a decision, and the form is cancelled", "triage", "decline", async () => {
+      await press("Decline…");
+      await userEvent.type(screen.getByPlaceholderText("Why, for the log"), "Outside our appetite");
+      await press("Decline");
+      await screen.findByRole("alert");
+      await press("Cancel");
+    }],
+    ["an assignment in the head of the file", "coverages", "assign", async () => {
+      await screen.findByRole("option", { name: "Halima Osei" });
+      await userEvent.selectOptions(screen.getByRole("combobox", { name: "Assign underwriter" }), "Halima Osei");
+    }],
+    ["the start of the AI check", "agent", "run_agent", async () => fireEvent.click(await screen.findByRole("button", { name: "Run the AI check (paid)" }))],
+    ["a note", "activity", "add_note", async () => {
+      await userEvent.type(await screen.findByRole("textbox", { name: /note/i }), "Called the broker");
+      await press("Add note");
+    }],
+    ["a renewal, which the page did not read out before", "renewal", "set_renewal", () => press("Not a renewal")],
+  ])("stands still while the page says that this was refused, and only there: %s", async (_what, place, name, act) => {
+    refuse((path) => path.endsWith("/queue-filters") || path.endsWith("/filters") ? Response.json({ underwriters: [{ id: "u2", name: "Halima Osei" }], offices: [] }) : undefined);
+    shown = { ...mine, is_renewal: true, score_state: "scored", allowed_actions: [...mine.allowed_actions, action(name)] } as unknown as SubmissionDetail;
+    renderFile("/submissions/s1?topic=" + place);
+    await act();
+    expect(await screen.findByRole("alert")).toHaveTextContent("Not now");
+    await later(4000);
+    expect(nexts()).toEqual(["Overview"]);
+    expect(moves()).toEqual([]);
+    if (place === "coverages") return;
+    // The topic keeps its message, but nobody sees it from here.
+    await topic(/^Coverages/);
+    await later(1000);
+    expect(moves()).toEqual(["Overview"]);
+    await topic(new RegExp({ triage: "^Triage", agent: "^AI check", activity: "^Activity", renewal: "^Renewal" }[place]!));
+    await later(1000);
+    expect(moves()).toEqual([]);
+  });
+
+  it("moves beside an agent that failed and a card that could not be loaded, also after a refusal elsewhere", async () => {
+    const failed = { id: "r1", agent: "casualty", status: "failed", steps: [], requested_by: { name: "Priya Venkataraman" }, requested_at: "2026-11-23T15:00:00Z", finished_at: "2026-11-23T15:02:00Z",
+      seconds: 120, run_cap: "3.00", list_cost: "0.14", failure: "The model is overloaded", skill_files_version: 1, definition: null, is_current: true, findings: [], web_findings: [], web_answers: [], searches: 0 };
+    refuse((path) => path.endsWith("/ai-check") ? new Response("", { status: 503 }) : path.endsWith("/agent")
+      ? Response.json({ submission_version: 1, agents: [{ agent: "casualty", label: "Casualty", lines: [], runs: [failed] }], has_runs: true, not_available_steps: [] }) : undefined);
+    shown = { ...mine, allowed_actions: [...mine.allowed_actions, action("add_note")] } as unknown as SubmissionDetail;
+    renderFile("/submissions/s1?topic=activity");
+    await userEvent.type(await screen.findByRole("textbox", { name: /note/i }), "Called the broker");
+    await press("Add note");
+    expect(await screen.findByRole("alert")).toHaveTextContent("Not now");
+    await topic(/^AI check/);
+    await waitFor(() => expect(screen.getAllByRole("alert").map((e) => e.textContent)).toEqual(
+      [expect.stringContaining("Could not load the AI check."), expect.stringContaining("The model is overloaded")]));
+    await later(4000);
+    expect(moves()).toEqual(["Overview"]);
+  });
+
+  it("moves where the connection was lost for an action and then for a card with the same words: in doubt it goes on", async () => {
+    testClock({ runs: true });
+    const usual = vi.mocked(fetch).getMockImplementation()!;
+    let lost = true;
+    vi.mocked(fetch).mockImplementation((input, init) => lost && (init?.method === "POST" || String(input).endsWith("/named-insureds"))
+      ? Promise.reject(new TypeError("Failed to fetch")) : usual(input, init));
+    shown = { ...mine, allowed_actions: [...mine.allowed_actions, action("add_note")] } as unknown as SubmissionDetail;
+    const client = renderFile("/submissions/s1?topic=activity");
+    await userEvent.type(await screen.findByRole("textbox", { name: "Note" }), "Called the broker");
+    await press("Add note");
+    expect(await screen.findByRole("alert")).toHaveTextContent("Failed to fetch");
+    await later(4000);
+    expect(moves()).toEqual([]);
+    // The refusal is not on this page, and what is there is no answer to anything.
+    await topic(/^Named insureds/);
+    expect(await screen.findByRole("alert")).toHaveTextContent("Could not load the named insureds: Failed to fetch");
+    await later(1000);
+    expect(moves()).toEqual(["Overview"]);
+    await topic(/^Activity/);
+    expect(screen.getByRole("alert")).toHaveTextContent("Failed to fetch");
+    await later(1000);
+    expect(moves()).toEqual(["Overview"]);
+    // Once the card is there, the words can only be the answer.
+    lost = false;
+    await act(() => client.refetchQueries({ queryKey: ["named-insureds"] }));
+    await later(1000);
+    expect(moves()).toEqual([]);
   });
 
   it("takes the label off the open topic until the file has been read again", async () => {
@@ -2111,6 +2225,7 @@ describe("the way through the file", () => {
   });
 
   it("goes back to what can still be done when a refusal leaves only the typed words of a form", async () => {
+    testClock({ runs: true });
     const triaged = { ...mine, stage: "triaged", score_state: "needs_information", allowed_actions: [action("send_on_to_review"), action("decline"), action("withdraw")] } as unknown as SubmissionDetail;
     shown = triaged;
     const usual = vi.mocked(fetch).getMockImplementation()!;
@@ -2129,9 +2244,10 @@ describe("the way through the file", () => {
     expect(screen.getByDisplayValue("The broker is slow")).toBeVisible();
     await waitFor(() => expect(nexts()).toEqual(["Start risk review, Decline…, Withdraw…"]));
     expect(screen.queryByRole("button", { name: "Send on to review" })).toBeNull();
-    expect(screen.getByRole("group", { name: "Triage decisions" })).not.toHaveAttribute("data-moving");
     await userEvent.clear(screen.getByPlaceholderText("Why, for the log"));
+    await later(4000);
     expect(nexts()).toEqual(["Start risk review, Decline…, Withdraw…"]);
+    expect(moves()).toEqual([]);
   });
 
   it("leads to assignment from the bar only while it is the step on the page", async () => {
@@ -2322,16 +2438,26 @@ describe("the way back from another topic before review", () => {
   it.each([
     ["the decisions", [...missing.allowed_actions, action("send_on_to_review")]],
     ["the link to the broker", missing.allowed_actions],
-  ])("does not play the movement of %s again after “Cancel” in Triage", async (_what, allowed_actions) => {
+  ])("moves %s, then the box and its button in the open form, and the first again after “Cancel”", async (_what, allowed_actions) => {
+    testClock({ runs: true });
     shown = { ...missing, allowed_actions } as SubmissionDetail;
     open("triage", async () => Response.json(waits(null)));
-    const moving = () => document.querySelectorAll("[data-moving]").length;
-    await waitFor(() => expect(moving()).toBeGreaterThan(0));
+    await waitFor(() => expect(nexts()).toHaveLength(1));
     const before = nexts();
+    await later(500);
+    expect(moves()).toEqual(before);
     await userEvent.click(screen.getByRole("button", { name: "Decline…" }));
+    await later(500);
+    expect(moves()).toEqual(["(box)"]);
+    // The first key hands the label on to the button, and the button waits for the last.
+    fireEvent.input(screen.getByPlaceholderText("Why, for the log"), { target: { value: "Outside the appetite" } });
+    expect(nexts()).toEqual(["Decline"]);
+    expect(moves()).toEqual([]);
+    await later(3000);
+    expect(moves()).toEqual(["Decline"]);
     await userEvent.click(screen.getByRole("button", { name: "Cancel" }));
-    expect(nexts()).toEqual(before);
-    expect(moving()).toBe(0);
+    await later(500);
+    expect(moves()).toEqual(before);
   });
 
   it("names a follow-up that is ready in the menu, and at the top of no page", async () => {

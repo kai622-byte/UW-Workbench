@@ -33,7 +33,7 @@ export function useAssignment(
   return {
     error: assign.error,
     claim: (sentence?: string) => (
-      <Next on={!!sentence && !assign.isPending} reserve={!!sentence} still={assign.isError}
+      <Next on={!!sentence && !assign.isPending} reserve={!!sentence}
         bar={sentence ? { sentence, go: "Go to “Assign to me”" } : undefined}>
         {({ tag, thing }) => (
           <span className="inline-flex items-center gap-2">

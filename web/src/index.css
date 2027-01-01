@@ -518,22 +518,27 @@
   --step: 0 4px;
 }
 
+/* One movement in the first of eight seconds, then rest. Each name runs twice, the second time
+   a second later and without end: two movements at the start, then one every eight seconds. */
 @keyframes next-ring {
   from { outline: 2px solid var(--text-link); outline-offset: 0; }
-  to { outline: 2px solid transparent; outline-offset: 8px; }
+  12.5%, to { outline: 2px solid transparent; outline-offset: 8px; }
 }
 @keyframes next-step {
-  40% { translate: var(--step); }
+  5% { translate: var(--step); }
+  12.5% { translate: none; }
 }
 [data-moving] {
   --motion: next-ring;
-  animation: var(--motion) 1s ease-out .5s 2, var(--motion) 1s ease-out 8s;
+  animation: var(--motion) 8s ease-out, var(--motion) 8s ease-out 1s infinite;
 }
 .next-tag[data-moving] {
   --motion: next-step;
 }
-[data-moving="once"] {
-  animation: var(--motion) 1s ease-out;
+/* The focus ring is an outline too. In the topic list the ring runs inside the button. */
+[data-moving]:focus-visible,
+[data-topic]:focus-visible > [data-moving] {
+  animation: none;
 }
 
 @keyframes cross-out {
@@ -546,7 +551,6 @@
 }
 [data-changed="moving"] del { animation: cross-out 700ms ease-out; }
 [data-changed="moving"] ins { animation: appear 700ms ease-out; }
-main:has([data-changed]) [data-moving] { animation-delay: 1.5s, 9s; }
 
 /* Leave room for the bar and a wrapping line as the saved list arrives.
    The overview takes focus before the bar appears. At a control like Re-score,

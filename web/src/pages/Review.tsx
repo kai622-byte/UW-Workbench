@@ -649,7 +649,6 @@ function FactRow(props: {
 }) {
   const { fact, open, canReview, document } = props;
   const [editing, setEditing] = useState(false);
-  const [cancelled, setCancelled] = useState(false);
   const at = "review/" + fact.id;
   const confirm = useChange<void, FactList>(props.file, {
     send: () => api.confirmFact(fact.id), read: () => api.facts(props.file), entry: /^fact\.confirmed$/,
@@ -746,7 +745,7 @@ function FactRow(props: {
             )}
           </dl>
           {canReview && !editing && (
-            <Next on={frame && !confirm.isPending} reserve={frame} still={confirm.isError || cancelled}
+            <Next on={frame && !confirm.isPending} reserve={frame}
               bar={{ sentence: "Confirm the value or correct it.", go: "Go to " + fact.label }}>
               {({ tag, thing }) => (
                 <div className="flex items-center gap-2">
@@ -777,7 +776,7 @@ function FactRow(props: {
               handed={props.handed}
               count={props.count}
               fact={fact}
-              onCancel={() => { setEditing(false); setCancelled(true); }}
+              onCancel={() => setEditing(false)}
               onDone={(facts) => {
                 setEditing(false);
                 props.onReviewed(facts, "Corrected by you.");

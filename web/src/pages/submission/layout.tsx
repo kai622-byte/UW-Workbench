@@ -22,7 +22,7 @@ import { Link, useLocation, useNavigate, useSearchParams } from "react-router";
 
 import { useLastChange } from "@/lib/what-changed";
 import { Marks } from "@/components/what-changed";
-import { NextTag } from "@/components/next";
+import { Next } from "@/components/next";
 import { Marked, Notice, Working } from "@/components/ui/marks";
 import { api, ApiError, installed, type Stage } from "@/lib/api";
 import { useAuth } from "@/lib/auth";
@@ -276,7 +276,8 @@ export function useBoxesBesideName(file: string, shown: string, part: string | n
       setPadding(0);
       return;
     }
-    const nameCentre = rowTop + (b.top + b.bottom) / 2 - n.top;
+    // The list begins above its row, by the room it keeps for the rings.
+    const nameCentre = rowTop + (b.top + b.bottom) / 2 - n.top - (parseFloat(getComputedStyle(nav).paddingTop) || 0);
     setPadding(Math.max(0, Math.min(nameCentre - band / 2 - bandTop, room)));
   }, [shown, place]);
 
@@ -510,11 +511,11 @@ export function TopicList(props: {
     const count = topic.key === "findings" && why?.match(/^([0-9]+) items? to review$/)?.[1];
     return (
       <li key={topic.key} className="flex flex-col">
-        <button
+        <Next on={next} behind>{({ tag, thing: { "aria-describedby": step, ...ring } }) => <button
           type="button"
           disabled={!enabled}
           aria-current={current ? "location" : undefined}
-          aria-describedby={next ? "next-step" : undefined}
+          aria-describedby={step}
           data-topic={topic.key}
           data-joined={joined || undefined}
           title={enabled ? (why ?? undefined) : "Nothing here for this submission"}
@@ -530,9 +531,9 @@ export function TopicList(props: {
         >
           {/* A name that can be chosen takes the room of its chosen, heavier form, so
               choosing it re-wraps no name and moves none below it. */}
-          <span className={cn("grid items-center", next && "grid-cols-[1fr_auto] gap-x-2")}>
+          <span {...ring} className={cn("grid items-center rounded-md", next && "grid-cols-[1fr_auto] gap-x-2")}>
             <span className="col-start-1 row-start-1">{next ? <span className="link">{topic.label}</span> : topic.label}</span>
-            {next && <span className="-my-0.5 flex"><NextTag points="left" /></span>}
+            {next && <span className="-my-0.5 flex">{tag}</span>}
             {enabled && (
               <span aria-hidden data-room className="invisible col-start-1 row-start-1 font-semibold">
                 {topic.label}
@@ -547,7 +548,7 @@ export function TopicList(props: {
               {count ? <Marks file={props.file} of="open" now={count}>{why}</Marks> : why}
             </Marked>
           )}
-        </button>
+        </button>}</Next>
       </li>
     );
   }
@@ -556,8 +557,10 @@ export function TopicList(props: {
     <nav
       ref={navRef}
       aria-label="Topics"
-      className="shrink-0 overflow-y-auto md:sticky md:w-max md:max-w-[212px] md:self-start"
-      style={{ top: props.top + 16, maxHeight: `max(10rem, calc(100vh - ${props.top + 32}px))` }}
+      // The list scrolls by itself and cuts off what lies outside it: the 4px are for the rings
+      // around its topics, and move none of them.
+      className="-my-1 -ml-1 shrink-0 overflow-y-auto py-1 pl-1 md:sticky md:w-max md:max-w-[216px] md:self-start"
+      style={{ top: props.top + 12, maxHeight: `max(10.5rem, calc(100vh - ${props.top + 24}px))` }}
     >
       <ul className="max-md:flex max-md:flex-wrap max-md:items-start max-md:gap-0.5 md:space-y-0.5">
         {main.map(choice)}

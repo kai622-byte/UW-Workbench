@@ -488,7 +488,7 @@ function SectionCard({
             {latest.can_stop ? "Stop review" : "Accept reviewed evidence"}
           </Button>
         )}
-        {review.error && <Notice kind="failed">{review.error.message}</Notice>}
+        {review.error && <Notice kind="failed" role="alert">{review.error.message}</Notice>}
         {earlier.length > 0 && (
           <details className="space-y-3">
             <summary className="cursor-pointer text-sm text-link underline">{plural(earlier.length, "earlier run")}</summary>

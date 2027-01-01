@@ -2,10 +2,17 @@ import { useSyncExternalStore } from "react";
 
 import type { Me } from "@/lib/api";
 
-const key = (user: Me) => `uw.next.${user.organisation.id}.${user.id}`;
+const key = (user: Me) => `uw.next-step.${user.organisation.id}.${user.id}`;
 const temporary = new Map<string, string>();
 const changed = new EventTarget();
-let justOff: string | undefined;
+
+// Saved under this name before, with a count of files that switched the labels off by itself.
+// Nobody can tell whose choice an "off" was, so everybody starts with them on.
+try {
+  for (const name of Object.keys(localStorage)) if (name.startsWith("uw.next.")) localStorage.removeItem(name);
+} catch {
+  // A browser that refuses its storage has nothing saved.
+}
 
 function read(name: string) {
   try {
@@ -15,36 +22,17 @@ function read(name: string) {
   }
 }
 
-function write(name: string, files: string) {
+export function showNextStep(user: Me, on: boolean) {
+  const name = key(user), choice = on ? "" : "off";
   try {
-    localStorage.setItem(name, files);
+    localStorage.setItem(name, choice);
     // A browser can also refuse reads independently of writes.
     localStorage.getItem(name);
     temporary.delete(name);
   } catch {
-    temporary.set(name, files);
+    temporary.set(name, choice);
   }
   changed.dispatchEvent(new Event("change"));
-}
-
-export function showNextStep(user: Me, on: boolean) {
-  justOff = undefined;
-  write(key(user), on ? "" : "off");
-}
-
-export function decidedOn(user: Me, id: string) {
-  const name = key(user);
-  const files = read(name).split(",").filter(Boolean);
-  if (files.includes("off") || files.includes(id)) return;
-  files.push(id);
-  if (files.length < 10) return write(name, files.join(","));
-
-  justOff = name;
-  document.addEventListener("click", () => {
-    justOff = undefined;
-    changed.dispatchEvent(new Event("change"));
-  }, { capture: true, once: true });
-  write(name, "off");
 }
 
 function subscribe(notify: () => void) {
@@ -56,10 +44,7 @@ function subscribe(notify: () => void) {
   };
 }
 
-export function useKnowsWay(user: Me | null) {
-  const name = user && key(user);
-  const files = useSyncExternalStore(subscribe, () => name ? read(name) : "off");
-  const labels = files !== "off";
-  const message = useSyncExternalStore(subscribe, () => justOff === name);
-  return { labels, moves: labels && files.split(",").length < 3, justOff: !labels && message };
+/** Whether this browser shows the person the label "Next". */
+export function useNextLabels(user: Me | null) {
+  return useSyncExternalStore(subscribe, () => user ? read(key(user)) : "off") !== "off";
 }

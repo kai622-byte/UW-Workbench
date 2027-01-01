@@ -231,7 +231,7 @@ export function SuggestPanel({ onClose }: { onClose: () => void }) {
           <p className="text-muted-foreground">Add a few words: a screenshot is not sent without them.</p>
         )}
         {refused && (
-          <Notice kind="failed" role="alert">
+          <Notice kind="failed" role="alert" data-refused>
             {refused}
           </Notice>
         )}
@@ -252,7 +252,7 @@ export function SuggestPanel({ onClose }: { onClose: () => void }) {
       </p>
       {outcome?.state === "sent" && <Marked kind="done">{outcomeWords(outcome)}</Marked>}
       {outcome?.state === "failed" && (
-        <Notice kind="failed" role="alert">
+        <Notice kind="failed" role="alert" data-refused>
           {outcomeWords(outcome)}
         </Notice>
       )}

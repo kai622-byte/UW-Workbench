@@ -52,12 +52,22 @@ The configuration owner's entry is named from that role's title. "Approvals" sho
 
 Select your name in the top bar for Theme, Start page on this browser, Show the next step on this browser and Sign out (plan section 14, points 76 and 81). The start page defaults to Work queue for readers of submissions and Brief for everyone else. Offer only permitted pages, including Portfolio for those who can read it. Remember the choice separately for each person and organisation in the browser. Theme stays on the account. The top bar keeps Suggest where permitted and shows “File status and follow-ups” (depth contract 18). People who can change it see the organisation-wide switch. Everyone else sees “on” or “off”. Switching off asks once, in place: "Switch off for everyone at (the organisation)? Follow-ups prepared and not yet copied are withdrawn, and the brief stops saying where files stand." No signal colour: on and off are routine states.
 
-Count each file once when the person starts a review, sends the file on, declines, withdraws or hands off. A ring and a small step play twice after half a second and once after eight seconds. A click, key or scroll stops them. A control coming into view from the bar may move once more. There is no movement after refusal, in an open form, in the topic list or under reduced motion. After three files movement stops. The tenth switches the labels off. Switching them on starts the count again. The browser keeps the choice and the count for this person and organisation, across windows and sign-ins. If storage is unavailable the choice lasts until reload.
+“Next” moves at every step: a ring and a small step, one second each, twice as soon as its thing stands still in the window, then once every 8 seconds until that thing is clicked. The browser keeps the choice for this person and organisation, across windows and sign-ins. If storage is unavailable the choice lasts until reload.
+
+| Situation | What happens |
+|---|---|
+| Comes into the window, also by scrolling | Starts half a second after the page stands still |
+| Scroll, click or key elsewhere | Goes on |
+| Typing in a field, also in an open form | Rests, starts again 3 seconds after the last key |
+| The keyboard is on the thing | Only the label moves, so the focus ring stays visible |
+| A request runs | No label |
+| The answer to something this person just did on this page says no | The label rests while the message can be seen, and for nothing else. A message that was there when the page opened, or that came without a click of theirs, never stops it: an agent that failed, a card that could not be loaded. After "Cancel" without a refusal it moves again |
+| Bar at the lower edge, topic list, row under the pointer | The same rhythm. Bar and thing never move together |
+| Two windows; paid button; reduced motion | Each window for itself, also when not in front; never; never |
 
 | Where | Words |
 |---|---|
 | Switch, below "Start page on this browser", for everybody who may read submissions | "Show the next step on this browser" |
-| At the top of the page, once, until the next click | "You know the way now, so the “Next” labels are off. You can switch them on again in your menu." |
 | For a screen reader, with the thing that carries the label | "Next step"; the frame of the values page is named "Confirm or correct" |
 
 ## 2. Work queue
@@ -160,7 +170,7 @@ Score                   Tier           Likelihood to bind    Insured            
 - Bulk assigning is built for roles with `submission:assign`. The board layout was retired on 10 December 2026 (plan section 14, point 75): the queue shows only the table, and legacy `layout=board` links and saved views open as the table. Across every table toolbar, filters sit on the left and view controls (`Saved views`, `Columns`, `Export`) sit on the right when both fit on one row; when the window narrows enough to wrap, the view controls drop cleanly to a left-aligned row below the filters, and `Columns` opens inside the viewport without overlapping the side navigation. Later: a menu on each row.
 - Industry type and SIC code remain available in Columns and More filters.
 
-On To work and In review, “Next” points to the first file on this page assigned to the reader. If there is none, a person who can assign and decide gets the first unassigned file. After 150 milliseconds over another eligible row or with keyboard focus on its name, the label moves there with one ring. Leaving the table brings it back without movement. A touch leaves it in place.
+On To work and In review, “Next” points to the first file on this page assigned to the reader. If there is none, a person who can assign and decide gets the first unassigned file. After 150 milliseconds over another eligible row or with keyboard focus on its name, the label goes there. Leaving the table brings it back, and it goes on moving. A touch leaves it in place.
 
 | State | Words | "Next" |
 |---|---|---|
@@ -212,7 +222,7 @@ Who builds which topic: Overview frame, Insured, Coverages, Vehicles, Liability 
 
 Later: a business description written by a model; text for the broker drafted here, to copy (the workbench sends nothing). Decided on 18 November 2026 for the depth pass (section 12): the file becomes one long page, with the topics on the left leading to their place on it; several files open at once, as tabs; and new topics for exposure and for the named insureds. On 28 November 2026 the owner replaced the long page with one topic at a time, Overview first (section 12).
 
-On another topic “Next” stands behind the topic that leads back, without movement. Only then is its name in the link colour and underlined.
+On another topic “Next” stands behind the topic that leads back. Only then is its name in the link colour and underlined.
 
 ### What comes next
 

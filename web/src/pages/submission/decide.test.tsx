@@ -22,8 +22,6 @@ const startedBy = (name: string, to_stage = "in_review") => json([
 /** What the API answers, by the end of the path; and every request sent. */
 let answers: Record<string, () => Promise<Response>>;
 let sent: { method: string; path: string; version: string | null }[];
-/** The files that count for this person's "Next" (`lib/knows-way.ts`). */
-const counted = () => (localStorage.getItem("uw.next.o1.priya") ?? "").split(",").filter(Boolean);
 const posts = () => sent.filter((r) => r.method === "POST");
 
 beforeEach(() => {
@@ -99,7 +97,6 @@ describe("the start of the review", () => {
     expect((await run("start")).error).toBeNull();
     expect(onChanged).toHaveBeenCalledWith(file("in_review", 8));
     expect(onDecided).toHaveBeenCalledExactlyOnceWith({ started: true, already: false });
-    expect(counted()).toEqual(["s1"]);
   });
 
   it.each([
@@ -119,7 +116,7 @@ describe("the start of the review", () => {
     expect((await run("start")).error?.message).toBe(words);
     expect(onDecided).not.toHaveBeenCalled();
     expect(posts()).toHaveLength(1);
-    expect(counted()).toEqual([]);
+    expect(lastChange.get()).toBeNull();
   });
 
   it.each([
@@ -134,8 +131,8 @@ describe("the start of the review", () => {
     expect((await run("start")).error).toBeNull();
     expect(onDecided).toHaveBeenCalledExactlyOnceWith({ started: true, already });
     expect(posts()).toHaveLength(1);
-    // Only a decision of this person's says that they know the way.
-    expect(counted()).toEqual(by === "Priya Venkataraman" ? ["s1"] : []);
+    // Only a decision of this person's is said as theirs.
+    expect(!!lastChange.get()).toBe(by === "Priya Venkataraman");
   });
 
   it("goes out once for a double click, and again only for a click after the answer", async () => {
@@ -188,14 +185,14 @@ describe("every other decision", () => {
   });
 
   it.each([
-    ["this person", startedBy("Priya Venkataraman", "declined"), 1],
-    ["a colleague", startedBy("Halima Osei", "declined"), 0],
-    ["nobody knows whom", lost, 0],
-  ])("a file declined by %s when the answer was lost counts only as one's own", async (_who, activity, files) => {
+    ["this person", startedBy("Priya Venkataraman", "declined"), true],
+    ["a colleague", startedBy("Halima Osei", "declined"), false],
+    ["nobody knows whom", lost, false],
+  ])("a file declined by %s when the answer was lost is said only as one's own", async (_who, activity, own) => {
     answers = { [PATH.decline]: lost, s1: json(file("declined", 8)), "s1/activity": activity };
     const { run } = mount();
     expect((await run("decline")).error).toBeNull();
-    expect(counted()).toHaveLength(files);
+    expect(!!lastChange.get()).toBe(own);
   });
 
   it.each([[2, " Warnings: ~~2~~ **0**, kept in Activity."], [0, ""]])("a hand-off says that it settled %i warnings", async (n, words) => {
@@ -300,26 +297,27 @@ it("sends the version on the page even if a newer answer has arrived in the clie
 });
 
 it.each([
-  ["send_on", "in_review"], ["decline", "declined"], ["withdraw", "withdrawn"], ["hand_off", "ready_for_rating"],
-] as const)("counts a successful %s without asking for activity", async (what, stage) => {
+  ["start", "in_review"], ["send_on", "in_review"], ["decline", "declined"], ["withdraw", "withdrawn"], ["hand_off", "ready_for_rating"],
+] as const)("keeps nothing of a successful %s in the browser, and asks for no activity", async (what, stage) => {
   answers = { [PATH[what]]: json(file(stage)) };
+  const before = { ...localStorage };
   await mount().run(what);
   expect(sent.map((r) => r.method)).toEqual(["POST"]);
-  expect(counted()).toEqual(["s1"]);
+  expect({ ...localStorage }).toEqual(before);
 });
 
 it("ignores a successful response showing a different stage", async () => {
   answers = { [PATH.hand_off]: json(file("bound", 9)) };
   await mount().run("hand_off");
-  expect(counted()).toEqual([]);
+  expect(lastChange.get()).toBeNull();
 });
 
-it("does not count a change by the system even when the name matches", async () => {
+it("does not claim a change by the system even when the name matches", async () => {
   answers = { [PATH.hand_off]: lost, s1: json(file("ready_for_rating")), "s1/activity": json([
     { action: "submission.stage_changed", actor_type: "system", actor_name: "Priya Venkataraman", details: { to_stage: "ready_for_rating" } },
   ]) };
   await mount().run("hand_off");
-  expect(counted()).toEqual([]);
+  expect(lastChange.get()).toBeNull();
 });
 
 it("a start drops even a reading still under way before the save", async () => {

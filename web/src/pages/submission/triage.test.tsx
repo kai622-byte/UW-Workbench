@@ -1,5 +1,5 @@
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { act, render, screen, within } from "@testing-library/react";
+import { act, fireEvent, render, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { createMemoryRouter, MemoryRouter, RouterProvider } from "react-router";
 import { beforeEach, describe, expect, it, vi } from "vitest";
@@ -7,7 +7,8 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 import { session, type AiCheck, type SpottedFlag, type SpottedFlags, type Me, type Reason, type ReasonMark, type RuleApplied, type SubmissionDetail, type Triage } from "@/lib/api";
 import { AuthProvider } from "@/lib/auth";
 import { aiCheck, doneCheck, part as checked } from "@/test/ai-check";
-import { nexts } from "@/test/next";
+import { later, testClock } from "@/test/clock";
+import { moves, nexts } from "@/test/next";
 
 import { SubmissionPage } from "./index";
 import { ReasonLists, reasonAnchor, SCORE_CARD, TRIAGE_TOPIC, TriagePanel } from "./triage";
@@ -894,6 +895,7 @@ describe("Triage in two parts", () => {
   });
 
   it("points at the three decisions together, then in the form at the box and at its button", async () => {
+    testClock({ runs: true });
     renderPanel(["move_to_review", "decline", "withdraw", "rescore"]);
     await ready();
     const frame = screen.getByRole("group", { name: "Triage decisions" });
@@ -904,8 +906,9 @@ describe("Triage in two parts", () => {
     await userEvent.click(within(frame).getByRole("button", { name: "Decline…" }));
     expect(nexts()).toEqual(["(box)"]);
     expect(screen.getByRole("button", { name: "Decline" })).toBeDisabled();
-    // Nothing moves in an open form, and the room beside the three stays theirs.
-    expect(document.querySelectorAll("[data-moving]")).toHaveLength(0);
+    await later(500);
+    expect(moves()).toEqual(["(box)"]);
+    // The room beside the three stays theirs.
     expect(document.querySelectorAll("[data-next-tag]")).toHaveLength(room + 2);
     await userEvent.type(screen.getByPlaceholderText("Why, for the log"), "Outside our appetite");
     expect(nexts()).toEqual(["Decline"]);
@@ -978,10 +981,11 @@ describe("Triage in two parts", () => {
   });
 
   it("replaces the broker link in a form, hides the label during re-scoring and stays still after a refusal", async () => {
+    testClock({ runs: true });
     renderPanel(["decline", "withdraw", "rescore"]);
     await ready();
-    const link = screen.getByRole("link", { name: "Review broker requests" });
-    expect(link).toHaveAttribute("data-moving", "true");
+    await later(500);
+    expect(moves()).toEqual(["Review broker requests"]);
     await userEvent.click(screen.getByRole("button", { name: "Decline…" }));
     expect(nexts()).toEqual(["(box)"]);
     let refuse!: () => void;
@@ -992,15 +996,26 @@ describe("Triage in two parts", () => {
     expect(nexts()).toEqual([]);
     refuse();
     await screen.findByRole("alert");
+    // The message comes first: as long as it is there nothing moves, in the form and after it.
+    await later(1000);
+    expect(nexts()).toEqual(["(box)"]);
+    expect(moves()).toEqual([]);
+    fireEvent.input(screen.getByPlaceholderText("Why, for the log"), { target: { value: "Outside our appetite" } });
+    await later(4000);
+    expect(nexts()).toEqual(["Decline"]);
+    expect(moves()).toEqual([]);
     await userEvent.click(screen.getByRole("button", { name: "Cancel" }));
+    await later(1000);
     expect(nexts()).toEqual(["Review broker requests"]);
-    expect(screen.getByRole("link", { name: "Review broker requests" })).not.toHaveAttribute("data-moving");
+    expect(moves()).toEqual([]);
   });
 
   it("stays still after a refused re-score though no form was opened", async () => {
+    testClock({ runs: true });
     renderPanel(["decline", "withdraw", "rescore"]);
     await ready();
-    expect(screen.getByRole("link", { name: "Review broker requests" })).toHaveAttribute("data-moving", "true");
+    await later(500);
+    expect(moves()).toEqual(["Review broker requests"]);
     let refuse!: () => void;
     vi.mocked(fetch).mockImplementationOnce(() => new Promise((resolve) => {
       refuse = () => resolve(Response.json({ detail: "Already running" }, { status: 409 }));
@@ -1009,8 +1024,41 @@ describe("Triage in two parts", () => {
     expect(nexts()).toEqual([]);
     refuse();
     await screen.findByRole("alert");
+    await later(1000);
     expect(nexts()).toEqual(["Review broker requests"]);
-    expect(screen.getByRole("link", { name: "Review broker requests" })).not.toHaveAttribute("data-moving");
+    expect(moves()).toEqual([]);
+  });
+
+  it.each<[string, string, () => Promise<unknown>]>([
+    ["a line dropped", "drop_line", async () => {
+      await userEvent.click(screen.getByRole("button", { name: "Drop a line…", hidden: true }));
+      await userEvent.selectOptions(screen.getByRole("combobox", { name: "Line to drop", hidden: true }), "excess");
+      await userEvent.type(screen.getByPlaceholderText("Why, for the log"), "Elsewhere");
+      await userEvent.click(screen.getByRole("button", { name: "Drop the line", hidden: true }));
+    }],
+    ["a missing value entered", "enter_value", async () => {
+      await userEvent.type(screen.getByRole("textbox", { name: /Number of employees/ }), "12");
+      await userEvent.click(screen.getByRole("button", { name: "Enter" }));
+    }],
+  ])("stands still beside the message that this was refused, and moves once it is folded away: %s", async (_what, may, act) => {
+    testClock({ runs: true });
+    answer = { ...triage, missing: [{ field: "insured.employee_count", label: "Number of employees", rules: 1, blocks_decline: false }],
+      enterable: [{ path: "insured.employee_count", label: "Number of employees", kind: "integer", hint: null, choices: [], has_value: false, value: null, may_be_estimated: false }] } as unknown as Triage;
+    renderPanel(["move_to_review", "decline", "withdraw", may]);
+    await ready();
+    const decisions = ["Start risk review, Decline…, Withdraw…"];
+    await later(500);
+    expect(moves()).toEqual(decisions);
+    vi.mocked(fetch).mockResolvedValueOnce(Response.json({ detail: "Not now" }, { status: 409 }));
+    await act();
+    const message = await screen.findByRole("alert");
+    expect(message).toHaveTextContent("Nothing changed. Not now.");
+    await later(4000);
+    expect(nexts()).toEqual(decisions);
+    expect(moves()).toEqual([]);
+    message.closest("details")!.open = false;
+    await later(1000);
+    expect(moves()).toEqual(decisions);
   });
 
   it("tells a manager to ask the broker for somebody else's file, and points at nothing", async () => {

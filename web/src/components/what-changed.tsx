@@ -153,7 +153,7 @@ export function Unsaved({ error, focus = true }: { error: NotSaved | null; focus
     if (part) part.open = true;
     if (focus) ref.current?.focus();
   }, [error, focus]);
-  return error && <Notice kind="failed" role="alert" ref={ref} tabIndex={-1}>
+  return error && <Notice kind="failed" role="alert" data-refused ref={ref} tabIndex={-1}>
     {error.message}
     {error.again && <> <button type="button" className="link" onClick={error.again}>Try again</button></>}
   </Notice>;

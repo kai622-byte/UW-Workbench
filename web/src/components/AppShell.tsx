@@ -12,7 +12,7 @@ import { NativeSelect } from "@/components/ui/native-select";
 import { Switch } from "@/components/ui/switch";
 import { api, type Me, type ThemeChoice } from "@/lib/api";
 import { useAuth } from "@/lib/auth";
-import { showNextStep, useKnowsWay } from "@/lib/knows-way";
+import { showNextStep, useNextLabels } from "@/lib/knows-way";
 import { NEEDS_YOU, needsCount, useNeedsYou } from "@/lib/needs-you";
 import { saveStartPage, startPage, startPages } from "@/lib/start-page";
 import { THEME_CHOICES, useTheme } from "@/lib/theme";
@@ -54,7 +54,6 @@ export function AppShell() {
   const [suggesting, setSuggesting] = useState(false);
   const fileChanged = useFileChanged();
   useForgetChange();
-  const { justOff } = useKnowsWay(user);
   const readsSubmissions = user?.permissions.includes("submission:read") ?? false;
   // How many emails are waiting for a person, shown beside the intake link.
   const waiting = useQuery({
@@ -122,11 +121,6 @@ export function AppShell() {
           <AccountSettings user={user} key={user.id} />
         </div>
       </header>
-      {justOff && (
-        <p role="status" className="px-4 pt-4 md:px-6">
-          You know the way now, so the “Next” labels are off. You can switch them on again in your menu.
-        </p>
-      )}
       {theme.error && (
         <p role="alert" className="w-full px-4 pt-4 text-xs md:px-6">
           <Marked kind="failed">Your choice was not saved: {theme.error.message}</Marked>
@@ -187,7 +181,7 @@ function NeedsCount({ count }: { count: number }) {
 
 function AccountSettings({ user }: { user: Me }) {
   const { signOut } = useAuth();
-  const { labels } = useKnowsWay(user);
+  const labels = useNextLabels(user);
   const theme = useTheme();
   const ref = useRef<HTMLDivElement>(null);
   const trigger = useRef<HTMLButtonElement>(null);
@@ -260,7 +254,7 @@ function AccountSettings({ user }: { user: Me }) {
               >
                 {choices.map(({ path, label }) => <option key={path} value={path}>{label}</option>)}
               </NativeSelect>
-              {error && <Notice kind="failed" role="alert">This browser could not save your start page.</Notice>}
+              {error && <Notice kind="failed" role="alert" data-refused>This browser could not save your start page.</Notice>}
             </div>
           )}
           {user.permissions.includes("submission:read") && (

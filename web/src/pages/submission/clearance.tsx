@@ -125,7 +125,7 @@ export function ResolveForm({
           .
         </p>
       )}
-      {resolve.isError && <Notice kind="failed">{resolve.error.message}</Notice>}
+      {resolve.isError && <Notice kind="failed" role="alert">{resolve.error.message}</Notice>}
     </div>
   );
 }
@@ -168,7 +168,7 @@ export function ClearWithoutMinimumForm({
         </Button>
         {clear.isPending && <Working>Saving</Working>}
       </div>
-      {clear.isError && <Notice kind="failed">{clear.error.message}</Notice>}
+      {clear.isError && <Notice kind="failed" role="alert">{clear.error.message}</Notice>}
     </div>
   );
 }
@@ -469,7 +469,7 @@ function RenewalMark({ submission: s, candidates, renewalOf, onDone }: {
         </Button>
         {change.isPending && <Working>Saving</Working>}
       </div>
-      {change.isError && <Notice kind="failed">{change.error.message}</Notice>}
+      {change.isError && <Notice kind="failed" role="alert">{change.error.message}</Notice>}
     </div>
   );
 }

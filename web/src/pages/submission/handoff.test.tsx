@@ -9,7 +9,8 @@ import { api, type Findings, type Handoff, type SubmissionDetail, type Triage } 
 import { formatDateTime } from "@/lib/format";
 import { aiCheck, doneCheck } from "@/test/ai-check";
 import { marked } from "@/test/changed";
-import { nexts } from "@/test/next";
+import { later, testClock } from "@/test/clock";
+import { moves, nexts } from "@/test/next";
 
 import { HANDOFF_TOPICS } from "./handoff";
 
@@ -258,6 +259,7 @@ describe("the hand-off", () => {
   });
 
   it("refused says it once, keeps the note, and leads to what changed", async () => {
+    testClock({ runs: true });
     vi.stubGlobal("fetch", async () => new Response(JSON.stringify({ detail: "This file has changed", code: "file_changed" }), { status: 409 }));
     vi.spyOn(api, "submission").mockResolvedValue(file("in_review", 8));
     const { onDecided } = show();
@@ -268,13 +270,39 @@ describe("the hand-off", () => {
     expect(await screen.findByRole("alert")).toHaveTextContent(
       "Not handed off. This file has changed since you opened it. It has been reloaded: check it and try again. Activity",
     );
+    await later(4000);
     expect(nexts()).toEqual(["Hand off ready for rating"]);
-    expect(document.querySelectorAll("[data-moving]")).toHaveLength(0);
+    expect(moves()).toEqual([]);
     expect(screen.getAllByText(/has changed since you opened it/)).toHaveLength(1);
     expect(screen.getByRole("link", { name: "Activity" })).toHaveAttribute("href", "/submissions/s1?topic=activity");
     expect(screen.getByLabelText("Note for the log (optional)")).toHaveValue("Ready");
     expect(await screen.findByText("9 items are still open. You can hand off anyway.")).toBeVisible();
     expect(onDecided).not.toHaveBeenCalled();
+  });
+
+  it.each<[string, () => Promise<unknown>]>([
+    ["the recommendations once more", () => userEvent.click(screen.getByRole("button", { name: "Run the recommendations again" }))],
+    ["an endorsement on one line", async () => {
+      await userEvent.click(screen.getByRole("button", { name: "Add an endorsement…" }));
+      await userEvent.selectOptions(screen.getByRole("combobox", { name: "Endorsement" }), "CG-1");
+      await userEvent.type(screen.getByPlaceholderText("Why, for the log"), "The broker asked");
+      await userEvent.click(screen.getByRole("button", { name: "Add" }));
+    }],
+  ])("stands still beside the message that this was refused: %s", async (_what, act) => {
+    testClock({ runs: true });
+    vi.stubGlobal("fetch", async () => Response.json({ detail: "Not now" }, { status: 409 }));
+    vi.mocked(api.handoff).mockResolvedValue({ ...recommended, lines: [{
+      line: "general_liability", label: "General liability", selections: [], could_not_evaluate: [], could_not_evaluate_labels: [],
+    }], catalogue: [{ id: "e1", code: "CG-1" }] } as unknown as Handoff);
+    show();
+    await screen.findByRole("button", { name: "Hand off ready for rating" });
+    await later(500);
+    expect(moves()).toEqual(["Hand off ready for rating"]);
+    await act();
+    expect(await screen.findByRole("alert")).toHaveTextContent("Nothing changed. Not now.");
+    await later(4000);
+    expect(nexts()).toEqual(["Hand off ready for rating"]);
+    expect(moves()).toEqual([]);
   });
 
   it("keeps the page and the note when a later read of the endorsements fails, and offers another try when the first does", async () => {

@@ -3,10 +3,9 @@ import { useRef } from "react";
 
 import { missingNames } from "@/lib/next-step";
 import { seen, showChange } from "@/lib/use-change";
-import { fullStop, pair, stageChange as stageWords, type Words } from "@/lib/what-changed";
+import { fullStop, pair, stageChange as stageWords, type Change, type Words } from "@/lib/what-changed";
 import { api, ApiError, failureWords, FILE_CHANGED, FILE_CHANGED_MESSAGE, type ActivityEvent, type SubmissionDetail } from "@/lib/api";
 import { useAuth } from "@/lib/auth";
-import { decidedOn } from "@/lib/knows-way";
 
 import type { PanelProps } from "./shared";
 
@@ -18,6 +17,7 @@ const decisions = {
   hand_off: ["ready_for_rating", "Not handed off.", "the file was handed off"],
 } as const;
 type Decision = { what: keyof typeof decisions; words?: string };
+type Clicked = { input: Decision; from: string } & Pick<Change, "trigger">;
 
 function send({ id, version }: SubmissionDetail, { what, words = "" }: Decision) {
   switch (what) {
@@ -47,7 +47,7 @@ export function useDecision({ submission: s, onChanged, onDecided }: PanelProps)
   const locked = useRef(false);
   const uncertain = useRef<number | null>(null);
 
-  async function decide(input: Decision, from: string) {
+  async function decide({ input, from, trigger }: Clicked) {
     const [target, refused, result] = decisions[input.what];
     const changed = () => new Refused(`${refused} ${FILE_CHANGED_MESSAGE}`, true);
     const version = uncertain.current;
@@ -94,9 +94,7 @@ export function useDecision({ submission: s, onChanged, onDecided }: PanelProps)
         }
       }
     }
-    const own = mine && file.stage === target;
-    if (own && user) decidedOn(user, s.id);
-    if (own) {
+    if (mine && file.stage === target) {
       const missing = missingNames(before.triage);
       const words = {
         start: "You started the review.",
@@ -118,7 +116,7 @@ export function useDecision({ submission: s, onChanged, onDecided }: PanelProps)
         void client.invalidateQueries({ ...results, refetchType: "none" });
       }
       showChange(client, s.id, before, {
-        started,
+        started, trigger,
         version: file.version, at: ["declined", "withdrawn"].includes(target) ? "triage/decisions" : "overview",
         did: [words[input.what], ...did], marks,
       });
@@ -128,17 +126,19 @@ export function useDecision({ submission: s, onChanged, onDecided }: PanelProps)
       onDecided?.({ started: target === "in_review", already });
   }
 
-  const mutation = useMutation<void, Refused, { input: Decision; from: string }>({
+  const mutation = useMutation<void, Refused, Clicked>({
     networkMode: "always",
     retry: false,
-    mutationFn: ({ input, from }) => decide(input, from),
+    mutationFn: decide,
     onSettled: () => { locked.current = false; },
   });
   function mutate(input: Decision) {
     // Two clicks can arrive before React draws the disabled button.
     if (locked.current) return;
     locked.current = true;
-    mutation.mutate({ input, from: here() });
+    // The row that says what changed can come before the form goes, which still holds the keyboard then.
+    const active = document.activeElement;
+    mutation.mutate({ input, from: here(), trigger: active instanceof HTMLElement ? new WeakRef(active) : undefined });
   }
   return { ...mutation, mutate };
 }

@@ -7,7 +7,6 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { AppShell } from "@/components/AppShell";
 import { FILE_CHANGED, openFile, post, session, type Me } from "@/lib/api";
 import { AuthProvider } from "@/lib/auth";
-import { decidedOn } from "@/lib/knows-way";
 import { ThemeProvider } from "@/lib/theme";
 import { FollowUpText } from "@/pages/Brief";
 import { OutcomeImportsPage } from "@/pages/OutcomeImports";
@@ -148,7 +147,7 @@ describe("the shell", () => {
     ]);
   });
 
-  it("switches the next step off and on in the person's menu, and says once when it has gone by itself", async () => {
+  it("switches the next step off and on in the person's menu", async () => {
     me = underwriter;
     renderShell();
     await userEvent.click(await screen.findByRole("button", { name: /^Account settings/ }));
@@ -156,15 +155,8 @@ describe("the shell", () => {
     expect(control()).toBeChecked();
     await userEvent.click(control());
     expect(control()).not.toBeChecked();
-    // Switched off by hand it needs no explanation.
-    const gone = "You know the way now, so the “Next” labels are off. You can switch them on again in your menu.";
-    expect(screen.queryByText(gone)).toBeNull();
     await userEvent.click(control());
-    act(() => { for (let n = 0; n < 10; n += 1) decidedOn(underwriter, `file-${n}`); });
-    expect(screen.getByRole("status")).toHaveTextContent(gone);
-    expect(control()).not.toBeChecked();
-    await userEvent.click(document.body);
-    expect(screen.queryByText(gone)).toBeNull();
+    expect(control()).toBeChecked();
   });
 
   it("has no such switch for who opens no file", async () => {

@@ -109,7 +109,7 @@ function Offer({ check: c, score, start, disabled }: { check: AiCheck; score: st
       <p>{lead}</p>
       <ol className="list-decimal space-y-1 pl-5">{steps.map(line => <li key={line}>{line}</li>)}</ol>
       <p>The AI decides nothing and changes no value in the file.</p>
-      <Next on still paid bar={{ sentence: "The AI check is optional and costs money.", go: "See its button and what it costs" }}>
+      <Next on paid bar={{ sentence: "The AI check is optional and costs money.", go: "See its button and what it costs" }}>
         {({ thing }) => <div {...thing} tabIndex={-1} className="space-y-2">
           <PaidButton cost={id + "-heading " + id + "-cost"} parts={todo} again={false} disabled={disabled} start={start} words={c.id ? "Run the AI check again" : "Run the AI check"} />
           <h3 id={id + "-heading"} className="type-subheading">What it costs</h3>

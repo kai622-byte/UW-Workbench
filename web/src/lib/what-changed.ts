@@ -12,7 +12,7 @@ export type Change = {
   marks: MarksByName; followed: Words | "waiting" | "failed" | "unscored"; entry?: RegExp; by?: string;
   // What came by itself is said at the lower edge (`bar`) until its row is in the window (`line`).
   bar?: string; line?: "unread" | "asked" | "read" | "closed"; check?: string;
-  trigger?: WeakRef<HTMLButtonElement>;
+  trigger?: WeakRef<HTMLElement>;
   consequence?: (event: ActivityEvent) => boolean;
   /** What a person has not looked at yet of what came back: the page of a value, the first of `several`, and the documents. */
   value?: string; several?: boolean; documents?: boolean; started?: boolean; results?: { endorsements?: Words; cost?: Words; open?: Words; pending?: Words };

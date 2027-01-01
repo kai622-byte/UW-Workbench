@@ -12,7 +12,7 @@ import { assignee } from "@/lib/what-changed";
 import { api, ApiError, type SubmissionDetail } from "@/lib/api";
 import { formatDate, formatDuration, label, plural } from "@/lib/format";
 import { useAuth } from "@/lib/auth";
-import { useKnowsWay } from "@/lib/knows-way";
+import { useNextLabels } from "@/lib/knows-way";
 import { menuLabel } from "@/lib/next-step";
 import { useOpenFile } from "@/lib/open-file";
 import { useUrlState } from "@/lib/url-state";
@@ -110,7 +110,7 @@ const TOPICS: Topic[] = byKey([
 
 export function SubmissionPage() {
   const { user } = useAuth();
-  const { labels } = useKnowsWay(user);
+  const labels = useNextLabels(user);
   const { id = "" } = useParams();
   const url = useUrlState();
   const queryClient = useQueryClient();

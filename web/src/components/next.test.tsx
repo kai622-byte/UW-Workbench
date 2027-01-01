@@ -1,8 +1,13 @@
-import { act, fireEvent, render, screen } from "@testing-library/react";
-import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
+import { act, cleanup, fireEvent, render as draw, screen } from "@testing-library/react";
+import { useState, type ReactNode } from "react";
+import { flushSync } from "react-dom";
+import { afterEach, beforeEach, describe, expect, it, onTestFinished, vi } from "vitest";
 
 import type { Me } from "@/lib/api";
-import { decidedOn, showNextStep } from "@/lib/knows-way";
+import { showNextStep } from "@/lib/knows-way";
+import { lastChange, type Change } from "@/lib/what-changed";
+import { testClock } from "@/test/clock";
 import { nexts } from "@/test/next";
 
 import { Next, NextBar } from "./next";
@@ -30,9 +35,13 @@ afterEach(() => {
 });
 
 const press = vi.fn();
+const client = new QueryClient();
+const render = (page: ReactNode) => draw(page, { wrapper: ({ children }) => <QueryClientProvider client={client}>{children}</QueryClientProvider> });
+afterEach(() => client.clear());
 type Props = Partial<Parameters<typeof Next>[0]>;
-const tree = (props: Props = {}) => (
+const tree = (props: Props = {}, message?: ReactNode) => (
   <main>
+    {message}
     <Next on bar={{ sentence: "Look through them.", go: "Go to the hand-off" }} {...props}>
       {({ tag, thing }) => <>{tag}<button type="button" onClick={press} {...thing}>Hand off</button></>}
     </Next>
@@ -93,9 +102,6 @@ describe("the bar", () => {
     see(0, 5000);
     expect(screen.getAllByRole("button", { name: "Hand off" })).toHaveLength(2);
     expect(nexts()).toEqual(["Hand off"]);
-    expect(moving()).toEqual(["Next", "Hand off"]);
-    fireEvent.pointerDown(document.body);
-    expect(moving()).toEqual([]);
   });
 
   it.each([["sticky", "-120px 0px 0px"], ["static", "-0px 0px 0px"]] as const)("counts what a %s header of the file covers as out of the window", (position, expected) => {
@@ -106,7 +112,7 @@ describe("the bar", () => {
   it("watches only a real target and offers no bar for an open form", () => {
     const watch = vi.spyOn(IntersectionObserver.prototype, "observe");
     try {
-      const { rerender } = render(tree({ bar: undefined, still: true }));
+      const { rerender } = render(tree({ bar: undefined }));
       expect(watch).toHaveBeenCalledExactlyOnceWith(button());
       see(0, 5000);
       expect(nexts()).toEqual([]);
@@ -130,52 +136,257 @@ describe("the bar", () => {
 });
 
 describe("the movement", () => {
-  it.each(["pointerDown", "keyDown", "wheel", "touchMove"] as const)("stops with the first %s, and comes once more where the thing stands", (event) => {
+  beforeEach(() => testClock());
+  afterEach(() => act(() => lastChange.set(null)));
+  const pass = (ms: number) => act(() => vi.advanceTimersByTime(ms));
+  const change = (file = "s1") => act(() => lastChange.set(
+    { file, time: Date.now(), at: "endorsements/list", did: [], seen: {}, marks: {}, followed: [] } as Change));
+  const thing = ["Next", "Hand off"];
+  const inBar = ["NextGo to the hand-off", "Next"];
+  /** Nothing for so long and then, to the millisecond, all of it. */
+  function beginsAfter(ms: number, what = thing) {
+    pass(ms - 1);
+    expect(moving()).toEqual([]);
+    pass(1);
+    expect(moving()).toEqual(what);
+  }
+
+  it("begins half a second after the thing has come into the window", () => {
     render(tree());
-    see(0, 5000);
-    expect(moving()).toEqual(["NextGo to the hand-off", "Next"]);
-    fireEvent[event](document.body);
-    expect(moving()).toEqual([]);
     see(1);
-    expect(moving()).toEqual(["Next", "Hand off"]);
-    fireEvent[event](document.body);
-    see(0, 5000);
-    expect(moving()).toEqual([]);
-    see(1);
-    expect(moving()).toEqual([]);
+    beginsAfter(500);
   });
 
-  it("comes again when the topic is opened again", () => {
+  it("begins after the glide that brought the thing into the window, however long it goes on", () => {
+    render(tree());
+    see(0, 5000);
+    beginsAfter(500, inBar);
+    // The fingers have long left the trackpad, and the page is still running out.
+    for (let n = 0; n < 40; n += 1) {
+      fireEvent.wheel(document.body);
+      fireEvent.scroll(window);
+      if (n === 20) see(1);
+      expect(moving()).toEqual(n < 20 ? inBar : []);
+      if (n < 39) pass(40);
+    }
+    expect(nexts()).toEqual(["Hand off"]);
+    beginsAfter(500);
+  });
+
+  it.each(["pointerDown", "click", "keyDown", "wheel", "touchMove", "scroll"] as const)("goes on after a %s elsewhere", (event) => {
     render(tree());
     see(1);
-    fireEvent.pointerDown(document.body);
-    expect(moving()).toEqual([]);
+    pass(500);
+    fireEvent[event](document.body);
+    expect(moving()).toEqual(thing);
+    pass(60_000);
+    expect(moving()).toEqual(thing);
+  });
+
+  it.each([["fourth", "a,b,c"], ["eleventh", "off"]])("is there on the %s file, whatever was saved before", (_file, saved) => {
+    localStorage.setItem("uw.next.o1.priya", saved);
+    render(tree());
+    see(1);
+    pass(500);
+    expect(nexts()).toEqual(["Hand off"]);
+    expect(moving()).toEqual(thing);
+  });
+
+  it("rests while somebody types, also when the first key hands the label on", () => {
+    const page = (on: boolean) => <>{tree({ on })}<input aria-label="Note" /><textarea aria-label="Reason" /></>;
+    const { rerender } = render(page(true));
+    see(1);
+    pass(500);
+    for (const field of ["Note", "Reason"]) {
+      fireEvent.input(screen.getByLabelText(field), { target: { value: "a" } });
+      beginsAfter(3000);
+    }
+    fireEvent.input(screen.getByLabelText("Note"), { target: { value: "b" } });
+    rerender(page(false));
+    rerender(page(true));
+    see(1);
+    beginsAfter(3000);
+  });
+
+  it("leaves a box the letter that hands the label on, and rests after it", () => {
+    function Reason() {
+      const [words, setWords] = useState("");
+      return (
+        <>
+          <Next on={!words}>{({ thing }) => <input {...thing} value={words} onChange={(e) => setWords(e.target.value)} />}</Next>
+          <Next on={!!words}>{({ tag, thing }) => <>{tag}<button type="button" {...thing}>Hand off</button></>}</Next>
+        </>
+      );
+    }
+    // A browser draws what is waiting between two listeners of one event. A test's event does not.
+    const draw = () => flushSync(() => {});
+    for (const inward of [true, false]) {
+      document.addEventListener("input", draw, inward);
+      onTestFinished(() => document.removeEventListener("input", draw, inward));
+    }
+    render(<Reason />);
+    see(1);
+    pass(500);
+    expect(screen.getByRole("textbox")).toHaveAttribute("data-moving");
+    fireEvent.input(screen.getByRole("textbox"), { target: { value: "N" } });
+    expect(screen.getByRole("textbox")).toHaveValue("N");
+    see(1);
+    beginsAfter(3000);
+  });
+
+  it("goes on after a tick, a choice and a key outside a field", () => {
+    render(<>{tree()}<input type="checkbox" /><input type="radio" /><select><option>A</option><option>B</option></select></>);
+    see(1);
+    pass(500);
+    fireEvent.click(screen.getByRole("checkbox"));
+    fireEvent.click(screen.getByRole("radio"));
+    fireEvent.input(screen.getByRole("combobox"), { target: { value: "B" } });
+    fireEvent.keyDown(document.body, { key: "Shift" });
+    expect(moving()).toEqual(thing);
+  });
+
+  it("lets what a click changed move first, and goes on when that goes", () => {
+    render(tree());
+    see(1);
+    pass(500);
+    change();
+    beginsAfter(1500);
+    // What is added to the same change later, as a new score, is no movement of its own.
+    act(() => lastChange.add(lastChange.get()!, { followed: ["Score: 70."] }));
+    expect(moving()).toEqual(thing);
+    act(() => lastChange.set(null));
+    expect(moving()).toEqual(thing);
+    change();
+    pass(100);
     see(0, 0, 0);
     see(1);
-    expect(moving()).toEqual(["Next", "Hand off"]);
+    beginsAfter(1400);
   });
 
-  it("is not there after a refusal, nor for somebody who has decided on three files", () => {
-    const { rerender } = render(tree({ still: true }));
+  it("begins again, ring and label together, when the keyboard leaves the thing", () => {
+    render(tree());
     see(1);
-    expect(moving()).toEqual([]);
-    rerender(tree());
-    expect(moving()).toHaveLength(2);
-    act(() => ["a", "b", "c"].forEach((file) => decidedOn(me, file)));
-    expect(moving()).toEqual([]);
+    pass(500);
+    act(() => button().focus());
+    expect(moving()).toEqual(thing);
+    act(() => button().blur());
+    beginsAfter(500);
+  });
+
+  it("does the same where the ring runs inside the button, and not for a button in a frame", () => {
+    render(<main>
+      <Next on>{({ tag, thing: { "aria-describedby": step, ...ring } }) =>
+        <button aria-describedby={step}><span {...ring}>Overview{tag}</span></button>}</Next>
+    </main>);
+    see(1);
+    pass(500);
+    expect(moving()).toEqual(["OverviewNext", "Next"]);
+    act(() => screen.getByRole("button").focus());
+    act(() => screen.getByRole("button").blur());
+    beginsAfter(500, ["OverviewNext", "Next"]);
+    cleanup();
+    render(<main>
+      <Next on>{({ tag, thing }) => <>{tag}<div role="group" {...thing}><button>Start</button></div></>}</Next>
+    </main>);
+    see(1);
+    pass(500);
+    act(() => screen.getByRole("button").focus());
+    act(() => screen.getByRole("button").blur());
+    expect(moving()).toEqual(["Next", "Start"]);
+  });
+
+  /** Somebody did something, and the answer was no. */
+  const refuse = () => act(() => client.getMutationCache().build(client, { mutationFn: () => Promise.reject(new Error("Not now")) }).execute(undefined).catch(() => {}));
+  const message = (words: string, more = {}) => <p role="alert" {...more}>{words}</p>;
+
+  it("is not there while the page says that something was refused, wherever it says so", async () => {
+    await refuse();
+    const { rerender } = render(tree({}, message("Nothing changed. Not now.")));
+    see(1);
+    pass(60_000);
     expect(nexts()).toEqual(["Hand off"]);
+    expect(moving()).toEqual([]);
+    rerender(tree());
+    pass(500);
+    expect(moving()).toEqual(thing);
+    rerender(tree({}, message("Not now")));
+    pass(500);
+    expect(nexts()).toEqual(["Hand off"]);
+    expect(moving()).toEqual([]);
+    rerender(tree({}, message("Only 4 pictures", { "data-refused": true })));
+    pass(60_000);
+    expect(moving()).toEqual([]);
   });
 
-  it("runs once around a name that is pointed at", () => {
-    const { rerender } = render(tree({ once: true, behind: true }));
+  it.each<[string, ReactNode]>([
+    ["that is on a topic not shown", <div hidden>{message("Not now")}</div>],
+    ["that is folded away", <details><summary>Flags</summary>{message("Not now")}</details>],
+    ["that something could not be loaded", message("Could not load findings. The workbench did not answer.")],
+    ["that an agent failed", message("The model is overloaded.")],
+  ])("goes on beside a message %s, also after a refusal", async (_what, words) => {
+    await refuse();
+    render(tree({}, words));
     see(1);
-    expect(button()).toHaveAttribute("data-moving", "once");
-    // Behind a name the arrow points back at it.
-    expect(document.querySelector("[data-next-tag]")).toHaveAttribute("data-next-tag", "left");
-    rerender(tree());
-    expect(button()).toHaveAttribute("data-moving", "true");
-    expect(document.querySelector("[data-next-tag]")).toHaveAttribute("data-next-tag", "right");
+    pass(500);
+    expect(moving()).toEqual(thing);
+    pass(60_000);
+    expect(moving()).toEqual(thing);
   });
+
+  it("goes on where the connection was lost and a card says the same as the refusal before it", async () => {
+    await refuse();
+    await act(() => client.fetchQuery({ queryKey: ["card"], retry: false, queryFn: () => Promise.reject(new Error("Not now")) }).catch(() => {}));
+    render(tree({}, message("Could not load the premises: Not now")));
+    see(1);
+    pass(500);
+    expect(moving()).toEqual(thing);
+  });
+
+  it("begins anew between the bar and the thing, and not where the bar only turns its arrow", () => {
+    render(tree());
+    see(0, 5000);
+    pass(500);
+    see(0, -500);
+    expect(document.querySelector("#next-bar [data-next-tag=up]")).toBeVisible();
+    expect(moving()).toEqual(inBar);
+    see(1);
+    beginsAfter(500);
+    see(0, 5000);
+    beginsAfter(500, inBar);
+  });
+
+  it("begins anew on a topic opened again and after the switch is turned off and on", () => {
+    render(tree());
+    see(1);
+    pass(500);
+    see(0, 0, 0);
+    expect(moving()).toEqual([]);
+    see(1);
+    beginsAfter(500);
+    act(() => showNextStep(me, false));
+    expect(moving()).toEqual([]);
+    act(() => showNextStep(me, true));
+    see(1);
+    beginsAfter(500);
+  });
+
+  it("never comes to a paid button", () => {
+    render(tree({ paid: true }));
+    see(0, 5000);
+    pass(60_000);
+    expect(screen.getByText("Look through them.")).toBeVisible();
+    see(1);
+    pass(60_000);
+    expect(moving()).toEqual([]);
+  });
+});
+
+it("points back at a name it stands behind", () => {
+  const { rerender } = render(tree({ behind: true }));
+  see(1);
+  expect(document.querySelector("[data-next-tag]")).toHaveAttribute("data-next-tag", "left");
+  rerender(tree());
+  expect(document.querySelector("[data-next-tag]")).toHaveAttribute("data-next-tag", "right");
 });
 
 it("needs nine tenths in view and looks up only above the middle of the window", () => {
@@ -196,14 +407,6 @@ it("measures again when the sticky header changes height, and observes no header
   render(<main><header />{tree()}</main>);
   expect(observe).toHaveBeenCalledWith(document.querySelector("header"));
   observe.mockRestore();
-});
-
-it("listens for the end of the movement only while it moves", () => {
-  const listen = vi.spyOn(window, "addEventListener");
-  render(tree({ still: true }));
-  see(1);
-  expect(listen.mock.calls.filter(([type]) => type === "wheel")).toHaveLength(0);
-  listen.mockRestore();
 });
 
 it("stops watching when the page closes", () => {
@@ -254,17 +457,6 @@ it("forgets a bar as soon as its target goes, even if the observer has no new en
   expect(nexts()).toEqual([]);
   see(1);
   expect(nexts()).toEqual(["Hand off"]);
-});
-
-it("plays again after the switch is turned off and on in the same window", () => {
-  render(tree());
-  see(1);
-  fireEvent.keyDown(document.body);
-  expect(moving()).toEqual([]);
-  act(() => showNextStep(me, false));
-  act(() => showNextStep(me, true));
-  see(1);
-  expect(moving()).toEqual(["Next", "Hand off"]);
 });
 
 it.each(["the window", "a list that scrolls by itself"])("turns the arrow when a scroll of %s jumps past the target without crossing an observer threshold", (what) => {
