@@ -60,6 +60,13 @@ async function fileOfPriya(page: Page, called: string) {
   return { id, name: (await read()).insured.legal_name, wait };
 }
 
+/** The endorsements of a file that went into review are recommended in the background, a moment
+ * after the answer. Before that a file cannot be handed off, and a value corrected is no change since. */
+async function recommended(page: Page, id: string, headers: Record<string, string>) {
+  const read = async () => (await (await page.request.get(`/api/submissions/${id}/handoff`, { headers })).json()) as { lines: { selections: unknown[] }[] };
+  await expect.poll(async () => (await read()).lines.some((line) => line.selections.length > 0)).toBe(true);
+}
+
 /** The list itself, without the files of the sample book and of other tests. `old` was handed
  * off just now and stands as if that was days ago: not looked at today until this page opens it. */
 async function only(page: Page, files: { id: string }[], old?: { id: string }) {
@@ -286,6 +293,7 @@ test("Next leads from a hand-off to the next file, also after a value was correc
   };
   await only(page, [other, { id }]);
   await send("/triage/move-to-review", manager, {});
+  await recommended(page, id, manager);
   const mine = await sessionOf(page, PRIYA);
   await corrects(mine, "1711");
 
@@ -327,6 +335,7 @@ test("Next leads from a hand-off to the next file, also after a value was correc
   await expect(row).toHaveCount(0);
 
   // The value once more, and a document: each of them once, and the underwriter corrects the value on the way.
+  await page.mouse.move(0, 0);
   await corrects(manager, "1741");
   await reply(page, id);
   await expect(async () => {
@@ -370,6 +379,7 @@ test("who clicks nothing but Next comes to every file with a step of its own, an
   const inReview = async (called: string) => {
     const made = await fileOfPriya(page, called);
     await send(made.id, "/triage/move-to-review", manager);
+    await recommended(page, made.id, manager);
     return made;
   };
   // Both stand on top, for the list puts the same day in the order of the numbers. The first
