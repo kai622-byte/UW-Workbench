@@ -2075,6 +2075,85 @@ describe("the way through the file", () => {
     expect(reads()).toBe(read);
   });
 
+  describe("when somebody else decides what holds the file, and the list does not say so", () => {
+    const about = "possibly the same insured as Fennimoor Investments Co.";
+    const match = { what: "match", count: 1, reason: "A possible sanctions match waits on a person: decide it at clearance first" } as const;
+    const waits = "Possible sanctions match: Karvella Shipping. The hand-off waits until a person decides.";
+    const flag = (id: string, can_resolve: boolean, decided = false) => ({
+      finding: { id, kind: can_resolve ? "same_insured" : null, status: decided ? "resolved" : "open", reason: null, resolved_by: null, resolved_at: decided ? "2027-01-01T17:05:00Z" : null },
+      why: `Flag ${id}`, raised_at: "2027-01-01T11:00:00Z", other: null, other_insured: null, resolution_label: null, elsewhere: null, can_resolve,
+      submission: { id: "s1", version: 1, stage: "in_review", stage_label: "In review", reference: "SUB-1", lines: [] },
+      choices: can_resolve ? [{ resolution: "not_the_same", label: "Not the same insured", ends: null, allowed: true, waits_for: null }] : [],
+    });
+    /** What the page reads beside the file itself, each as the server has it now. */
+    let answers: Record<string, () => Response>;
+    const clearance = (...findings: object[]) => () => Response.json({ ...kept, findings });
+    const handoff = (...warnings: string[]) => () => Response.json({
+      ...nothingYet.handoff as object, ran_at: "2026-12-29T15:00:00Z", warnings: warnings.map((text) => ({ code: text, text, label: null, stays: "clearance" })) });
+    const kept = { findings: [], sanctions: [], earlier: [], letters: [], letter_documents: [], file_documents: [], cleared_at: null, cleared_by: null, screening: null, letter_brokers: [],
+      status: { status: "cleared", cleared_until: "2027-03-01", lapsed: false, revoked: false, manager_role: "Underwriting manager" } };
+    const open = () => within(screen.getByRole("list", { name: "Open flags" })).getAllByText(/^Flag /).map((row) => row.textContent);
+
+    beforeEach(() => {
+      testClock({ runs: true });
+      const usual = vi.mocked(fetch).getMockImplementation()!;
+      vi.mocked(fetch).mockImplementation(async (input, init) => answers[String(input).split("/").pop()!]?.() ?? usual(input, init));
+    });
+
+    it("reads the warnings anew with the button, and keeps the note", async () => {
+      answers = { handoff: handoff(), "hand-off": () => {
+        shown = { ...mine, version: 2, hold: match };
+        answers.handoff = handoff(waits);
+        return Response.json({ detail: match.reason }, { status: 409 });
+      } };
+      shown = mine;
+      renderFile("/submissions/s1?topic=endorsements");
+      await userEvent.type(await screen.findByRole("textbox", { name: /^Note for the log/ }), "As agreed");
+      await userEvent.click(screen.getByRole("button", { name: "Hand off ready for rating" }));
+      expect(await screen.findByText(/^Not handed off\./)).toBeVisible();
+      expect(await screen.findByText(waits)).toBeVisible();
+      shown = { ...mine, version: 3 };
+      answers.handoff = handoff("Confirmed sanctions match: Karvella Shipping. This stays open after the hand-off.");
+      await later(31_000);
+      expect(await screen.findByRole("button", { name: "Hand off ready for rating" })).toBeEnabled();
+      expect(await screen.findByText(/^Confirmed sanctions match/)).toBeVisible();
+      expect(screen.queryByText(waits)).toBeNull();
+      expect(screen.getByRole("textbox", { name: /^Note for the log/ })).toHaveValue("As agreed");
+    });
+
+    it("says the same to who is not its underwriter", async () => {
+      shown = { ...mine, assigned_underwriter: { id: "u2", name: "Halima Osei", title: null }, hold: match };
+      answers = { handoff: handoff(waits) };
+      renderFile("/submissions/s1?topic=endorsements");
+      expect(await screen.findByText(waits)).toBeVisible();
+      shown = { ...shown, version: 2, hold: null };
+      answers.handoff = handoff();
+      await later(31_000);
+      expect(screen.queryByText(waits)).toBeNull();
+    });
+
+    // The one decided was about a file they cannot open: what the page says of the hold stays.
+    it.each([["", false], [", also where the reading fails at first", true]])("takes the decided flag off Clearance and keeps the reason typed at another%s", async (_where, fails) => {
+      shown = { ...mine, hold: { what: "flag", count: 1, reason: `Decide the clearance flag first: ${about}` } };
+      answers = { clearance: clearance(flag("a", true), flag("b", false)) };
+      renderFile("/submissions/s1?topic=clearance");
+      await userEvent.type(await screen.findByRole("textbox", { name: "Reason (required)" }), "Another own");
+      expect(open()).toEqual(["Flag a", "Flag b"]);
+      shown = { ...shown, version: 2 };
+      const decided = clearance(flag("a", true), flag("b", false, true));
+      answers.clearance = fails ? () => Response.json({ detail: "Not reached" }, { status: 503 }) : decided;
+      await later(31_000);
+      if (fails) {
+        expect(await screen.findByRole("alert")).toHaveTextContent(/^Could not load clearance\./);
+        answers.clearance = decided;
+        await userEvent.click(screen.getByRole("button", { name: "Try again" }));
+      }
+      await waitFor(() => expect(open()).toEqual(["Flag a"]));
+      expect(within(screen.getByRole("list", { name: "Resolved flags" })).getByText("Flag b")).toBeVisible();
+      expect(screen.getByRole("textbox", { name: "Reason (required)" })).toHaveValue("Another own");
+    });
+  });
+
   /** Every change is refused; what is read is what the tests above read, but for `more`. */
   function refuse(more: (path: string) => Response | undefined = () => undefined) {
     testClock({ runs: true });

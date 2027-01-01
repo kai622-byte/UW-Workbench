@@ -16,6 +16,7 @@ import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
 import { Marked, Notice, rowTint, Working } from "@/components/ui/marks";
 import { NativeSelect } from "@/components/ui/native-select";
+import { Failed } from "@/components/ui/states";
 import {
   api,
   type ClearanceChoice,
@@ -277,7 +278,8 @@ function ClearanceTopic({ submission: s, can, onChanged }: PanelProps) {
   const clearance = useQuery(clearanceQuery(s.id));
   const refresh = useRefresh(s.id, onChanged);
   if (clearance.isPending) return <Working>Loading clearance…</Working>;
-  if (clearance.isError) return <Notice kind="failed">{clearance.error.message}</Notice>;
+  const failure = clearance.isError && <Failed what="clearance" error={clearance.error} retry={clearance.refetch} />;
+  if (!clearance.data) return failure;
   const c = clearance.data;
   const open = c.findings.filter((f) => f.finding.status === "open");
   const resolved = c.findings.filter((f) => f.finding.status !== "open");
@@ -288,6 +290,7 @@ function ClearanceTopic({ submission: s, can, onChanged }: PanelProps) {
   const notQualifying = s.stage === "extracted" ? s.attention.find((a) => a.code === "not_qualifying") : undefined;
   return (
     <div className="space-y-4">
+      {failure}
       <Card>
         <CardHeader>
           <CardTitle>Clearance</CardTitle>

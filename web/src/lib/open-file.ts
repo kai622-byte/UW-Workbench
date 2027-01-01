@@ -3,7 +3,7 @@
  * submission file says so while it is mounted, and the shell reloads on a refusal.
  */
 
-import { focusManager, useQueryClient } from "@tanstack/react-query";
+import { focusManager, useQueryClient, type QueryClient } from "@tanstack/react-query";
 import { useEffect, useEffectEvent, useRef, useState, useSyncExternalStore } from "react";
 import { useLocation } from "react-router";
 
@@ -32,6 +32,11 @@ function arrived(file: string, { replied, documents, emails, email_documents: br
   return { file, time: Date.now(), at: "overview", did, bar, seen: {}, marks: {}, followed: [], value, several: more.length > 0, documents: !!(documents || brought) };
 }
 
+/** What was kept of the file from before `time` is read anew. What somebody typed stays. */
+const readAnew = (client: QueryClient, id: string, time: number) => void client.invalidateQueries({
+  predicate: ({ queryKey, state }) => queryKey[1] === id && state.dataUpdatedAt < time,
+});
+
 const onShown = (changed: () => void) => focusManager.subscribe(changed);
 const isShown = () => focusManager.isFocused();
 
@@ -59,20 +64,23 @@ export function useOpenFile(id: string, query: { data?: SubmissionDetail; dataUp
       if (came && openFile.current?.id === id) lastChange.set(arrived(id, answer));
       void client.invalidateQueries({ queryKey: NEEDS_YOU });
       // What was kept of the file from before the news does not know of it.
-      if (came || news) void client.invalidateQueries({
-        predicate: ({ queryKey, state }) => queryKey[1] === id && state.dataUpdatedAt < began,
-      });
+      if (came || news) readAnew(client, id, began);
     }).catch(() => {
       // Its underwriter's list still says that it is new; the file itself is unaffected.
     });
   }, [id, client, news, shown]);
   const file = query.data;
   const fetchedAt = query.dataUpdatedAt;
+  const before = useRef<SubmissionDetail>(undefined);
   useEffect(() => {
     if (!file) return;
     openFile.saw(id, file.version);
     lastChange.check(file);
-  }, [id, file, fetchedAt]);
+    const was = before.current;
+    before.current = file;
+    // What holds the file can change or end without news: a match, or for who is not its underwriter.
+    if (was?.id === file.id && was.version !== file.version && (was.hold || file.hold)) readAnew(client, id, fetchedAt);
+  }, [id, client, file, fetchedAt]);
 }
 
 /**
