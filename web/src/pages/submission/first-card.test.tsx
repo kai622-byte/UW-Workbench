@@ -571,7 +571,11 @@ describe("a file that is done, or ended", () => {
     ])("leads to it once, and then on: %s", async (reason, sentence, name, place) => {
       vi.mocked(api.needsYou).mockResolvedValue(listed([reason]));
       await show(file("ready_for_rating"));
+      // Kept since the file was loaded, and the list knows better.
+      const pages = ["waiting", "clearance", "file-follow-up", "ask"];
+      for (const key of pages) for (const id of ["s1", "s2"]) asked.setQueryData([key, id], "kept");
       await userEvent.click(await at(sentence, name));
+      expect(pages.map((key) => ["s1", "s2"].map((id) => asked.getQueryState([key, id])!.isInvalidated))).toEqual(pages.map(() => [true, false]));
       expect(screen.getByTestId("address").textContent).toMatch(new RegExp(`topic=${place}$`));
       await at(STAYS, "Back to the work queue");
       // Settled there: the list says so with its next answer.

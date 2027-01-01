@@ -218,7 +218,11 @@ function AfterHandOff({ submission: s, mine }: { submission: SubmissionDetail; m
   }
   return <Row step={step} onFollow={() => {
     if (came?.value || came?.documents) looked(came);
-    else if ("topic" in link) client.setQueryData(queryKey, [...seen, link.topic]);
+    else if ("topic" in link) {
+      client.setQueryData(queryKey, [...seen, link.topic]);
+      // The list can know of work that what was kept of the file does not.
+      void client.invalidateQueries({ predicate: (kept) => kept.queryKey[1] === s.id });
+    }
   }} />;
 }
 

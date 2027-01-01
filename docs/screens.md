@@ -337,7 +337,7 @@ After a start here, the Overview asks for the endorsement recommendations until 
 | Declined, withdrawn before it | "By [name] on [date and time]." and "Reason: [reason]". Without a recorded stage change, "On [date and time]." gives the time the file entered this stage. |
 | Blocked at clearance | "On [date and time]." and **Clearance** |
 
-After a hand-off the box leads its underwriter to what came back and to the work on the file, by the reasons of their list. One click on a step is enough: the browser's window remembers for that day which page was visited, so two reasons with the same page need one visit. Nobody else is told of the work.
+After a hand-off the box leads its underwriter to what came back and to the work on the file, by the reasons of their list. One click on a step is enough: the browser's window remembers for that day which page was visited, so two reasons with the same page need one visit. The click asks for the file's pages again, because the list can know of work that they do not know yet. Nobody else is told of the work.
 
 | Ready for rating, "Next step" | Sentence | Link |
 |---|---|---|
