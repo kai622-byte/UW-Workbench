@@ -14,7 +14,6 @@ from app.handoff.handoff import hand_off
 from app.models import Broker, ClearanceFinding, Submission, User
 from app.workflow.clearance import resolve_clearance
 from app.workflow.moves import move_stage
-from sqlalchemy import select
 from test_after_a_deletion import office as office
 from test_after_a_hand_off import RESTS, Desk, restricted
 from test_after_a_hand_off import asked_behind_a_gateway_too as asked_behind_a_gateway_too
@@ -353,7 +352,7 @@ def test_of_two_flags_each_is_decided_by_who_may(
 
         if first == "the underwriter":
             answered = own()
-            # Not found in their own view is not gone: it waits for who may look.
+            # It still fits, so it stays and waits for who may decide it.
             assert other.reference not in answered and str(other.id) not in answered
             assert told(desk)["hold"] == {"what": "flag", "reason": HIDDEN, "count": 0}
             assert refused(desk) == HIDDEN
@@ -367,36 +366,17 @@ def test_of_two_flags_each_is_decided_by_who_may(
         desk.hands_off()
 
 
-def test_what_their_own_view_cannot_find_stays_until_clearance_sees_every_file(desk: Desk) -> None:
+@pytest.mark.parametrize("opens", [True, False])
+def test_a_flag_that_no_longer_fits_goes_with_the_answer(desk: Desk, opens: bool) -> None:
+    """Also one about a file they may not open: the answer's own run compares with it."""
     book = desk.book
     with desk.later(0):
         other = second(desk, ClearanceKind.SAME_INSURED)
-        other.assigned_underwriter_id = seeded(book.db, "Dexter").id
         known = alike(desk)
         desk.file.stage = Stage.EXTRACTED
+        if not opens:
+            other.assigned_underwriter_id = seeded(book.db, "Dexter").id
         book.db.flush()
-        [own] = book.db.scalars(
-            select(ClearanceFinding).where(
-                ClearanceFinding.submission_id == desk.file.id,
-                ClearanceFinding.other_submission_id == known.id,
-            )
-        )
-        answer = (ClearanceResolution.NOT_THE_SAME, "Another owner", book.uw)
-        restricted(book.db, book.uw, lambda: resolve_clearance(book.db, desk.file, own, *answer))
-        about = [flag.other_submission_id for flag in engine.open_findings(book.db, desk.file)]
-        assert (about, desk.file.stage) == ([other.id], Stage.EXTRACTED)
-        # The two really no longer look alike: the next run in the background takes it back.
-        other.insured.tax_id = "00-7777777"
-        engine.run(book.db, desk.file)
-        assert engine.open_findings(book.db, desk.file) == []
-        assert desk.file.stage == Stage.CLEARED
-
-
-def test_a_flag_about_a_file_they_may_open_goes_when_it_no_longer_fits(desk: Desk) -> None:
-    book = desk.book
-    with desk.later(0):
-        other = second(desk, ClearanceKind.SAME_INSURED)
-        known = alike(desk)
         found = {
             flag.other_submission_id: flag for flag in engine.open_findings(book.db, desk.file)
         }
@@ -409,6 +389,7 @@ def test_a_flag_about_a_file_they_may_open_goes_when_it_no_longer_fits(desk: Des
             lambda: resolve_clearance(book.db, desk.file, found[known.id], *answer),
         )
         assert engine.open_findings(book.db, desk.file) == []
+        assert desk.file.stage == Stage.CLEARED
 
 
 def test_a_colleagues_decision_is_news(desk: Desk) -> None:
