@@ -109,7 +109,7 @@ What came back stands before every other reason, with "New" beside it and the re
 | Ready for your decision | "Cleared and scored · 10 minutes ago" |
 | Information is missing | "Not known yet: total insured value, construction and 2 more · 10 minutes ago". Name two at most |
 | Assigned to you | "By Constance Achterberg · 2 hours ago", "By the assignment rule · …" |
-| Clearance flag decided | "Not the same insured · by Constance Achterberg · 3 minutes ago". About a file the reader may not open only the time |
+| Clearance flag decided | "Not the same insured · by Constance Achterberg · 3 minutes ago". About a file the reader may not open only the time. It comes once no flag of the file waits for somebody else |
 | Changed since the hand-off | "SIC code 5812, now 1711 · by Constance Achterberg · 3 minutes ago", "… · by a document · …", "SIC code and 2 more values · by …", the newest first |
 
 A check somebody else started adds "· started by [name]". The times are "just now", "3 minutes ago", "2 hours ago", "yesterday", then "Dec 26". A value reads as a person writes it: "$1,250,000", "Feb 1, 2027", "yes", "unknown". An expiring premium gives no figure: "Expiring premium one figure, now another". A value whose email was deleted is "a deleted value".
@@ -334,11 +334,11 @@ The buttons are "Start risk review", "Send on to review…", "Decline…", "With
 | Nobody's file, and the person cannot simply go on | as in table A | "… Assign it to yourself, then go on with the review."; the others as in table A | "Assign to me" or none |
 | It waits on somebody else | Next step | as in table A | **Back to the work queue** |
 | A flag or a match holds the hand-off, and the reader decides it | On hold | "This file cannot be handed off yet. Decide the clearance flag first: possibly the same insured as [Quill Kitchen Inc.]" Several: "… Decide the 2 clearance flags first." A match: "… A possible sanctions match waits on a person: decide it at clearance first." | **Decide the flag**, **Decide the flags**, **Decide the match** |
-| A flag about a file the reader may not open holds it | On hold | "This file cannot be handed off yet. An underwriting manager decides a clearance flag first, because it is about a file you cannot open. They find it in Clearance. This file comes up in your Work queue when it is decided." Small: "You do not have to send anything. If it is urgent, talk to them." | **Back to the work queue** |
+| A flag about a file the reader may not open holds it | On hold | "This file cannot be handed off yet. An underwriting manager decides a clearance flag first, because it is about a file you cannot open. They find it in Clearance. When it is decided, this file comes up in your Work queue. If they block it, you find it under Closed, in History and all files." Small: "You do not have to send anything. If it is urgent, talk to them." | **Back to the work queue** |
 | The hand-off is held for another reason | On hold | "This file cannot be handed off yet. [The API's reason]." | **Clearance** |
 | Otherwise | Next step | "Look through the [9] recommended endorsements, then hand the file off." One: "Look through the recommended endorsement, then hand the file off." None: "No endorsement is recommended. Look at the list, then hand the file off." Not there yet: without the number | **Endorsements and hand-off** |
 
-   What a flag is about, by its kind: "possibly the same insured as [name]", "possibly a duplicate of [number]", "[broker] has sent in the same insured", "[broker] holds the expiring policy", "the same retailer also came through [wholesaler]". "An underwriting manager" is the role's own title. A flag the reader decides comes before one that somebody else decides. While a flag or a match holds the file, its page asks for the file again every 30 seconds.
+   What a flag is about, by its kind: "possibly the same insured as [name]", "possibly a duplicate of [number]", "[broker] has sent in the same insured", "[broker] holds the expiring policy", "the same retailer also came through [wholesaler]". "An underwriting manager" is the role's own title. A flag the reader decides comes before one that somebody else decides. While a flag or a match holds the file, its page asks for the file again every 30 seconds. When that changes or ends, all that the page shows of the file is read anew, and what somebody typed stays.
 
    On an assigned file every reader sees the same value to check. A person who checks values without deciding gets the link. A person whose role permits neither sees the finding without a link or a refusal.
 
@@ -355,7 +355,7 @@ After a start here, the Overview asks for the endorsement recommendations until 
 
 | Stage | First card |
 |---|---|
-| Ready for rating | "Handed off ready for rating by [name] on [date and time]." Who has the file or handed it off, further: "Next step" with the first line of the table below that fits. With a clearance flag still open, every reader: "A clearance flag is still open: possibly the same insured as [Quill Kitchen Inc.] Look at it before the file is rated. **Clearance**", about a file they may not open "A clearance flag is still open: a possible conflict with another file. …", without “Next”. Last line: "When you have the outcome, record it under **Outcomes**."; who may not record one: "The outcome is recorded under Outcomes." |
+| Ready for rating | "Handed off ready for rating by [name] on [date and time]." Who has the file or handed it off, further: "Next step" with the first line of the table below that fits. With a clearance flag still open, every reader: "A clearance flag is still open: possibly the same insured as [Quill Kitchen Inc.] Look at it before the file is rated. **Clearance**", about a file they may not open "A clearance flag is still open: a possible conflict with a file you cannot open. Talk to an underwriting manager before the file is rated. **Clearance**", without “Next”. Last line: "When you have the outcome, record it under **Outcomes**."; who may not record one: "The outcome is recorded under Outcomes." |
 | Bound, lost, withdrawn after the hand-off | "Recorded by [name] on [date and time]." and **Outcomes** |
 | Declined, withdrawn before it | "By [name] on [date and time]." and "Reason: [reason]". Without a recorded stage change, "On [date and time]." gives the time the file entered this stage. |
 | Blocked at clearance | "On [date and time]." and **Clearance** |
@@ -796,7 +796,7 @@ Clearance      [Waiting on a person 6]  [Cleared today 14]
                                               [This one proceeds] [The other proceeds] [Carry on]      reason: [            ]
 ```
 
-A flag about a file the reader may not open says “An underwriting manager decides this, because it is about a file you cannot open. They find it in Clearance.” Once decided it reads “Decided” with the time, and not how or by whom. Who decides no flags reads “Awaiting a clearance decision.” Who may not revoke an escalated clearance reads “Awaiting a revocation decision.” The reason of a file in review begins with “Holds the hand-off.”
+A flag about a file the reader may not open says “An underwriting manager decides this, because it is about a file you cannot open. They find it in Clearance.” Once decided it reads “Decided” with the time, and not how or by whom. Who decides no flags reads “Awaiting a clearance decision.” Who may not revoke an escalated clearance reads “Awaiting a revocation decision.” The reason of a file in review begins with “Holds the hand-off.” These flags stand first under "Waiting on a person", then the others, the longest wait on top; a column somebody sorts by goes before that.
 
 Depth (m5a): the tabs "Too early", "Escalated" and "OFAC" beside the others, each with its count; a choice that displaces the incumbent or the cleared broker is drawn disabled and says what letter it waits for.
 

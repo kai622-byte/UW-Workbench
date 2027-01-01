@@ -428,6 +428,77 @@ def test_a_colleagues_decision_is_news(desk: Desk) -> None:
         assert desk.book.row(desk.file)["new"] is False
 
 
+@pytest.mark.parametrize("looks", [False, True])
+def test_a_decision_is_news_only_once_nothing_waits_for_somebody_else(
+    desk: Desk, monkeypatch: pytest.MonkeyPatch, looks: bool
+) -> None:
+    """One answer of two raises the next flag at once. The list calls its underwriter when
+    there is something for them to do, and does not say which answer was given."""
+    book = desk.book
+    with desk.later(0):
+        other = alike(desk)
+        other.stage, other.broker_id = Stage.IN_REVIEW, desk.file.broker_id
+        other.lines, other.effective_date = [*desk.file.lines], desk.file.effective_date
+        other.assigned_underwriter_id = seeded(book.db, "Dexter").id
+        desk.file.effective_date = other.effective_date = desk.day + timedelta(days=60)
+        manager = seeded(book.db, "Constance")
+
+        def manager_answers(answer: str) -> Row:
+            book.reader = through_gateway(book.client, monkeypatch, book.db, manager)
+            [flag] = [f for f in clearance(desk)["findings"] if f["can_resolve"]]
+            path = f"clearance/{flag['finding']['id']}/resolve"
+            book.post(desk.file, path, resolution=answer, reason="Another owner")
+            book.reader = through_gateway(book.client, monkeypatch, book.db, book.uw)
+            return book.row(desk.file)
+
+        row = manager_answers("same_insured")
+        assert len(flags(desk)) == 1
+        assert (row["group"], row["title"]) == ("waiting", "Waiting on a clearance decision")
+        assert row["new"] is False
+        assert "flag_decided" not in {mark["kind"] for mark in book.entry(desk.file)["marks"]}
+        if looks:
+            opened = f"/api/submissions/{desk.file.id}/opened"
+            assert book.client.post(opened, headers=book.reader).status_code == 200
+        row = manager_answers("carry_on")
+        assert (row["group"], row["title"]) == ("needs_you", "Clearance flag decided")
+        assert (row["new"], row["text"]) == (True, "")
+        assert "waiting on a clearance decision" not in row["also"]
+
+
+def test_the_flags_that_hold_a_hand_off_stand_first_in_the_list(desk: Desk) -> None:
+    """Then, as before, by how long each has waited."""
+    book = desk.book
+    with desk.later(0):
+        stages = {42: Stage.CLEARED, 2: Stage.READY_FOR_RATING, 11: Stage.IN_REVIEW}
+        for days, (number, stage) in enumerate(stages.items(), start=1):
+            file, flag = book.file(number), raised(desk, book.file(22), ClearanceKind.DUPLICATE)
+            file.stage, flag.submission_id = stage, file.id
+            flag.created_at = desk.file.received_at - timedelta(days=days)
+        raised(desk, book.file(22), ClearanceKind.DUPLICATE)
+        holding = [book.file(11).reference, desk.file.reference]
+
+        def listed(**how: str) -> list[Row]:
+            page = book.client.get("/api/clearance", headers=book.manager, params=how).json()
+            assert page["total"] == len(page["items"]) > 4
+            rows: list[Row] = page["items"]
+            return rows
+
+        def files(rows: list[Row]) -> list[str]:
+            return [row["submission"]["reference"] for row in rows]
+
+        rows = listed()
+        assert files(rows[:2]) == holding
+        by_time = sorted(
+            rows[2:], key=lambda row: (row["item"]["raised_at"], row["submission"]["reference"])
+        )
+        assert rows[2:] == by_time
+        assert files(listed(order="asc")[:2]) == holding[::-1]
+        # Asked for by name, it is by name.
+        up, down = (listed(sort="insured", order=order) for order in ("asc", "desc"))
+        names = [[row["submission"]["insured_name"] for row in rows] for rows in (up, down)]
+        assert names[0] == names[1][::-1]
+
+
 def test_held_as_too_early_holds_nothing(desk: Desk) -> None:
     with desk.later(0):
         raised(desk, desk.book.file(22), ClearanceKind.TOO_EARLY)
@@ -451,12 +522,18 @@ def test_handed_off_with_a_flag_open_nothing_is_taken_back(desk: Desk) -> None:
         other = alike(desk)
         about = f"possibly the same insured as {other.insured.legal_name}"
         file = told(desk)
-        assert (file["stage"], file["hold"], file["flag_open"]) == ("ready_for_rating", None, about)
+        assert (file["stage"], file["hold"]) == ("ready_for_rating", None)
+        assert file["flag_open"] == (
+            f"A clearance flag is still open: {about.rstrip('.')}. Look at it before the file is"
+            " rated."
+        )
         assert "clearance_flag" not in {m["kind"] for m in book.entry(desk.file)["marks"]}
         other.assigned_underwriter_id = seeded(book.db, "Dexter").id
         book.db.flush()
-        hidden = restricted(book.db, book.uw, lambda: told(desk)["flag_open"])
-        assert hidden == "a possible conflict with another file"
+        assert restricted(book.db, book.uw, lambda: told(desk)["flag_open"]) == (
+            "A clearance flag is still open: a possible conflict with a file you cannot open."
+            " Talk to an underwriting manager before the file is rated."
+        )
         move_stage(book.db, desk.file, Stage.IN_REVIEW)
         assert refused(desk) == f"Decide the clearance flag first: {about}"
 

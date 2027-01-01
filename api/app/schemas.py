@@ -463,7 +463,7 @@ class SubmissionDetail(SubmissionListItem):
     document_count: int
     allowed_actions: list[AllowedActionOut]
     hold: HoldOut | None
-    # Handed off with a clearance flag open: what it is about.
+    # Handed off with a clearance flag open: what it is about and what to do, for this reader.
     flag_open: str | None
 
 

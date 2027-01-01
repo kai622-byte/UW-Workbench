@@ -62,13 +62,19 @@ def read(db: Session, user: User, flags: Sequence[ClearanceFinding]) -> dict[uui
     """The flags of some files as `user` may know them, in their session."""
     out: dict[uuid.UUID, Flags] = {}
     found = queries.counterparts(db, user.organisation_id, flags)
+    names = {other.insured_id: other.insured.legal_name for other, _ in found if other}
+    alone = {f.other_insured_id for f, (_, hidden) in zip(flags, found, strict=True) if not hidden}
+    if alone := alone - {None, *names}:  # of an insured without a file: once for all
+        asked = select(Insured.id, Insured.legal_name).where(
+            Insured.organisation_id == user.organisation_id, Insured.id.in_(alone)
+        )
+        names |= dict(db.execute(asked).tuples().all())
     for flag, (_, hidden) in zip(flags, found, strict=True):
         file = out.setdefault(flag.submission_id, Flags(since=flag.created_at))
         if hidden:
             file.hidden += 1
             continue
-        other = db.get(Insured, flag.other_insured_id) if flag.other_insured_id else None
-        name = other.legal_name if other else None
+        name = names.get(flag.other_insured_id) if flag.other_insured_id else None
         file.about.append(wording.short(ClearanceKind(flag.kind), flag.basis, name))
     return out
 
@@ -140,14 +146,17 @@ def reason(submission: Submission, user: User | None = None, *, fresh: bool = Fa
 
 
 def still_open(db: Session, submission: Submission, user: User) -> str | None:
-    """Handed off with a flag open: what it is about. Nobody can decide it any more."""
+    """Handed off with a flag open, in words for this reader: nobody can decide it any more."""
     if submission.stage != Stage.READY_FOR_RATING:
         return None
     if not (flags := open_flags(db, [submission])[submission.id]):
         return None
-    return next(
-        iter(read(db, user, flags)[submission.id].about), "a possible conflict with another file"
-    )
+    if about := read(db, user, flags)[submission.id].about:
+        what = f"{about[0]}{'' if about[0].endswith('.') else '.'} Look at it"
+    else:
+        who = decider(db, submission.organisation_id)
+        what = f"a possible conflict with a file you cannot open. Talk to {who}"
+    return f"A clearance flag is still open: {what} before the file is rated."
 
 
 def hand_off_held(submission: Submission) -> bool:

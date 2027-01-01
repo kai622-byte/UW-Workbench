@@ -16,7 +16,7 @@ import {
   type Step, type StepLink,
 } from "@/lib/next-step";
 import { useTopicLink } from "@/lib/url-state";
-import { fullStop, lastChange, useLastChange, type Change } from "@/lib/what-changed";
+import { lastChange, useLastChange, type Change } from "@/lib/what-changed";
 import { cn } from "@/lib/utils";
 
 import { stageChange } from "./decide";
@@ -245,8 +245,7 @@ export function Ended({ submission: s, can, triage }: PanelProps & { triage?: bo
       <>
         <p>Handed off ready for rating{who}</p>
         {(mine || name === user?.name) && <AfterHandOff submission={s} mine={mine} />}
-        {s.flag_open && <p>A clearance flag is still open: {s.flag_open}{fullStop(s.flag_open)} Look at it before the file is rated.{" "}
-          <Link className="link" {...clearance()}>Clearance</Link></p>}
+        {s.flag_open && <p>{s.flag_open} <Link className="link" {...clearance()}>Clearance</Link></p>}
         <p>{can("record_outcome") ? <>When you have the outcome, record it under {result}.</> : "The outcome is recorded under Outcomes."}</p>
       </>
     );

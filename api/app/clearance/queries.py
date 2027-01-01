@@ -337,6 +337,25 @@ def _flag_opens(db: Session, user: User, event: ActivityEvent) -> bool:
     )
 
 
+def visible_answers(
+    db: Session, organisation_id: uuid.UUID, answers: dict[uuid.UUID, dict[str, Any]]
+) -> set[uuid.UUID]:
+    """Of the last answer on each of these files, those the person is sent (`_flag_opens`)."""
+    if not db.info.get("case_restricted"):
+        return set(answers)
+    asked = select(ClearanceFinding).where(
+        ClearanceFinding.organisation_id == organisation_id,
+        ClearanceFinding.id.in_([details.get("finding_id") for details in answers.values()]),
+    )
+    flags = db.scalars(asked).all()
+    return {
+        flag.submission_id
+        for flag, (_, hidden) in zip(flags, counterparts(db, organisation_id, flags), strict=True)
+        if not hidden
+        and answers[flag.submission_id].get("other_submission_id") == str(flag.other_submission_id)
+    }
+
+
 def visible_activity(db: Session, user: User, event: ActivityEvent) -> bool:
     """Whether the person is sent this entry, and the event recorded from it. A limited
     person is sent a clearance entry about another submission only if they can open every

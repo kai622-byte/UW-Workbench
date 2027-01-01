@@ -129,20 +129,28 @@ def _reply(ended: list[Any], emails: dict[str, Any], seen: datetime) -> list[Mar
     return [_mark("reply", "the broker replied", max(at for at, *_ in came), **said)]
 
 
-def _decided(db: Session, row: Any, file: Submission) -> Mark:
-    """A flag that somebody else decided. About a file its underwriter may not open it says
-    neither how nor by whom, as the log does."""
+def _decided(
+    db: Session, organisation_id: uuid.UUID, files: list[Submission], last: dict[Any, Any]
+) -> dict[uuid.UUID, Mark]:
+    """The last flag on each file that somebody else decided. About a file its underwriter may
+    not open it says neither how nor by whom, as the log does."""
     from app.clearance import queries  # it loads the workflow, which loads this
 
-    event, entry = row.Event, db.get_one(ActivityEvent, row.Event.activity_event_id)
-    theirs = db.get_one(User, file.assigned_underwriter_id)
-    with cases.reader(db, theirs) as reader:
-        shown = queries.visible_activity(reader, theirs, entry)
-    label = RESOLUTION_LABELS[ClearanceResolution(row.details["resolution"])] if shown else None
-    by = row.name if shown else None
-    return _mark(
-        "flag_decided", "a clearance flag was decided", event.occurred_at, label=label, by=by
-    )
+    by_reader: dict[Any, dict[uuid.UUID, Any]] = defaultdict(dict)
+    for file in files:
+        if row := last.get((file.id, EventKind.CLEARANCE_FLAG_RESOLVED)):
+            by_reader[file.assigned_underwriter_id][file.id] = row
+    marks = {}
+    for user_id, rows in by_reader.items():
+        with cases.reader(db, db.get_one(User, user_id)) as reader:
+            answers = {key: row.details for key, row in rows.items()}
+            shown = queries.visible_answers(reader, organisation_id, answers)
+        for key, row in rows.items():
+            label = RESOLUTION_LABELS[ClearanceResolution(row.details["resolution"])]
+            said = {"label": label, "by": row.name} if key in shown else {"label": None, "by": None}
+            at = row.Event.occurred_at
+            marks[key] = _mark("flag_decided", "a clearance flag was decided", at, **said)
+    return marks
 
 
 def _emails(came: list[Any]) -> Mark:
@@ -275,6 +283,7 @@ def returned(
     ids = [s.id for s in files]
     last, answers = _last_events(db, organisation_id, ids)
     emails = _later_emails(db, organisation_id, ids)
+    decided = _decided(db, organisation_id, files, last)
     checks: dict[uuid.UUID, list[AiCheck]] = defaultdict(list)
     names: dict[uuid.UUID, str] = {}
     for check, name in db.execute(
@@ -319,9 +328,7 @@ def returned(
         # Without any of the three nothing is new: nobody knows since when it is theirs.
         seen = max(looks, default=datetime.max.replace(tzinfo=UTC))
         news = _reply(answers[file.id], emails[file.id], seen)
-        decided = last.get((file.id, EventKind.CLEARANCE_FLAG_RESOLVED))
-        if decided and decided.Event.occurred_at > seen:
-            news.append(_decided(db, decided, file))
+        news += [decided[file.id]] if file.id in decided else []
         if theirs := checks.get(file.id):
             check = theirs[0]
             by_other = check.started_by_user_id != file.assigned_underwriter_id

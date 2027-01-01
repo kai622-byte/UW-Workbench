@@ -346,7 +346,7 @@ export interface SubmissionDetail extends SubmissionListItem {
   allowed_actions: AllowedAction[];
   /** What a person decides before the hand-off, in words for the reader, and how many of it they can decide. */
   hold?: { what: "match" | "flag"; reason: string; count: number } | null;
-  /** Handed off with a clearance flag open: what it is about. */
+  /** Handed off with a clearance flag open: what it is about and what to do, in words for the reader. */
   flag_open?: string | null;
 }
 export interface FactCounts {

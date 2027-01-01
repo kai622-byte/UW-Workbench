@@ -240,7 +240,7 @@ export function inReview(s: SubmissionDetail, me: string | undefined, { value, w
       : value && who === "role" ? null : decision(s)?.reason,
   };
   if (wait) return { heading: "Next step", sentence, link: QUEUE };
-  if (decide) return { ...decide, sentence: `${sentence} They find it in Clearance. This file comes up in your Work queue when it is decided.`,
+  if (decide) return { ...decide, sentence: `${sentence} They find it in Clearance. When it is decided, this file comes up in your Work queue. If they block it, you find it under Closed, in History and all files.`,
     note: "You do not have to send anything. If it is urgent, talk to them." };
   if (why) return { heading: "On hold", sentence, link: { words: "Clearance", topic: "clearance" }, held: true };
   return { heading: "Next step", sentence, link: { words: "Endorsements and hand-off", topic: "endorsements" } };

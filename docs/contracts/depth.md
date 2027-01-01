@@ -364,7 +364,7 @@ No migration, permission, grant, route or response shape changes. Left as they a
 | The AI check ended, in review | News. If a part of it is missing it is work too: it stays after the opening, until another check starts or the review ends |
 | The person's own file was triaged: "Ready for your decision", or "Information is missing" | News. Only if a person had given them the file before the triage |
 | Somebody else, or the assignment rule, gave them the file | News, until the row says that nothing has moved (F5) |
-| Somebody else decided a clearance flag on a file in review | News. How and by whom only where the reader may open the other file |
+| Somebody else decided a clearance flag on a file in review | News, once no flag of the file waits for somebody else. How and by whom only where the reader may open the other file |
 | A value a decision read was changed after the hand-off by somebody else or by a document | News. Once for each value, by the time of its last change. If it goes back to what it was, the row goes |
 
 - **News** leaves when the file's underwriter opens it (DP4). Nobody else's opening takes it away. Nothing from before the file was theirs is news.

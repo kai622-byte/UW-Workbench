@@ -82,7 +82,7 @@ describe("the overview", () => {
     ["a flag", OWN, `This file cannot be handed off yet. ${OWN.reason}`, "Decide the flag"],
     ["two flags", TWO, `This file cannot be handed off yet. ${TWO.reason}.`, "Decide the flags"],
     ["a match", MATCH, `This file cannot be handed off yet. ${MATCH.reason}.`, "Decide the match"],
-    ["a flag about a file they cannot open", HIDDEN, `This file cannot be handed off yet. ${HIDDEN.reason}. They find it in Clearance. This file comes up in your Work queue when it is decided.`, "Back to the work queue"],
+    ["a flag about a file they cannot open", HIDDEN, `This file cannot be handed off yet. ${HIDDEN.reason}. They find it in Clearance. When it is decided, this file comes up in your Work queue. If they block it, you find it under Closed, in History and all files.`, "Back to the work queue"],
   ])("leads on from %s", async (_what, hold, sentence, link) => {
     show("overview", file(hold));
     expect(await screen.findByRole("heading", { name: "On hold" })).toBeVisible();
@@ -129,11 +129,15 @@ describe("the overview", () => {
     expect(screen.queryByRole("link", { name: "Decide the flag" })).toBeNull();
   });
 
-  it("says after the hand-off that a flag is still open, without the label", async () => {
+  it.each([
+    "A clearance flag is still open: possibly the same insured as Fennimoor Investments Co. Look at it before the file is rated.",
+    "A clearance flag is still open: a possible conflict with a file you cannot open. Talk to an underwriting manager before the file is rated.",
+  ])("says after the hand-off, without the label: %s", async (flag_open) => {
     vi.mocked(api.activity).mockResolvedValue([{ id: "e", occurred_at: "2027-01-01T12:00:00Z", actor_type: "user", actor_name: PRIYA.name, action: "submission.stage_changed", summary: "", details: { to_stage: "ready_for_rating" } }]);
-    show("overview", file(null, { stage: "ready_for_rating", stage_label: "Ready for rating", flag_open: ABOUT } as object));
+    show("overview", file(null, { stage: "ready_for_rating", stage_label: "Ready for rating", flag_open } as object));
     const line = await screen.findByText(/^A clearance flag is still open/);
-    expect(line).toHaveTextContent(`A clearance flag is still open: ${ABOUT} Look at it before the file is rated. Clearance`);
+    expect(line).toHaveTextContent(new RegExp(`^${flag_open} Clearance$`));
+    expect(within(line).getByRole("link", { name: "Clearance" })).toBeVisible();
     expect(nexts()).not.toContain("Clearance");
   });
 });

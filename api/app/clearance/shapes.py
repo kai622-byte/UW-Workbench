@@ -36,7 +36,7 @@ from app.clearance.schemas import (
     SettingOut,
     SubmissionBrief,
 )
-from app.enums import ClearanceKind, FindingStatus, Line, RoleKey, SanctionsResolution
+from app.enums import ClearanceKind, FindingStatus, Line, RoleKey, SanctionsResolution, Stage
 from app.models import (
     ActivityEvent,
     Broker,
@@ -248,8 +248,10 @@ def queue(
         "received": Submission.received_at.desc() if descending else Submission.received_at.asc(),
     }
     total = tabs[[t.key for t in tabs].index(tab)].count
+    # The flags that hold a hand-off stand before the others.
+    first = [Submission.stage != Stage.IN_REVIEW] if tab == sort == "waiting" else []
     found = db.scalars(
-        query.order_by(columns[sort], Submission.reference)
+        query.order_by(*first, columns[sort], Submission.reference)
         .limit(page_size)
         .offset((page - 1) * page_size)
     ).all()

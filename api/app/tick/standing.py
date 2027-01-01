@@ -244,7 +244,8 @@ def file_entry(
     began later (F3)."""
     as_of, settings, zone = context.as_of, context.settings, context.zone
     unknown: list[str] = []
-    marks: list[dict[str, Any]] = list(came.marks)
+    # A decided flag is no news while another waits for somebody else: nothing to do yet.
+    marks = [m for m in came.marks if not (flags.hidden and m["kind"] == "flag_decided")]
     handed = submission.stage_entered_at if submission.stage == Stage.READY_FOR_RATING else None
     handed_on = handed.astimezone(zone).date() if handed else date.min
     stage_days = business_days.between(submission.stage_entered_at.astimezone(zone).date(), as_of)
