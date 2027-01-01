@@ -9,7 +9,8 @@ import { api, type Findings, type Handoff, type SubmissionDetail, type Triage } 
 import { formatDateTime } from "@/lib/format";
 import { aiCheck, doneCheck } from "@/test/ai-check";
 import { marked } from "@/test/changed";
-import { nexts } from "@/test/next";
+import { later, testClock } from "@/test/clock";
+import { moves, nexts } from "@/test/next";
 
 import { HANDOFF_TOPICS } from "./handoff";
 
@@ -258,6 +259,7 @@ describe("the hand-off", () => {
   });
 
   it("refused says it once, keeps the note, and leads to what changed", async () => {
+    testClock({ runs: true });
     vi.stubGlobal("fetch", async () => new Response(JSON.stringify({ detail: "This file has changed", code: "file_changed" }), { status: 409 }));
     vi.spyOn(api, "submission").mockResolvedValue(file("in_review", 8));
     const { onDecided } = show();
@@ -268,8 +270,9 @@ describe("the hand-off", () => {
     expect(await screen.findByRole("alert")).toHaveTextContent(
       "Not handed off. This file has changed since you opened it. It has been reloaded: check it and try again. Activity",
     );
+    await later(4000);
     expect(nexts()).toEqual(["Hand off ready for rating"]);
-    expect(document.querySelectorAll("[data-moving]")).toHaveLength(0);
+    expect(moves()).toEqual([]);
     expect(screen.getAllByText(/has changed since you opened it/)).toHaveLength(1);
     expect(screen.getByRole("link", { name: "Activity" })).toHaveAttribute("href", "/submissions/s1?topic=activity");
     expect(screen.getByLabelText("Note for the log (optional)")).toHaveValue("Ready");

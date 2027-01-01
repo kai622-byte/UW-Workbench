@@ -292,6 +292,7 @@ export function ReasonLists({
 /** A decision that needs a reason: a field and a button, opened from the action. */
 function ReasonForm({
   guide = false,
+  still,
   label,
   confirm,
   pending,
@@ -300,6 +301,7 @@ function ReasonForm({
   children,
 }: {
   guide?: boolean;
+  still?: boolean;
   children?: ReactNode;
   label: string;
   confirm: string;
@@ -318,7 +320,7 @@ function ReasonForm({
       {children}
       <label className="block min-w-0 basis-56 flex-1 text-xs">
         <span className="mb-1 block text-muted-foreground">{label} (required)</span>
-        <Next on={guide && !pending && !ready} still reserve={guide}>
+        <Next on={guide && !pending && !ready} still={still} reserve={guide}>
           {({ tag, thing }) => (
             <span className="flex items-center gap-2">
               {tag}
@@ -329,7 +331,7 @@ function ReasonForm({
         </Next>
       </label>
       {onSubmit && (
-        <Next on={guide && !pending && ready} still reserve={guide}>
+        <Next on={guide && !pending && ready} still={still} reserve={guide}>
           {({ tag, thing }) => (
             <span className="inline-flex items-center gap-2">
               {tag}
@@ -405,7 +407,6 @@ function Decisions(props: PanelProps & { failure?: ReactNode }) {
     onChanged(updated);
   }
   const act = useDecision({ ...props, onChanged: refresh });
-  const [cancelled, setCancelled] = useState(false);
   const rescore = useChange<void, Triage>(s.id, {
     send: () => api.rescore(s.id), read: () => api.triage(s.id), entry: /^triage\.scored$/,
     matches: (e) => e.details.trigger === "rescore",
@@ -445,11 +446,11 @@ function Decisions(props: PanelProps & { failure?: ReactNode }) {
   return (
     <div className="space-y-2">
       <WhatChanged file={s.id} page="triage" at="triage/decisions" />
-      {props.failure ?? <DecisionWords {...props} ask={mine && point} still={cancelled || !!error} />}
+      {props.failure ?? <DecisionWords {...props} ask={mine && point} still={!!error} />}
       {!props.failure && (start || forms.length > 0 || can("rescore")) && (
         <div className="flex flex-wrap items-center gap-x-6 gap-y-2">
           {(start || forms.length > 0) && (
-            <Next on={frame && point} reserve={frame} still={cancelled || !!error}
+            <Next on={frame && point} reserve={frame} still={!!error}
               bar={{ sentence: "Review this file, decline it or withdraw it.", go: "Go to your decision" }}>
               {({ tag, thing }) => (
                 <div className="flex min-w-0 items-center gap-2">
@@ -488,11 +489,12 @@ function Decisions(props: PanelProps & { failure?: ReactNode }) {
         <ReasonForm
           key={open}
           guide={mine && inForm && !props.failure}
+          still={!!error}
           label={FORMS[open].label}
           confirm={FORMS[open].confirm}
           pending={pending}
           onSubmit={!props.failure && forms.includes(open) ? (words) => decide(open, words) : undefined}
-          onCancel={() => { setOpen(null); setCancelled(true); }}
+          onCancel={() => setOpen(null)}
         >
           {open !== "send_on" && <StopsCheck file={s.id} action={open === "decline" ? "Declining" : "Withdrawing"} />}
           {open === "send_on" && <p className="w-full type-meta">Sending on {STARTS} Cannot be undone.</p>}

@@ -37,9 +37,11 @@ async function press(page: Page, target: Locator) {
 async function movements(page: Page) {
   await page.evaluate(() => {
     const started: string[] = ((window as unknown as { started: string[] }).started = []);
-    document.addEventListener("animationstart", (event) => started.push(event.animationName), true);
+    // "Next" waits for the row: one that begins while the row still moves is "early".
+    document.addEventListener("animationstart", ({ animationName: name }) =>
+      started.push(name.startsWith("next-") && document.querySelector("[data-changed=moving]") ? "early" : name), true);
   });
-  return () => page.evaluate(() => [...new Set((window as unknown as { started: string[] }).started)].filter((name) => /cross-out|appear/.test(name)).sort());
+  return () => page.evaluate(() => [...new Set((window as unknown as { started: string[] }).started)].filter((name) => /cross-out|appear|early/.test(name)).sort());
 }
 
 test("each click of a review says what it changed, to this person in this window alone", async ({ page, browser }) => {
@@ -61,8 +63,9 @@ test("each click of a review says what it changed, to this person in this window
   await expect(topic(page, "Endorsements")).toContainText("New");
   await expect(said(page)).toHaveText(/^You started the review\. Stage: before Triaged, now In review\./);
   await expect.poll(moved).toEqual(["appear", "cross-out"]);
-  // One second later than on a page where nothing has changed: a delay for each of its two movements.
-  await expect(page.locator("[data-moving]").first()).toHaveCSS("animation-delay", "1.5s, 9s");
+  // "Next" moves once the row stands still, and not before.
+  await expect(page.locator("[aria-describedby=next-step]")).toHaveAttribute("data-moving", "true");
+  expect(await moved()).toEqual(["appear", "cross-out"]);
   await expect(page.getByRole("heading", { name: "Earlier work (0)" })).toBeVisible();
   await expect(page.locator("[data-settling]")).toHaveCount(0);
   const withNew = await topics(page);

@@ -190,54 +190,105 @@ test("from the queue to the hand-off by doing what each page says", async ({ pag
   await expect(page).toHaveURL(/\/queue$/);
 });
 
-test("the label moves until somebody does something, and goes for who knows the way", async ({ page, browser }) => {
+/** What plays on one element, and the look of its ring or step at a time of that: no second is waited for. */
+const rhythm = (thing: Locator) => thing.evaluate((element) => {
+  const plays = element.getAnimations();
+  const at = (time: number) => {
+    for (const one of plays) one.currentTime = time;
+    const { outlineColor, translate } = getComputedStyle(element);
+    return element.matches("[data-next-tag]") ? /[1-9]/.test(translate) : !/\b0\)$/.test(outlineColor);
+  };
+  const shown = Object.fromEntries([120, 1120, 5000, 9120, 13_000, 17_120].map((time) => [time, at(time)]));
+  return { plays: plays.map((one) => { const { duration, delay, iterations } = one.effect!.getTiming(); return [duration, delay, iterations]; }), shown };
+});
+/** When it began: the same after a click elsewhere, and another one if it has begun again. */
+const began = (thing: Locator) => thing.evaluate((element) => element.getAnimations().map((one) => one.startTime));
+
+/** Small steps of the wheel until the label stands at the thing, and a few more as a trackpad runs out. */
+async function glideTo(page: Page, thing: Locator) {
+  const { width, height } = page.viewportSize()!;
+  await page.mouse.move(width / 2, height / 2);
+  await expect.poll(async () => {
+    await page.mouse.wheel(0, 50);
+    return thing.getAttribute("aria-describedby");
+  }, { intervals: [25] }).toBe("next-step");
+  for (let n = 0; n < 5; n += 1) await page.mouse.wheel(0, 3);
+}
+
+test("the label moves at every step until its thing is clicked", async ({ page, browser }) => {
   await signIn(page, "Priya Venkataraman");
   const { id } = await fileToWork(page, "Larkmoor Pantry", "property");
   await assignTo(page, id, "Priya Venkataraman");
-  await page.goto(`/submissions/${id}`);
-  await expect(await next(page)).toHaveAccessibleName("Go to Triage");
+  const { id: person, organisation } = (await (await page.request.get("/api/me", { headers: await sessionOf(page, "Priya Venkataraman") })).json()) as { id: string; organisation: { id: string } };
+  // What the count of files left in a browser after the tenth: the labels had gone.
+  await page.evaluate((name) => localStorage.setItem(name, "off"), `uw.next.${organisation.id}.${person}`);
+  await page.goto(`/submissions/${id}?topic=triage`);
+  await expect(await next(page)).toHaveAttribute("data-moving", "true");
   expect(await movement(page)).toEqual(["next-ring", "next-step"]);
+  // The letter that makes the label rest stays in the box, and the label goes on to the button.
+  await page.getByRole("button", { name: "Decline…" }).click();
+  const reason = page.getByPlaceholder("Why, for the log");
+  await expect(reason).toHaveAttribute("data-moving", "true");
+  await page.keyboard.type("Not for us.");
+  await expect(reason).toHaveValue("Not for us.");
+  await expect(await next(page)).toHaveAccessibleName("Decline");
+  await expect(await next(page)).not.toHaveAttribute("data-moving");
+  await expect(await next(page)).toHaveAttribute("data-moving", "true");
+  await page.getByRole("button", { name: "Cancel" }).click();
+  await page.getByRole("button", { name: "Start risk review" }).click();
+  await expect(await next(page)).toHaveAccessibleName("Check the value and its source");
+  await expect(await next(page)).toHaveAttribute("data-moving", "true");
+  expect(await page.evaluate(() => Object.keys(localStorage).filter((name) => name.startsWith("uw.next.")))).toEqual([]);
+
+  // A button far down the page: the bar moves, then the button once the page stands still, and nothing else ends it.
+  await page.setViewportSize({ width: 1440, height: 420 });
+  await page.goto(`/submissions/${id}?topic=endorsements`);
+  await expect(await next(page)).toHaveAccessibleName("Go to the hand-off");
+  await expect(await next(page)).toHaveAttribute("data-moving", "true");
+  const handOff = page.getByRole("button", { name: "Hand off ready for rating" });
+  await glideTo(page, handOff);
+  await expect(handOff).toHaveAttribute("data-moving", "true");
+  const start = await began(handOff);
+  await page.mouse.wheel(0, -10);
+  await page.getByText("Note for the log (optional)").hover();
+  await page.getByRole("heading", { name: "Hand-off", exact: true }).click();
   await page.keyboard.press("Shift");
-  await expect.poll(() => movement(page)).toEqual([]);
+  expect(await began(handOff)).toEqual(start);
+  // Twice at the start, then once every eight seconds without end, ring and label alike.
+  const label = page.locator("[data-next-tag]:not(.invisible)");
+  for (const part of [handOff, label]) expect(await rhythm(part)).toEqual({
+    plays: [[8000, 0, 1], [8000, 1000, Infinity]],
+    shown: { 120: true, 1120: true, 5000: false, 9120: true, 13_000: false, 17_120: true },
+  });
+
+  // While the keyboard is on the button its focus ring stays, and the label alone moves.
+  await page.getByLabel("Note for the log (optional)").focus();
+  await page.keyboard.press("Tab");
+  await expect(handOff).toBeFocused();
+  await expect(handOff).toHaveAttribute("data-moving", "true");
+  expect(await movement(page)).toEqual(["next-step"]);
+  await page.keyboard.press("Shift+Tab");
+  await expect.poll(() => movement(page)).toEqual(["next-ring", "next-step"]);
+
   // With motion switched off on the device the label is there and nothing plays.
   await page.emulateMedia({ reducedMotion: "reduce" });
-  await page.reload();
   await expect(await next(page)).toHaveAttribute("data-moving", "true");
   expect(await movement(page)).toEqual([]);
   await page.emulateMedia({ reducedMotion: "no-preference" });
 
-  // Two files are decided: this one is the third, and nothing moves from then on.
-  const { id: person, organisation } = (await (await page.request.get("/api/me", { headers: await sessionOf(page, "Priya Venkataraman") })).json()) as { id: string; organisation: { id: string } };
-  const key = `uw.next.${organisation.id}.${person}`;
-  const known = (files: number) =>
-    page.evaluate(([k, value]) => localStorage.setItem(k!, value!), [key, Array.from({ length: files }, (_, n) => `file-${n}`).join(",")]);
-  await known(2);
-  await page.goto(`/submissions/${id}?topic=triage`);
+  // The switch takes the labels away, for this person in this browser, and brings them back.
+  const choose = async () => {
+    await page.getByRole("button", { name: /^Account settings/ }).click();
+    await page.getByRole("switch", { name: "Show the next step on this browser" }).click();
+    await page.keyboard.press("Escape");
+  };
+  await choose();
+  await page.reload();
+  await expect(handOff).toBeAttached();
+  await expect(page.locator("[data-next-tag]")).toHaveCount(0);
+  await choose();
+  await page.reload();
   await expect(await next(page)).toHaveAttribute("data-moving", "true");
-  await page.getByRole("button", { name: "Start risk review" }).click();
-  await expect(await next(page)).toHaveAccessibleName("Check the value and its source");
-  await expect(page.locator("[data-moving]")).toHaveCount(0);
-
-  // The tenth takes the labels with it, says so until the next click, and it stays so.
-  await known(9);
-  await page.goto(`/submissions/${id}?topic=endorsements`);
-  await page.getByRole("button", { name: "Hand off ready for rating" }).click();
-  const gone = page.getByText("You know the way now, so the “Next” labels are off. You can switch them on again in your menu.");
-  await expect(gone).toBeVisible();
-  await expect(backToQueue(page)).toBeVisible();
-  await expect(page.locator("[data-next-tag]")).toHaveCount(0);
-  await page.getByRole("button", { name: /^Account settings/ }).click();
-  await expect(gone).toHaveCount(0);
-  await page.reload();
-  await expect(backToQueue(page)).toBeVisible();
-  await expect(page.locator("[data-next-tag]")).toHaveCount(0);
-
-  // The switch brings everything back, for this person in this browser.
-  await page.getByRole("button", { name: /^Account settings/ }).click();
-  await page.getByRole("switch", { name: "Show the next step on this browser" }).click();
-  await page.keyboard.press("Escape");
-  await page.reload();
-  await expect(await next(page)).toHaveAccessibleName("Back to the work queue");
   expect(await movement(page)).toEqual(["next-ring", "next-step"]);
 
   // A manager's buttons work on somebody else's file, and nothing points at them.
@@ -276,6 +327,9 @@ test("on a phone: a decision refused, already made or without an answer is said 
   await start.click();
   await expect(page.getByText("Review was not started. The workbench did not answer.", { exact: true })).toBeVisible();
   await expect(start).toBeEnabled();
+  // The message comes first: the label stands still beside it, a second later too.
+  await expect(await next(page)).toHaveAccessibleName("Triage decisions");
+  await page.waitForTimeout(1000);
   await expect(page.locator("[data-moving]")).toHaveCount(0);
   expect(sent).toHaveLength(1);
   await page.unroute("**/move-to-review");

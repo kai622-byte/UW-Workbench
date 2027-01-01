@@ -14,7 +14,8 @@ import type {
 } from "@/lib/api";
 import { AuthProvider } from "@/lib/auth";
 import { session } from "@/lib/api";
-import { nexts } from "@/test/next";
+import { later, testClock } from "@/test/clock";
+import { moves, nexts } from "@/test/next";
 import { WorkQueuePage } from "@/pages/WorkQueue";
 import { linesExportText, scoreExportText } from "@/pages/queue-score";
 
@@ -676,78 +677,73 @@ describe("WorkQueuePage", () => {
       expect(nexts()).toEqual(["Insured 7 LLC"]);
     });
 
-    it("goes along with the pointer to the reader's other files only, and back without moving", async () => {
+    it("goes along with the pointer to the reader's other files only and back, and moves in each place", async () => {
+      testClock({ runs: true });
       rows.push(row(6, { assigned_underwriter: rows[0]!.assigned_underwriter }));
       renderQueue();
       const link = (n: number) => screen.getByRole("link", { name: `Insured ${n} LLC` });
       await screen.findByText(choose);
+      await later(500);
+      expect(moves()).toEqual(["Insured 1 LLC"]);
       fireEvent.pointerOver(link(2), { pointerType: "mouse" });
       fireEvent.pointerOver(link(6), { pointerType: "touch" });
       expect(nexts()).toEqual(["Insured 1 LLC"]);
       fireEvent.pointerOver(link(6), { pointerType: "mouse" });
-      await waitFor(() => expect(nexts()).toEqual(["Insured 6 LLC"]));
-      expect(link(6)).toHaveAttribute("data-moving", "once");
-      vi.useFakeTimers({ shouldAdvanceTime: true });
-      try {
-        fireEvent.pointerOver(link(2), { pointerType: "mouse" });
-        await act(() => vi.advanceTimersByTimeAsync(300));
-      } finally {
-        vi.useRealTimers();
-      }
+      await later(150);
       expect(nexts()).toEqual(["Insured 6 LLC"]);
+      await later(500);
+      expect(moves()).toEqual(["Insured 6 LLC"]);
+      fireEvent.pointerOver(link(2), { pointerType: "mouse" });
+      await later(300);
+      expect(moves()).toEqual(["Insured 6 LLC"]);
       fireEvent.pointerLeave(screen.getByRole("table").closest(".overflow-hidden")!.parentElement!);
       expect(nexts()).toEqual(["Insured 1 LLC"]);
-      expect(document.querySelectorAll("[data-moving]")).toHaveLength(0);
+      await later(500);
+      expect(moves()).toEqual(["Insured 1 LLC"]);
     });
 
     it("goes along with the keyboard, and stays in the first row for a finger", async () => {
+      testClock({ runs: true });
       rows.push(row(6, { assigned_underwriter: rows[0]!.assigned_underwriter }));
       renderQueue();
       await screen.findByText(choose);
       const link = screen.getByRole("link", { name: "Insured 6 LLC" });
-      vi.useFakeTimers({ shouldAdvanceTime: true });
-      const later = () => act(() => vi.advanceTimersByTimeAsync(300));
-      try {
-        fireEvent.pointerOver(link, { pointerType: "touch" });
-        await later();
-        expect(nexts()).toEqual(["Insured 1 LLC"]);
-        act(() => link.focus());
-        await later();
-        expect(nexts()).toEqual(["Insured 6 LLC"]);
-        for (const name of [screen.getByRole("link", { name: "Insured 1 LLC" }), link]) {
-          fireEvent.keyDown(document.activeElement!, { key: "Tab" });
-          act(() => name.focus());
-          await later();
-          expect(name).toHaveAttribute("data-moving", "once");
-        }
-        // Another place in the table is not the way out of it.
-        act(() => screen.getByRole("button", { name: "Insured" }).focus());
-        await later();
-        expect(nexts()).toEqual(["Insured 6 LLC"]);
-        act(() => screen.getByRole("textbox", { name: /Search/ }).focus());
-        expect(nexts()).toEqual(["Insured 1 LLC"]);
-      } finally {
-        vi.useRealTimers();
+      fireEvent.pointerOver(link, { pointerType: "touch" });
+      await later(300);
+      expect(nexts()).toEqual(["Insured 1 LLC"]);
+      act(() => link.focus());
+      await later(300);
+      expect(nexts()).toEqual(["Insured 6 LLC"]);
+      for (const name of [screen.getByRole("link", { name: "Insured 1 LLC" }), link]) {
+        fireEvent.keyDown(document.activeElement!, { key: "Tab" });
+        act(() => name.focus());
+        await later(150);
+        await later(500);
+        expect(moves()).toEqual([name.firstElementChild!.textContent]);
       }
+      // Another place in the table is not the way out of it.
+      act(() => screen.getByRole("button", { name: "Insured" }).focus());
+      await later(500);
+      expect(moves()).toEqual(["Insured 6 LLC"]);
+      act(() => screen.getByRole("textbox", { name: /Search/ }).focus());
+      expect(nexts()).toEqual(["Insured 1 LLC"]);
+      await later(500);
+      expect(moves()).toEqual(["Insured 1 LLC"]);
     });
 
-    it("does not repeat the movement over the name that already has the label", async () => {
+    it("goes on without a break under a pointer over the name that already has the label", async () => {
+      testClock({ runs: true });
       renderQueue();
       const name = await screen.findByRole("link", { name: "Insured 1 LLC" });
-      expect(name).toHaveAttribute("data-moving", "true");
       expect(name.closest(".overflow-hidden")!.parentElement).toHaveClass("[&_.insured]:min-w-60");
-      vi.useFakeTimers();
-      try {
-        fireEvent.pointerOver(name, { pointerType: "mouse" });
-        await act(() => vi.advanceTimersByTimeAsync(150));
-        expect(name).toHaveAttribute("data-moving", "true");
-      } finally {
-        vi.useRealTimers();
-      }
+      await later(500);
+      fireEvent.pointerOver(name, { pointerType: "mouse" });
+      await later(150);
+      expect(moves()).toEqual(["Insured 1 LLC"]);
     });
 
     it("reserves no extra room for the label with the switch off", async () => {
-      localStorage.setItem("uw.next." + me.organisation.id + "." + me.id, "off");
+      localStorage.setItem("uw.next-step." + me.organisation.id + "." + me.id, "off");
       renderQueue();
       const name = await screen.findByRole("link", { name: "Insured 1 LLC" });
       expect(nexts()).toEqual([]);

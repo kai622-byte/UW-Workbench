@@ -22,7 +22,7 @@ import { Link, useLocation, useNavigate, useSearchParams } from "react-router";
 
 import { useLastChange } from "@/lib/what-changed";
 import { Marks } from "@/components/what-changed";
-import { NextTag } from "@/components/next";
+import { Next } from "@/components/next";
 import { Marked, Notice, Working } from "@/components/ui/marks";
 import { api, ApiError, installed, type Stage } from "@/lib/api";
 import { useAuth } from "@/lib/auth";
@@ -510,11 +510,11 @@ export function TopicList(props: {
     const count = topic.key === "findings" && why?.match(/^([0-9]+) items? to review$/)?.[1];
     return (
       <li key={topic.key} className="flex flex-col">
-        <button
+        <Next on={next} behind>{({ tag, thing: { "aria-describedby": step, ...ring } }) => <button
           type="button"
           disabled={!enabled}
           aria-current={current ? "location" : undefined}
-          aria-describedby={next ? "next-step" : undefined}
+          aria-describedby={step}
           data-topic={topic.key}
           data-joined={joined || undefined}
           title={enabled ? (why ?? undefined) : "Nothing here for this submission"}
@@ -530,9 +530,9 @@ export function TopicList(props: {
         >
           {/* A name that can be chosen takes the room of its chosen, heavier form, so
               choosing it re-wraps no name and moves none below it. */}
-          <span className={cn("grid items-center", next && "grid-cols-[1fr_auto] gap-x-2")}>
+          <span {...ring} className={cn("grid items-center rounded-md", next && "grid-cols-[1fr_auto] gap-x-2")}>
             <span className="col-start-1 row-start-1">{next ? <span className="link">{topic.label}</span> : topic.label}</span>
-            {next && <span className="-my-0.5 flex"><NextTag points="left" /></span>}
+            {next && <span className="-my-0.5 flex">{tag}</span>}
             {enabled && (
               <span aria-hidden data-room className="invisible col-start-1 row-start-1 font-semibold">
                 {topic.label}
@@ -547,7 +547,7 @@ export function TopicList(props: {
               {count ? <Marks file={props.file} of="open" now={count}>{why}</Marks> : why}
             </Marked>
           )}
-        </button>
+        </button>}</Next>
       </li>
     );
   }

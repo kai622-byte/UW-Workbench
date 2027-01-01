@@ -34,7 +34,6 @@ const TRIAGE_FILE = "pages/submission/triage.tsx";
 const LOSS_HISTORY_FILE = "pages/submission/risk/loss-history.tsx";
 const SHELL_FILE = "components/AppShell.tsx";
 const NEXT_FILE = "components/next.tsx";
-const TOPIC_LIST_FILE = "pages/submission/layout.tsx";
 
 function sourceFiles(dir: string): string[] {
   return readdirSync(dir, { withFileTypes: true }).flatMap((entry) => {
@@ -116,9 +115,9 @@ const RULES: { name: string; pattern: RegExp; allowedIn?: string[] }[] = [
     allowedIn: [TRIAGE_FILE],
   },
   {
-    name: 'the label "Next" outside its component and the topic list',
+    name: 'the label "Next" outside its component',
     pattern: /<NextTag\b|(?<!data-)\bnext-tag\b/,
-    allowedIn: [NEXT_FILE, TOPIC_LIST_FILE],
+    allowedIn: [NEXT_FILE],
   },
 ];
 
@@ -180,9 +179,9 @@ describe("design rules in the source", () => {
     );
     expect(breaches("<ReasonLists reasons={row.reasons} />", LINES_SHOWN_IN[0])).toEqual([]);
     expect(breaches("<ReasonLists reasons={t.score.reasons} submissionId={s.id} marked />", TRIAGE_FILE)).toEqual([]);
-    expect(breaches("<NextTag />")).toContain('the label "Next" outside its component and the topic list');
-    expect(breaches('className="next-tag"')).toContain('the label "Next" outside its component and the topic list');
-    expect(breaches('<NextTag points="left" />', TOPIC_LIST_FILE)).toEqual([]);
+    expect(breaches("<NextTag />")).toContain('the label "Next" outside its component');
+    expect(breaches('className="next-tag"')).toContain('the label "Next" outside its component');
+    expect(breaches('<NextTag points="left" />', NEXT_FILE)).toEqual([]);
     expect(breaches('className="text-disabled"')).toContain("the disabled colours outside a disabled state");
     expect(breaches('className="bg-surface-disabled"')).toContain("the disabled colours outside a disabled state");
     expect(breaches('className="hover:border-border-disabled"')).toContain("the disabled colours outside a disabled state");

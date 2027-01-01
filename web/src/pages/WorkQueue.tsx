@@ -27,7 +27,7 @@ import { NativeSelect } from "@/components/ui/native-select";
 import { api, type QueueQuery, type QueueTab, type SubmissionListItem } from "@/lib/api";
 import { useAuth } from "@/lib/auth";
 import { formatDate, formatDuration, label, plural } from "@/lib/format";
-import { useKnowsWay } from "@/lib/knows-way";
+import { useNextLabels } from "@/lib/knows-way";
 import { needsCount, useNeedsYou } from "@/lib/needs-you";
 import { useUrlSearch, useUrlState, type UrlState } from "@/lib/url-state";
 import { cn } from "@/lib/utils";
@@ -156,12 +156,12 @@ function ScoreCell({ row }: { row: SubmissionListItem }) {
 }
 
 const CHOOSE = "Choose a file: click the insured’s name.";
-const QueueGuide = createContext<{ id?: string; once: boolean; still: boolean }>({ once: false, still: false });
+/** The file whose name carries the label. */
+const QueueGuide = createContext<string | undefined>(undefined);
 
 function InsuredName({ row }: { row: SubmissionListItem }) {
-  const guide = useContext(QueueGuide);
   return (
-    <Next on={guide.id === row.id} behind once={guide.once} still={guide.still} bar={{ sentence: CHOOSE }}>
+    <Next on={useContext(QueueGuide) === row.id} behind bar={{ sentence: CHOOSE }}>
       {({ tag, thing }) => (
         <Link {...thing} data-file={row.id} to={`/submissions/${row.id}`} className={cn(nextLink, "min-w-0 [.insured_&]:-my-2")}>
           <span className="truncate">{row.insured.legal_name}</span>{tag}
@@ -172,12 +172,11 @@ function InsuredName({ row }: { row: SubmissionListItem }) {
 }
 
 function GuidedTable({ eligible, children }: { eligible: SubmissionListItem[]; children: ReactNode }) {
-  const [pointed, point] = useState<string | null>();
+  const [pointed, point] = useState<string>();
   const timer = useRef<number>(undefined);
   const cancel = () => window.clearTimeout(timer.current);
   useEffect(() => cancel, []);
-  const other = eligible.find((row) => row.id === pointed);
-  const id = (other ?? eligible[0])?.id;
+  const id = (eligible.find((row) => row.id === pointed) ?? eligible[0])?.id;
   function follow(target: EventTarget, keyboard: boolean) {
     cancel();
     const element = target as Element;
@@ -188,7 +187,7 @@ function GuidedTable({ eligible, children }: { eligible: SubmissionListItem[]; c
   }
   function leave() {
     cancel();
-    point(null);
+    point(undefined);
   }
   return (
     <div className={id ? "[&_.insured]:min-w-60" : undefined}
@@ -196,9 +195,7 @@ function GuidedTable({ eligible, children }: { eligible: SubmissionListItem[]; c
       onPointerLeave={leave}
       onFocus={(event) => follow(event.target, true)}
       onBlur={(event) => { if (!event.currentTarget.contains(event.relatedTarget)) leave(); }}>
-      <QueueGuide value={{ id, once: !!other, still: pointed !== undefined && !other }}>
-        {children}
-      </QueueGuide>
+      <QueueGuide value={id}>{children}</QueueGuide>
     </div>
   );
 }
@@ -680,7 +677,7 @@ function Stages({ needs, hasFirstView }: { needs?: number; hasFirstView: boolean
   const selectTab = (key: string) => update({ tab: key, page: "" });
   const portfolioFilters = PORTFOLIO_KEYS.filter((key) => get(key));
 
-  const { labels } = useKnowsWay(user);
+  const labels = useNextLabels(user);
   const ready = !!view && !queue.isError && !queue.isPlaceholderData;
   const working = tab === "to_work" || tab === "in_review";
   const choose = ready && working && rows.length > 0;

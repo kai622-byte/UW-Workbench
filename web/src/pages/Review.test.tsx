@@ -20,7 +20,8 @@ import { ReviewPage } from "@/pages/Review";
 import { lastChange } from "@/lib/what-changed";
 import { aiCheck, doneCheck } from "@/test/ai-check";
 import { changes, marked } from "@/test/changed";
-import { nexts } from "@/test/next";
+import { later, testClock } from "@/test/clock";
+import { moves, nexts } from "@/test/next";
 
 const me = { id: "u1", name: "Priya Venkataraman", permissions: [], organisation: { id: "o1" } };
 vi.mock("@/lib/auth", () => ({ useAuth: () => ({ user: me }) }));
@@ -706,16 +707,20 @@ describe("ReviewPage", () => {
       }
     });
 
-    it("does not replay the movement when a correction is cancelled", async () => {
+    it("moves again when a correction is cancelled, and for as long as nobody has decided", async () => {
+      testClock({ runs: true });
       on = { stage: "in_review", assigned_underwriter: priya };
       actions = [...ACTIONS, allowed("adjust_endorsements")];
       renderReview(link);
-      const group = await screen.findByRole("group", { name: "Confirm or correct" });
-      expect(group).toHaveAttribute("data-moving", "true");
+      await screen.findByRole("group", { name: "Confirm or correct" });
+      await later(500);
+      expect(moves()).toEqual(["Confirm, Correct"]);
       await userEvent.click(screen.getByRole("button", { name: "Correct" }));
+      expect(nexts()).toEqual([]);
       await userEvent.click(screen.getByRole("button", { name: "Cancel" }));
       expect(nexts()).toEqual(["Confirm, Correct"]);
-      expect(screen.getByRole("group", { name: "Confirm or correct" })).not.toHaveAttribute("data-moving");
+      await later(500);
+      expect(moves()).toEqual(["Confirm, Correct"]);
     });
 
     it("stands open with its source, and can be closed", async () => {
