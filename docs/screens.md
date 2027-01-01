@@ -109,18 +109,20 @@ What came back stands before every other reason, with "New" beside it and the re
 | Ready for your decision | "Cleared and scored · 10 minutes ago" |
 | Information is missing | "Not known yet: total insured value, construction and 2 more · 10 minutes ago". Name two at most |
 | Assigned to you | "By Constance Achterberg · 2 hours ago", "By the assignment rule · …" |
+| Clearance flag decided | "Not the same insured · by Constance Achterberg · 3 minutes ago". About a file the reader may not open only the time |
 | Changed since the hand-off | "SIC code 5812, now 1711 · by Constance Achterberg · 3 minutes ago", "… · by a document · …", "SIC code and 2 more values · by …", the newest first |
 
 A check somebody else started adds "· started by [name]". The times are "just now", "3 minutes ago", "2 hours ago", "yesterday", then "Dec 26". A value reads as a person writes it: "$1,250,000", "Feb 1, 2027", "yes", "unknown". An expiring premium gives no figure: "Expiring premium one figure, now another". A value whose email was deleted is "a deleted value".
 
 A hand-off settles what called before it (depth contract 15, F3). Afterwards only what begins later brings the file back. Where the first reason of a file handed off is not news, its small line ends with the day of the last hand-off: "Also: a follow-up is ready to copy · handed off on Dec 28", alone "Also: handed off on Dec 28".
 
-The first applicable reason in this table leads the row if nothing is new. List the remaining reasons after "Also:", what came back as "the broker replied", "an email arrived", "the AI check is done", "the AI check failed" or "the AI check is not complete".
+The first applicable reason in this table leads the row if nothing is new. List the remaining reasons after "Also:", what came back as "the broker replied", "an email arrived", "the AI check is done", "the AI check failed", "the AI check is not complete" or "a clearance flag was decided".
 
 | Reason | Second line |
 |---|---|
 | Waiting on you | "For the roof report · since Dec 21 · due Jan 6" or "… · no date given" |
 | Past its date | "Waiting on the broker for loss runs · due 2 days ago" |
+| 1 clearance flag to decide | "Possibly the same insured as Quill Kitchen Inc. · holds the hand-off". Of several the oldest |
 | 1 red flag to confirm | "Found by the AI check on Dec 29" |
 | 1 item needs attention | the item itself, in the words it already has |
 | Follow-up ready to copy | "The first follow-up to the broker · 3 things asked". Count only the things due now. |
@@ -129,7 +131,9 @@ The first applicable reason in this table leads the row if nothing is new. List 
 | Effective date passed | "3 days ago" |
 | Nothing has moved | "For 6 working days", for a file never opened "For 6 working days · you have not opened it yet" |
 
-Include an open wait with the other reasons, as in "Also: waiting on the broker for loss runs, due Jan 6", and a running check as "AI check running" with its dots.
+While a flag is open, a value changed since clearance does not call beside it.
+
+Include an open wait with the other reasons, as in "Also: waiting on the broker for loss runs, due Jan 6", and a running check as "AI check running" with its dots. A flag that somebody else decides reads "waiting on a clearance decision" there.
 
 In the folded groups, give each file its position and date.
 
@@ -137,12 +141,13 @@ In the folded groups, give each file its position and date.
 |---|---|
 | ●●● AI check running | "Started by you 2 minutes ago" or "Started by [name] 2 minutes ago" |
 | Waiting on the broker | The same as "Waiting on you" |
+| Waiting on a clearance decision | "By an underwriting manager · since Dec 31". The flag is about a file the reader may not open, and nothing more is said about it. A wait of the file's own comes before it |
 | Not started yet | "Assigned to you on Dec 29" or "Assigned to you" when the date is unknown |
 | To work | "Last change on Dec 29", once a person has worked on the file since it came to this stage. Opening it, giving it to somebody or taking it away, and scoring it again are not work |
 | In review | "Last change on Dec 29" |
 | Ready for rating or Arriving | "Since Dec 29" |
 
-Put “Next” at the first insured under “Needs you” whose own page does not lead straight back to the queue. So pass over a file that waits on somebody else before the day given, unless something new brought it to "Needs you". Lead to a file handed off for something new, and for the work on it once a day: until its underwriter has looked at it that day. The hand-off counts as a look. A file passed over keeps its place, its reason and its part in the number. When nothing is due, put “Next” beside the suggested file from “Moving”. Where every file under “Needs you” is passed over, show that suggestion on its own below the list. Leave “Next” out if all files are waiting or handed off, or if there are none. Below 1,184 pixels put the five cells together in one. At 390 pixels show the whole first row in the window. Keep the list within 1,180 pixels on wider screens.
+Put “Next” at the first insured under “Needs you” whose own page does not lead straight back to the queue. So pass over a file that waits on somebody else before the day given, or on somebody else's clearance decision, unless something new brought it to "Needs you". Lead to a file handed off for something new, and for the work on it once a day: until its underwriter has looked at it that day. The hand-off counts as a look. A file passed over keeps its place, its reason and its part in the number. When nothing is due, put “Next” beside the suggested file from “Moving”. Where every file under “Needs you” is passed over, show that suggestion on its own below the list. Leave “Next” out if all files are waiting or handed off, or if there are none. Below 1,184 pixels put the five cells together in one. At 390 pixels show the whole first row in the window. Keep the list within 1,180 pixels on wider screens.
 
 The menu and tab use the same answer. Ask every ten seconds in the queue, every thirty on another page or every ten there while an AI check runs on one of the person's files, and immediately on return or after a change. One click asks once. Pause while the tab is hidden. Keep rows still under the pointer or keyboard and on a touch screen. Show the new count and say above the list what changed, with "Show it", "Show them" or "Update the list". The line lies over its place and, where it is longer, over the head of the table, so that no row moves. A screen reader hears it, also after the list has moved by itself. Otherwise show the new rows one second after the reader leaves them. A failed refresh keeps the last list with the time of the last answer.
 
@@ -239,7 +244,8 @@ The label and the bar belong to the topic that is open. After a click in the bar
 | Overview, to work or in review, documents came in | **Open the documents**, once and before the file's own step, also on hold and while the rest of the page loads | "Something new came in. Look at it before you go on." and the link |
 | Still arriving, documents came in | **Open the documents** in the row "What changed"; after the click nowhere | the same sentence and link |
 | Overview, to work or in review | the row's link, or "Assign to me" | the row's sentence and its link; for the button **Go to “Assign to me”** |
-| Overview, in review and on hold | nowhere | |
+| Overview, in review, on hold for a flag or a match | the row's link | "Decide the clearance flag first.", "An underwriting manager decides a clearance flag first." or "A possible sanctions match waits on a person.", and the link |
+| Overview, in review, on hold for another reason | nowhere | |
 | Overview, ready for rating, also for who handed it off | for its underwriter first the value that came back, the documents, then the work on the file, each once (the row "Ready for rating" below); then **Back to the work queue**. From there it leads to the next file, and to one handed off only as section 2 says | the row's sentence and its link |
 | Files, Clearance, Findings, Drafts for the broker, handed off, its underwriter | "Overview" in the topic list | none |
 | Triage, to work, with "Start risk review" or "Send on to review…" | the frame around the decisions | "Review this file, decline it or withdraw it." **Go to your decision** |
@@ -254,13 +260,16 @@ The label and the bar belong to the topic that is open. After a click in the bar
 | The same on a file handed off, its underwriter | **Back to the file** at once, below the value that changed | "If the rating uses this value, change it in the rating system too." and the link |
 | Endorsements, in review | "Hand off ready for rating" | "Look through the [9] endorsements, then hand off." **Go to the hand-off** |
 | Endorsements, the rules never ran | "Run the recommendations" | "No recommendations have run on this submission yet." **Go to “Run the recommendations”** |
-| Endorsements, while they are being worked out, or on hold | nowhere | |
+| Endorsements, on hold for a flag or a match | the link in place of the button | as on the Overview |
+| Endorsements, while they are being worked out, or on hold for another reason | nowhere | |
 | Overview, declined, withdrawn, bound, lost or blocked | nowhere | |
 | Any other topic, to work and waiting on somebody else, before the wait is overdue | "Overview" in the topic list | none |
 | Drafts for the broker, and Findings until a wait is recorded, information missing, cannot send on | nowhere | |
 | Any other topic, to work | "Triage" in the topic list | none |
-| Any other topic, Triage included, in review, except Clearance on hold | "Overview" in the topic list | none |
-| Clearance, in review and on hold | nowhere | none |
+| Any other topic, Triage included, in review, except Clearance where the reader decides what holds the file, or on hold for another reason | "Overview" in the topic list | none |
+| Clearance, in review, the reader decides the flag or the match | the frame around the reason and the choices of the first open one | "Decide the flag, with a reason." **Go to the flag**, "Decide the match, with a reason." **Go to the match** |
+| Clearance, in review, somebody else decides the flag | "Overview" in the topic list | none |
+| Clearance, in review, on hold for another reason | nowhere | none |
 | Any other topic, at any other stage | nowhere | |
 
 With one endorsement the bar says "Look through the endorsement, then hand off."; with none "No endorsement is recommended. Look at the list, then hand off."; with a number not known "Look through the endorsements, then hand off."
@@ -324,12 +333,16 @@ The buttons are "Start risk review", "Send on to review…", "Decline…", "With
 | A value is to check | Start here | The finding's own words | **Check the value and its source** |
 | Nobody's file, and the person cannot simply go on | as in table A | "… Assign it to yourself, then go on with the review."; the others as in table A | "Assign to me" or none |
 | It waits on somebody else | Next step | as in table A | **Back to the work queue** |
-| The hand-off is held | On hold | "This file cannot be handed off yet. [The API's reason]." | **Clearance** |
+| A flag or a match holds the hand-off, and the reader decides it | On hold | "This file cannot be handed off yet. Decide the clearance flag first: possibly the same insured as [Quill Kitchen Inc.]" Several: "… Decide the 2 clearance flags first." A match: "… A possible sanctions match waits on a person: decide it at clearance first." | **Decide the flag**, **Decide the flags**, **Decide the match** |
+| A flag about a file the reader may not open holds it | On hold | "This file cannot be handed off yet. An underwriting manager decides a clearance flag first, because it is about a file you cannot open. They find it in Clearance. This file comes up in your Work queue when it is decided." Small: "You do not have to send anything. If it is urgent, talk to them." | **Back to the work queue** |
+| The hand-off is held for another reason | On hold | "This file cannot be handed off yet. [The API's reason]." | **Clearance** |
 | Otherwise | Next step | "Look through the [9] recommended endorsements, then hand the file off." One: "Look through the recommended endorsement, then hand the file off." None: "No endorsement is recommended. Look at the list, then hand the file off." Not there yet: without the number | **Endorsements and hand-off** |
+
+   What a flag is about, by its kind: "possibly the same insured as [name]", "possibly a duplicate of [number]", "[broker] has sent in the same insured", "[broker] holds the expiring policy", "the same retailer also came through [wholesaler]". "An underwriting manager" is the role's own title. A flag the reader decides comes before one that somebody else decides. While a flag or a match holds the file, its page asks for the file again every 30 seconds.
 
    On an assigned file every reader sees the same value to check. A person who checks values without deciding gets the link. A person whose role permits neither sees the finding without a link or a refusal.
 
-   On somebody else's file, "Next step for [name]" gives the sentence without a link. For someone whose role decides, the next line gives the assignment reason or "You can do this too, because you can assign files." A second underwriter sees the same clearance hold as the first, above the assignment reason. For a role that cannot hand off, the server gives only "Your role does not allow this" and no clearance status. The endorsement sentence ends at "Look through the [9] recommended endorsements." or "No endorsement is recommended. Look at the list."
+   On somebody else's file, "Next step for [name]" gives the sentence without a link. For someone whose role decides, the next line gives the assignment reason or "You can do this too, because you can assign files." Who may decide the flag or the match gets the same box with its link, without “Next” and without the assignment reason. For a role that cannot hand off, the server gives only "Your role does not allow this"; what holds the file is said to every reader of it. The endorsement sentence ends at "Look through the [9] recommended endorsements." or "No endorsement is recommended. Look at the list."
 
 3. "Still open (n)" counts the listed findings. Leave a value out only when the row above names it. Show four items, then "Show n more", with **Review broker requests** when something is missing. If the row names the only finding, say "Nothing else is open." If there are none, say "No open findings."
 4. "Waiting on [the broker]" gives "[loss runs] · Since [date] · Due [date] (overdue)". Only a person who can set a wait sees **Manage wait**.
@@ -342,7 +355,7 @@ After a start here, the Overview asks for the endorsement recommendations until 
 
 | Stage | First card |
 |---|---|
-| Ready for rating | "Handed off ready for rating by [name] on [date and time]." Who has the file or handed it off, further: "Next step" with the first line of the table below that fits. Last line: "When you have the outcome, record it under **Outcomes**."; who may not record one: "The outcome is recorded under Outcomes." |
+| Ready for rating | "Handed off ready for rating by [name] on [date and time]." Who has the file or handed it off, further: "Next step" with the first line of the table below that fits. With a clearance flag still open, every reader: "A clearance flag is still open: possibly the same insured as [Quill Kitchen Inc.] Look at it before the file is rated. **Clearance**", about a file they may not open "A clearance flag is still open: a possible conflict with another file. …", without “Next”. Last line: "When you have the outcome, record it under **Outcomes**."; who may not record one: "The outcome is recorded under Outcomes." |
 | Bound, lost, withdrawn after the hand-off | "Recorded by [name] on [date and time]." and **Outcomes** |
 | Declined, withdrawn before it | "By [name] on [date and time]." and "Reason: [reason]". Without a recorded stage change, "On [date and time]." gives the time the file entered this stage. |
 | Blocked at clearance | "On [date and time]." and **Clearance** |
@@ -363,7 +376,7 @@ After a hand-off the box leads its underwriter to what came back and to the work
 | Nothing left | "This file is done for now. The next one is in your work queue." | **Back to the work queue** |
 | The list has not answered since the hand-off; it cannot be read | "Loading…"; "Could not check whether this file needs you." | none; **Try again** |
 
-**The hand-off, before the click.** First what stays open, each line with the waiting mark and a link: "Clearance flag: possibly the same insured as [Quill Kitchen Inc.] After the hand-off it can no longer be resolved. **Clearance**", or "Clearance flag: a possible conflict with another file. …" for who may not open that file; a confirmed sanctions match in its own words, then "This stays open after the hand-off. **Clearance**"; "A follow-up to the broker is ready to copy. The request stays open after the hand-off. **Review broker requests**". Then what the click settles: "**2 warnings. Handing off settles them:** they stay in Activity and no longer bring this file back to you.", "**1 warning. Handing off settles it:** it stays in Activity and no longer brings this file back to you." Only who may hand off reads that sentence. A value is one line, however many decisions read it: "SIC code: ~~4767~~ **5812**. Changed after triage and after the endorsements were recommended. “Run the recommendations again”, at the top of this page, uses the new value.", "Changed after clearance.", "Changed after a line was dropped.", "Changed after the last hand-off." on a file taken back. A warning about a paper stands in its own words, a flag as "1 red flag is not confirmed." Show five, then **Show 3 more**. For a screen reader the lists are "Stays open after the hand-off" and "Warnings before the hand-off". Without warnings nothing of this stands there. That the endorsement rules wait for approval is not one of them: the page says so at its top, before and after the click.
+**The hand-off, before the click.** On hold for a flag or a match, “On hold.” with the reason and the link stand in place of the open items, the note and the button, and the warnings below it. If the flag came after the page was opened, the click is refused there with “Not handed off.”, and what was typed stays while the file is open. Otherwise first what stays open, each line with the waiting mark and a link: a confirmed sanctions match in its own words, then "This stays open after the hand-off. **Clearance**"; "A follow-up to the broker is ready to copy. The request stays open after the hand-off. **Review broker requests**". Then what the click settles: "**2 warnings. Handing off settles them:** they stay in Activity and no longer bring this file back to you.", "**1 warning. Handing off settles it:** it stays in Activity and no longer brings this file back to you." Only who may hand off reads that sentence. A value is one line, however many decisions read it: "SIC code: ~~4767~~ **5812**. Changed after triage and after the endorsements were recommended. “Run the recommendations again”, at the top of this page, uses the new value.", "Changed after clearance.", "Changed after a line was dropped.", "Changed after the last hand-off." on a file taken back. A warning about a paper stands in its own words, a flag as "1 red flag is not confirmed." Show five, then **Show 3 more**. For a screen reader the lists are "Stays open after the hand-off" and "Warnings before the hand-off". Without warnings nothing of this stands there. That the endorsement rules wait for approval is not one of them: the page says so at its top, before and after the click.
 
 **The hand-off, after the click:** "Handed off ready for rating by [name] on [date and time]", then where it is so "Changed since: SIC code ~~5812~~ **1711**, by [name] on [date and time]", one line for each value and whoever changed it, and muted "Settled with it:" with the lines of Activity. Nothing about it stands at the top of the page.
 
@@ -783,7 +796,7 @@ Clearance      [Waiting on a person 6]  [Cleared today 14]
                                               [This one proceeds] [The other proceeds] [Carry on]      reason: [            ]
 ```
 
-A flag that needs another person’s decision says "Awaiting a clearance decision" or "Awaiting a revocation decision".
+A flag about a file the reader may not open says “An underwriting manager decides this, because it is about a file you cannot open. They find it in Clearance.” Once decided it reads “Decided” with the time, and not how or by whom. Who decides no flags reads “Awaiting a clearance decision.” Who may not revoke an escalated clearance reads “Awaiting a revocation decision.” The reason of a file in review begins with “Holds the hand-off.”
 
 Depth (m5a): the tabs "Too early", "Escalated" and "OFAC" beside the others, each with its count; a choice that displaces the incumbent or the cleared broker is drawn disabled and says what letter it waits for.
 
