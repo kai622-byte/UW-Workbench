@@ -227,7 +227,9 @@ def _last_change(db: Session, fact: Fact, read: Any, previous: Any) -> dict[str,
     person = db.get(User, by) if by else None
     found = fields.spec_for_fact(fact.subject_type, fact.field)
     values = (read, previous, fact.value)
-    first, was, now = (fields.words(found[1], v) if found else str(v) for v in values)
+    first, was, now = (
+        fields.words(found[1], v) if found else "unknown" if v is None else str(v) for v in values
+    )
     if fact.field.endswith("premium"):
         first = was = "one figure"
         now = "unknown" if fact.value is None else "another"

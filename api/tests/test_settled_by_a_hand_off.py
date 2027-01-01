@@ -8,7 +8,7 @@ from collections.abc import Callable
 from typing import Any
 
 import pytest
-from app import listeners
+from app import facts, listeners
 from app.clearance import engine
 from app.clearance.wording import date_words
 from app.decisions import record_basis
@@ -473,6 +473,35 @@ def test_a_premium_is_named_above_the_button_without_a_figure(desk: Desk) -> Non
         desk.changes(field, "81234")
         assert above(desk) == ["Expiring premium: one figure, now another. Changed after triage."]
         assert "1234" not in str(desk.file.attention)
+
+
+def test_a_field_of_the_organisations_own_without_a_value_is_unknown(desk: Desk) -> None:
+    db, file, field = desk.book.db, desk.file, "custom.liquor_share"
+    made = desk.book.client.post(
+        "/api/config/fields",
+        headers=desk.book.sign_in("margarethe"),
+        json={
+            "key": "liquor_share",
+            "label": "Liquor share",
+            "type": "number",
+            "scope": "submission",
+        },
+    )
+    assert made.status_code == 201, made.text
+    with desk.later(0):
+        # A decision that found it missing, then one that read it.
+        reads = [("submission", file.id, field)]
+        record_basis(db, file, DecisionKind.TRIAGE, reads)
+        facts.enter_value(db, file, field, "55", desk.book.uw)
+        db.flush()
+        assert [(c["read"], c["was"], c["now"]) for c in notes.changes(file)] == [
+            ("unknown", "unknown", "55")
+        ]
+        record_basis(db, file, DecisionKind.TRIAGE, reads)
+        db.delete(desk.office.fact(file, field))
+        db.flush()
+        [line] = page(desk)["warnings"]
+        assert (line["was"], line["now"]) == ("55", "unknown")
 
 
 def test_papers_that_disagree_are_still_named_on_the_overview(desk: Desk) -> None:
