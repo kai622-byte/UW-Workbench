@@ -485,6 +485,8 @@ test("documents that come in during a review are looked at once, and what says s
     await look(page);
     await expect(line).toContainText("An email arrived with 1 document.", { timeout: 3_000 });
   }).toPass({ timeout: 60_000 });
+  // The first document brings a panel above the values, a moment after the line.
+  await expect(page.getByRole("region", { name: "Document", exact: true })).toBeVisible();
   for (const [width, height] of [[1440, 900], [390, 664]] as const) {
     await page.setViewportSize({ width, height });
     await free(values.locator("[data-group]").last());
