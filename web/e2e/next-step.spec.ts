@@ -694,10 +694,11 @@ test("queue names align with brokers without making the marked row taller", asyn
   await signIn(page, "Constance Achterberg");
   await fileToWork(page, "North Hill Coffee");
   await page.goto("/queue");
-  await expect(page.locator("tbody [aria-describedby=next-step]")).toHaveCount(1);
   await expect(page.locator("tbody").getByText("Renewal", { exact: true }).first()).toBeVisible();
   for (const width of [390, 1440, 2500]) {
-    await page.setViewportSize({ width, height: 900 });
+    // High enough for the whole page of the list: for a file below the window the bar carries "Next".
+    await page.setViewportSize({ width, height: 3000 });
+    await expect(page.locator("tbody [aria-describedby=next-step]")).toHaveCount(1);
     const rows = await page.locator("tbody tr:has([data-file])").evaluateAll((rows) => rows.map((row) => {
       const link = row.querySelector("[data-file]")!;
       const columns = [...row.closest("table")!.querySelectorAll("thead th")];
