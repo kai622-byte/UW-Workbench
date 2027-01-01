@@ -593,6 +593,8 @@ def agent_replay(db: Session, monkeypatch: pytest.MonkeyPatch) -> Iterator[Calla
 @pytest.fixture
 def committed_client(restore_seeded_book: Callable[[], None]) -> Iterator[TestClient]:
     """Each request needs its own committed transaction for races between writers."""
+    # A test before it that signed in as an installation does may have left its session here.
+    app.dependency_overrides.pop(get_db, None)
     try:
         with TestClient(app) as requests:
             yield requests

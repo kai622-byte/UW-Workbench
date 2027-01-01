@@ -6,6 +6,7 @@ from contextlib import contextmanager
 from sqlalchemy import event, select
 from sqlalchemy.orm import ORMExecuteState, Session, with_loader_criteria
 
+from app import listeners
 from app.auth.permissions import Permission, has_permission
 from app.config import get_settings
 from app.models import (
@@ -32,6 +33,23 @@ def reader(db: Session, user: User) -> Iterator[Session]:
     with Session(db.connection(), autoflush=False) as theirs:
         restrict(theirs, user)
         yield theirs
+
+
+@contextmanager
+def whole_office(db: Session) -> Iterator[Session]:
+    """A session that sees every file, for work that is the whole office's although one person's
+    click began it. `db` itself is never widened: the work shares its transaction, so both are
+    kept or neither is, and what it asks to follow waits for that commit. Build no answer to
+    the person from it: `db` reads again what the work wrote, as far as they may."""
+    if not db.info.get("case_restricted"):
+        yield db
+        return
+    db.flush()
+    with Session(db.connection(), join_transaction_mode="rollback_only") as office:
+        yield office
+        office.flush()
+        listeners.queue(db, office.info.pop(listeners._PENDING, []))
+    db.expire_all()
 
 
 def restrict(db: Session, user: User) -> None:

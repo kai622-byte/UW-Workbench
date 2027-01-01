@@ -21,6 +21,7 @@ from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from app import activity, clock
+from app.auth import cases
 from app.clearance import settings as clearance_settings
 from app.enums import ActorType, ClearanceKind, FindingStatus, Stage
 from app.models import ActivityEvent, ClearanceFinding, ClearanceSettings, Organisation, Submission
@@ -222,9 +223,12 @@ def _lapse_logged(db: Session, submission: Submission) -> bool:
 def release(db: Session, submission: Submission, today: date) -> int:
     """Run clearance again on the submissions flagged against this one, now that it no
     longer holds the insured: a flag that no longer applies is withdrawn. Returns how many
-    were cleared by it."""
+    were cleared by it. Those files are the office's, whoever revoked."""
     from app.clearance import engine
 
+    if db.info.get("case_restricted"):
+        with cases.whole_office(db) as office:
+            return release(office, submission, today)
     cleared = 0
     flagged = db.scalars(
         select(Submission)

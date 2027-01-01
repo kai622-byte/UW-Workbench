@@ -46,7 +46,8 @@ from typing import Any
 from sqlalchemy import ColumnElement, and_, func, or_, select
 from sqlalchemy.orm import Session
 
-from app import activity, clock, decisions
+from app import activity, clock, decisions, listeners
+from app.auth import cases
 from app.clearance import matching, wholesale, window, wording
 from app.clearance import settings as clearance_settings
 from app.enums import (
@@ -141,9 +142,18 @@ def run(
 ) -> None:
     """Run clearance on `submission`, doing only what is missing. `user` is the person
     whose action led to it (resolving a flag), or None for the system. `today` is the day
-    it runs as (the seed clears each submission on the day it arrived)."""
+    it runs as (the seed clears each submission on the day it arrived).
+
+    It compares with every file of the office, also when that person may open only some. What
+    it writes then does not raise the version, as after a changed value: the number would tell
+    them how many flags came about files they may not open."""
     from app.clearance import sanctions
 
+    if db.info.get("case_restricted"):
+        with cases.whole_office(db) as office:
+            office.info[listeners.FOLLOW_UP] = True
+            run(office, office.get_one(Submission, submission.id), user, today=today)
+        return
     _lock(db, submission)
     db.refresh(submission)
     if submission.stage not in RUNS_IN:
@@ -229,19 +239,6 @@ def _findings(db: Session, submission: Submission, kind: ClearanceKind) -> list[
             .order_by(ClearanceFinding.created_at, ClearanceFinding.id)
         )
     )
-
-
-def _open_in_view(db: Session, findings: list[ClearanceFinding]) -> list[ClearanceFinding]:
-    """The open flags that this run may renew or take back. A person's own session may show it
-    only some of the files, and what it cannot find there is not gone: a flag about such a file
-    stays as it is, for who may open it or for the next run that sees every file."""
-    from app.clearance import queries
-
-    flags = [f for f in findings if f.status == FindingStatus.OPEN]
-    if not flags or not db.info.get("case_restricted"):
-        return flags
-    seen = queries.counterparts(db, flags[0].organisation_id, flags)
-    return [flag for flag, (_, hidden) in zip(flags, seen, strict=True) if not hidden]
 
 
 def _withdraw(db: Session, submission: Submission, finding: ClearanceFinding, why: str) -> None:
@@ -363,7 +360,7 @@ def _match_insured(db: Session, submission: Submission) -> None:
             mine = root
             break
 
-    in_view = _open_in_view(db, existing)
+    waiting = [f for f in existing if f.status == FindingStatus.OPEN]
     still_near: set[uuid.UUID] = set()
     for root, (match, other) in ordered:
         if root == mine:
@@ -371,7 +368,7 @@ def _match_insured(db: Session, submission: Submission) -> None:
         still_near.add(root)
         if answered(root, match, other):
             # An open flag shows what matches now.
-            for finding in in_view:
+            for finding in waiting:
                 if roots_of.get(finding.id) == root:
                     finding.basis = match.basis(insured, other)
                     finding.other_insured_id = other.id
@@ -396,7 +393,7 @@ def _match_insured(db: Session, submission: Submission) -> None:
             None,
             {"finding_id": str(finding.id), "kind": "same_insured", "basis": finding.basis},
         )
-    for finding in in_view:
+    for finding in waiting:
         about = roots_of.get(finding.id)
         if about is None or about == mine or about not in still_near:
             _withdraw(db, submission, finding, "the insureds no longer look alike")
@@ -598,7 +595,7 @@ def _raise_flags(
             wanted[(clash[0], other.id)] = clash[1]
     existing = [f for kind in _CLASH_KINDS for f in _findings(db, submission, kind)]
     have = {(f.kind, f.other_submission_id) for f in existing}
-    for finding in _open_in_view(db, existing):
+    for finding in [f for f in existing if f.status == FindingStatus.OPEN]:
         now = wanted.get((ClearanceKind(finding.kind), finding.other_submission_id))
         if now is None:
             _withdraw(db, submission, finding, "the submissions no longer clash")

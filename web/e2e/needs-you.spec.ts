@@ -224,8 +224,9 @@ test("what comes in while its file is in front is said on every page of it", asy
       await expect(line).toContainText(words, { timeout: 3_000 });
     }).toPass({ timeout: 60_000 });
     const way = line.getByRole("link", { name: "See what changed" });
-    // What leads on stands under it, not behind it.
-    await beside?.click({ trial: true });
+    // What leads on stands under it, not behind it. A trial click would reach the bar, which then
+    // takes no press for a moment.
+    await beside?.hover({ trial: true });
     if (beside) expect((await way.boundingBox())!.y).toBeLessThan((await beside.boundingBox())!.y);
     await way.click();
     await expect(said).toContainText(words);
@@ -484,6 +485,8 @@ test("documents that come in during a review are looked at once, and what says s
     await look(page);
     await expect(line).toContainText("An email arrived with 1 document.", { timeout: 3_000 });
   }).toPass({ timeout: 60_000 });
+  // The first document brings a panel above the values, a moment after the line.
+  await expect(page.getByRole("region", { name: "Document", exact: true })).toBeVisible();
   for (const [width, height] of [[1440, 900], [390, 664]] as const) {
     await page.setViewportSize({ width, height });
     await free(values.locator("[data-group]").last());

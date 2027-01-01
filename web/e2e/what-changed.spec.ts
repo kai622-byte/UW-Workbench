@@ -337,6 +337,7 @@ for (const width of [390, 1440]) {
       await signIn(page, "Constance Achterberg");
       const id = await fileInReview(page, "property");
       await page.goto(`/submissions/${id}?topic=endorsements`);
+      await expect(page.getByText(/^Recommended under endorsement rules v\d+/)).toBeVisible();
       await page.getByRole("button", { name: "Hand off ready for rating" }).click();
       await expect(page.getByRole("heading", { name: "Ready for rating" })).toBeVisible();
       await page.goto(`/submissions/${id}?topic=outcomes`);
