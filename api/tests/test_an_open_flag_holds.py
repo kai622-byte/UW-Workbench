@@ -9,6 +9,8 @@ from typing import Any, cast
 import pytest
 from app.clearance import engine, wording
 from app.enums import ClearanceKind, ClearanceResolution, FindingStatus, RoleKey, Stage
+from app.handoff.endorsements import Refused
+from app.handoff.handoff import hand_off
 from app.models import Broker, ClearanceFinding, Submission, User
 from app.workflow.clearance import resolve_clearance
 from app.workflow.moves import move_stage
@@ -112,6 +114,22 @@ def test_an_open_flag_holds_the_hand_off_until_it_is_decided(desk: Desk) -> None
         assert desk.book.row(desk.file)["new"] is False
         desk.hands_off()
         assert desk.says() == RESTS
+
+
+@pytest.mark.parametrize("opens", [True, False])
+def test_the_hand_off_asks_again_itself(desk: Desk, opens: bool) -> None:
+    """A flag can come after the action was offered: it is refused in the reader's words too."""
+    db, reader = desk.book.db, desk.book.uw
+    with desk.later(0):
+        other = alike(desk)
+        about = f"possibly the same insured as {other.insured.legal_name}"
+        why = f"Decide the clearance flag first: {about}"
+        if not opens:
+            other.assigned_underwriter_id, why = seeded(db, "Dexter").id, HIDDEN
+            db.flush()
+        with pytest.raises(Refused) as said:
+            restricted(db, reader, lambda: hand_off(db, desk.file, reader))
+        assert (str(said.value), desk.file.stage) == (why, Stage.IN_REVIEW)
 
 
 def test_about_a_file_they_cannot_open_it_waits_for_a_manager(
