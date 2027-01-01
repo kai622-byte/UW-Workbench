@@ -1,5 +1,5 @@
 """After a person's answer clearance compares with every file of the office, also where people
-see only their own, and tells them nothing of the others (depth contract 15, F5)."""
+see only their own, and tells them nothing of the others (depth contract 15)."""
 
 from __future__ import annotations
 
