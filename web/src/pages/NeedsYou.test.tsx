@@ -25,7 +25,7 @@ const file = (n: number, group: NeedsYouFile["group"], over: Partial<NeedsYouFil
   id: `s${n}`, reference: `SUB-2026-0000${n}`, insured: `Insured ${n} LLC`, stage: "in_review", group,
   fresh: false, title: "In review", text: "Last change on Dec 29", also: [], effective_date: "2027-02-01",
   score: "50.00", score_state: "scored", score_label: "preliminary", structure: 2, tier: "considered",
-  waits: false, new: false, failed: false, running: false, at: null, ...over,
+  waits: false, work: [], looked: false, new: false, failed: false, running: false, at: null, ...over,
 });
 const due = file(1, "needs_you", {
   title: "Past its date", text: "Waiting on the broker for loss runs · due 2 days ago", also: ["effective in 3 days"],
@@ -34,8 +34,8 @@ const soon = file(2, "needs_you", { title: "Effective soon", text: "Effective to
 const waits = file(3, "waiting", { waits: true, title: "Waiting on the broker", text: "For loss runs · since Dec 21 · due Jan 6" });
 const fresh = file(4, "moving", { stage: "triaged", fresh: true, title: "Not started yet", text: "Assigned to you on Dec 29" });
 const moving = file(5, "moving");
-/** Their own pages lead back to the queue, though the date or the work on them stays. */
-const done = file(7, "needs_you", { stage: "ready_for_rating", title: "Past its date" });
+/** Their own pages lead back to the queue, though the date or the work on them stays: the first was looked at today. */
+const done = file(7, "needs_you", { stage: "ready_for_rating", title: "Past its date", work: ["past_due"], looked: true });
 const asks = file(8, "needs_you", { waits: true, title: "Effective soon" });
 
 let me: Me;
@@ -47,7 +47,7 @@ let client: QueryClient;
 let asked: URL[];
 
 const standing = (...files: NeedsYouFile[]): NeedsYou => ({
-  on: true, files, unassigned: 7, quiet_days: 5,
+  on: true, today: "2026-12-31", files, unassigned: 7, quiet_days: 5,
   tabs: [
     { key: "arriving", label: "Arriving", count: 1 },
     { key: "to_work", label: "To work", count: 1 },
@@ -246,7 +246,9 @@ describe("where Next stands", () => {
   const news = { new: true, title: "Broker replied", at: "2026-12-30T13:00:00Z" };
 
   it.each([
-    ["passes over a file that is handed off", [done, due], ["Insured 1 LLC"]],
+    ["passes over a file that is handed off and was looked at today", [done, due], ["Insured 1 LLC"]],
+    ["stands at it once a day, for the work on it", [{ ...done, looked: false }, due], ["Insured 7 LLC"]],
+    ["stands at it also where it waits on somebody else besides", [{ ...done, looked: false, waits: true, work: ["follow_up_ready"] }, due], ["Insured 7 LLC"]],
     ["passes over a file that waits on somebody else", [asks, due], ["Insured 1 LLC"]],
     ["stands at a file handed off with something new", [{ ...done, ...news }, due], ["Insured 7 LLC"]],
     ["stands at a file that waits with something new", [{ ...asks, ...news }, due], ["Insured 8 LLC"]],
@@ -306,7 +308,7 @@ describe("while nothing needs the reader", () => {
     answer = standing(begun);
     open();
     expect(await screen.findByText(/^You could go on with/)).toHaveTextContent(insured);
-    expect(screen.getByRole("button", { name: /^Moving/ })).toHaveTextContent("0 not started yet.");
+    expect(screen.getByRole("button", { name: /^Moving/ })).toHaveTextContent(/^Moving 1In hand, nothing due\.$/);
   });
 
   it.each([
@@ -337,7 +339,18 @@ describe("while nothing needs the reader", () => {
     open();
     expect(await screen.findByText(/^You could go on with/)).toHaveTextContent("Insured 5 LLC");
     expect(nexts()).toEqual(["Insured 5 LLC"]);
-    expect(screen.getByRole("button", { name: /^Moving/ })).toHaveTextContent("Moving 3In hand, nothing due. 0 not started yet, 2 handed off.");
+    expect(screen.getByRole("button", { name: /^Moving/ })).toHaveTextContent("Moving 3In hand, nothing due. 2 handed off.");
+  });
+
+  it.each([
+    ["some of each", [fresh, handed(7), handed(8)], "In hand, nothing due. 1 not started yet, 2 handed off."],
+    ["only not started", [fresh, moving], "In hand, nothing due. 1 not started yet."],
+    ["only handed off", [moving, handed(7)], "In hand, nothing due. 1 handed off."],
+    ["neither", [moving], "In hand, nothing due."],
+  ])("counts in the folded line only what there is: %s", async (_, files, words) => {
+    answer = standing(due, ...files);
+    open();
+    expect((await screen.findByRole("button", { name: /^Moving/ })).textContent).toBe(`Moving ${files.length}${words}`);
   });
 
   it.each([
@@ -562,6 +575,18 @@ describe("what came back and what the workbench is doing", () => {
     await userEvent.click(screen.getByRole("button", { name: button }));
     expect(names().slice(0, more.length)).toEqual(more.map((f) => f.insured));
     expect(offer()).toBeNull();
+  });
+
+  it("names the one that came last, wherever it stands in the list, and leads to it", async () => {
+    media = ["(pointer: coarse)"];
+    const ago = (minutes: number) => new Date(Date.now() - minutes * 60_000).toISOString();
+    const given = (n: number, minutes: number) => replied(n, { title: "Assigned to you", text: "By Halima Osei", at: ago(minutes) });
+    open();
+    await screen.findByRole("table", { name: "Needs you" });
+    await now(due, soon, given(6, 9), given(7, 2), given(9, 5), waits);
+    await waitFor(() => expect(line()).toHaveTextContent("3 files are back. The newest: Insured 7 LLC, Assigned to you."));
+    await userEvent.click(screen.getByRole("button", { name: "Show them" }));
+    await waitFor(() => expect(screen.getByRole("link", { name: "Insured 7 LLC" })).toHaveFocus());
   });
 
   it("leads to the file that is back where another one stands first, and says it once", async () => {

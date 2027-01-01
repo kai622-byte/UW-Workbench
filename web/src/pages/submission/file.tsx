@@ -223,7 +223,7 @@ function ConflictsCard({ submission: s }: PanelProps) {
         ) : (
           <>
             <p>
-              {plural(count, "conflict")} to check across the documents
+              {plural(count, "conflict")}{s.conflicts.some((item) => !item.settled) && " to check"} across the documents
             </p>
             <NoticeList
               aria-label="Conflicts across documents"

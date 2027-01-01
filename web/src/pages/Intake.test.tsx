@@ -1,5 +1,5 @@
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { render, screen, waitFor, within } from "@testing-library/react";
+import { act, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { MemoryRouter } from "react-router";
 import { beforeEach, describe, expect, it, vi } from "vitest";
@@ -144,9 +144,21 @@ function renderIntake(state?: unknown) {
       </MemoryRouter>
     </QueryClientProvider>,
   );
+  return client;
 }
 
 describe("IntakePage", () => {
+  it("asks for the lists of files again once the last email of the list has been read", async () => {
+    listed = [{ ...email(3), status: "received" }];
+    const client = renderIntake();
+    const again = vi.spyOn(client, "invalidateQueries");
+    await waitFor(() => expect(client.getQueryData(["emails", false])).toMatchObject({ items: [{ status: "received" }] }));
+    expect(again).not.toHaveBeenCalled();
+    listed = [{ ...email(3), status: "processed" }];
+    await act(() => client.refetchQueries({ queryKey: ["emails"] }));
+    await waitFor(() => expect(again.mock.calls).toEqual([[{ queryKey: ["submissions"] }]]));
+  });
+
   it("offers to try again only where the API says that can change something", async () => {
     const note = "winmail.dat may hold files that cannot be opened here";
     listed = [

@@ -12,6 +12,7 @@ import { post, queryString, request } from "./client";
 import type { UserSummary } from "./account";
 import type { Endorsement, EndorsementSelection, Outcome } from "./contract";
 import type { Line, SubmissionDetail } from "./submission";
+import type { ChangedValue } from "./unattended";
 
 /** The rule that recommended an endorsement, worded by code from the rule itself. */
 export interface RecommendedBy {
@@ -40,11 +41,25 @@ export interface LineEndorsements {
   could_not_evaluate_labels: string[];
 }
 
+/** What stands above the hand-off button. The click settles it, or it `stays` open. */
+export interface OpenWarning {
+  code: string;
+  fields: string[];
+  text: string;
+  label: string | null;
+  was: string | null;
+  now: string | null;
+  /** The topic where a person sees to it. */
+  stays: string | null;
+}
+
 export interface HandedOff {
   by: UserSummary | null;
   at: string;
   note: string | null;
   endorsements: Record<string, string[]>;
+  settled: string[];
+  changed_since: (ChangedValue & { at: string })[];
 }
 
 export interface Handoff {
@@ -57,6 +72,7 @@ export interface Handoff {
   lines: LineEndorsements[];
   catalogue: Endorsement[];
   handed_off: HandedOff | null;
+  warnings: OpenWarning[];
   outcomes: Outcome[];
   /** What was known when the quote was recorded (DP14); reconstructed for an import. */
   quote_snapshot: { taken_at: string; reconstructed: boolean; known: Record<string, unknown> } | null;

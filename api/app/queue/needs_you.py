@@ -41,6 +41,10 @@ class NeedsYouFile(BaseModel):
     title: str
     text: str
     also: list[str]
+    # What there is to do on it, by kind, and whether its underwriter has looked at it today:
+    # "Next" leads to a file handed off for its work once a day.
+    work: list[str]
+    looked: bool
     # News stays until the file is opened; `at` is when it, or the running check, began.
     new: bool = False
     failed: bool = False
@@ -56,6 +60,7 @@ class NeedsYouFile(BaseModel):
 
 class NeedsYou(BaseModel):
     on: bool
+    today: date | None = None
     files: list[NeedsYouFile] = []
     tabs: list[QueueTabCount] = []
     unassigned: int = 0
@@ -233,6 +238,8 @@ def needs_you(db: Session, user: User) -> NeedsYou:
         db, user, conditions, None, "reference", "asc", 1, max(1, len(ids)), total=len(ids)
     )
     files = {file.id: file for file in page.items}
+    # The real day, for a look has the real time, also where an administrator has moved "today".
+    today = clock.real_today(db, organisation)
     result = []
     for sid, entry in zip(ids, entries, strict=True):
         if sid not in files:
@@ -245,6 +252,10 @@ def needs_you(db: Session, user: User) -> NeedsYou:
         title, text, also = _reason(
             entry, file, marks, entry.get("first_note") or "unknown", context.zone
         )
+        if file.stage == Stage.READY_FOR_RATING and marks and not marks[0].get("new"):
+            handed_on = file.stage_entered_at.astimezone(context.zone).date()
+            also.append(f"handed off on {_day(handed_on)}")
+        looked = entry["looked"] and datetime.fromisoformat(entry["looked"])
         result.append(
             NeedsYouFile(
                 id=sid,
@@ -257,6 +268,8 @@ def needs_you(db: Session, user: User) -> NeedsYou:
                 title=title,
                 text=text,
                 also=also,
+                work=[mark["kind"] for mark in marks if not mark.get("new")],
+                looked=bool(looked) and looked.astimezone(context.zone).date() == today,
                 new=bool(marks) and bool(marks[0].get("new")),
                 failed=bool(marks) and marks[0]["kind"] in UNFINISHED,
                 running=bool(entry["running"]),
@@ -280,6 +293,7 @@ def needs_you(db: Session, user: User) -> NeedsYou:
     )
     return NeedsYou(
         on=True,
+        today=today,
         files=result,
         tabs=shapes.tab_counts(db, mine),
         unassigned=unassigned or 0,

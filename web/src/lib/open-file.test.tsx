@@ -5,7 +5,7 @@ import { MemoryRouter, useNavigate } from "react-router";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { WhatChanged } from "@/components/what-changed";
-import { Arrived } from "@/pages/submission/results";
+import { Arrived } from "@/pages/submission/first-card";
 import { changes } from "@/test/changed";
 
 import { api, type NeedsYou, type Opened, type SubmissionDetail } from "./api";
@@ -150,8 +150,8 @@ describe("opening a file", () => {
   });
 
   const CHANGED = [
-    { label: "SIC code", was: "5812", now: "1711", by: "Constance Achterberg" },
-    { label: "Governing state", was: "TX", now: "VT", by: null },
+    { field: "sic_code", subject_id: "i1", label: "SIC code", was: "5812", now: "1711", by: "Constance Achterberg" },
+    { field: "requested_coverage.general_liability.governing_state", subject_id: "s1", label: "Governing state", was: "TX", now: "VT", by: null },
   ];
   const VALUES = "SIC code: ~~5812~~ **1711**, changed by Constance Achterberg after the hand-off. "
     + "Governing state: ~~TX~~ **VT**, changed by a document after the hand-off.";
@@ -169,6 +169,20 @@ describe("opening a file", () => {
   ])("says at the top what came: %s", async (_, answer, words) => {
     await open(answer);
     await waitFor(() => expect(changes()).toEqual([words]));
+    // The way to the first value, of the one it belongs to.
+    expect(lastChange.get()?.value).toBe(answer.changed && "/submissions/s1/review?field=sic_code&subjects=i1");
+    expect(!!lastChange.get()?.several).toBe(!!answer.changed);
+  });
+
+  it.each([
+    ["to the next one that is there", CHANGED, "/submissions/s1/review?field=requested_coverage.general_liability.governing_state&subjects=s1"],
+    ["nowhere when it was the only one", CHANGED.slice(0, 1), undefined],
+  ])("of a value that was taken off the file leads %s", async (_, [first, ...more], way) => {
+    await open({ changed: [{ ...first!, now: "unknown" }, ...more] });
+    await waitFor(() => expect(changes()[0]).toContain("SIC code: ~~5812~~ **unknown**"));
+    expect(lastChange.get()?.value).toBe(way);
+    // Only what is still on the file is there to check.
+    expect(lastChange.get()?.several).toBe(false);
   });
 
   it("says nothing on the file that somebody has gone on to meanwhile", async () => {

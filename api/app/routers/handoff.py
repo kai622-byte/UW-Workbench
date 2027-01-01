@@ -51,7 +51,7 @@ SHOWN_ERRORS = 20
 def get_handoff(db: DbSession, user: Reader, submission_id: uuid.UUID) -> HandoffOut:
     """The endorsements by line, each with the rule that recommended it or the person who
     added it; the hand-off; the outcomes."""
-    return shapes.handoff_out(db, get_submission_or_404(db, user, submission_id))
+    return shapes.handoff_out(db, get_submission_or_404(db, user, submission_id), user)
 
 
 @router.post("/submissions/{submission_id}/endorsements")
@@ -73,7 +73,7 @@ def adjust_endorsements(
     except endorsements.Refused as exc:
         raise HTTPException(status.HTTP_409_CONFLICT, str(exc)) from None
     db.flush()
-    return shapes.handoff_out(db, submission)
+    return shapes.handoff_out(db, submission, user)
 
 
 @router.post("/submissions/{submission_id}/endorsements/run-again")
@@ -91,7 +91,7 @@ def run_again(db: DbSession, user: Decider, submission_id: uuid.UUID) -> RerunOu
         newly_recommended=shapes.words(rerun.newly_recommended),
         no_longer_recommended=shapes.words(rerun.no_longer_recommended),
         kept=shapes.words(rerun.kept),
-        handoff=shapes.handoff_out(db, submission),
+        handoff=shapes.handoff_out(db, submission, user),
     )
 
 

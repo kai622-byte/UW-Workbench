@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 
 import type { Handoff, SubmissionDetail, Triage, WaitingView } from "@/lib/api";
 
-import { beforeReview, inReview, lookThrough, menuLabel, missingNames, recommendedCount, stillOpen, valueToCheck, waitsOnOthers, whose } from "./next-step";
+import { beforeReview, handedOff, inReview, lookThrough, menuLabel, missingNames, recommendedCount, stillOpen, valueToCheck, waitsOnOthers, whose } from "./next-step";
 
 const REASONS = {
   theirs: "Assigned to someone else: only they, or a person who can assign it, may do this",
@@ -66,6 +66,33 @@ it("takes an unassigned file before a decision or a wait, even when both are pos
 it("returns to Triage from Drafts when the wait cannot be read", () => {
   const s = file("yours", "triaged", { score_state: "needs_information" });
   expect(menuLabel(s, "priya", "drafts", { isPending: false, isError: true })).toBe("triage");
+});
+
+it("after a hand-off leads its underwriter back from where its steps lead to, and from nothing else", () => {
+  const handed = { ...file("yours", "in_review"), stage: "ready_for_rating" } as SubmissionDetail;
+  for (const topic of ["files", "clearance", "findings", "drafts"]) expect(menuLabel(handed, "priya", topic), topic).toBe("overview");
+  for (const topic of ["overview", "coverages", "endorsements", "triage"]) expect(menuLabel(handed, "priya", topic), topic).toBeNull();
+  expect(menuLabel(handed, "somebody", "files")).toBeNull();
+  expect(menuLabel({ ...handed, assigned_underwriter: null }, undefined, "files")).toBeNull();
+});
+
+it("after a hand-off names what came first, then the work in its own order, and each page once", () => {
+  const work = ["follow_ups_unanswered", "follow_up_ready", "waits_on_you", "past_due", "attention"];
+  const steps = [];
+  const known: { value?: string; documents?: boolean; seen: string[] } = { value: "/value", documents: true, seen: [] };
+  while (steps.length < 9) {
+    const { link, sentence } = handedOff({ ...known, work });
+    steps.push(link.words);
+    if (link.words === "Back to the work queue") {
+      expect(sentence).toBe("This file stays in “Needs you”. The next one is in your work queue.");
+      break;
+    }
+    if (known.value) known.value = undefined;
+    else if (known.documents) known.documents = false;
+    else if ("topic" in link) known.seen.push(link.topic);
+  }
+  expect(steps).toEqual(["Check the value and its source", "Open the documents", "Look at the match", "Manage the wait", "Go to the follow-up", "Back to the work queue"]);
+  expect(handedOff({ seen: known.seen }).sentence).toBe("This file is done for now. The next one is in your work queue.");
 });
 
 it("gives no assignment reason to someone whose role cannot decide", () => {

@@ -52,7 +52,8 @@ class Returned:
     # The AI check at work: since when, and who started it if not the file's underwriter.
     running: dict[str, Any] | None = None
     assigned_at: datetime | None = None
-    opened: bool = False
+    # Their last look at it: an opening, or the hand-off.
+    looked: datetime | None = None
 
 
 def _mark(kind: str, text: str, at: datetime, **more: Any) -> Mark:
@@ -126,15 +127,21 @@ def _emails(came: list[Any]) -> Mark:
     return _mark("email", text, at, emails=len(came), documents=documents)
 
 
-def _changed(file: Submission, after: datetime) -> list[Mark]:
-    """The values a decision read that somebody else, or a document, has changed since: each
-    once, however many decisions read it, the newest first."""
+def changed_since(
+    file: Submission, after: datetime, *, others: bool = False
+) -> list[dict[str, Any]]:
+    """The last change since then of each value a decision read, the newest first. For
+    `others`, only those that its underwriter did not make themselves."""
     values: dict[str, dict[str, Any]] = {}
     for change in sorted(notes.changes(file), key=when, reverse=True):
         theirs = change["user_id"] == str(file.assigned_underwriter_id)
-        if when(change) > after and not theirs:
+        if when(change) > after and not (others and theirs):
             values.setdefault(change["field"], change)
-    late = list(values.values())
+    return list(values.values())
+
+
+def _changed(file: Submission, after: datetime) -> list[Mark]:
+    late = changed_since(file, after, others=True)
     at = late and when(late[0])
     return [_mark("changed", "changed since the hand-off", at, values=late)] if at else []
 
@@ -263,7 +270,7 @@ def returned(
         looks = [file.stage_entered_at] if handed else []
         if opened := last.get((file.id, EventKind.FILE_OPENED)):
             looks.append(opened.Event.occurred_at)
-            out.opened = True
+        out.looked = max(looks, default=None)
         first = []
         if given := last.get((file.id, EventKind.ASSIGNED)):
             at, giver = given.Event.occurred_at, given.Event.actor_user_id

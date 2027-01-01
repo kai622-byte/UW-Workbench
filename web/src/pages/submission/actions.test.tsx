@@ -364,7 +364,7 @@ describe("Triage", () => {
 describe("the endorsements and the outcome", () => {
   const pick = (code: string, selected: boolean, recommended = true) => ({ selection: { id: code, endorsement: { id: code, code }, selected, recommended, reason: null, line: "excess" }, name: `Endorsement ${code}`, rule: null, changed_by: null });
   const handoff = (...selections: object[]) => ({
-    version_number: 3, current_version_number: 3, version_is_current: true, ran_at: "2026-12-29T15:00:00Z", waiting: null, stale: [], handed_off: null, outcomes: [], quote_snapshot: null,
+    version_number: 3, current_version_number: 3, version_is_current: true, ran_at: "2026-12-29T15:00:00Z", waiting: null, stale: [], handed_off: null, warnings: [], outcomes: [], quote_snapshot: null,
     lines: [{ line: "excess", label: "Excess", selections, could_not_evaluate: [], could_not_evaluate_labels: [] }], catalogue: [{ id: "9", code: "9" }],
   }) as unknown as Handoff;
   const review = file({ stage: "in_review", stage_label: "In review" });

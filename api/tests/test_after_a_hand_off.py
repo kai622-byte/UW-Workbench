@@ -9,14 +9,16 @@ from datetime import UTC, datetime, timedelta
 from typing import Any
 
 import pytest
+from app import clock
 from app.auth import cases
 from app.clearance.sanctions import ATTENTION as SANCTIONS
+from app.config import get_settings
 from app.decisions import record_basis
 from app.enums import DecisionKind, Stage
 from app.extraction import fields
 from app.followups.job import follow_up_job
 from app.intake import notes
-from app.models import Event, Fact, Submission, User
+from app.models import Event, Fact, Organisation, Submission, User
 from app.queue import needs_you
 from app.tick.returned import Returned, returned
 from app.workflow.moves import move_stage
@@ -27,6 +29,7 @@ from test_after_a_deletion import office as office
 from test_ingestion import key as key
 from test_needs_you import Book, other_file, ready_messages, request_items
 from test_needs_you import book as book
+from test_needs_you import words as in_the_list
 from uw_synth import Dataset
 
 Row = dict[str, Any]
@@ -37,25 +40,27 @@ NOTHING: Row = {
 }  # fmt: skip
 
 
+def restricted[T](db: Session, person: User, ask: Callable[[], T]) -> T:
+    """What `ask` answers in the session an installed copy gives this person."""
+    db.flush()
+    db.expire_all()
+    before = list(db.dispatch.do_orm_execute)
+    cases.restrict(db, person)
+    try:
+        return ask()
+    finally:
+        for listener in list(db.dispatch.do_orm_execute):
+            if listener not in before:
+                event.remove(db, "do_orm_execute", listener)
+        db.info.pop("case_restricted", None)
+
+
 @pytest.fixture(autouse=True)
 def asked_behind_a_gateway_too(monkeypatch: pytest.MonkeyPatch) -> None:
     """Behind the sign-in of an installed copy a person's session gives them their own files
     and no email somebody else uploaded. The list and the opening say the same there: in these
     tests each is asked both ways."""
     everything = needs_you.needs_you
-
-    def restricted[T](db: Session, person: User, ask: Callable[[], T]) -> T:
-        db.flush()
-        db.expire_all()
-        before = list(db.dispatch.do_orm_execute)
-        cases.restrict(db, person)
-        try:
-            return ask()
-        finally:
-            for listener in list(db.dispatch.do_orm_execute):
-                if listener not in before:
-                    event.remove(db, "do_orm_execute", listener)
-            db.info.pop("case_restricted", None)
 
     def the_list(db: Session, user: User) -> needs_you.NeedsYou:
         found = everything(db, user)
@@ -172,7 +177,7 @@ def test_what_called_before_the_hand_off_calls_no_more(desk: Desk) -> None:
         assert desk.says() == RESTS
         follow_up = book.client.get(f"/api/submissions/{file.id}/follow-up", headers=book.reader)
         assert follow_up.json()["follow_up"]
-        assert len(notes.of(book.db, file)) == 2
+        assert notes.of(book.db, file) == []  # they stand beside the hand-off and in the log
 
 
 def _a_date(desk: Desk) -> Callable[[], object]:
@@ -211,6 +216,71 @@ def test_what_begins_after_the_hand_off_calls(
         assert desk.says()[:2] == ("needs_you", title)
 
 
+@pytest.mark.parametrize(
+    ("before", "work"),
+    [(_a_date, "past_due"), (_a_wait, "waits_on_you"), (_a_follow_up, "follow_up_ready")],
+)
+def test_for_work_after_the_hand_off_its_underwriter_has_looked_once_a_day(
+    desk: Desk, before: Callable[[Desk], Callable[[], object]], work: str
+) -> None:
+    def stands() -> tuple[list[str], bool]:
+        row = desk.book.row(desk.file)
+        assert desk.book.queue()["today"] == desk.day.isoformat()
+        return row["work"], row["looked"]
+
+    with desk.later(0):
+        then = before(desk)
+        desk.hands_off()
+        handed = f"handed off on {in_the_list(desk.day)}"
+        # The hand-off itself is a look, also of a file nobody has opened that day.
+        assert stands() == ([], True)
+    with desk.later(7):
+        then()
+        assert stands() == ([work], False)
+        assert desk.says()[2][-1] == handed
+        desk.opens("constance")
+        assert stands() == ([work], False)
+        desk.opens()
+        # Looked at, not settled: the row stays, and so does what it says.
+        assert stands() == ([work], True)
+        assert desk.says()[2][-1] == handed
+    with desk.later():
+        assert stands() == ([work], False)
+
+
+def test_news_on_a_file_handed_off_does_not_say_that_it_was(desk: Desk) -> None:
+    with desk.later(0):
+        desk.hands_off()
+        handed = f"handed off on {in_the_list(desk.day)}"
+    with desk.later():
+        _a_wait(desk)()
+        desk.changes("sic_code", "1711")
+        assert desk.says() == ("needs_you", "Changed since the hand-off", ["waiting on you"])
+        assert desk.book.row(desk.file)["work"] == ["waits_on_you"]
+        desk.opens()
+        assert desk.says() == ("needs_you", "Waiting on you", [handed])
+
+
+def test_a_look_counts_by_the_real_day_where_today_was_moved(
+    desk: Desk, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """An opening is written with the real time. By a day set ahead none would ever count, and
+    "Next" would come back to the file for as long as it stands there."""
+    monkeypatch.setattr(get_settings(), "allow_set_date", True)
+    book = desk.book
+    with desk.later(0):
+        desk.hands_off()
+    with desk.later(7):
+        _a_wait(desk)()
+        organisation = book.db.get_one(Organisation, book.org.id)
+        organisation.today_override = desk.day + timedelta(days=5)
+        book.db.flush()
+        assert clock.today(book.db, organisation) > desk.day
+        assert not book.row(desk.file)["looked"]
+        desk.opens()
+        assert book.row(desk.file)["looked"]
+
+
 def test_a_follow_up_that_waited_for_the_brokers_day_is_due_after_it(desk: Desk) -> None:
     """Seven days after the request it was held back, so it is due the day after theirs."""
     book, file = desk.book, desk.file
@@ -223,7 +293,9 @@ def test_a_follow_up_that_waited_for_the_brokers_day_is_due_after_it(desk: Desk)
         assert desk.says()[0] == "waiting"
     with desk.later(5):
         follow_up_job(book.db, book.org, desk.day)
-        assert desk.says() == ("needs_you", "Past its date", ["a follow-up is ready to copy"])
+        handed = f"handed off on {in_the_list(desk.day - timedelta(days=5))}"
+        also = ["a follow-up is ready to copy", handed]
+        assert desk.says() == ("needs_you", "Past its date", also)
 
 
 def test_a_follow_up_for_two_files_is_offered_for_the_one_that_calls(
@@ -338,8 +410,11 @@ def test_a_possible_sanctions_match_calls_whatever_was_handed_off(
     with desk.later(0):
         desk.changes("sic_code", "1711")
         move_stage(book.db, file, Stage.READY_FOR_RATING)
-        assert desk.says() == ("needs_you", "1 item needs attention", [])
+        also = [f"handed off on {in_the_list(desk.day)}"]
+        assert desk.says() == ("needs_you", "1 item needs attention", also)
         assert book.row(file)["text"].startswith("Possible sanctions match: ")
+        # The one warning that calls after a hand-off: its page speaks of a match for it.
+        assert book.row(file)["work"] == ["attention"]
 
 
 STATE = "requested_coverage.general_liability.governing_state"
@@ -364,10 +439,13 @@ def test_a_value_somebody_else_changes_after_it_comes_back_once(desk: Desk) -> N
         # The file says it once, and to nobody else.
         by = {"by": "Constance Achterberg"}
         assert desk.opens("constance") == NOTHING
+        insured = str(desk.office.fact(file, "sic_code").subject_id)
         assert desk.opens() == NOTHING | {
             "changed": [
-                {"label": "Governing state", "was": state, "now": "VT", **by},
-                {"label": "SIC code", "was": "1711", "now": "1731", **by},
+                {"label": "Governing state", "was": state, "now": "VT", **by}
+                | {"field": STATE, "subject_id": str(file.id)},
+                {"label": "SIC code", "was": "1711", "now": "1731", **by}
+                | {"field": "sic_code", "subject_id": insured},
             ]
         }
         assert desk.opens() == NOTHING

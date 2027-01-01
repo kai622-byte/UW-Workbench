@@ -3,7 +3,7 @@ import { useRef } from "react";
 
 import { missingNames } from "@/lib/next-step";
 import { seen, showChange } from "@/lib/use-change";
-import { fullStop, stageChange as stageWords } from "@/lib/what-changed";
+import { fullStop, pair, stageChange as stageWords, type Words } from "@/lib/what-changed";
 import { api, ApiError, failureWords, FILE_CHANGED, FILE_CHANGED_MESSAGE, type ActivityEvent, type SubmissionDetail } from "@/lib/api";
 import { useAuth } from "@/lib/auth";
 import { decidedOn } from "@/lib/knows-way";
@@ -104,8 +104,10 @@ export function useDecision({ submission: s, onChanged, onDecided }: PanelProps)
         decline: "You declined this file.", withdraw: "You withdrew this file.", hand_off: "You handed the file off.",
       };
       const open = input.what === "hand_off" && before.open;
-      const extra = !open ? "" : open === 1 ? " The open item stays listed in Findings."
-        : ` The ${open} open items stay listed in Findings.`;
+      const extra: Words = input.what === "hand_off" && before.warnings
+        ? [" Warnings: ", pair(before.warnings, 0), ", kept in Activity."] : [];
+      if (open) extra.push(open === 1 ? " The open item stays listed in Findings."
+        : ` The ${open} open items stay listed in Findings.`);
       const { did, marks } = stageWords(s, file, extra);
       const started = target === "in_review";
       if (started) {

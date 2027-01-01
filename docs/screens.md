@@ -64,7 +64,7 @@ Count each file once when the person starts a review, sends the file on, decline
 
 ### Needs you
 
-For a person with `submission:claim`, open the plain queue here from the menu, the start page, the submission file or the brief. Show all their open files, from received to ready for rating, in three groups. List "Needs you" first: what is new with the newest on top, a file somebody gave the person after the other news, then the rest by effective date. Then fold "Waiting on others", a running AI check first and the others by due date, and "Moving", with files still to start first and those handed off last. Unknown dates come last. Keep an opened group open until sign-out or reload. Leave empty groups closed. The unassigned count opens "To work" filtered to "Unassigned". Search opens "All" for "Anyone".
+For a person with `submission:claim`, open the plain queue here from the menu, the start page, the submission file or the brief. Show all their open files, from received to ready for rating, in three groups. List "Needs you" first: what is new with the newest on top, then the rest by effective date. A file somebody gave the person keeps "New" but stands with the rest. Then fold "Waiting on others", a running AI check first and the others by due date, and "Moving", with files still to start first and those handed off last. Unknown dates come last. Keep an opened group open until sign-out or reload. Leave empty groups closed. The unassigned count opens "To work" filtered to "Unassigned". Search opens "All" for "Anyone".
 
 | Where | Words |
 |---|---|
@@ -75,12 +75,12 @@ For a person with `submission:claim`, open the plain queue here from the menu, t
 | Views on a small window | "Needs you ⚠ 2" and one choice, "Other views", in two groups: "By stage", "History and all files" |
 | Above the list | "News leaves when you open the file. Work leaves when it is done." |
 | In its place, one file came back while the list stands still | "**Emberton Climate Services LLC** is back: Broker replied, you waited for loss runs, 4 documents arrived." **Show it** |
-| Several came back | "**2 files are back.** The newest: [insured], AI check failed." **Show them** |
+| Several came back | "**2 files are back.** The newest: [insured], AI check failed." **Show them** The newest is the one that came last, wherever it stands, and the link leads to it |
 | Files left, or something else changed | "[Insured] no longer needs you.", "2 files no longer need you.", "The list has changed." **Update the list** |
 | No answer | "Not up to date since 3:12 PM. Trying again." |
 | Heads | "Why it needs you" (for a screen reader in the folded groups: "Where it stands") · "Insured" · "Score" · "Tier" · "Effective" |
 | Folded | "**Waiting on others** 1 · Nothing for you to do. A file comes up above as soon as it needs you, for example when its date passes." While a check runs: "**Waiting on others** 2 · ●●● 1 AI check running · Nothing for you to do. …" |
-| Folded | "**Moving** 5 · In hand, nothing due. 2 not started yet, 3 handed off." Without any handed off: "… 4 not started yet." |
+| Folded | "**Moving** 5 · In hand, nothing due. 2 not started yet, 3 handed off." Only what there is: "In hand, nothing due. 2 not started yet.", "In hand, nothing due. 3 handed off.", "In hand, nothing due." |
 | Nothing needs the reader | "**None of your files needs you right now.** A file comes up here when the broker replies or another email arrives, when an AI check ends, when a date passes or is close, or when nothing has moved for 5 working days." The number is the setting's |
 | Below it | "You could start with [insured]" for a file not started, "You could go on with [insured]" for another. If all wait: "All 3 of your files are waiting on others.", "Both of your files are waiting on others.", "Your one file is waiting on others." If some are handed off: "2 of your files are waiting on others, 3 handed off." |
 | All are handed off | "**All 5 of your files are handed off.** Nothing to do right now. One comes back here when the broker replies, another email arrives or a value on it changes. When you know an outcome, record it on the file under Outcomes." Two: "**Both of your files are handed off.** …" One: "**Your one file is handed off.** Nothing to do right now. It comes back here when …" |
@@ -103,7 +103,7 @@ What came back stands before every other reason, with "New" beside it and the re
 
 A check somebody else started adds "· started by [name]". The times are "just now", "3 minutes ago", "2 hours ago", "yesterday", then "Dec 26". A value reads as a person writes it: "$1,250,000", "Feb 1, 2027", "yes", "unknown". An expiring premium gives no figure: "Expiring premium one figure, now another". A value whose email was deleted is "a deleted value".
 
-A hand-off settles what called before it (depth contract 15, F3). Afterwards only what begins later brings the file back.
+A hand-off settles what called before it (depth contract 15, F3). Afterwards only what begins later brings the file back. Where the first reason of a file handed off is not news, its small line ends with the day of the last hand-off: "Also: a follow-up is ready to copy · handed off on Dec 28", alone "Also: handed off on Dec 28".
 
 The first applicable reason in this table leads the row if nothing is new. List the remaining reasons after "Also:", what came back as "the broker replied", "an email arrived", "the AI check is done", "the AI check failed" or "the AI check is not complete".
 
@@ -132,7 +132,7 @@ In the folded groups, give each file its position and date.
 | In review | "Last change on Dec 29" |
 | Ready for rating or Arriving | "Since Dec 29" |
 
-Put “Next” at the first insured under “Needs you” whose own page does not lead straight back to the queue. So pass over a file that is handed off and one that waits on somebody else before the day given, unless something new brought it to "Needs you". Such a file keeps its place. When nothing is due, put “Next” beside the suggested file from “Moving”. Where every file under “Needs you” is passed over, show that suggestion on its own below the list. Leave “Next” out if all files are waiting or handed off, or if there are none. Below 1,184 pixels put the five cells together in one. At 390 pixels show the whole first row in the window. Keep the list within 1,180 pixels on wider screens.
+Put “Next” at the first insured under “Needs you” whose own page does not lead straight back to the queue. So pass over a file that waits on somebody else before the day given, unless something new brought it to "Needs you". Lead to a file handed off for something new, and for the work on it once a day: until its underwriter has looked at it that day. The hand-off counts as a look. A file passed over keeps its place, its reason and its part in the number. When nothing is due, put “Next” beside the suggested file from “Moving”. Where every file under “Needs you” is passed over, show that suggestion on its own below the list. Leave “Next” out if all files are waiting or handed off, or if there are none. Below 1,184 pixels put the five cells together in one. At 390 pixels show the whole first row in the window. Keep the list within 1,180 pixels on wider screens.
 
 The menu and tab use the same answer. Ask every ten seconds in the queue, every thirty on another page or every ten there while an AI check runs on one of the person's files, and immediately on return or after a change. One click asks once. Pause while the tab is hidden. Keep rows still under the pointer or keyboard and on a touch screen. Show the new count and say above the list what changed, with "Show it", "Show them" or "Update the list". The line lies over its place and, where it is longer, over the head of the table, so that no row moves. A screen reader hears it, also after the list has moved by itself. Otherwise show the new rows one second after the reader leaves them. A failed refresh keeps the last list with the time of the last answer.
 
@@ -226,9 +226,12 @@ The label and the bar belong to the topic that is open. After a click in the bar
 
 | Page and state | At | In the bar |
 |---|---|---|
+| Overview, to work or in review, documents came in | **Open the documents**, once and before the file's own step, also on hold and while the rest of the page loads | "Something new came in. Look at it before you go on." and the link |
+| Still arriving, documents came in | **Open the documents** in the row "What changed"; after the click nowhere | the same sentence and link |
 | Overview, to work or in review | the row's link, or "Assign to me" | the row's sentence and its link; for the button **Go to “Assign to me”** |
 | Overview, in review and on hold | nowhere | |
-| Overview, ready for rating, also for who handed it off | **Back to the work queue**. From there it leads to the next file, never back to one that is handed off (section 2) | the same sentence and link |
+| Overview, ready for rating, also for who handed it off | for its underwriter first the value that came back, the documents, then the work on the file, each once (the row "Ready for rating" below); then **Back to the work queue**. From there it leads to the next file, and to one handed off only as section 2 says | the row's sentence and its link |
+| Files, Clearance, Findings, Drafts for the broker, handed off, its underwriter | "Overview" in the topic list | none |
 | Triage, to work, with "Start risk review" or "Send on to review…" | the frame around the decisions | "Review this file, decline it or withdraw it." **Go to your decision** |
 | Triage, nobody's and theirs to take | "Assign to me" | "Assign this file to yourself to decide on it." **Go to “Assign to me”** |
 | Triage, information missing, not allowed to send on, and the file waits on nobody else, or the wait is overdue | **Review broker requests** | "Ask the broker for it." and the link |
@@ -238,6 +241,7 @@ The label and the bar belong to the topic that is open. After a click in the bar
 | Triage, after a refusal that leaves only the typed words and "Cancel" | the frame again, if there is still something to decide; else nowhere | as above |
 | Triage, declined or withdrawn, one's own file or one that nobody had and this person closed | **Back to the work queue** | "[Declined]." and the link |
 | Values, opened by "Check the value and its source" | the frame around "Confirm" and "Correct"; afterwards **Back to the review** or **Back to the file**. For any other value nowhere, before and after the click | "Confirm the value or correct it." **Go to [SIC code]**; afterwards "Confirmed by you." and the link |
+| The same on a file handed off, its underwriter | **Back to the file** at once, below the value that changed | "If the rating uses this value, change it in the rating system too." and the link |
 | Endorsements, in review | "Hand off ready for rating" | "Look through the [9] endorsements, then hand off." **Go to the hand-off** |
 | Endorsements, the rules never ran | "Run the recommendations" | "No recommendations have run on this submission yet." **Go to “Run the recommendations”** |
 | Endorsements, while they are being worked out, or on hold | nowhere | |
@@ -259,6 +263,7 @@ When the server allows "Assign to me", it appears once on the page. On an unassi
 
 | State | Heading | Sentence | Link or button |
 |---|---|---|---|
+| Documents came in since its underwriter last looked, and they have not followed the link | Start here | "Something new came in. Look at it before you go on." | **Open the documents** |
 | Nobody's, and this person may take it (`claim`) | Start here | "This file is assigned to nobody. Assign it to yourself, then decide in Triage." | Button "Assign to me" |
 | It waits on somebody else, not overdue | Next step | "This file waits on [the broker] until [Jan 6]." Without a date: "This file waits on [the broker]." | **Back to the work queue** |
 | Needs information, may send it on | Start here | "Information is missing: [industry type]. In Triage you can send the file on without it, or decline it." | **Go to Triage** |
@@ -305,6 +310,7 @@ The buttons are "Start risk review", "Send on to review…", "Decline…", "With
 
 | State | Heading | Sentence | Link |
 |---|---|---|---|
+| Documents came in | as in table A, also where the findings cannot be read; a value to check stands under "Still open" meanwhile | | |
 | A value is to check | Start here | The finding's own words | **Check the value and its source** |
 | Nobody's file, and the person cannot simply go on | as in table A | "… Assign it to yourself, then go on with the review."; the others as in table A | "Assign to me" or none |
 | It waits on somebody else | Next step | as in table A | **Back to the work queue** |
@@ -326,12 +332,32 @@ After a start here, the Overview asks for the endorsement recommendations until 
 
 | Stage | First card |
 |---|---|
-| Ready for rating | "Handed off ready for rating by [name] on [date and time]." Who has the file or handed it off, further: "Next step", "This file is done for now. The next one is in your work queue.", **Back to the work queue**. Last line: "When you have the outcome, record it under **Outcomes**."; who may not record one: "The outcome is recorded under Outcomes." |
+| Ready for rating | "Handed off ready for rating by [name] on [date and time]." Who has the file or handed it off, further: "Next step" with the first line of the table below that fits. Last line: "When you have the outcome, record it under **Outcomes**."; who may not record one: "The outcome is recorded under Outcomes." |
 | Bound, lost, withdrawn after the hand-off | "Recorded by [name] on [date and time]." and **Outcomes** |
 | Declined, withdrawn before it | "By [name] on [date and time]." and "Reason: [reason]". Without a recorded stage change, "On [date and time]." gives the time the file entered this stage. |
 | Blocked at clearance | "On [date and time]." and **Clearance** |
 
-**The hand-off:** above the note: "4 items are still open. You can hand off anyway.", "1 item is still open. You can hand off anyway.", or nothing. A preliminary score is named there too ("The AI check", part E). **The values page:** "What changed" in the open value’s box, then **Back to the review**, before the start **Back to the file**.
+After a hand-off the box leads its underwriter to what came back and to the work on the file, by the reasons of their list. One click on a step is enough: the browser's window remembers for that day which page was visited, so two reasons with the same page need one visit. The click asks for the file's pages again, because the list can know of work that they do not know yet. Nobody else is told of the work.
+
+| Ready for rating, "Next step" | Sentence | Link |
+|---|---|---|
+| A value changed after the hand-off, and it is still on the file | "This file was handed off with the old value. Check the new one. If the rating uses it, change it in the rating system too." | **Check the value and its source** |
+| More than one value changed, and is still on the file | "This file was handed off with the old values. Check the new ones. If the rating uses them, change them in the rating system too." | **Check the values and their sources**, to the first of them; one click is enough |
+| Documents came in | "This came after the hand-off. If it changes the rating, enter it in the rating system too." | **Open the documents** |
+| A sanctions match | "This file has a sanctions match. Look at it before the file is rated." | **Look at the match**, to Clearance |
+| A wait whose date has passed | "The date for this wait has passed. Record a new wait, or clear this one." | **Manage the wait**, to Findings at "Waiting on" |
+| A wait on the underwriter | "This file waits on you. When it is done, clear the wait." | **Manage the wait** |
+| A follow-up is ready | "A follow-up to the broker is ready. Copy it into your email." | **Go to the follow-up**, to Drafts for the broker |
+| Follow-ups without an answer | "The broker has not answered the follow-ups. Call, then mark what you received." | **Review broker requests** |
+| All of it looked at, and something not settled | "This file stays in “Needs you”. The next one is in your work queue." | **Back to the work queue** |
+| Nothing left | "This file is done for now. The next one is in your work queue." | **Back to the work queue** |
+| The list has not answered since the hand-off; it cannot be read | "Loading…"; "Could not check whether this file needs you." | none; **Try again** |
+
+**The hand-off, before the click.** First what stays open, each line with the waiting mark and a link: "Clearance flag: possibly the same insured as [Quill Kitchen Inc.] After the hand-off it can no longer be resolved. **Clearance**", or "Clearance flag: a possible conflict with another file. …" for who may not open that file; a confirmed sanctions match in its own words, then "This stays open after the hand-off. **Clearance**"; "A follow-up to the broker is ready to copy. The request stays open after the hand-off. **Review broker requests**". Then what the click settles: "**2 warnings. Handing off settles them:** they stay in Activity and no longer bring this file back to you.", "**1 warning. Handing off settles it:** it stays in Activity and no longer brings this file back to you." Only who may hand off reads that sentence. A value is one line, however many decisions read it: "SIC code: ~~4767~~ **5812**. Changed after triage and after the endorsements were recommended. “Run the recommendations again”, at the top of this page, uses the new value.", "Changed after clearance.", "Changed after a line was dropped.", "Changed after the last hand-off." on a file taken back. A warning about a paper stands in its own words, a flag as "1 red flag is not confirmed." Show five, then **Show 3 more**. For a screen reader the lists are "Stays open after the hand-off" and "Warnings before the hand-off". Without warnings nothing of this stands there. That the endorsement rules wait for approval is not one of them: the page says so at its top, before and after the click.
+
+**The hand-off, after the click:** "Handed off ready for rating by [name] on [date and time]", then where it is so "Changed since: SIC code ~~5812~~ **1711**, by [name] on [date and time]", one line for each value and whoever changed it, and muted "Settled with it:" with the lines of Activity. Nothing about it stands at the top of the page.
+
+**The hand-off:** below the warnings and above the note: "4 items are still open. You can hand off anyway.", "1 item is still open. You can hand off anyway.", or nothing. A preliminary score is named there too ("The AI check", part E). **The values page:** "What changed" in the open value’s box, then **Back to the review**, before the start and after the hand-off **Back to the file**. After the hand-off a link leads to the record that changed, whatever its state, and only its underwriter is led back. **Settled warnings:** on Files and the values page one about a paper ends with "· settled by the hand-off on Dec 31, 2026"; one about a value stands beside the hand-off only. The card "Conflicts" goes on naming papers that disagree, "1 conflict across the documents", and leaves out "to check" once all are settled.
 
 Following a link to a value keeps its row and Confirm in view, even if the PDF or workbook arrives later. The document scrolls within its pane to the passage or cell. Selecting a row by hand still scrolls the page to the source.
 
@@ -375,7 +401,7 @@ Square brackets mark what comes from the file. An old value is written here as ~
 | Start risk review | Overview | "You started the review. Stage: ~~Triaged~~ **In review**. In the work queue it is now under In review." Then table C |
 | Send on to review | Overview | "You sent the file on to review without [industry type]. Stage: ~~Triaged~~ **In review**. …" Then table C |
 | Decline, withdraw | Triage | "You declined this file. Stage: ~~Triaged~~ **Declined**. In the work queue it is now under Closed, in “History and all files”." "You withdrew this file. …" |
-| Hand off | Overview | "You handed the file off. Stage: ~~In review~~ **Ready for rating**. The [4] open items stay listed in Findings. In the work queue it is now under Ready for rating." One: "The open item stays listed in Findings." None: without that sentence |
+| Hand off | Overview | "You handed the file off. Stage: ~~In review~~ **Ready for rating**. Warnings: ~~2~~ **0**, kept in Activity. The [4] open items stay listed in Findings. In the work queue it is now under Ready for rating." One open item: "The open item stays listed in Findings." Without warnings, or without open items, their sentence is left out. What stays open is not counted among the warnings |
 | Re-score | Triage, top box, below the buttons | "The file was scored again." If the guide's version moved: "Appetite guide: ~~v3~~ **v4**." [Numbers] |
 | Drop a line | Triage, in the open part | "You dropped [excess]. Lines: ~~3~~ **2**." [Numbers] In review also "Endorsements: ~~9~~ **7**.", if it moved |
 | Restore a line | the same | "You restored [excess]. Lines: ~~2~~ **3**." and the same |
@@ -383,6 +409,7 @@ Square brackets mark what comes from the file. An old value is written here as ~
 | Another missing value | Triage, "What is missing" | "[Industry type]: ~~unknown~~ **[Restaurants]**." Then "Still missing: [number of employees]." or, if the file can be scored now, is triaged and is this person's to decide: "You can start the review now." [Numbers] |
 | Confirm a value | Values page, in its row | "~~Unconfirmed~~ **Confirmed by you**. [SIC code] is still [7025]." [Numbers] |
 | Correct a value | the same | "[SIC code]: ~~7025~~ **7021**." [Numbers] |
+| Confirm or correct a value on a file handed off | the same | The same first sentence, then "This file is handed off, so the score is not worked out again." After a correction also: "If the rating uses this value, change it in the rating system too." |
 | Confirm all | Values page, above the list | "You confirmed [12] values. Confirmed by a person: ~~2~~ **14**." [Numbers] |
 | Confirm a flag | Triage, at the flag | "You confirmed the flag." [Numbers] |
 | Dismiss a flag | the same | "You dismissed the flag; it no longer counts." [Numbers] |
@@ -437,7 +464,9 @@ The same words stand on every page. No row for notes, thumbs, copying a draft, h
 | Other emails | "An email arrived with 2 documents. **Open the documents**", "An email arrived. It has no document for this file.", "2 emails arrived with 3 documents. **Open the documents**" |
 | A value changed after the hand-off | "SIC code: ~~5812~~ **1711**, changed by Constance Achterberg after the hand-off." |
 
-The same words stand in the bar at the lower edge wherever that row is not in the window when it comes: on every other topic, on the page that shows the values beside their source, on an Overview scrolled away from it, and where the bar with "Next" covers it, as on a phone; there it stands above that bar. "See what changed" leads to the row and brings it into the window, "Close" takes the bar away. The row and the bar never say it at once. A file from received to cleared has no box "Next step" on its Overview. There the row stands by itself above the page.
+**Open the documents** stands once on a page. In to work, in review and after the hand-off it is the step in the box, and the row only says that they came. On a file still arriving it stands in the row with "Next", until it is followed. Where nothing is left to do (blocked, declined, withdrawn, with an outcome) it is a plain link in the row.
+
+The same words stand in the bar at the lower edge wherever that row is not in the window when it comes: on every other topic, on the page that shows the values beside their source, on an Overview scrolled away from it, and where the bar with "Next" covers it, as on a phone; there it stands above that bar. It takes its own room at the end of the page, so that the last value, link or field can be scrolled free of it. "See what changed" leads to the row and brings it into the window: on "AI check" the end of a check to the row on that page, everything else to the Overview. "Close" takes the bar away. The row and the bar never say it at once. A file from received to cleared has no box "Next step" on its Overview. There the row stands by itself above the page.
 
 ### The AI check
 
@@ -597,7 +626,7 @@ If one agent is in the list and the other is done, "Nothing else runs, …" ends
 | Overview, "Earlier work" | an entry for each agent somebody started | one entry for the click: "Started the AI check: [the casualty agent, the check against the playbook, the summary]", with the name and the time. What the check then does by itself is not listed there |
 | Triage, "Flags from the playbook" | "Not read for the playbook yet." and a button | "The documents have not been checked against the playbook. That is part of the AI check, which is optional and costs money." with "See what it does and costs". On a file without documents, if there is something else to check: "What outside sources found has not been checked against the playbook. …". Before the review: "… That is part of the AI check, which can run after the review has started." While it runs, without a link: "The documents have not been checked against the playbook yet. The AI check is running." Where it cannot run, without a link: "The documents have not been checked against the playbook. [Not available here. / This file has no documents. / The playbook looks for nothing in a file like this.]" After a change: "Read for the playbook v[1] […]. That does not cover the file as it is now. That is part of …", and while it runs "… That does not cover the file as it is now. The AI check is running." If the documents are checked once more without a change, only "The AI check is running." stands behind the reading. Without an approved playbook it stays "There is no approved playbook yet." Closed, the part says "documents not checked yet" or "not checked since the file changed" |
 | Summary | "No summary has been written yet." and a button | "Not written yet. It is part of the AI check." No link: the row "AI check" on the same page has it. While it is written: "The summary is being written." After the review: "No summary was written." If the summary went with an email: "The summary was removed when an email was deleted." Below a summary: "Written by the AI check that [name] started." When a value has changed: "A value it cites has changed since it was written ([date])." and, for whoever may start it, while the review goes on and no check runs: "It can be written again on the page “AI check”, which costs money." |
-| Above the hand-off button | "[4] items are still open. You can hand off anyway." | "[4] items are still open and the score of [50] is preliminary. You can hand off anyway." Without open items: "The score of [50] is preliminary. You can hand off anyway." |
+| Above the hand-off button, below the warnings | "[4] items are still open. You can hand off anyway." | "[4] items are still open and the score of [50] is preliminary. You can hand off anyway." Without open items: "The score of [50] is preliminary. You can hand off anyway." |
 | Hand-off, decline, withdraw, while it runs | – | "The AI check is still running. [Handing off] stops it, and what it has cost so far is still charged." ("Declining", "Withdrawing") |
 | Drafts for the broker | "Use AI for the greeting and closing" | "Use AI for the greeting and closing (paid, about 2 cents)" |
 | Intake | "… is held for review." | "… is held for review. AI reads each new email, which costs a little each time." |

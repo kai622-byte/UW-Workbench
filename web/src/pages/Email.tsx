@@ -16,6 +16,7 @@ import {
   Working,
   type MarkKind,
 } from "@/components/ui/marks";
+import { useAskAfter } from "@/lib/needs-you";
 import { CONFIDENCE_HELP, lowNote, percent } from "@/lib/confidence";
 import { canPreview, downloadDocument } from "@/lib/documents";
 import { api, type DocumentInfo, type EmailDetail } from "@/lib/api";
@@ -45,6 +46,7 @@ export function EmailPage() {
     refetchInterval: (query) =>
       query.state.data?.status === "received" ? 3000 : false,
   });
+  useAskAfter(email.data?.status === "received");
 
   if (email.isPending) {
     return (

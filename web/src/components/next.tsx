@@ -65,7 +65,7 @@ export function NextBar() {
   return (
     <>
       <span id="next-step" hidden>Next step</span>
-      <div id="next-bar" className="sticky bottom-0 z-20" />
+      <div id="next-bar" className="sticky bottom-0 z-20 flex flex-col" />
     </>
   );
 }

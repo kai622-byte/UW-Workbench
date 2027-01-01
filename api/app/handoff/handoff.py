@@ -13,7 +13,7 @@ from sqlalchemy.orm import Session
 from app import activity, decisions
 from app.clearance import holds
 from app.enums import ConfigKind, DecisionKind, EvaluationKind, Stage
-from app.handoff import endorsements
+from app.handoff import endorsements, settled
 from app.models import Submission, User
 from app.rules.evaluate import current_evaluation
 from app.rules.loader import current_version
@@ -43,6 +43,10 @@ def hand_off(db: Session, submission: Submission, user: User, note: str | None =
     # were worked out on those values, whatever has changed since (contract P19).
     decisions.record_basis(db, submission, DecisionKind.HAND_OFF, read, user)
     count = sum(len(codes) for codes in chosen.values())
+    warned = settled.entry(settled.warnings(db, submission, user))
+    names = "; ".join(line["text"] for line in warned)
+    warning = f"{len(warned)} warning{'s' if len(warned) != 1 else ''} settled: {names}"
+    stop = "" if text and text[-1] in ".!?" else "."
     activity.record(
         db,
         organisation_id=submission.organisation_id,
@@ -53,12 +57,14 @@ def hand_off(db: Session, submission: Submission, user: User, note: str | None =
         summary=(
             f"Handed off ready for rating with {count} endorsement{'s' if count != 1 else ''}"
             + (f": {text}" if text else "")
+            + (f"{stop} {warning}" if warned else "")
         ),
         user=user,
         details={
             "endorsements": chosen,
             "evaluation_id": str(evaluation.id) if evaluation else None,
             **({"note": text} if text else {}),
+            **({"settled": warned} if warned else {}),
         },
     )
     moves.move_stage(db, submission, Stage.READY_FOR_RATING, user=user, reason=text)

@@ -9,7 +9,7 @@
  * allow. The premium is shown exactly as it was entered and never worked on.
  */
 
-import { Unsaved, WhatChanged } from "@/components/what-changed";
+import { Unsaved, Value, WhatChanged } from "@/components/what-changed";
 import { useChange } from "@/lib/use-change";
 import { fullStop, pair, stageChange, type Words } from "@/lib/what-changed";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
@@ -28,6 +28,7 @@ import {
   type Handoff,
   type Line,
   type LineEndorsements,
+  type OpenWarning,
   type Outcome,
   type OutcomeInput,
   type Rerun,
@@ -286,6 +287,38 @@ function recommendations(answer: Rerun | Handoff) {
     + (diff || " Nothing changed: the same endorsements are recommended.") + words("Your changes, kept", kept);
 }
 
+const WARNINGS_SHOWN = 5;
+
+function OpenWarningLine({ warning: w }: { warning: OpenWarning }) {
+  const topic = useTopicLink(w.stays ?? "");
+  return <>
+    {w.label && w.now && <>{w.label}: <Value mark={{ was: w.was ?? undefined, now: w.now }} />{fullStop(w.now)} </>}{w.text}
+    {w.stays && <>{" "}<Link className="link" {...topic()}>{w.stays === "drafts" ? "Review broker requests" : "Clearance"}</Link></>}
+  </>;
+}
+
+/** What stands before the hand-off: first what stays open after it, then what the click settles. */
+function Warnings({ all, offered }: { all: OpenWarning[]; offered: boolean }) {
+  const [open, setOpen] = useState(false);
+  const stays = all.filter((w) => w.stays);
+  const settled = all.filter((w) => !w.stays);
+  const one = settled.length === 1;
+  const list = (items: OpenWarning[], name: string) => !!items.length && (
+    <NoticeList aria-label={name} items={items.map((w) => ({ kind: "waiting", text: <OpenWarningLine warning={w} /> }))} />
+  );
+  return <>
+    {list(stays, "Stays open after the hand-off")}
+    {offered && !!settled.length && (
+      <p><span className="type-value">{plural(settled.length, "warning")}. Handing off settles {one ? "it" : "them"}:</span>{" "}
+        {one ? "it stays in Activity and no longer brings" : "they stay in Activity and no longer bring"} this file back to you.</p>
+    )}
+    {list(open ? settled : settled.slice(0, WARNINGS_SHOWN), "Warnings before the hand-off")}
+    {!open && settled.length > WARNINGS_SHOWN && (
+      <button className="link" onClick={() => setOpen(true)}>Show {settled.length - WARNINGS_SHOWN} more</button>
+    )}
+  </>;
+}
+
 function HandOff(props: PanelProps & { unavailable: boolean; next: boolean; handoff: Handoff }) {
   const { submission: s, onChanged } = props;
   const client = useQueryClient();
@@ -409,7 +442,7 @@ function EndorsementsPanel(props: PanelProps) {
           changes; your own changes are kept.
         </Notice>
       )}
-      {h.stale.length > 0 && (
+      {h.stale.length > 0 && !review && !h.handed_off && (
         <NoticeList aria-label="Decisions that may no longer hold" items={h.stale.map((text) => ({ kind: "waiting", text }))} />
       )}
       {again.isPending && <Working>Running the recommendations</Working>}
@@ -433,7 +466,8 @@ function EndorsementsPanel(props: PanelProps) {
       </div>
 
       <Section title="Hand-off" id="hand-off">
-        {h.handed_off ? (
+        {review && <Warnings all={h.warnings} offered={can("hand_off")} />}
+        {h.handed_off ? <>
           <p>
             <Marked kind="done">
               Handed off ready for rating by {h.handed_off.by?.name ?? "a person"} on{" "}
@@ -441,7 +475,17 @@ function EndorsementsPanel(props: PanelProps) {
             </Marked>
             {h.handed_off.note && <span className="text-muted-foreground">: {h.handed_off.note}</span>}
           </p>
-        ) : can("hand_off") ? (
+          {h.handed_off.changed_since.map((c) => (
+            <p key={c.field}>Changed since: {c.label} <Value mark={c} />, by {c.by ?? "a document"} on {formatDateTime(c.at)}</p>
+          ))}
+          {h.handed_off.settled.length > 0 && (
+            <div className="text-muted-foreground">
+              <p>Settled with it:</p>
+              <ul className="list-disc pl-5">{h.handed_off.settled.map((text, i) => <li key={i}>{text}</li>)}</ul>
+            </div>
+          )}
+        </>
+        : can("hand_off") ? (
           <HandOff {...props} unavailable={handoff.isError} next={guide && !missing} handoff={h} />
         ) : (
           <p className="text-muted-foreground">

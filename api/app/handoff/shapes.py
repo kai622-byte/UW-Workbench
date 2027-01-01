@@ -10,8 +10,8 @@ from typing import Any
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
-from app.enums import ConfigKind, DecisionKind, EvaluationKind, Line
-from app.handoff import endorsements, outcomes
+from app.enums import ConfigKind, DecisionKind, EvaluationKind, Line, Stage
+from app.handoff import endorsements, outcomes, settled
 from app.handoff.schemas import (
     ChangeWords,
     EndorsementGridOut,
@@ -20,6 +20,7 @@ from app.handoff.schemas import (
     HandedOff,
     HandoffOut,
     ImportRowOut,
+    LaterChange,
     LineEndorsements,
     OutcomeImportOut,
     OutcomeImportsOut,
@@ -27,8 +28,8 @@ from app.handoff.schemas import (
     RecommendedBy,
     SelectionView,
 )
+from app.intake import notes
 from app.models import (
-    ActivityEvent,
     ConfigVersion,
     Endorsement,
     EndorsementSelection,
@@ -37,6 +38,7 @@ from app.models import (
     Rule,
     RuleResult,
     Submission,
+    User,
 )
 from app.people import names as people_names
 from app.people import user_summary
@@ -48,6 +50,7 @@ from app.rules.values import LINE_LABELS
 from app.rules.vocabulary import vocabulary
 from app.rules.wording import word_rule
 from app.schemas import EndorsementOut, EndorsementSelectionOut, LinePremiumOut, OutcomeOut
+from app.tick.returned import changed_since
 
 LINES = list(Line)
 
@@ -96,7 +99,7 @@ def outcomes_out(db: Session, submission: Submission) -> list[OutcomeOut]:
     return [_outcome_out(db, submission, o, by_line) for o in found]
 
 
-def handoff_out(db: Session, submission: Submission) -> HandoffOut:
+def handoff_out(db: Session, submission: Submission, user: User) -> HandoffOut:
     """The endorsements by line, the hand-off and the outcomes of a submission."""
     org = submission.organisation_id
     catalogue = endorsement_catalogue(db, org)
@@ -199,22 +202,15 @@ def handoff_out(db: Session, submission: Submission) -> HandoffOut:
         and a.get("decision")
         in (DecisionKind.ENDORSEMENT_SELECTION.value, DecisionKind.HAND_OFF.value)
     ]
-    event = db.scalar(
-        select(ActivityEvent)
-        .where(
-            ActivityEvent.organisation_id == org,
-            ActivityEvent.submission_id == submission.id,
-            ActivityEvent.action == "handoff.handed_off",
-        )
-        .order_by(ActivityEvent.occurred_at.desc())
-        .limit(1)
-    )
+    event = notes.last_hand_off(db, submission)
     handed_off = (
         HandedOff(
             by=user_summary(db, event.actor_user_id, org),
             at=event.occurred_at,
             note=(event.details or {}).get("note"),
             endorsements=(event.details or {}).get("endorsements", {}),
+            settled=[line["text"] for line in (event.details or {}).get("settled", [])],
+            changed_since=[LaterChange(**c) for c in changed_since(submission, event.occurred_at)],
         )
         if event is not None
         else None
@@ -229,6 +225,9 @@ def handoff_out(db: Session, submission: Submission) -> HandoffOut:
         lines=lines,
         catalogue=[EndorsementOut.model_validate(e) for e in catalogue],
         handed_off=handed_off,
+        warnings=settled.warnings(db, submission, user)
+        if submission.stage == Stage.IN_REVIEW
+        else [],
         outcomes=outcomes_out(db, submission),
         quote_snapshot=_snapshot_out(db, submission),
     )

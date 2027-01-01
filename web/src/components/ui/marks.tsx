@@ -211,7 +211,7 @@ export function NoticeList({
       {items.map((item, index) => (
         <li key={index} data-notice={item.kind ?? undefined} className={cn("flex items-start gap-2", item.kind ? !plain && washFor(item.kind) : "text-muted-foreground")}>
           {item.kind && <MarkIcon kind={item.kind} className="mt-[0.2em]" />}
-          <span className="min-w-0">{item.text}</span>
+          <span className="min-w-0 wrap-anywhere">{item.text}</span>
         </li>
       ))}
     </ul>

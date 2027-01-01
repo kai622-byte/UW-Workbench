@@ -219,15 +219,20 @@ def fact_changed(db: Session, changes: list[tuple[Fact, Any, bool]]) -> None:
                 )
 
 
-def _last_change(db: Session, fact: Fact, previous: Any) -> dict[str, Any]:
-    """When, by whom, and from what to what. Nobody is named when a document gave the value,
-    and no figure when it is a premium: that stands only on its own line, with its source."""
+def _last_change(db: Session, fact: Fact, read: Any, previous: Any) -> dict[str, Any]:
+    """When, by whom, and from what to what, with what the decision read. Nobody is named when
+    a document gave the value, and no figure when it is a premium: that stands only on its own
+    line, with its source."""
     by = fact.reviewed_by_user_id or fact.source_user_id
     person = db.get(User, by) if by else None
     found = fields.spec_for_fact(fact.subject_type, fact.field)
-    was, now = (fields.words(found[1], v) if found else str(v) for v in (previous, fact.value))
+    values = (read, previous, fact.value)
+    first, was, now = (
+        fields.words(found[1], v) if found else "unknown" if v is None else str(v) for v in values
+    )
     if fact.field.endswith("premium"):
-        was, now = "one figure", "unknown" if fact.value is None else "another"
+        first = was = "one figure"
+        now = "unknown" if fact.value is None else "another"
     return {
         "at": datetime.now(UTC).isoformat(),
         "user_id": str(by) if by else None,
@@ -235,6 +240,7 @@ def _last_change(db: Session, fact: Fact, previous: Any) -> dict[str, Any]:
         "label": found[1].label if found else fact.field.replace("_", " ").capitalize(),
         "field": fact.field,
         "subject_id": str(fact.subject_id),
+        "read": first,
         "was": was,
         "now": now,
     }
@@ -295,7 +301,7 @@ def _flag_decisions(
             )
             # The sentence reads the same when the value changes again: what comes after a
             # hand-off is told by the changes (`app.tick.returned`).
-            changed.append(_last_change(db, fact, previous))
+            changed.append(_last_change(db, fact, read["value"], previous))
             note = {**about, "severity": "warning", "message": message, "changed": changed}
             items = [*(i for i in items if i not in earlier), note]
     if items != (submission.attention or []):

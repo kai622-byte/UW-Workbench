@@ -12,6 +12,7 @@ from pydantic import BaseModel, Field
 
 from app.enums import Line
 from app.schemas import EndorsementOut, EndorsementSelectionOut, OutcomeOut, UserSummary
+from app.tick.schemas import ChangedValue
 
 
 class RecommendedBy(BaseModel):
@@ -42,11 +43,31 @@ class LineEndorsements(BaseModel):
     could_not_evaluate_labels: list[str]
 
 
+class OpenWarning(BaseModel):
+    """What stands above the hand-off button. The click settles it, or it `stays` open and
+    names the topic where a person sees to it."""
+
+    code: str
+    fields: list[str] = []
+    text: str
+    label: str | None = None  # of a value that changed, with what it was at the decision
+    was: str | None = None
+    now: str | None = None
+    stays: str | None = None
+    logged: str = Field(default="", exclude=True)  # the words of code alone, for the log
+
+
+class LaterChange(ChangedValue):
+    at: datetime
+
+
 class HandedOff(BaseModel):
     by: UserSummary | None
     at: datetime
     note: str | None
     endorsements: dict[str, list[str]]
+    settled: list[str] = []
+    changed_since: list[LaterChange] = []
 
 
 class QuoteSnapshotOut(BaseModel):
@@ -68,6 +89,7 @@ class HandoffOut(BaseModel):
     lines: list[LineEndorsements]
     catalogue: list[EndorsementOut]
     handed_off: HandedOff | None
+    warnings: list[OpenWarning] = []  # in review only
     outcomes: list[OutcomeOut]
     # What was known when the quote was recorded (DP14), if one is.
     quote_snapshot: QuoteSnapshotOut | None = None

@@ -126,7 +126,17 @@ export interface Opened {
   emails: number;
   email_documents: number;
   /** What somebody else, or a document, changed after the hand-off. */
-  changed: { label: string; was: string; now: string; by: string | null }[];
+  changed: ChangedValue[];
+}
+
+/** A value that changed after the hand-off; nobody's name when a document gave it. */
+export interface ChangedValue {
+  field: string;
+  subject_id: string;
+  label: string;
+  was: string;
+  now: string;
+  by: string | null;
 }
 
 export const unattendedApi = {

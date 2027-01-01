@@ -4,16 +4,19 @@ import userEvent from "@testing-library/user-event";
 import { MemoryRouter, useLocation } from "react-router";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
-import { api, ApiError, type ActivityEvent, type Findings, type Handoff, type SubmissionDetail, type Triage } from "@/lib/api";
+import { api, ApiError, type ActivityEvent, type Findings, type Handoff, type NeedsYou, type SubmissionDetail, type Triage } from "@/lib/api";
 import { formatDateTime } from "@/lib/format";
+import { NEEDS_YOU } from "@/lib/needs-you";
+import { lastChange } from "@/lib/what-changed";
 import { aiCheck } from "@/test/ai-check";
+import { changes } from "@/test/changed";
 import { nexts } from "@/test/next";
 
 import { FirstCard } from "./first-card";
 import { RISK_TOPICS } from "./risk";
 import type { Decided } from "./shared";
 
-vi.mock("@/lib/auth", () => ({ useAuth: () => ({ user: { ...reader, organisation: { id: "o1" } } }) }));
+vi.mock("@/lib/auth", () => ({ useAuth: () => ({ user: { ...reader, organisation: { id: "o1" }, permissions: ["submission:claim"] } }) }));
 
 const AT = "2026-12-29T15:00:00Z";
 const WHEN = formatDateTime(AT);
@@ -49,9 +52,13 @@ function file(stage: string, more: object = {}) {
   } as unknown as SubmissionDetail;
 }
 
+/** The reader's list, with this file as it says that it stands. */
+const listed = (work: string[], stage = "ready_for_rating", today = "2026-12-31") =>
+  ({ on: true, today, files: [{ id: "s1", stage, work }] }) as unknown as NeedsYou;
+
 function Address() {
-  const { pathname, search } = useLocation();
-  return <output data-testid="address">{pathname + search}</output>;
+  const { pathname, search, hash } = useLocation();
+  return <output data-testid="address">{pathname + search + hash}</output>;
 }
 
 async function show(s: SubmissionDetail, { decided = null, may = [], files = "" }: { decided?: Decided | null; may?: string[]; files?: string } = {}) {
@@ -65,9 +72,11 @@ async function show(s: SubmissionDetail, { decided = null, may = [], files = "" 
       </MemoryRouter>
     </QueryClientProvider>,
   );
+  asked = client;
   const card = (await screen.findAllByRole("region"))[0]!;
   return card;
 }
+let asked: QueryClient;
 /** The links of the card, in order; the one that carries the label begins with it. */
 const links = (card: HTMLElement) =>
   within(card).queryAllByRole("link").map((link) => link.textContent!.replace(/^Next/, "Next: "));
@@ -78,10 +87,14 @@ beforeEach(() => {
   vi.spyOn(api, "findings").mockResolvedValue(findings);
   vi.spyOn(api, "waitingOn").mockResolvedValue({ current: null, parties: [] });
   vi.spyOn(api, "handoff").mockResolvedValue(recommended(9));
+  vi.spyOn(api, "needsYou").mockResolvedValue(listed([]));
   vi.spyOn(api, "aiCheck").mockResolvedValue(aiCheck());
   vi.spyOn(api, "triage").mockResolvedValue({ lines: [], missing: [], flags: null } as unknown as Triage);
 });
-afterEach(() => vi.restoreAllMocks());
+afterEach(() => {
+  act(() => lastChange.set(null));
+  vi.restoreAllMocks();
+});
 
 describe("Continue review", () => {
   it("leads to the value to check, lists what else is open, and says that it stops nothing", async () => {
@@ -418,7 +431,217 @@ describe("Continue review", () => {
   });
 });
 
+describe("documents that came in", () => {
+  const LOOK = "Something new came in. Look at it before you go on.";
+  /** The broker's answer, or another email, as the opening of the file says it. */
+  const come = (documents: boolean) => lastChange.set({
+    file: "s1", time: Date.now(), at: "overview", did: ["The broker replied."], seen: {}, marks: {}, followed: [], documents,
+  });
+  const triaged = (more: object = {}) => file("triaged", {
+    allowed_actions: ["decline", "review_facts"].map((name) => ({ name, allowed: true, role_allows: true, reason: null })), ...more,
+  });
+  const holds = () => vi.mocked(api.waitingOn).mockResolvedValue({
+    current: { party: "broker", party_words: "the broker", since: "2026-12-10", due_on: null, thing: null, set_by: null, overdue: false }, parties: [],
+  });
+  const held = () => file("in_review", { allowed_actions: [
+    { name: "adjust_endorsements", allowed: true, role_allows: true, reason: null },
+    { name: "hand_off", allowed: false, role_allows: true, reason: "A sanctions match is open" },
+  ] });
+
+  it.each<[string, () => SubmissionDetail, string, () => void]>([
+    ["to work", triaged, "Go to Triage", () => {}],
+    ["to work, information missing", () => triaged({ score_state: "needs_information" }), "Review broker requests", () => {}],
+    ["to work, waiting on somebody", triaged, "Back to the work queue", () => holds()],
+    ["in review", () => file("in_review"), "Check the value and its source", () => {}],
+    ["in review, waiting on somebody", () => file("in_review"), "Back to the work queue", () => { holds(); vi.mocked(api.findings).mockResolvedValue({ ...findings, missing: [] }); }],
+    ["in review and on hold", held, "Clearance", () => vi.mocked(api.findings).mockResolvedValue({ ...findings, missing: [] })],
+  ])("are the first step once, and then the file's own is: %s", async (_, s, own, given) => {
+    given();
+    come(true);
+    const card = await show(s());
+    const first = await within(card).findByRole("link", { name: "Open the documents" });
+    expect(card).toHaveTextContent(`Start here${LOOK}`);
+    await waitFor(() => expect(api.waitingOn).toHaveBeenCalled());
+    // Once on the page: the row says that they came, the box leads to them.
+    expect(screen.getAllByRole("link", { name: "Open the documents" })).toHaveLength(1);
+    expect(changes()).toEqual(["The broker replied."]);
+    expect(nexts()).toEqual(["Open the documents"]);
+    expect(within(card).queryByRole("link", { name: own })).toBeNull();
+    await userEvent.click(first);
+    expect(screen.getByTestId("address")).toHaveTextContent("topic=files");
+    expect(await within(card).findByRole("link", { name: own })).toBeVisible();
+    expect(screen.queryByRole("link", { name: "Open the documents" })).toBeNull();
+    expect(card).not.toHaveTextContent(LOOK);
+    expect(changes()).toEqual(["The broker replied."]);
+  });
+
+  it("stand before a value to check, which is then one of what is still open", async () => {
+    come(true);
+    const card = await show(file("in_review"));
+    expect(await within(card).findByText("Still open (5)")).toBeVisible();
+    await userEvent.click(await within(card).findByRole("link", { name: "Open the documents" }));
+    expect(within(card).getByText("Still open (4)")).toBeVisible();
+  });
+
+  it("are there at once, also when nothing else can be read", async () => {
+    vi.mocked(api.waitingOn).mockReturnValue(new Promise(() => {}));
+    vi.mocked(api.findings).mockRejectedValue(new ApiError(503, "The database is starting", null));
+    come(true);
+    const card = await show(file("in_review"));
+    expect(within(card).getByRole("link", { name: "Open the documents" })).toBeVisible();
+    await waitFor(() => expect(api.findings).toHaveBeenCalled());
+    await act(async () => { await new Promise((done) => setTimeout(done)); });
+    await userEvent.click(within(card).getByRole("link", { name: "Open the documents" }));
+    expect(await within(card).findByRole("alert")).toHaveTextContent("Could not load findings.");
+  });
+
+  it("come once more with the next ones, and an answer without any changes no step", async () => {
+    come(true);
+    const card = await show(file("in_review"));
+    await userEvent.click(within(card).getByRole("link", { name: "Open the documents" }));
+    act(() => come(false));
+    expect(await within(card).findByRole("link", { name: "Check the value and its source" })).toBeVisible();
+    act(() => come(true));
+    expect(nexts()).toEqual(["Open the documents"]);
+  });
+
+  it.each(["received", "extracted", "cleared"])("are the only step of a file still arriving, in the row itself: %s", async (stage) => {
+    come(true);
+    void show(file(stage));
+    const bar = document.body.appendChild(Object.assign(document.createElement("div"), { id: "next-bar" }));
+    const link = await screen.findByRole("link", { name: "Open the documents" });
+    expect(changes()).toEqual(["The broker replied. Open the documents"]);
+    expect(nexts()).toEqual(["Open the documents"]);
+    await userEvent.click(link);
+    expect(screen.getByTestId("address")).toHaveTextContent("topic=files");
+    expect(changes()).toEqual(["The broker replied."]);
+    expect(nexts()).toEqual([]);
+    bar.remove();
+  });
+
+  it.each(["blocked", "declined", "bound"])("are a plain link on a file on which nothing is left to do: %s", async (stage) => {
+    come(true);
+    await show(file(stage));
+    expect(changes()).toEqual(["The broker replied. Open the documents"]);
+    expect(nexts()).toEqual([]);
+  });
+});
+
 describe("a file that is done, or ended", () => {
+  it.each([
+    [false, "Check the value and its source", "This file was handed off with the old value. Check the new one. If the rating uses it, change it in the rating system too."],
+    [true, "Check the values and their sources", "This file was handed off with the old values. Check the new ones. If the rating uses them, change them in the rating system too."],
+  ])("leads to what came back after the hand-off, each once, and then to the next file (several values: %s)", async (several, check, old) => {
+    vi.mocked(api.activity).mockResolvedValue([moved("ready_for_rating")]);
+    const path = "/submissions/s1/review?field=sic_code&subjects=i1";
+    lastChange.set({ file: "s1", time: Date.now(), at: "overview", did: ["SIC code changed."], seen: {}, marks: {}, followed: [], value: path, several, documents: true });
+    const card = await show(file("ready_for_rating"), { may: ["record_outcome"] });
+    const next = async (name: string, words: string) => {
+      const link = await within(card).findByRole("link", { name: new RegExp(name) });
+      expect(links(card)).toEqual(["Next: " + name, "Outcomes"]);
+      expect(card).toHaveTextContent(words);
+      return link;
+    };
+    const value = await next(check, old);
+    expect(value).toHaveAttribute("href", path);
+    await userEvent.click(value);
+    await userEvent.click(await next("Open the documents", "This came after the hand-off. If it changes the rating, enter it in the rating system too."));
+    expect(screen.getByTestId("address")).toHaveTextContent("topic=files");
+    await next("Back to the work queue", "This file is done for now. The next one is in your work queue.");
+    act(() => lastChange.set(null));
+  });
+
+  describe("with work on it", () => {
+    const DONE = "This file is done for now. The next one is in your work queue.";
+    const STAYS = "This file stays in “Needs you”. The next one is in your work queue.";
+    const step = () => screen.getByRole("heading", { name: "Next step" }).parentElement!.textContent!.replace("Next step", "");
+    const at = async (sentence: string, name: string) => {
+      await waitFor(() => expect(step()).toBe(sentence));
+      expect(nexts()).toEqual([name]);
+      return screen.getByRole("link", { name });
+    };
+    beforeEach(() => { vi.mocked(api.activity).mockResolvedValue([moved("ready_for_rating")]); });
+
+    it.each([
+      ["attention", "This file has a sanctions match. Look at it before the file is rated.", "Look at the match", "clearance"],
+      ["past_due", "The date for this wait has passed. Record a new wait, or clear this one.", "Manage the wait", "findings#waiting"],
+      ["waits_on_you", "This file waits on you. When it is done, clear the wait.", "Manage the wait", "findings#waiting"],
+      ["follow_up_ready", "A follow-up to the broker is ready. Copy it into your email.", "Go to the follow-up", "drafts"],
+      ["follow_ups_unanswered", "The broker has not answered the follow-ups. Call, then mark what you received.", "Review broker requests", "drafts"],
+    ])("leads to it once, and then on: %s", async (reason, sentence, name, place) => {
+      vi.mocked(api.needsYou).mockResolvedValue(listed([reason]));
+      await show(file("ready_for_rating"));
+      // Kept since the file was loaded, and the list knows better.
+      const pages = ["waiting", "clearance", "file-follow-up", "ask"];
+      for (const key of pages) for (const id of ["s1", "s2"]) asked.setQueryData([key, id], "kept");
+      await userEvent.click(await at(sentence, name));
+      expect(pages.map((key) => ["s1", "s2"].map((id) => asked.getQueryState([key, id])!.isInvalidated))).toEqual(pages.map(() => [true, false]));
+      expect(screen.getByTestId("address").textContent).toMatch(new RegExp(`topic=${place}$`));
+      await at(STAYS, "Back to the work queue");
+      // Settled there: the list says so with its next answer.
+      vi.mocked(api.needsYou).mockResolvedValue(listed([]));
+      await act(() => asked.invalidateQueries({ queryKey: NEEDS_YOU }));
+      await at(DONE, "Back to the work queue");
+    });
+
+    it("takes what is new first, then each page once, and the day after all of it again", async () => {
+      lastChange.set({ file: "s1", time: Date.now(), at: "overview", did: ["An email arrived."], seen: {}, marks: {}, followed: [], documents: true });
+      const work = ["waits_on_you", "past_due", "follow_up_ready"];
+      vi.mocked(api.needsYou).mockResolvedValue(listed(work));
+      await show(file("ready_for_rating"));
+      await userEvent.click(await at("This came after the hand-off. If it changes the rating, enter it in the rating system too.", "Open the documents"));
+      await userEvent.click(await at("The date for this wait has passed. Record a new wait, or clear this one.", "Manage the wait"));
+      await userEvent.click(await at("A follow-up to the broker is ready. Copy it into your email.", "Go to the follow-up"));
+      await at(STAYS, "Back to the work queue");
+      vi.mocked(api.needsYou).mockResolvedValue(listed(work, "ready_for_rating", "2027-01-01"));
+      await act(() => asked.invalidateQueries({ queryKey: NEEDS_YOU }));
+      await at("The date for this wait has passed. Record a new wait, or clear this one.", "Manage the wait");
+    });
+
+    it("says nothing of it before the list has answered, nor from an answer older than the hand-off", async () => {
+      let answers!: (list: NeedsYou) => void;
+      vi.mocked(api.needsYou).mockReturnValue(new Promise((resolve) => { answers = resolve; }));
+      const card = await show(file("ready_for_rating"));
+      const waits = async () => {
+        await waitFor(() => expect(card).toHaveTextContent(/Handed off ready for rating by .*Loading…/));
+        expect(nexts()).toEqual([]);
+      };
+      await waits();
+      await act(async () => answers(listed(["attention", "follow_up_ready"], "in_review")));
+      await waits();
+      vi.mocked(api.needsYou).mockResolvedValue(listed([]));
+      await act(() => asked.invalidateQueries({ queryKey: NEEDS_YOU }));
+      await at(DONE, "Back to the work queue");
+    });
+
+    it("does not say that it is done where the list cannot be read, and reads it again on demand", async () => {
+      vi.mocked(api.needsYou).mockRejectedValueOnce(new TypeError("Failed to fetch"));
+      const card = await show(file("ready_for_rating"));
+      expect(await within(card).findByRole("alert")).toHaveTextContent("Could not check whether this file needs you.");
+      expect(card).not.toHaveTextContent("done for now");
+      await userEvent.click(within(card).getByRole("button", { name: "Try again" }));
+      await at(DONE, "Back to the work queue");
+    });
+
+    it("does not wait for ever for a newer answer that cannot be had", async () => {
+      vi.mocked(api.needsYou).mockResolvedValue(listed(["attention"], "in_review"));
+      const card = await show(file("ready_for_rating"));
+      await waitFor(() => expect(asked.getQueriesData<NeedsYou>({ queryKey: NEEDS_YOU })[0]![1]?.files[0]!.stage).toBe("in_review"));
+      expect(card).toHaveTextContent(/Handed off ready for rating by .*Loading…/);
+      vi.mocked(api.needsYou).mockRejectedValue(new TypeError("Failed to fetch"));
+      await act(() => asked.invalidateQueries({ queryKey: NEEDS_YOU }));
+      expect(await within(card).findByRole("alert")).toHaveTextContent("Could not check whether this file needs you.");
+      expect(card).not.toHaveTextContent("Loading…");
+    });
+
+    it("is said to nobody but its underwriter", async () => {
+      vi.mocked(api.needsYou).mockResolvedValue(listed(["past_due"]));
+      await show(file("ready_for_rating", { assigned_underwriter: HALIMA }));
+      await waitFor(() => expect(asked.getQueriesData({ queryKey: NEEDS_YOU }).some(([, list]) => list)).toBe(true));
+      await at(DONE, "Back to the work queue");
+    });
+  });
+
   it.each(["declined", "withdrawn"])("dates a %s file without a stage change and invents no other details", async (stage) => {
     vi.mocked(api.activity).mockResolvedValue([{ ...moved(stage, HALIMA.name, { reason: "Imported" }), action: "submission.imported" }]);
     const s = file(stage);

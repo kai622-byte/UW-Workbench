@@ -1,4 +1,4 @@
-import { useQuery } from "@tanstack/react-query";
+import { skipToken, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useLayoutEffect, useRef, useState } from "react";
 import { Link, useSearchParams } from "react-router";
 
@@ -10,38 +10,46 @@ import { Failed } from "@/components/ui/states";
 import { api, type ActivityEvent, type Findings, type SubmissionDetail } from "@/lib/api";
 import { useAuth } from "@/lib/auth";
 import { formatDate, formatDateTime, lineCode } from "@/lib/format";
+import { useNeedsYou } from "@/lib/needs-you";
 import {
-  beforeReview, BROKER_REQUESTS, HANDED_OFF, handoffStatus, inReview, missingNames, proposedValue, QUEUE, recommendedCount, valueToCheck, waitsOnOthers,
+  beforeReview, BROKER_REQUESTS, CAME_IN, handedOff, handoffStatus, inReview, missingNames, proposedValue, QUEUE, recommendedCount, valueToCheck, waitsOnOthers,
   type Step, type StepLink,
 } from "@/lib/next-step";
 import { useTopicLink } from "@/lib/url-state";
+import { lastChange, useLastChange, type Change } from "@/lib/what-changed";
 import { cn } from "@/lib/utils";
 
 import { stageChange } from "./decide";
 import { AiCheckRow } from "./ai-check";
-import { Arrived, EarlierWork, ResultsSoFar } from "./results";
+import { EarlierWork, ReadResults, ResultsSoFar } from "./results";
 import { reviewItems } from "./overview-attention";
 import { loadFindings } from "./risk/pieces";
 import { waitingQuery } from "./risk/waiting";
 import type { PanelProps } from "./shared";
 import { activityQuery } from "./submission";
 
-export function Way({ link, sentence, still }: { link: StepLink; sentence?: string; still?: boolean }) {
+export function Way({ link, sentence, still, onClick }: { link: StepLink; sentence?: string; still?: boolean; onClick?: () => void }) {
   const topic = useTopicLink("topic" in link ? link.topic : "");
   const [params] = useSearchParams();
   const files = params.get("files");
-  const destination = "topic" in link ? topic() : {
+  const destination = "topic" in link ? topic(link.place) : {
     to: link.path + (files && link.path.includes("/review?") ? "&files=" + encodeURIComponent(files) : ""),
   };
   if (!sentence) return <Link className="link" {...destination}>{link.words}</Link>;
   return (
     <NextLabel on bar={{ sentence }} still={still}>
-      {({ tag, thing }) => <Link className={nextLink} {...destination} {...thing}>{tag}{link.words}</Link>}
+      {({ tag, thing }) => <Link className={nextLink} {...destination} {...thing} onClick={onClick}>{tag}{link.words}</Link>}
     </NextLabel>
   );
 }
 
-function Row({ step, claim, first }: { step: Step; claim?: PanelProps["claim"]; first?: boolean }) {
+/** One click on what came is enough: then the next of it, or the file's own step. */
+function looked(came: Change | null) {
+  if (came?.value) lastChange.add(came, { value: undefined });
+  else if (came?.documents) lastChange.add(came, { documents: false });
+}
+
+function Row({ step, claim, first, onFollow }: { step: Step; claim?: PanelProps["claim"]; first?: boolean; onFollow?: () => void }) {
   const Heading = first ? "h2" : "h3";
   return (
     <div className={cn("flex flex-wrap items-center gap-x-5 gap-y-2 rounded-md",
@@ -52,7 +60,7 @@ function Row({ step, claim, first }: { step: Step; claim?: PanelProps["claim"]; 
         {step.note && <p className="measure type-meta">{step.note}</p>}
       </div>
       {step.claim && claim?.(step.sentence)}
-      {step.link && <Way link={step.link} sentence={step.held ? undefined : step.sentence} />}
+      {step.link && <Way link={step.link} sentence={step.held ? undefined : step.sentence} onClick={onFollow} />}
     </div>
   );
 }
@@ -138,7 +146,8 @@ function Next(props: PanelProps) {
   const wait = waitsOnOthers(waiting.data);
   const value = review ? proposedValue(findings.data) : valueToCheck(s, findings.data);
   const recommended = recommendedCount(handoff.data);
-  const step = waiting.isPending || findings.isPending || triage.isPending ? null : review
+  const came = useLastChange(s.id);
+  const step = came?.documents ? CAME_IN : waiting.isPending || findings.isPending || triage.isPending ? null : review
     ? inReview(s, user?.id, { value, wait, recommended })
     : beforeReview(s, user?.id, { value, wait, missing: missingNames(triage.data) });
   const triageLink = useTopicLink("triage");
@@ -154,8 +163,8 @@ function Next(props: PanelProps) {
           {activity.isError && <Failed verb="find out" what="who did this" error={activity.error} retry={activity.refetch} />}
         </div>
       )}
-      {review && findings.isError ? <Failed what="findings" error={findings.error} retry={findings.refetch} />
-        : step ? <Row step={step} claim={claim} first={!review} /> : <Working>Loading…</Working>}
+      {review && findings.isError && step !== CAME_IN ? <Failed what="findings" error={findings.error} retry={findings.refetch} />
+        : step ? <Row step={step} claim={claim} first={!review} onFollow={() => looked(came)} /> : <Working>Loading…</Working>}
       {waiting.isError && <Failed verb="check" what="whether this file waits on somebody" error={waiting.error} retry={waiting.refetch} />}
       {review && (
         <>
@@ -190,6 +199,33 @@ function Next(props: PanelProps) {
   );
 }
 
+/** What a file handed off still needs of its underwriter, by the reasons of their list, then the way to the next. */
+function AfterHandOff({ submission: s, mine }: { submission: SubmissionDetail; mine: boolean }) {
+  const client = useQueryClient();
+  const came = useLastChange(s.id);
+  const list = useNeedsYou(useAuth().user, false);
+  const row = mine ? list.data?.files.find((f) => f.id === s.id) : undefined;
+  // An answer from before the hand-off names what it has settled.
+  const old = !!row && row.stage !== s.stage;
+  // The pages looked at, kept by this window for the day.
+  const queryKey = ["looked", s.id, list.data?.today];
+  const { data: seen = [] } = useQuery<string[]>({ queryKey, queryFn: skipToken, gcTime: Infinity });
+  const step = handedOff({ ...came, work: old ? [] : row?.work, seen });
+  const { link } = step;
+  if (mine && link === QUEUE && (old || !list.data)) {
+    if (list.isError) return <Failed verb="check" what="whether this file needs you" error={list.error} retry={list.refetch} />;
+    if (old || list.isLoading) return <Working>Loading…</Working>;
+  }
+  return <Row step={step} onFollow={() => {
+    if (came?.value || came?.documents) looked(came);
+    else if ("topic" in link) {
+      client.setQueryData(queryKey, [...seen, link.topic]);
+      // The list can know of work that what was kept of the file does not.
+      void client.invalidateQueries({ predicate: (kept) => kept.queryKey[1] === s.id });
+    }
+  }} />;
+}
+
 export function Ended({ submission: s, can, triage }: PanelProps & { triage?: boolean }) {
   const { user } = useAuth();
   const activity = useQuery(activityQuery(s.id));
@@ -208,9 +244,7 @@ export function Ended({ submission: s, can, triage }: PanelProps & { triage?: bo
     return (
       <>
         <p>Handed off ready for rating{who}</p>
-        {(mine || name === user?.name) && (
-          <Row step={{ heading: "Next step", sentence: HANDED_OFF, link: QUEUE }} />
-        )}
+        {(mine || name === user?.name) && <AfterHandOff submission={s} mine={mine} />}
         <p>{can("record_outcome") ? <>When you have the outcome, record it under {result}.</> : "The outcome is recorded under Outcomes."}</p>
       </>
     );
@@ -227,11 +261,19 @@ export function Ended({ submission: s, can, triage }: PanelProps & { triage?: bo
   );
 }
 
+/** What a click brought, or the documents that came: their link stands here only while the file has no box for it. */
+export function Arrived({ submission: s, step }: { submission: SubmissionDetail; step?: boolean }) {
+  const came = useLastChange(s.id);
+  if (came?.started) return <ReadResults submission={s} change={came} />;
+  if (!came?.documents || ["triaged", "in_review", "ready_for_rating"].includes(s.stage)) return null;
+  return <> <Way link={CAME_IN.link} sentence={step ? CAME_IN.sentence : undefined} onClick={() => looked(came)} /></>;
+}
+
 export function FirstCard(props: PanelProps) {
   const { id, stage, stage_label } = props.submission;
-  // A file still arriving has no step here, but the broker's answer can come to it all the same.
+  // A file still arriving has no step of its own, but the broker's answer can come to it all the same.
   if (["received", "extracted", "cleared"].includes(stage))
-    return <WhatChanged file={id} at="overview"><Arrived submission={props.submission} /></WhatChanged>;
+    return <WhatChanged file={id} at="overview"><Arrived submission={props.submission} step /></WhatChanged>;
   const heading = stage === "blocked" ? "Blocked at clearance" : stage_label;
   return (
     <Card aria-label="Next step" className="space-y-3 wrap-anywhere p-4">

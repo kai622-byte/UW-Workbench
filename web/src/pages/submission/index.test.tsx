@@ -170,7 +170,7 @@ const namedInsureds = {
 const noTriage = { lines: [], missing: [], notes: [], reasons: [], runs: [], enterable: [], premiums: [], flags: null, score: null, tier: null };
 const nothingYet: Record<string, unknown> = {
   triage: noTriage,
-  handoff: { lines: [], waiting: null, version_number: 1, current_version_number: 1, version_is_current: true, ran_at: null, stale: [], handed_off: null, outcomes: [] },
+  handoff: { lines: [], waiting: null, version_number: 1, current_version_number: 1, version_is_current: true, ran_at: null, stale: [], handed_off: null, warnings: [], outcomes: [] },
   summary: { summary: null, model_configured: false },
   agent: { submission_version: 1, agents: [], has_runs: false, not_available_steps: [] },
 };
@@ -1060,14 +1060,16 @@ describe("opening the file", () => {
       ? Response.json({ replied: true, documents: 2, emails: 0, email_documents: 0, changed: [] }) : others(input, init));
     renderFile();
     await screen.findByRole("heading", { name: "Larchmere Kitchen LLC" });
-    await waitFor(() => expect(changes()).toEqual(["The broker replied. 2 documents arrived. Open the documents"]));
+    // The way to them stands once: in the row only where the file has no box with a step.
+    const arriving = ["received", "extracted", "cleared"].includes(stage);
+    await waitFor(() => expect(changes()).toEqual(["The broker replied. 2 documents arrived." + (arriving ? " Open the documents" : "")]));
     act(() => lastChange.set(null));
     expect(changes()).toEqual([]);
   });
 
   it("says at the lower edge of another topic what came back, and moves the page nowhere", async () => {
     const others = vi.mocked(fetch).getMockImplementation()!;
-    const changed = [{ label: "SIC code", was: "5812", now: "1711", by: "Constance Achterberg" }];
+    const changed = [{ field: "sic_code", subject_id: "i1", label: "SIC code", was: "5812", now: "1711", by: "Constance Achterberg" }];
     vi.mocked(fetch).mockImplementation(async (input, init) => String(input).endsWith("/opened")
       ? Response.json({ replied: false, documents: null, emails: 1, email_documents: 2, changed }) : others(input, init));
     const scrolls = vi.spyOn(Element.prototype, "scrollIntoView").mockImplementation(() => {});
@@ -1081,7 +1083,7 @@ describe("opening the file", () => {
       expect(changes()).toEqual([]);
       await userEvent.click(within(bar).getByRole("link", { name: "See what changed" }));
       await waitFor(() => expect(changes()).toEqual([
-        "SIC code: ~~5812~~ **1711**, changed by Constance Achterberg after the hand-off. An email arrived with 2 documents. Open the documents",
+        "SIC code: ~~5812~~ **1711**, changed by Constance Achterberg after the hand-off. An email arrived with 2 documents.",
       ]));
       expect(bar).toBeEmptyDOMElement();
       expect(screen.getByRole("heading", { name: "What changed" })).not.toHaveFocus();
@@ -1155,7 +1157,7 @@ describe("news that comes in while the file is in front", () => {
   describe.each<[string, Partial<Opened>, string]>([
     ["the broker's answer", REPLY, "The broker replied. 1 document arrived."],
     ["an email", { emails: 1 }, "An email arrived. It has no document for this file."],
-    ["a value a colleague changed", { changed: [{ label: "SIC code", was: "5812", now: "1711", by: "Constance Achterberg" }] },
+    ["a value a colleague changed", { changed: [{ field: "sic_code", subject_id: "i1", label: "SIC code", was: "5812", now: "1711", by: "Constance Achterberg" }] },
       "SIC code: 5812, now 1711, changed by Constance Achterberg after the hand-off."],
   ])("%s", (_, what, words) => {
     it.each<[string, string, [number, number], number]>([
@@ -1195,7 +1197,7 @@ describe("news that comes in while the file is in front", () => {
     const flash = vi.fn();
     new MutationObserver(flash).observe(bar, { childList: true });
     await arrives(REPLY);
-    expect(changes()).toEqual(["The broker replied. 1 document arrived. Open the documents"]);
+    expect(changes()).toEqual(["The broker replied. 1 document arrived."]);
     expect(flash).not.toHaveBeenCalled();
     later();
     place([-474, -430]);
@@ -1233,7 +1235,7 @@ describe("news that comes in while the file is in front", () => {
     await (await open(search))(REPLY);
     expect(scrolled).toEqual([]);
     await userEvent.click(within(bar).getByRole("link", { name: "See what changed" }));
-    expect(changes()).toEqual(["The broker replied. 1 document arrived. Open the documents"]);
+    expect(changes()).toEqual(["The broker replied. 1 document arrived."]);
     expect(scrolled).toEqual([document.querySelector("[data-changed]")]);
     expect(bar).toBeEmptyDOMElement();
   });
@@ -1243,7 +1245,7 @@ describe("news that comes in while the file is in front", () => {
     place(IN_WINDOW);
     await (await open("?topic=agent"))(REPLY);
     await userEvent.click(within(bar).getByRole("link", { name: "See what changed" }));
-    expect(changes()).toEqual(["The broker replied. 1 document arrived. Open the documents"]);
+    expect(changes()).toEqual(["The broker replied. 1 document arrived."]);
     expect(scrolled).toEqual([]);
     return () => {
       place([150, 190]);
@@ -1280,11 +1282,26 @@ describe("news that comes in while the file is in front", () => {
     expect(bar).toBeEmptyDOMElement();
   });
 
-  it.each([["", true], ["?topic=agent", false]])("how an AI check ended is said there too, but not on its own page: %s", async (search, said) => {
+  // On its own page the row stands beside what was started: the way leads to that one.
+  it.each([["", "overview"], ["?topic=named_insureds", "overview"], ["?topic=agent", "agent"]])("how an AI check ended is said there too, and leads to the nearest row: %s", async (search, topic) => {
     place([-474, -430]);
     await open(search);
     act(() => lastChange.set({ file: "s1", at: "agent/check", check: "c1", time: Date.now(), did: ["The AI check is done."], bar: "The AI check is done.", followed: [], seen: {}, marks: {} }));
-    expect(bar.textContent).toBe(said ? "The AI check is done.See what changedClose" : "");
+    expect(bar).toHaveTextContent("The AI check is done.See what changedClose");
+    const way = within(bar).getByRole("link", { name: "See what changed" });
+    expect(way).toHaveAttribute("href", expect.stringContaining("topic=" + topic));
+    await userEvent.click(way);
+    expect(changes()).toEqual(["The AI check is done."]);
+    expect(scrolled.map((row) => row.closest("section[id]")!.id)).toEqual(["topic-" + topic]);
+    expect(bar).toBeEmptyDOMElement();
+  });
+
+  it("how an AI check ended is not said there while its own page shows the row", async () => {
+    place(IN_WINDOW);
+    await open("?topic=agent");
+    act(() => lastChange.set({ file: "s1", at: "agent/check", check: "c1", time: Date.now(), did: ["The AI check is done."], bar: "The AI check is done.", followed: [], seen: {}, marks: {} }));
+    expect(changes()).toEqual(["The AI check is done."]);
+    expect(bar).toBeEmptyDOMElement();
   });
 });
 
@@ -1490,6 +1507,15 @@ describe("what comes next, on the page", () => {
     );
     const noun = count === 1 ? "conflict" : "conflicts";
     expect(within(card).getByText(`${count} ${noun} to check across the documents`)).toBeVisible();
+  });
+
+  it("lists a conflict that a hand-off settled, without asking to check it", async () => {
+    const message = "Address differs · settled by the hand-off on Dec 31, 2026";
+    shown = { ...mine, conflicts: [{ code: "address_differs", severity: "warning", message, fields: [], settled: true }] };
+    renderFile();
+    const card = (await screen.findByRole("heading", { name: "Conflicts" })).closest("section")!;
+    expect(within(card).getByText("1 conflict across the documents")).toBeVisible();
+    expect(within(card).getByRole("listitem")).toHaveTextContent(message);
   });
 
   it("keeps the way to the conflicts only while there is a conflict", async () => {

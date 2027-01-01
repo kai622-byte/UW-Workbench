@@ -3,10 +3,10 @@ import { useRef } from "react";
 
 import { api, ApiError, failureWords, FILE_CHANGED, FILE_CHANGED_MESSAGE, openFile, type ActivityEvent, type Findings, type Handoff, type SubmissionDetail, type Triage } from "@/lib/api";
 import { useAuth } from "@/lib/auth";
-import { changed, figures, followed, lastChange, type Change, type Seen } from "@/lib/what-changed";
+import { changed, figures, followed, lastChange, type Change, type Seen, type Words } from "@/lib/what-changed";
 import { loadFindings } from "@/pages/submission/risk/pieces";
 
-type Saved = Pick<Change, "at" | "did"> & Partial<Pick<Change, "marks" | "started" | "by" | "entry" | "version" | "trigger">> & { follows?: boolean | "unscored" };
+type Saved = Pick<Change, "at" | "did"> & Partial<Pick<Change, "marks" | "started" | "by" | "entry" | "version" | "trigger">> & { follows?: boolean | "unscored" | Words };
 
 function count(h?: Handoff) {
   // A known, pending run still needs a fresh read for warnings, but has no count.
@@ -24,6 +24,7 @@ export function seen(client: QueryClient, file: string): Seen {
     triage: read<Triage>("triage"),
     open: read<Findings>("findings")?.needs_attention,
     endorsements: count(read<Handoff>("handoff")),
+    warnings: read<Handoff>("handoff")?.warnings?.filter((w) => !w.stays).length,
   };
 }
 
