@@ -441,6 +441,8 @@ def test_a_decision_is_news_only_once_nothing_waits_for_somebody_else(
         other.lines, other.effective_date = [*desk.file.lines], desk.file.effective_date
         other.assigned_underwriter_id = seeded(book.db, "Dexter").id
         desk.file.effective_date = other.effective_date = desk.day + timedelta(days=60)
+        # Once its clearance has run out, a file no longer counts as a clash.
+        other.cleared_until = desk.file.cleared_until
         manager = seeded(book.db, "Constance")
 
         def manager_answers(answer: str) -> Row:
