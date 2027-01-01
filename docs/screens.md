@@ -342,6 +342,7 @@ After a hand-off the box leads its underwriter to what came back and to the work
 | Ready for rating, "Next step" | Sentence | Link |
 |---|---|---|
 | A value changed after the hand-off, and it is still on the file | "This file was handed off with the old value. Check the new one. If the rating uses it, change it in the rating system too." | **Check the value and its source** |
+| More than one value changed, and is still on the file | "This file was handed off with the old values. Check the new ones. If the rating uses them, change them in the rating system too." | **Check the values and their sources**, to the first of them; one click is enough |
 | Documents came in | "This came after the hand-off. If it changes the rating, enter it in the rating system too." | **Open the documents** |
 | A sanctions match | "This file has a sanctions match. Look at it before the file is rated." | **Look at the match**, to Clearance |
 | A wait whose date has passed | "The date for this wait has passed. Record a new wait, or clear this one." | **Manage the wait**, to Findings at "Waiting on" |

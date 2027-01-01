@@ -171,6 +171,7 @@ describe("opening a file", () => {
     await waitFor(() => expect(changes()).toEqual([words]));
     // The way to the first value, of the one it belongs to.
     expect(lastChange.get()?.value).toBe(answer.changed && "/submissions/s1/review?field=sic_code&subjects=i1");
+    expect(!!lastChange.get()?.several).toBe(!!answer.changed);
   });
 
   it.each([
@@ -180,6 +181,8 @@ describe("opening a file", () => {
     await open({ changed: [{ ...first!, now: "unknown" }, ...more] });
     await waitFor(() => expect(changes()[0]).toContain("SIC code: ~~5812~~ **unknown**"));
     expect(lastChange.get()?.value).toBe(way);
+    // Only what is still on the file is there to check.
+    expect(lastChange.get()?.several).toBe(false);
   });
 
   it("says nothing on the file that somebody has gone on to meanwhile", async () => {

@@ -528,10 +528,13 @@ describe("documents that came in", () => {
 });
 
 describe("a file that is done, or ended", () => {
-  it("leads to what came back after the hand-off, each once, and then to the next file", async () => {
+  it.each([
+    [false, "Check the value and its source", "This file was handed off with the old value. Check the new one. If the rating uses it, change it in the rating system too."],
+    [true, "Check the values and their sources", "This file was handed off with the old values. Check the new ones. If the rating uses them, change them in the rating system too."],
+  ])("leads to what came back after the hand-off, each once, and then to the next file (several values: %s)", async (several, check, old) => {
     vi.mocked(api.activity).mockResolvedValue([moved("ready_for_rating")]);
     const path = "/submissions/s1/review?field=sic_code&subjects=i1";
-    lastChange.set({ file: "s1", time: Date.now(), at: "overview", did: ["SIC code changed."], seen: {}, marks: {}, followed: [], value: path, documents: true });
+    lastChange.set({ file: "s1", time: Date.now(), at: "overview", did: ["SIC code changed."], seen: {}, marks: {}, followed: [], value: path, several, documents: true });
     const card = await show(file("ready_for_rating"), { may: ["record_outcome"] });
     const next = async (name: string, words: string) => {
       const link = await within(card).findByRole("link", { name: new RegExp(name) });
@@ -539,7 +542,7 @@ describe("a file that is done, or ended", () => {
       expect(card).toHaveTextContent(words);
       return link;
     };
-    const value = await next("Check the value and its source", "This file was handed off with the old value. Check the new one. If the rating uses it, change it in the rating system too.");
+    const value = await next(check, old);
     expect(value).toHaveAttribute("href", path);
     await userEvent.click(value);
     await userEvent.click(await next("Open the documents", "This came after the hand-off. If it changes the rating, enter it in the rating system too."));

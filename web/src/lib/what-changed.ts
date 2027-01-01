@@ -14,8 +14,8 @@ export type Change = {
   bar?: string; line?: "unread" | "asked" | "read" | "closed"; check?: string;
   trigger?: WeakRef<HTMLButtonElement>;
   consequence?: (event: ActivityEvent) => boolean;
-  /** What a person has not looked at yet of what came back: the page of a value, and the documents. */
-  value?: string; documents?: boolean; started?: boolean; results?: { endorsements?: Words; cost?: Words; open?: Words; pending?: Words };
+  /** What a person has not looked at yet of what came back: the page of a value, the first of `several`, and the documents. */
+  value?: string; several?: boolean; documents?: boolean; started?: boolean; results?: { endorsements?: Words; cost?: Words; open?: Words; pending?: Words };
 };
 
 export const fullStop = (value: string) => value.endsWith(".") ? "" : ".";

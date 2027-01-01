@@ -101,8 +101,10 @@ const WORK: [kind: string, sentence: string, link: { words: string; topic: strin
   ["follow_ups_unanswered", "The broker has not answered the follow-ups. Call, then mark what you received.", BROKER_REQUESTS],
 ];
 /** After a hand-off: what came back since, then the work on it, each page once (`seen`); else the next file. */
-export function handedOff({ value, documents, work = [], seen = [] }: { value?: string; documents?: boolean; work?: string[]; seen?: string[] }): Step & { link: StepLink } {
+export function handedOff({ value, several, documents, work = [], seen = [] }: { value?: string; several?: boolean; documents?: boolean; work?: string[]; seen?: string[] }): Step & { link: StepLink } {
   const heading = "Next step";
+  if (value && several) return { heading, link: { words: "Check the values and their sources", path: value },
+    sentence: "This file was handed off with the old values. Check the new ones. If the rating uses them, change them in the rating system too." };
   if (value) return { heading, link: { words: "Check the value and its source", path: value },
     sentence: "This file was handed off with the old value. Check the new one. If the rating uses it, change it in the rating system too." };
   if (documents) return { heading, link: CAME_IN.link,
