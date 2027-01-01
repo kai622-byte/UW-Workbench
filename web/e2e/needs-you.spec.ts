@@ -503,6 +503,33 @@ test("documents that come in during a review are looked at once, and what says s
   await expect(page).toHaveURL(/topic=agent/);
   await expect(card.locator("[data-changed]")).toBeInViewport({ ratio: 1 });
   await expect(line).not.toContainText("See what changed");
+
+  // The name of a paper can be one long word. It breaks, above the button and under "Conflicts".
+  const message = `loss_run_${"of_the_larkmoor_upholsterer_".repeat(4)}2026.xlsx: Loss run needs to be by line of business`;
+  const note = { code: "loss_run_not_by_line", message, text: message, severity: "warning", fields: [], stays: null, settled: false };
+  await page.route(`**/api/submissions/${id}/*`, async (route) => {
+    const part = route.request().url().split("/").at(-1);
+    if (part !== "handoff" && part !== "overview") return route.fallback();
+    const response = await route.fetch();
+    const answer = await response.json() as { submission: object };
+    await route.fulfill({ response, json: part === "handoff" ? { ...answer, warnings: [note] }
+      : { ...answer, submission: { ...answer.submission, conflicts: [note] } } });
+  });
+  for (const [width, height] of [[390, 664], [1440, 900]] as const) {
+    await page.setViewportSize({ width, height });
+    for (const topic of ["endorsements", "overview"]) {
+      await page.goto(`/submissions/${id}?topic=${topic}`);
+      const words = page.getByText(message).filter({ visible: true });
+      await expect(words).toBeVisible();
+      const over = await words.evaluate((text) => {
+        const card = text.closest("section, [data-slot=card]")!.getBoundingClientRect();
+        const range = document.createRange();
+        range.selectNodeContents(text);
+        return Math.max(range.getBoundingClientRect().right - card.right, document.documentElement.scrollWidth - window.innerWidth);
+      });
+      expect(over, `${topic} at ${width}`).toBeLessThanOrEqual(0);
+    }
+  }
 });
 
 test("the first view fits every width, with letters a little wider or narrower too", async ({ page }) => {
