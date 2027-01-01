@@ -17,6 +17,7 @@ from app.clearance.sanctions import ATTENTION as SANCTIONS
 from app.clearance.wording import date_words
 from app.enums import AskItemKind, ReceivedBy, Stage
 from app.models import ActivityEvent, AskItem, Document, LossPeriod, Submission
+from app.property.records import without_address
 
 Note = dict[str, Any]
 BY_LINE = "loss_run_not_by_line"
@@ -136,8 +137,9 @@ def changes(file: Submission) -> list[dict[str, Any]]:
 
 
 def same(message: str) -> str:
-    """Knows a warning again without keeping its words, which can name a paper."""
-    return hashlib.sha256(message.encode()).hexdigest()[:16]
+    """Knows a warning again without keeping its words, which can name a paper, and also once
+    a deletion took the address out of them."""
+    return hashlib.sha256(without_address(message).encode()).hexdigest()[:16]
 
 
 def last_hand_off(db: Session, submission: Submission) -> ActivityEvent | None:

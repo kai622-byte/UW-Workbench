@@ -15,6 +15,7 @@ flagged there, and the rules run again. Two things are property's own:
 
 from __future__ import annotations
 
+import re
 import uuid
 from typing import Any
 
@@ -33,8 +34,13 @@ def label(record: Location | Building) -> str:
     return f"Building {record.number} of premises {record.location.number}"
 
 
+def without_address(message: str) -> str:
+    """The warning that a premises was removed, with the number of the premises alone."""
+    return re.sub(r"^(Premises \d+) \(.*\)(?= was removed since )", r"\1", message, flags=re.S)
+
+
 def may_not_hold(
-    items: list[dict[str, Any]], basis: DecisionBasis, message: str, fields: list[str]
+    items: list[dict[str, Any]], basis: DecisionBasis, message: str, fields: list[str], **more: str
 ) -> None:
     """Add the attention item saying a completed decision may no longer hold, once."""
     if any(i.get("code") == "decision_may_not_hold" and i.get("message") == message for i in items):
@@ -46,6 +52,7 @@ def may_not_hold(
             "message": message,
             "fields": fields,
             "decision": str(basis.decision),
+            **more,
         }
     )
 
@@ -109,6 +116,7 @@ def flag_grade_decisions(
                     f"{label(record)} was removed since {decision}:"
                     " the decision may no longer hold",
                     sorted({r["field"] for r in read}),
+                    removed="premises" if isinstance(record, Location) else "building",
                 )
     if items != (submission.attention or []):
         submission.attention = items

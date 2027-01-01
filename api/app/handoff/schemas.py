@@ -54,6 +54,7 @@ class OpenWarning(BaseModel):
     was: str | None = None
     now: str | None = None
     stays: str | None = None
+    logged: str = Field(default="", exclude=True)  # the words of code alone, for the log
 
 
 class LaterChange(ChangedValue):

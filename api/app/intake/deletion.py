@@ -62,6 +62,7 @@ from app.models import (
     VehicleGroup,
 )
 from app.outside.location_grades import ADDRESS_PARTS
+from app.property import records
 from app.storage import email_prefix
 from app.triage import run as triage
 from app.triage.score import without_words_of
@@ -552,6 +553,13 @@ def _remove_documents(
     )
     removed, kept = affected_facts(db, submission, documents)
     before = {(c["subject_id"], c["field"]): c for c in notes.changes(submission)}
+    # To the decisions the values of a row that a person removed went then, not now.
+    went = {
+        f.subject_id
+        for f in removed
+        if (kind := _RECORDS.get(f.subject_type))
+        and getattr(db.get_one(kind, f.subject_id), "removed_at", None)
+    }
     db.execute(delete(Fact).where(*scope, Fact.document_id.in_(documents)))
     # A correction alone does not establish that a building belongs on this submission.
     supported = {f.subject_id for f in kept}
@@ -615,11 +623,13 @@ def _remove_documents(
             location.latitude = location.longitude = location.county = None
     if lost.intersection(("lines", _LIMIT)):
         _settle_lines(submission, current.get((submission.id, "lines")))
-    decisions.facts_removed(db, missing)
+    decisions.facts_removed(db, [f for f in missing if f.subject_id not in went])
     db.flush()
     # A warning says what its value was before, and that may have stood in the papers that go.
     gone = {(str(f.subject_id), f.field): f.value for f in removed}
     stands = {(str(f.subject_id), f.field): f.value for f in current.values()}
+    # So may the address of a premises that a person removed.
+    places = [records.label(p) for p in submission.locations if p.id not in dropped]
     warnings = []
     for note in submission.attention:
         changed = []
@@ -632,6 +642,8 @@ def _remove_documents(
                 change = before.get(place) if same else change | who
                 change = change and {**change, **dict.fromkeys(("read", "was"), "a deleted value")}
             changed += [change] if change else []
+        if not any(note["message"].startswith(f"{place} ") for place in places):
+            note = {**note, "message": records.without_address(note["message"])}
         warnings.append({**note, "changed": changed} if note.get("changed") else note)
     submission.attention = warnings
     db.flush()

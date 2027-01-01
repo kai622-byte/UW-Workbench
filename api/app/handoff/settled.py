@@ -1,8 +1,9 @@
 """What stands above the hand-off button, and what the click settles of it (depth
 contract 15, F3).
 
-The log's entry names what was settled without its values and without the name of a paper:
-those go when a person deletes the email they came with, and an entry of the log does not.
+The log's entry names what was settled without a value, a place or the name of a paper: those
+go when a person deletes the email they came with, and an entry of the log does not. So it is
+made of closed words only (`OpenWarning.logged`, else the kind), never of a warning's sentence.
 """
 
 from __future__ import annotations
@@ -21,6 +22,7 @@ from app.handoff import endorsements
 from app.handoff.schemas import OpenWarning
 from app.intake import notes
 from app.models import ClearanceFinding, Submission, User
+from app.rules.catalogue import BY_KEY as CATALOGUE
 from app.tick import standing
 from app.tick.returned import when
 
@@ -32,6 +34,8 @@ _AFTER = {
     DecisionKind.ENDORSEMENT_SELECTION: "after the endorsements were recommended",
     DecisionKind.HAND_OFF: "after the last hand-off",
 }
+
+_REMOVED = {"premises": "A premises was removed", "building": "A building was removed"}
 
 RUN_AGAIN = "“Run the recommendations again”, at the top of this page, uses the new value."
 FOLLOW_UP = "A follow-up to the broker is ready to copy. The request stays open after the hand-off."
@@ -84,7 +88,8 @@ def _value(changes: list[tuple[DecisionKind, dict[str, Any]]]) -> OpenWarning:
     read = [here[decision] for decision in _AFTER if decision in here]
     change = next((c for c in read if c.get("read", c["was"]) != c["was"]), read[0])
     after = [words for decision, words in _AFTER.items() if decision in dict(changes)]
-    text = f"Changed {' and '.join(after)}."
+    changed = f"changed {' and '.join(after)}"
+    text = f"{changed.capitalize()}."
     if DecisionKind.ENDORSEMENT_SELECTION in dict(changes):
         text += f" {RUN_AGAIN}"
     return OpenWarning(
@@ -94,7 +99,15 @@ def _value(changes: list[tuple[DecisionKind, dict[str, Any]]]) -> OpenWarning:
         label=change["label"],
         was=change.get("read", change["was"]),
         now=change["now"],
+        logged=f"{change['label']} {changed}",
     )
+
+
+def _closed(fields: Any = (), decision: Any = None, removed: Any = None, **_: Any) -> str:
+    """Of a decision's warning that holds no change: what went or which field changed."""
+    names = [CATALOGUE[f].label for f in fields if f in CATALOGUE]
+    what = _REMOVED.get(removed) or (f"{' and '.join(names)} changed" if names else "")
+    return f"{what} {_AFTER[decision]}" if what and decision in _AFTER else ""
 
 
 def warnings(db: Session, file: Submission, user: User) -> list[OpenWarning]:
@@ -113,13 +126,15 @@ def warnings(db: Session, file: Submission, user: User) -> list[OpenWarning]:
                 values[change["field"]].append((DecisionKind(note["decision"]), change))
         else:
             fields = note.get("fields") or []
-            rest.append(OpenWarning(code=note["code"], fields=fields, text=note["message"]))
+            text, logged = note["message"], _closed(**note)
+            rest.append(OpenWarning(code=note["code"], fields=fields, text=text, logged=logged))
     stays += _flags(db, file, user)
     if standing.follow_up_ready(db, user, file):
         stays.append(OpenWarning(code="follow_up", text=FOLLOW_UP, stays="drafts"))
     if red := red_to_confirm(db, file.organisation_id, [file]).get(file.id):
         flags = "1 red flag is" if red[0] == 1 else f"{red[0]} red flags are"
-        rest.append(OpenWarning(code="red_flag", text=f"{flags} not confirmed."))
+        text = f"{flags} not confirmed"
+        rest.append(OpenWarning(code="red_flag", text=f"{text}.", logged=text))
     return [*stays, *map(_value, values.values()), *rest]
 
 
@@ -127,11 +142,7 @@ def entry(found: list[OpenWarning]) -> list[dict[str, Any]]:
     """What the log keeps of those the hand-off settles."""
     kept = []
     for line in (line for line in found if not line.stays):
-        words = line.code.replace("_", " ").capitalize()
-        if line.label:
-            words = f"{line.label} {line.text.split('.')[0].lower()}"
-        elif line.code in ("red_flag", "decision_may_not_hold"):
-            words = line.text.rstrip(".")  # which name neither a value nor a paper
+        words = line.logged or line.code.replace("_", " ").capitalize()
         known = {} if line.label else {"same": notes.same(line.text)}
-        kept.append({"code": line.code, "fields": line.fields, "text": words, **known})
+        kept.append({"code": line.code, "text": words, **known})
     return kept

@@ -3,17 +3,21 @@ the file say of it afterwards (depth contract 15, F3)."""
 
 from __future__ import annotations
 
+import uuid
+from collections.abc import Callable
 from typing import Any
 
 import pytest
+from app import listeners
 from app.clearance import engine
 from app.clearance.wording import date_words
 from app.decisions import record_basis
 from app.enums import ConfigKind, DecisionKind, EvaluationTrigger, Stage, VersionStatus
 from app.followups.job import follow_up_job
 from app.handoff import endorsements
+from app.handoff import settled as settled_by
 from app.intake import notes
-from app.models import ConfigVersion, Fact, Submission
+from app.models import ConfigVersion, Endorsement, Fact, Location, Submission
 from app.workflow.moves import move_stage
 from sqlalchemy import select
 from test_after_a_deletion import Office
@@ -30,6 +34,7 @@ from test_needs_you import Book, request_items
 from test_needs_you import book as book
 from test_needs_you import flagged as flagged
 from test_needs_you import words as in_the_list
+from uw_synth.inputs import ENDORSEMENT_RULES
 
 Row = dict[str, Any]
 
@@ -435,8 +440,28 @@ def test_warnings_written_before_this_change_keep_their_words(desk: Desk) -> Non
         lines = above(desk)
         assert len(lines) == 2 and all(line.startswith("Sic code has changed") for line in lines)
         desk.book.post(file, "hand-off", note="Ready?")
-        assert logged(desk)["summary"].endswith(f": Ready? 2 warnings settled: {'; '.join(lines)}")
+        assert logged(desk)["summary"].endswith(
+            ": Ready? 2 warnings settled: SIC code changed after the endorsements were recommended;"
+            " SIC code changed after triage"
+        )
         assert warned(desk) == []
+
+
+def test_the_log_takes_no_words_from_a_warning_that_it_does_not_know(desk: Desk) -> None:
+    said = "12 Alder Street, Fresno CA"
+    old = {"code": "decision_may_not_hold", "decision": "triage", "fields": [said]}
+    new = {"code": "something_new", "decision": said, "removed": said, "fields": [said]}
+    with desk.later(0):
+        for note in (old, new):
+            words = {"severity": "warning", "message": f"{said} says something else"}
+            desk.file.attention = [*desk.file.attention, note | words]
+        desk.book.db.flush()
+        assert above(desk) == [f"{said} says something else"] * 2
+        desk.hands_off()
+        entry = logged(desk)
+        lines = ["Decision may not hold", "Something new"]
+        assert [line["text"] for line in entry["details"]["settled"]] == lines
+        assert said not in str(entry)
 
 
 def test_a_premium_is_named_above_the_button_without_a_figure(desk: Desk) -> None:
@@ -466,6 +491,136 @@ def test_papers_that_disagree_are_still_named_on_the_overview(desk: Desk) -> Non
         entry = str(logged(desk))
         assert "Address differs" in entry
         assert not [w for w in ("Alder", "Birch", ".xlsx") if w in entry]
+
+
+STREET = "742 Alder Street"
+ADDRESS = {"street": STREET, "city": "Fresno", "state": "CA", "postal_code": "93701"}
+GONE = "was removed since the endorsement selection: the decision may no longer hold"
+WILDFIRE: Row = {
+    "name": "Wildfire",
+    "rule_set": "Hazards",
+    "applies_to": "location",
+    "line": "general_liability",
+    "conditions": [
+        {"field": "state", "is": "equals", "value": "CA"},
+        {"field": "grade_wildfire", "is": "equals", "value": "very_high"},
+    ],
+    "outcome": "recommend",
+    "message": "High brush",
+}
+
+
+class Premises:
+    """One a later paper brings. An approved endorsement rule reads its state and its grade."""
+
+    def __init__(self, desk: Desk, follow: Callable[[], None]) -> None:
+        self.desk, self.follow = desk, follow
+
+    def says(self, path: str, who: str = "constance", **data: Any) -> Row:
+        client, headers = self.desk.book.client, self.desk.book.sign_in(who)
+        done = client.post(path, headers=headers, json=data)
+        assert done.is_success, done.text
+        answer: Row = done.json()
+        self.follow()
+        return answer
+
+    def rule(self) -> None:
+        client, owner = self.desk.book.client, self.desk.book.sign_in("margarethe")
+        loaded = client.post(
+            "/api/config/versions/load",
+            headers=owner,
+            data={"kind": "endorsement_rules"},
+            files={"file": ("rules.xlsx", ENDORSEMENT_RULES.read_bytes())},
+        )
+        assert loaded.status_code == 201, loaded.text
+        version = f"/api/config/versions/{loaded.json()['id']}"
+        code = self.desk.book.db.scalars(select(Endorsement.code)).first()
+        self.says(f"{version}/rules", "margarethe", **WILDFIRE, endorsement_code=code)
+        self.says(f"{version}/decide-all", "margarethe", decision="confirmed")
+        submitted = self.says(f"{version}/submit", "margarethe")
+        self.says(f"{version}/approve", "silas", round=submitted["approvals"][-1]["round"])
+
+    def arrives(self, **more: Any) -> uuid.UUID:
+        office = self.desk.office
+        office.headers = self.desk.book.sign_in("constance")
+        row = {"location_number": 9, "building_number": 1}
+        return office.adds(self.desk.file, office.values(row | more))
+
+    def graded(self) -> None:
+        file = f"/api/submissions/{self.desk.file.id}"
+        self.says(f"{file}/property/grades", "priya")
+        self.says(f"{file}/endorsements/run-again", "priya")
+
+    def removed(self) -> None:
+        [place] = self.desk.book.db.scalars(
+            select(Location.id).where(
+                Location.submission_id == self.desk.file.id, Location.number == 9
+            )
+        )
+        path = f"/api/submissions/{self.desk.file.id}/rows/locations/{place}/remove"
+        self.says(path, "priya", reason="Sold")
+
+    def deleted(self, email: uuid.UUID) -> None:
+        self.desk.office.headers = self.desk.book.sign_in("constance")
+        self.desk.office.deletes(email)
+        self.follow()
+        self.desk.file = self.desk.book.db.get_one(Submission, self.desk.file.id)
+
+
+@pytest.fixture
+def premises(desk: Desk, monkeypatch: pytest.MonkeyPatch) -> Premises:
+    waiting: list[listeners.Pending] = []
+    monkeypatch.setattr(listeners, "mode", "inline")
+    monkeypatch.setattr(listeners, "run", waiting.append)
+
+    def follow() -> None:
+        """What follows a change runs once it is saved, as in an installed copy."""
+        desk.book.db.commit()
+        while waiting:
+            job = waiting.pop(0)
+            file = desk.book.db.get_one(Submission, job.submission_id)
+            listeners.resolve(job.target)(desk.book.db, file, job.payload)
+            desk.book.db.commit()
+
+    made = Premises(desk, follow)
+    made.rule()
+    return made
+
+
+@pytest.mark.parametrize("deleted", ["before the hand-off", "after it", "after it, but named"])
+def test_a_removed_premises_is_named_while_its_paper_is_there_and_never_in_the_log(
+    premises: Premises, deleted: str
+) -> None:
+    desk = premises.desk
+    with desk.later(0):
+        email = premises.arrives(**ADDRESS, stories=2)
+        other = premises.arrives(location_number=8, stories=1)
+        if deleted == "after it, but named":
+            # Another paper has a building there, so the premises itself stays.
+            premises.arrives(building_number=2, stories=3)
+        premises.graded()
+        premises.removed()
+        when = "after the endorsements were recommended"
+        again = f"now unknown. Changed {when}. {settled_by.RUN_AGAIN}"
+        named = [f"State: CA, {again}", f"Premises 9 ({STREET}, Fresno CA) {GONE}"]
+        bare = [f"State: a deleted value, {again}", f"Premises 9 {GONE}"]
+        premises.deleted(other)
+        assert above(desk) == named
+        if deleted == "before the hand-off":
+            premises.deleted(email)
+            assert above(desk) == bare
+        desk.hands_off()
+        lines = [f"State changed {when}", f"A premises was removed {when}"]
+        assert page(desk)["handed_off"]["settled"] == lines
+        assert logged(desk)["summary"].endswith(f": Ready. 2 warnings settled: {'; '.join(lines)}")
+        if deleted != "before the hand-off":
+            premises.deleted(email)
+        for said in (logged(desk), page(desk), on_file(desk), desk.file.attention):
+            assert STREET not in str(said) and "Fresno" not in str(said)
+        # What was settled stays settled: the values went with the removal, not with the paper.
+        assert warned(desk) == []
+        assert page(desk)["handed_off"]["changed_since"] == []
+        assert desk.says() == RESTS
 
 
 @pytest.mark.parametrize("outcome", ["bound", "lost", None])
