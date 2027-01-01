@@ -9,10 +9,11 @@ import pytest
 from app.clearance import engine
 from app.clearance.wording import date_words
 from app.decisions import record_basis
-from app.enums import DecisionKind, Stage
+from app.enums import ConfigKind, DecisionKind, EvaluationTrigger, Stage, VersionStatus
 from app.followups.job import follow_up_job
+from app.handoff import endorsements
 from app.intake import notes
-from app.models import Fact, Submission
+from app.models import ConfigVersion, Fact, Submission
 from app.workflow.moves import move_stage
 from sqlalchemy import select
 from test_after_a_deletion import Office
@@ -333,6 +334,34 @@ def test_a_file_without_warnings_is_handed_off_as_before(desk: Desk) -> None:
         assert entry["summary"].endswith(": Ready")
         assert set(entry["details"]) == {"endorsements", "evaluation_id", "note"}
         assert page(desk)["handed_off"]["settled"] == []
+        assert desk.says() == RESTS
+
+
+def test_rules_still_to_be_approved_are_nothing_the_click_settles(desk: Desk) -> None:
+    db = desk.book.db
+    for version in db.scalars(
+        select(ConfigVersion).where(
+            ConfigVersion.kind == ConfigKind.ENDORSEMENT_RULES,
+            ConfigVersion.status == VersionStatus.APPROVED,
+        )
+    ):
+        version.status = VersionStatus.SUPERSEDED
+    with desk.later(0):
+        desk.changes("sic_code", "1711")
+        # As the start of a review does.
+        endorsements.recommend(db, desk.file, trigger=EvaluationTrigger.REVIEW_STARTED)
+        waits = (endorsements.WAITING_WORDS, False)
+        before = page(desk)
+        assert before["waiting"] == endorsements.WAITING_WORDS
+        assert [line["label"] for line in before["warnings"]] == ["SIC code"]
+        assert waits in warned(desk)
+        desk.hands_off()
+        after = page(desk)
+        # It says so at the top of the page as before, and nobody is told that it is settled.
+        assert after["waiting"] == endorsements.WAITING_WORDS
+        assert len(after["handed_off"]["settled"]) == 1
+        assert ". 1 warning settled: SIC code" in logged(desk)["summary"]
+        assert warned(desk) == [waits]
         assert desk.says() == RESTS
 
 

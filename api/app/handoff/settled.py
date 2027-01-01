@@ -17,6 +17,7 @@ from app.clearance import sanctions
 from app.clearance import shapes as clearance
 from app.enums import ClearanceKind, DecisionKind, FindingStatus, SanctionsResolution
 from app.guide.flags import red_to_confirm
+from app.handoff import endorsements
 from app.handoff.schemas import OpenWarning
 from app.intake import notes
 from app.models import ClearanceFinding, Submission, User
@@ -102,7 +103,8 @@ def warnings(db: Session, file: Submission, user: User) -> list[OpenWarning]:
     values: dict[str, list[tuple[DecisionKind, dict[str, Any]]]] = defaultdict(list)
     rest: list[OpenWarning] = []
     for note in notes.of(db, file):
-        if note.get("settled"):
+        # That rules wait for approval stands at the top of the page, before and after the click.
+        if note.get("settled") or note["code"] == endorsements.WAITING:
             continue
         if note["code"] == sanctions.ATTENTION:
             stays.append(_match(db, file, note["message"]))
