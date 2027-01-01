@@ -23,7 +23,17 @@ from sqlalchemy.dialects.postgresql import distinct_on
 from sqlalchemy.orm import Session
 
 from app.agent import kinds
-from app.enums import AgentRunStatus, AiCheckPart, EmailLinkRole, EventKind, ScoreState, Stage
+from app.auth import cases
+from app.clearance.wording import RESOLUTION_LABELS
+from app.enums import (
+    AgentRunStatus,
+    AiCheckPart,
+    ClearanceResolution,
+    EmailLinkRole,
+    EventKind,
+    ScoreState,
+    Stage,
+)
 from app.intake import notes
 from app.models import (
     ActivityEvent,
@@ -119,6 +129,22 @@ def _reply(ended: list[Any], emails: dict[str, Any], seen: datetime) -> list[Mar
     return [_mark("reply", "the broker replied", max(at for at, *_ in came), **said)]
 
 
+def _decided(db: Session, row: Any, file: Submission) -> Mark:
+    """A flag that somebody else decided. About a file its underwriter may not open it says
+    neither how nor by whom, as the log does."""
+    from app.clearance import queries  # it loads the workflow, which loads this
+
+    event, entry = row.Event, db.get_one(ActivityEvent, row.Event.activity_event_id)
+    theirs = db.get_one(User, file.assigned_underwriter_id)
+    with cases.reader(db, theirs) as reader:
+        shown = queries.visible_activity(reader, theirs, entry)
+    label = RESOLUTION_LABELS[ClearanceResolution(row.details["resolution"])] if shown else None
+    by = row.name if shown else None
+    return _mark(
+        "flag_decided", "a clearance flag was decided", event.occurred_at, label=label, by=by
+    )
+
+
 def _emails(came: list[Any]) -> Mark:
     """The emails nobody waited for, as one piece of news."""
     text = "an email arrived" if len(came) == 1 else f"{len(came)} emails arrived"
@@ -154,6 +180,9 @@ def _last_events(
     the log keeps of it."""
     theirs = Event.actor_user_id == Submission.assigned_underwriter_id
     triaged = (Event.kind == EventKind.TRIAGED) & (Submission.stage == Stage.TRIAGED)
+    decided = (Event.kind == EventKind.CLEARANCE_FLAG_RESOLVED) & (
+        Submission.stage == Stage.IN_REVIEW
+    )
     lacks = Score.factors["missing"].label("lacks")
     answered = Event.measures.contains({"party": "broker", "ended_by": "reply"})
     each = case((Event.kind == EventKind.WAITING_ENDED, Event.id))
@@ -170,6 +199,7 @@ def _last_events(
             (Event.kind == EventKind.ASSIGNED)
             | (Event.kind == EventKind.WAITING_ENDED) & answered
             | (Event.kind == EventKind.FILE_OPENED) & theirs
+            | decided & (Event.actor_user_id != Submission.assigned_underwriter_id)
             | triaged,
         )
         .ext(distinct_on(Event.submission_id, Event.kind, each))
@@ -289,6 +319,9 @@ def returned(
         # Without any of the three nothing is new: nobody knows since when it is theirs.
         seen = max(looks, default=datetime.max.replace(tzinfo=UTC))
         news = _reply(answers[file.id], emails[file.id], seen)
+        decided = last.get((file.id, EventKind.CLEARANCE_FLAG_RESOLVED))
+        if decided and decided.Event.occurred_at > seen:
+            news.append(_decided(db, decided, file))
         if theirs := checks.get(file.id):
             check = theirs[0]
             by_other = check.started_by_user_id != file.assigned_underwriter_id

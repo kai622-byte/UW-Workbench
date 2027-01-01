@@ -11,12 +11,13 @@ from zoneinfo import ZoneInfo
 import pytest
 import time_machine
 from app.ai_check import check
-from app.enums import Evidence, FlagColour, Stage
+from app.enums import ClearanceKind, Evidence, FindingStatus, FlagColour, Stage
 from app.followups.job import follow_up_job
 from app.main import app
 from app.models import (
     ActivityEvent,
     AiCheck,
+    ClearanceFinding,
     Event,
     Organisation,
     SpottedFlag,
@@ -34,6 +35,7 @@ from test_ai_check import Later, Model, Page
 from test_ai_check import ai as ai
 from test_ingestion import _post, _small, _submission
 from test_ingestion import key as key
+from test_limited_reader import seeded, through_gateway
 from uw_evals.agent_replay import skill_files
 from uw_evals.playbook import PlaybookAnswerKey
 from uw_synth import Dataset
@@ -550,6 +552,63 @@ def test_more_files_ask_the_database_no_more_often(book: Book) -> None:
     assert len(brokers) == 6
     assert max(counts) <= 35
     assert len(set(counts)) == 1
+
+
+@pytest.mark.parametrize(("own_files_only", "most"), [(False, 36), (True, 40)])
+def test_more_flags_ask_the_database_no_more_often(
+    book: Book, monkeypatch: pytest.MonkeyPatch, own_files_only: bool, most: int
+) -> None:
+    """The list reads the other files of all its flags at once, also where it may not name them."""
+    db, asked, counts = book.db, list[str](), []
+    mine, theirs, *files = [book.assign(number) for number in (2, 1, 11, 13, 15, 18, 22, 23)]
+    theirs.assigned_underwriter_id = seeded(db, "Dexter").id
+    for number, file in enumerate(files):
+        file.stage = Stage.IN_REVIEW
+        other = theirs if number % 2 else mine
+        alike = number in (2, 3)
+        known = {"other": {"insured_id": str(other.insured_id)}} if alike else {}
+        policy = {"incumbent": "other", "incumbent_policy": mine.reference} if number > 3 else {}
+        db.add(
+            ClearanceFinding(
+                organisation_id=file.organisation_id,
+                submission_id=file.id,
+                kind=(
+                    ClearanceKind.DUPLICATE,
+                    ClearanceKind.SAME_INSURED,
+                    ClearanceKind.COMPETING_BROKER,
+                )[number // 2],
+                other_submission_id=other.id,
+                other_insured_id=other.insured_id if alike else None,
+                basis={"other_reference": other.reference, **known, **policy},
+                status=FindingStatus.OPEN,
+            )
+        )
+        file.assigned_underwriter_id = None
+    db.flush()
+    if own_files_only:
+        book.reader = through_gateway(book.client, monkeypatch, db, book.uw)
+
+    def note(conn: Any, cursor: Any, statement: str, *_: Any) -> None:
+        asked.append(statement)
+
+    connection = db.connection()
+    event.listen(connection, "before_cursor_execute", note)
+    try:
+        for file in files:
+            file.assigned_underwriter_id = book.uw.id
+            db.flush()
+            db.expire_all()
+            asked.clear()
+            listed = {f["id"]: f["title"] for f in book.queue()["files"]}
+            counts.append(len(asked))
+    finally:
+        event.remove(connection, "before_cursor_execute", note)
+    titles = [listed[str(file.id)] for file in files]
+    waits = "Waiting on a clearance decision" if own_files_only else "1 clearance flag to decide"
+    assert titles == ["1 clearance flag to decide", waits] * 3
+    assert max(counts) <= most
+    # The first flag about a file they may not open reads who decides it.
+    assert len(set(counts[1:])) == 1
 
 
 @pytest.mark.parametrize(("alive", "more"), [("a part", 1), ("an agent", 7)])

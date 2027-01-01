@@ -1,9 +1,13 @@
 """Request-local case visibility for shared installations, including ORM lists and joins."""
 
+from collections.abc import Iterator
+from contextlib import contextmanager
+
 from sqlalchemy import event, select
 from sqlalchemy.orm import ORMExecuteState, Session, with_loader_criteria
 
 from app.auth.permissions import Permission, has_permission
+from app.config import get_settings
 from app.models import (
     ActivityEvent,
     AgentFinding,
@@ -15,6 +19,19 @@ from app.models import (
     Submission,
     User,
 )
+
+
+@contextmanager
+def reader(db: Session, user: User) -> Iterator[Session]:
+    """The session as `user` has it. The nightly run asks as nobody: what it writes for a
+    person names no file that they may not open."""
+    if db.info.get("case_restricted") or get_settings().auth_mode not in ("databricks", "gateway"):
+        yield db
+        return
+    db.flush()
+    with Session(db.connection(), autoflush=False) as theirs:
+        restrict(theirs, user)
+        yield theirs
 
 
 def restrict(db: Session, user: User) -> None:

@@ -24,10 +24,12 @@ import {
   type SubmissionBrief,
   type SubmissionDetail,
 } from "@/lib/api";
+import { useAuth } from "@/lib/auth";
 import { formatDate, formatDateTime, formatNumber, formatValue, label, plural } from "@/lib/format";
+import { onHold } from "@/lib/next-step";
 import { cn } from "@/lib/utils";
 
-import { ClearanceStatus, LettersCard, SanctionsCard } from "./clearance-depth";
+import { ClearanceStatus, Deciding, LettersCard, SanctionsCard } from "./clearance-depth";
 import { offered, type OverviewCard, type PanelProps, type Topic } from "./shared";
 
 // -- pieces shared with the clearance queue -------------------------------------------
@@ -69,9 +71,11 @@ function consequence(choice: ClearanceChoice, item: ClearanceItem): string | nul
  */
 export function ResolveForm({
   item,
+  next,
   onResolved,
 }: {
   item: ClearanceItem;
+  next?: boolean;
   onResolved: (updated: SubmissionDetail) => void;
 }) {
   const [reason, setReason] = useState("");
@@ -83,7 +87,7 @@ export function ResolveForm({
   const ready = reason.trim().length > 0;
 
   return (
-    <div role="group" className="space-y-2" aria-label={`Resolve: ${item.why}`}>
+    <Deciding what="flag" name={`Resolve: ${item.why}`} next={next} decide={resolve}>
       <label className="block text-xs">
         <span className="mb-1 block text-faint">Reason (required)</span>
         <Input
@@ -126,7 +130,7 @@ export function ResolveForm({
         </p>
       )}
       {resolve.isError && <Notice kind="failed" role="alert">{resolve.error.message}</Notice>}
-    </div>
+    </Deciding>
   );
 }
 
@@ -173,14 +177,12 @@ export function ClearWithoutMinimumForm({
   );
 }
 
-/** How a resolved flag was resolved, by whom and why. */
+/** How a resolved flag was resolved, by whom and why; about a file the reader may not open only when. */
 function Resolution({ item }: { item: ClearanceItem }) {
   const f = item.finding;
   return (
     <Marked kind="done" className="text-muted-foreground">
-      {item.resolution_label}
-      {" · "}
-      {f.resolved_by ? f.resolved_by.name : "the system"}
+      {item.resolution_label ? `${item.resolution_label} · ${f.resolved_by?.name ?? "the system"}` : "Decided"}
       {f.resolved_at ? `, ${formatDateTime(f.resolved_at)}` : ""}
       {f.reason ? `: ${f.reason}` : ""}
     </Marked>
@@ -207,16 +209,17 @@ function useRefresh(id: string, onChanged: PanelProps["onChanged"]) {
 const ENDED = new Set(["bound", "blocked", "declined", "lost", "withdrawn"]);
 
 /** Why an open flag cannot be resolved by the person looking, in words. */
-export function notResolvableWords(stage: string): string {
+export function notResolvableWords({ submission: { stage }, elsewhere }: ClearanceItem): string {
   if (ENDED.has(stage)) return "This submission has ended: the flag can no longer be resolved here.";
   if (stage === "ready_for_rating")
     return "This submission has been handed off: the flag can no longer be resolved here.";
-  return "Awaiting a clearance decision.";
+  return elsewhere ?? "Awaiting a clearance decision.";
 }
 
-function Flag({ item, canResolve, onResolved, clearedAt }: {
+function Flag({ item, canResolve, next, onResolved, clearedAt }: {
   item: ClearanceItem;
   canResolve: boolean;
+  next?: boolean;
   onResolved: (updated: SubmissionDetail) => void;
   clearedAt?: string | null;
 }) {
@@ -258,9 +261,9 @@ function Flag({ item, canResolve, onResolved, clearedAt }: {
         item.finding.kind === "too_early" ? (
           <p className="text-xs text-faint">Cleared by the daily run on that day, if nothing else is open.</p>
         ) : canResolve ? (
-          <ResolveForm item={item} onResolved={onResolved} />
+          <ResolveForm item={item} next={next} onResolved={onResolved} />
         ) : (
-          <p className="text-xs text-faint">{notResolvableWords(item.submission.stage)}</p>
+          <p className="text-xs text-faint">{notResolvableWords(item)}</p>
         )
       ) : (
         <Resolution item={item} />
@@ -270,6 +273,7 @@ function Flag({ item, canResolve, onResolved, clearedAt }: {
 }
 
 function ClearanceTopic({ submission: s, can, onChanged }: PanelProps) {
+  const { user } = useAuth();
   const clearance = useQuery(clearanceQuery(s.id));
   const refresh = useRefresh(s.id, onChanged);
   if (clearance.isPending) return <Working>Loading clearance…</Working>;
@@ -277,6 +281,9 @@ function ClearanceTopic({ submission: s, can, onChanged }: PanelProps) {
   const c = clearance.data;
   const open = c.findings.filter((f) => f.finding.status === "open");
   const resolved = c.findings.filter((f) => f.finding.status !== "open");
+  const held = onHold(s, user?.id);
+  const next = held && !held.plain && s.hold!.count > 0 ? s.hold!.what : null;
+  const first = next === "flag" && open.find((f) => f.can_resolve);
   // What the submission lacks to be cleared, as clearance last found it.
   const notQualifying = s.stage === "extracted" ? s.attention.find((a) => a.code === "not_qualifying") : undefined;
   return (
@@ -313,6 +320,7 @@ function ClearanceTopic({ submission: s, can, onChanged }: PanelProps) {
                       key={item.finding.id}
                       item={item}
                       canResolve={item.can_resolve}
+                      next={item === first}
                       onResolved={refresh}
                       clearedAt={c.cleared_at}
                     />
@@ -333,7 +341,7 @@ function ClearanceTopic({ submission: s, can, onChanged }: PanelProps) {
           )}
         </CardContent>
       </Card>
-      <SanctionsCard submission={s} clearance={c} can={can} onDone={refresh} />
+      <SanctionsCard submission={s} clearance={c} can={can} next={next === "match"} onDone={refresh} />
       <LettersCard submission={s} clearance={c} can={can} onDone={refresh} />
       <EarlierCard earlier={c.earlier.map((e) => e.earlier)} />
     </div>

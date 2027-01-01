@@ -2057,6 +2057,24 @@ describe("the way through the file", () => {
     act(() => showNextStep(me as unknown as Me, true));
   });
 
+  it("asks for the file again every 30 seconds while somebody else has to decide, and not without that", async () => {
+    testClock({ runs: true });
+    const reads = () => vi.mocked(fetch).mock.calls.filter(([url]) => String(url).endsWith("/submissions/s1")).length;
+    shown = { ...mine, hold: { what: "flag", count: 0, reason: "An underwriting manager decides a clearance flag first, because it is about a file you cannot open" } };
+    renderFile("/submissions/s1?topic=endorsements");
+    expect(await screen.findByText(/^On hold\./)).toBeVisible();
+    expect(nexts()).toEqual(["Back to the work queue"]);
+    shown = mine;
+    await later(25_000);
+    expect(screen.getByText(/^On hold\./)).toBeVisible();
+    await later(6_000);
+    expect(await screen.findByRole("button", { name: "Hand off ready for rating" })).toBeEnabled();
+    expect(nexts()).toEqual(["Hand off ready for rating"]);
+    const read = reads();
+    await later(90_000);
+    expect(reads()).toBe(read);
+  });
+
   /** Every change is refused; what is read is what the tests above read, but for `more`. */
   function refuse(more: (path: string) => Response | undefined = () => undefined) {
     testClock({ runs: true });

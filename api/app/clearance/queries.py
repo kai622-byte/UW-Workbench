@@ -5,6 +5,7 @@ in a fixed order before an action."""
 from __future__ import annotations
 
 import uuid
+from collections.abc import Sequence
 from datetime import date, datetime, time
 from typing import Any
 
@@ -218,45 +219,50 @@ def lock(db: Session, user: User, ids: set[uuid.UUID | None]) -> None:
 def counterpart(
     db: Session, user: User, finding: ClearanceFinding
 ) -> tuple[Submission | None, bool]:
-    """Query current visibility even when the matched file is in the identity map."""
-    other = (
-        db.scalar(
-            select(Submission).where(
-                Submission.id == finding.other_submission_id,
-                Submission.organisation_id == user.organisation_id,
-            )
-        )
-        if finding.other_submission_id
-        else None
+    return counterparts(db, user.organisation_id, [finding])[0]
+
+
+def counterparts(
+    db: Session, organisation_id: uuid.UUID, findings: Sequence[ClearanceFinding]
+) -> list[tuple[Submission | None, bool]]:
+    """Query current visibility even when a matched file is in the identity map: once for all."""
+    limited = bool(db.info.get("case_restricted"))
+    ids = {f.other_submission_id for f in findings if f.other_submission_id}
+    policies = {p for f in findings if limited and (p := f.basis.get("incumbent_policy"))}
+    asked = select(Submission).where(
+        Submission.organisation_id == organisation_id,
+        Submission.id.in_(ids) | Submission.reference.in_(policies),
     )
-    if finding.organisation_id != user.organisation_id or (
-        finding.other_submission_id and not other
-    ):
-        return None, True
-    if not db.info.get("case_restricted") or finding.kind == ClearanceKind.TOO_EARLY:
-        return other, False
-    # A historical basis survives removal of the linked record.
-    if not other:
-        return None, True
-    basis = finding.basis
-    if finding.kind == ClearanceKind.SAME_INSURED or finding.other_insured_id:
-        insured = finding.other_insured_id
-        if (
-            not insured
-            or other.insured_id != insured
-            or (basis.get("other") or {}).get("insured_id") != str(insured)
+    found = {s.id: s for s in db.scalars(asked)} if ids or policies else {}
+    opens = {s.reference for s in found.values()}
+
+    def one(finding: ClearanceFinding) -> tuple[Submission | None, bool]:
+        other = found.get(finding.other_submission_id) if finding.other_submission_id else None
+        if finding.organisation_id != organisation_id or (
+            finding.other_submission_id and not other
         ):
             return None, True
-    if basis.get("other_reference", other.reference) != other.reference:
-        return None, True
-    if (policy := basis.get("incumbent_policy")) and not db.scalar(
-        select(Submission.id).where(
-            Submission.organisation_id == user.organisation_id,
-            Submission.reference == policy,
-        )
-    ):
-        return None, True
-    return other, False
+        if not limited or finding.kind == ClearanceKind.TOO_EARLY:
+            return other, False
+        # A historical basis survives removal of the linked record.
+        if not other:
+            return None, True
+        basis = finding.basis
+        if finding.kind == ClearanceKind.SAME_INSURED or finding.other_insured_id:
+            insured = finding.other_insured_id
+            if (
+                not insured
+                or other.insured_id != insured
+                or (basis.get("other") or {}).get("insured_id") != str(insured)
+            ):
+                return None, True
+        if basis.get("other_reference", other.reference) != other.reference:
+            return None, True
+        if (policy := basis.get("incumbent_policy")) and policy not in opens:
+            return None, True
+        return other, False
+
+    return [one(finding) for finding in findings]
 
 
 def _opens(db: Session, user: User, *where: ColumnElement[bool]) -> bool:

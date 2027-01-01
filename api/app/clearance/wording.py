@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import re
 from datetime import date
 from typing import Any, Literal
 
@@ -58,6 +59,15 @@ def _lines(lines: list[str]) -> str:
 def lines_words(lines: list[str]) -> str:
     """Lines in words: "General liability and property"."""
     return _lines(lines)
+
+
+def a_role(title: str) -> str:
+    """A role's own name after "a" or "an", as `aRole` writes it in the web app."""
+    acronym = re.match("[A-Z]{2}", title)
+    words = title if acronym else title[:1].lower() + title[1:]
+    # An acronym is said letter by letter; "unit" and "user" begin with a "you".
+    vowel = re.match("[AEFHILMNORSX]" if acronym else "(?!uni|use|usu|eu)[aeiou]", words)
+    return f"{'an' if vowel else 'a'} {words}"
 
 
 def date_words(day: date) -> str:
@@ -146,6 +156,19 @@ def why(kind: ClearanceKind, basis: dict[str, Any], by_system: bool = False) -> 
         f" (effective {_date(basis.get('this_effective'))}"
         f" and {_date(basis.get('other_effective'))})"
     )
+
+
+def short(kind: ClearanceKind, basis: dict[str, Any], insured: str | None) -> str:
+    """What a flag is about, after a colon."""
+    if kind == ClearanceKind.SAME_INSURED:
+        return f"possibly the same insured as {insured or 'unknown'}"
+    if kind == ClearanceKind.DUPLICATE:
+        return f"possibly a duplicate of {basis.get('other_reference')}"
+    if kind == ClearanceKind.SECOND_WHOLESALER:
+        return f"the same retailer also came through {basis.get('other_broker')}"
+    if holder := basis.get("incumbent") and basis.get("incumbent_broker"):
+        return f"{holder} holds the expiring policy"
+    return f"{basis.get('other_broker')} has sent in the same insured"
 
 
 INCUMBENT_KEEPS = "Incumbent keeps the account"

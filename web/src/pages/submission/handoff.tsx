@@ -14,7 +14,7 @@ import { useChange } from "@/lib/use-change";
 import { fullStop, pair, stageChange, type Words } from "@/lib/what-changed";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { Link } from "react-router";
-import { useState, type FormEvent, type ReactNode } from "react";
+import { useEffect, useState, type FormEvent, type ReactNode } from "react";
 
 import { Next } from "@/components/next";
 import { Button } from "@/components/ui/button";
@@ -39,10 +39,11 @@ import { formatAsReported, formatDate, formatDateTime, label, plural } from "@/l
 
 import { useAuth } from "@/lib/auth";
 import { Preliminary, StopsCheck } from "./ai-check";
-import { goesOn, lookThrough, recommendedCount, whose } from "@/lib/next-step";
+import { goesOn, lookThrough, onHold, recommendedCount, whose } from "@/lib/next-step";
 import { useTopicLink } from "@/lib/url-state";
 
 import { useDecision } from "./decide";
+import { Way } from "./first-card";
 import { loadFindings } from "./risk/pieces";
 import { refusedHere, type PanelProps, type Topic } from "./shared";
 
@@ -333,6 +334,18 @@ function HandOff(props: PanelProps & { unavailable: boolean; next: boolean; hand
       onChanged(updated);
     },
   });
+  const { user } = useAuth();
+  const held = onHold(s, user?.id);
+  const { reset } = handOff;
+  const open = !held;
+  // What a refusal said is over with the hold.
+  useEffect(() => { if (open) reset(); }, [open, reset]);
+  if (held) return (
+    <div className="flex flex-wrap items-center gap-x-4 gap-y-2">
+      <Marked key={String(handOff.isError)} kind="waiting" role={handOff.isError ? "alert" : undefined} data-refused={handOff.isError || undefined}>{handOff.isError ? "Not handed off." : "On hold."} {held.sentence}</Marked>
+      <Way link={held.link} sentence={held.plain ? undefined : held.bar} />
+    </div>
+  );
   return (
     <div className="flex flex-wrap items-end gap-2">
       {findings.isError ? <Failed what="findings" error={findings.error} retry={findings.refetch} />
@@ -407,6 +420,7 @@ function EndorsementsPanel(props: PanelProps) {
   const h = handoff.data;
   const canAdjust = can("adjust_endorsements");
   const review = s.stage === "in_review";
+  const held = onHold(s, user?.id);
   const missing = review && h.version_number === null && !h.waiting;
   const expecting = handoff.dataUpdatedAt - openedAt < EXPECT_FOR_MS;
   const guide = review && can("hand_off") && goesOn(whose(s, user?.id)) && !handoff.isError && !again.isPending;
@@ -466,7 +480,7 @@ function EndorsementsPanel(props: PanelProps) {
       </div>
 
       <Section title="Hand-off" id="hand-off">
-        {review && <Warnings all={h.warnings} offered={can("hand_off")} />}
+        {review && !held && <Warnings all={h.warnings} offered={can("hand_off")} />}
         {h.handed_off ? <>
           <p>
             <Marked kind="done">
@@ -485,7 +499,7 @@ function EndorsementsPanel(props: PanelProps) {
             </div>
           )}
         </>
-        : can("hand_off") ? (
+        : can("hand_off") || held ? (
           <HandOff {...props} unavailable={handoff.isError} next={guide && !missing} handoff={h} />
         ) : (
           <p className="text-muted-foreground">
@@ -493,6 +507,7 @@ function EndorsementsPanel(props: PanelProps) {
               (s.stage === "in_review" ? "Your role does not hand submissions off." : "Not handed off.")}
           </p>
         )}
+        {held && <Warnings all={h.warnings} offered={false} />}
       </Section>
     </div>
   );

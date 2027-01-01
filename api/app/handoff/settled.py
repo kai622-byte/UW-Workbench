@@ -11,17 +11,15 @@ from __future__ import annotations
 from collections import defaultdict
 from typing import Any
 
-from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from app.clearance import sanctions
-from app.clearance import shapes as clearance
-from app.enums import ClearanceKind, DecisionKind, FindingStatus, SanctionsResolution
+from app.enums import DecisionKind, SanctionsResolution
 from app.guide.flags import red_to_confirm
 from app.handoff import endorsements
 from app.handoff.schemas import OpenWarning
 from app.intake import notes
-from app.models import ClearanceFinding, Submission, User
+from app.models import Submission, User
 from app.rules.catalogue import BY_KEY as CATALOGUE
 from app.tick import standing
 from app.tick.returned import when
@@ -52,31 +50,6 @@ def _match(db: Session, file: Submission, message: str) -> OpenWarning:
     if None not in decided and SanctionsResolution.CONFIRMED_MATCH in decided:
         text += " This stays open after the hand-off."
     return OpenWarning(code=sanctions.ATTENTION, text=text, stays="clearance")
-
-
-def _flags(db: Session, file: Submission, user: User) -> list[OpenWarning]:
-    """In the words clearance has for this reader: they may not know the other insured."""
-    rows = db.scalars(
-        select(ClearanceFinding)
-        .where(
-            ClearanceFinding.organisation_id == file.organisation_id,
-            ClearanceFinding.submission_id == file.id,
-            ClearanceFinding.status == FindingStatus.OPEN,
-        )
-        .order_by(ClearanceFinding.created_at, ClearanceFinding.id)
-    )
-    found = []
-    for flag in rows:
-        item = clearance.item(db, user, flag, file)
-        what = item.why
-        if flag.kind == ClearanceKind.SAME_INSURED and item.other_insured:
-            what = f"possibly the same insured as {item.other_insured.legal_name}"
-        text = (
-            f"Clearance flag: {_sentence(what[0].lower() + what[1:])}"
-            " After the hand-off it can no longer be resolved."
-        )
-        found.append(OpenWarning(code="clearance_flag", text=text, stays="clearance"))
-    return found
 
 
 def _value(changes: list[tuple[DecisionKind, dict[str, Any]]]) -> OpenWarning:
@@ -128,7 +101,6 @@ def warnings(db: Session, file: Submission, user: User) -> list[OpenWarning]:
             fields = note.get("fields") or []
             text, logged = note["message"], _closed(**note)
             rest.append(OpenWarning(code=note["code"], fields=fields, text=text, logged=logged))
-    stays += _flags(db, file, user)
     if standing.follow_up_ready(db, user, file):
         stays.append(OpenWarning(code="follow_up", text=FOLLOW_UP, stays="drafts"))
     if red := red_to_confirm(db, file.organisation_id, [file]).get(file.id):

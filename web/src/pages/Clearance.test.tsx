@@ -295,6 +295,14 @@ describe("the reason typed for a company", () => {
 });
 
 describe("opening Waiting on a person", () => {
+  it("says which flag holds the hand-off: that of a file in review", async () => {
+    const reviewed = { ...flag(1), submission: { ...brief(1), stage: "in_review" as const, stage_label: "In review" } };
+    lists = { waiting: [listed(1, "f1", { item: reviewed, submission: reviewed.submission }), ROWS.waiting(2)] };
+    show("waiting");
+    expect(await screen.findByText("Holds the hand-off. Competing broker 1")).toBeVisible();
+    expect(screen.getByText("Competing broker 2")).toBeVisible();
+  });
+
   it.each(["not_qualifying", "too_early", "escalated", "sanctions", "resolved", "cleared_today"] as const)(
     "from %s, keeps the page up while its list is on the way",
     async (tab) => {

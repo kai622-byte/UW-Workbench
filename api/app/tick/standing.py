@@ -37,9 +37,12 @@ from sqlalchemy import and_, func, or_, select
 from sqlalchemy.orm import Session
 
 from app import clock, events, workflow
+from app.auth import cases
 from app.auth.permissions import Permission, has_permission
-from app.clearance import business_days
-from app.enums import ActorType, EventActor, EventKind, RoleKey, Stage, WaitingParty
+from app.clearance import business_days, holds
+from app.clearance.sanctions import ATTENTION as SANCTIONS
+from app.clearance.sanctions import match_open
+from app.enums import ActorType, DecisionKind, EventActor, EventKind, RoleKey, Stage, WaitingParty
 from app.followups import contact as contacts
 from app.followups import numbers, records, steps, switch
 from app.followups.job import blocked_until, ordinal
@@ -49,6 +52,7 @@ from app.key_figures import days_to_effective  # K3a
 from app.models import (
     ActivityEvent,
     Brief,
+    ClearanceFinding,
     Event,
     FollowUp,
     FollowUpFile,
@@ -233,6 +237,7 @@ def file_entry(
     red: tuple[int, datetime] | None,
     attention: int,
     came: Returned,
+    flags: holds.Flags,
 ) -> dict[str, Any]:
     """One row of the standing picture: the values of F2, the marks and the group. A hand-off
     settles what called before it: after it a date, a wait or a follow-up calls only if it
@@ -248,7 +253,7 @@ def file_entry(
     wait = submission.waiting
     wait_out: dict[str, Any] | None = None
     if wait is None:
-        parts.append("no wait recorded")
+        parts.append("waiting on a clearance decision" if flags.hidden else "no wait recorded")
     else:
         since = wait.since.astimezone(zone).date()
         waited = max((as_of - since).days, 0)
@@ -353,6 +358,9 @@ def file_entry(
         marks.append({"kind": "effective_soon", "text": effective_words})
     detail.append(effective_words)
 
+    if flags.about:
+        text = f"{_days(len(flags.about), 'clearance flag')} to decide"
+        marks.append({"kind": "clearance_flag", "text": text})
     if red:
         count, spotted = red
         marks.append(
@@ -374,7 +382,11 @@ def file_entry(
 
     if marks:
         group = "needs_you"
-    elif came.running or (wait is not None and wait.party != WaitingParty.UNDERWRITER):
+    elif (
+        came.running
+        or flags.hidden
+        or (wait is not None and wait.party != WaitingParty.UNDERWRITER)
+    ):
         group = "waiting"
     else:
         group = "moving"
@@ -401,6 +413,8 @@ def file_entry(
         "quiet_days": quiet if quiet_applies else None,
         "marks": marks,
         "running": came.running,
+        # Somebody else decides these: since when the oldest waits.
+        "flags_elsewhere": flags.since.isoformat() if flags.hidden and flags.since else None,
         "assigned_at": came.assigned_at.isoformat() if came.assigned_at else None,
         "looked": came.looked.isoformat() if came.looked else None,
         "group": group,
@@ -511,12 +525,28 @@ def _entries(
     ready = _ready_by_file(db, organisation.id, ids)
     red = red_to_confirm(db, organisation.id, open_files)
     came = returned(db, organisation.id, open_files)
-    parties = {p: party_words(db, organisation.id, p) for p in WaitingParty}
+    in_review = [s for s in open_files if s.stage == Stage.IN_REVIEW]
+    flags = holds.open_flags(db, in_review)
+    by_reader: dict[uuid.UUID | None, list[ClearanceFinding]] = defaultdict(list)
+    for file in in_review:
+        by_reader[file.assigned_underwriter_id] += flags.get(file.id, [])
+    known: dict[uuid.UUID, holds.Flags] = {}
+    for user_id, theirs in by_reader.items():
+        if theirs:
+            underwriter = db.get_one(User, user_id)
+            with cases.reader(db, underwriter) as reader:
+                known |= holds.read(reader, underwriter, theirs)
+    waits_on = {s.waiting.party for s in open_files if s.waiting}
+    parties = {p: party_words(db, organisation.id, p) for p in waits_on}
     held: dict[tuple[uuid.UUID, contacts.Contact], date | None] = {}
     by_user: dict[uuid.UUID, list[dict[str, Any]]] = defaultdict(list)
     for submission in open_files:
         user_id = submission.assigned_underwriter_id
         assert user_id is not None
+        notes_here, flagged = attention[submission.id], known.get(submission.id, holds.Flags())
+        if submission.id in known:
+            # The open flag says what the changed value may have undone.
+            notes_here = [n for n in notes_here if n.get("decision") != DecisionKind.CLEARANCE]
         found = contacts.of(submission) if by_file[submission.id].step is not None else None
         until = None
         if found is not None:
@@ -539,8 +569,9 @@ def _entries(
                 until,
                 parties,
                 red.get(submission.id),
-                len(attention[submission.id]),
+                len(notes_here),
                 came[submission.id],
+                flagged,
             )
         )
         if only is not None:
@@ -549,8 +580,16 @@ def _entries(
             # The file's own page offers it after a hand-off too.
             if until is None and by_file[submission.id].step is not None:
                 entry["prepared"] = ready.get(submission.id)
-        if person is not None and (current := attention[submission.id]):
-            by_user[user_id][-1]["first_note"] = current[0]["message"]
+        if person is not None:
+            # Not kept with the brief: they name a paper, or another insured.
+            by_user[user_id][-1]["first_note"] = notes_here[0]["message"] if notes_here else None
+            by_user[user_id][-1]["first_flag"] = next(iter(flagged.about), None)
+            # Before a flag that waits on somebody else: a flag or a match of their own.
+            by_user[user_id][-1]["decides_here"] = bool(flagged.about) or (
+                flagged.hidden > 0
+                and any(n.get("code") == SANCTIONS for n in notes_here)
+                and match_open(submission)
+            )
     return by_user
 
 

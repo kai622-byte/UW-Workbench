@@ -7,8 +7,9 @@
  */
 
 import { useMutation } from "@tanstack/react-query";
-import { useState, type FormEvent } from "react";
+import { useState, type FormEvent, type ReactNode } from "react";
 
+import { Next } from "@/components/next";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
@@ -24,8 +25,32 @@ import {
   type SubmissionDetail,
 } from "@/lib/api";
 import { aRole, formatDate, formatDateTime, label } from "@/lib/format";
+import { cn } from "@/lib/utils";
 
 type Done = (updated: SubmissionDetail) => void;
+
+/** The reason and the choices of one decision. In the file, `next` frames the one that holds the hand-off. */
+export function Deciding({ what, name, next, decide, children }: {
+  what: "flag" | "match";
+  name: string;
+  next?: boolean;
+  decide: { isPending: boolean; isSuccess: boolean; isError: boolean };
+  children: ReactNode;
+}) {
+  const box = (thing?: object) => (
+    <div {...thing} role="group" aria-label={name} tabIndex={next ? -1 : undefined}
+      className={cn("min-w-0 flex-1 space-y-2", next && "rounded-lg border border-input p-2")}>
+      {children}
+    </div>
+  );
+  if (next === undefined) return box();
+  return (
+    <Next on={next && !decide.isPending && !decide.isSuccess} reserve={next}
+      bar={{ sentence: `Decide the ${what}, with a reason.`, go: `Go to the ${what}` }}>
+      {({ tag, thing }) => <div className="flex items-center gap-2">{tag}{box(thing)}</div>}
+    </Next>
+  );
+}
 
 /** A reason box and one button: escalate, revoke, reject. */
 export function ReasonAction({
@@ -452,14 +477,14 @@ function entryName(match: SanctionsMatch): string {
   return match.alternate_name ? `${match.matched_name} (${match.alternate_type} ${match.alternate_name})` : match.matched_name;
 }
 
-function SanctionsDecision({ submissionId, version, match, onDone }: { submissionId: string; version: number; match: SanctionsMatch; onDone: Done }) {
+function SanctionsDecision({ submissionId, version, match, next, onDone }: { submissionId: string; version: number; match: SanctionsMatch; next?: boolean; onDone: Done }) {
   const [reason, setReason] = useState("");
   const decide = useMutation({
     mutationFn: (resolution: SanctionsResolution) => api.resolveSanctions(submissionId, match.id, resolution, reason.trim(), version),
     onSuccess: onDone,
   });
   return (
-    <div role="group" aria-label={`Decide: ${match.screened_name}`} className="space-y-2">
+    <Deciding what="match" name={`Decide: ${match.screened_name}`} next={next} decide={decide}>
       <label className="block text-xs">
         <span className="mb-1 block text-faint">Reason (required)</span>
         <Input value={reason} onChange={(event) => setReason(event.target.value)} placeholder="Why, for the log" maxLength={4000} />
@@ -480,7 +505,7 @@ function SanctionsDecision({ submissionId, version, match, onDone }: { submissio
         {decide.isPending && <Working>Saving</Working>}
       </div>
       {decide.isError && <Notice kind="failed" role="alert">{decide.error.message}</Notice>}
-    </div>
+    </Deciding>
   );
 }
 
@@ -489,12 +514,14 @@ export function SanctionsMatchView({
   version,
   match,
   canDecide,
+  next,
   onDone,
 }: {
   submissionId: string;
   version: number;
   match: SanctionsMatch;
   canDecide: boolean;
+  next?: boolean;
   onDone: Done;
 }) {
   const open = match.resolution === null;
@@ -524,7 +551,7 @@ export function SanctionsMatchView({
           {match.resolved_at ? `, ${formatDateTime(match.resolved_at)}` : ""}: {match.reason}
         </p>
       )}
-      {open && canDecide && <SanctionsDecision submissionId={submissionId} version={version} match={match} onDone={onDone} />}
+      {open && canDecide && <SanctionsDecision submissionId={submissionId} version={version} match={match} next={next} onDone={onDone} />}
     </div>
   );
 }
@@ -533,13 +560,16 @@ export function SanctionsCard({
   submission: s,
   clearance: c,
   can,
+  next,
   onDone,
 }: {
   submission: SubmissionDetail;
   clearance: SubmissionClearance;
   can: (action: string) => boolean;
+  next?: boolean;
   onDone: Done;
 }) {
+  const first = next && c.sanctions.find((match) => match.resolution === null);
   const screening = c.screening;
   if (!screening && c.sanctions.length === 0) return null;
   const names = screening ? (screening.names.length === 1 ? "1 name" : `${screening.names.length} names`) : "";
@@ -590,6 +620,7 @@ export function SanctionsCard({
                   version={s.version}
                   match={match}
                   canDecide={can("resolve_sanctions_match")}
+                  next={match === first}
                   onDone={onDone}
                 />
               </li>

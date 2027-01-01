@@ -16,7 +16,7 @@ import {
   type Step, type StepLink,
 } from "@/lib/next-step";
 import { useTopicLink } from "@/lib/url-state";
-import { lastChange, useLastChange, type Change } from "@/lib/what-changed";
+import { fullStop, lastChange, useLastChange, type Change } from "@/lib/what-changed";
 import { cn } from "@/lib/utils";
 
 import { stageChange } from "./decide";
@@ -60,7 +60,7 @@ function Row({ step, claim, first, onFollow }: { step: Step; claim?: PanelProps[
         {step.note && <p className="measure type-meta">{step.note}</p>}
       </div>
       {step.claim && claim?.(step.sentence)}
-      {step.link && <Way link={step.link} sentence={step.held ? undefined : step.sentence} onClick={onFollow} />}
+      {step.link && <Way link={step.link} sentence={step.held || step.plain ? undefined : step.bar ?? step.sentence} onClick={onFollow} />}
     </div>
   );
 }
@@ -245,6 +245,8 @@ export function Ended({ submission: s, can, triage }: PanelProps & { triage?: bo
       <>
         <p>Handed off ready for rating{who}</p>
         {(mine || name === user?.name) && <AfterHandOff submission={s} mine={mine} />}
+        {s.flag_open && <p>A clearance flag is still open: {s.flag_open}{fullStop(s.flag_open)} Look at it before the file is rated.{" "}
+          <Link className="link" {...clearance()}>Clearance</Link></p>}
         <p>{can("record_outcome") ? <>When you have the outcome, record it under {result}.</> : "The outcome is recorded under Outcomes."}</p>
       </>
     );

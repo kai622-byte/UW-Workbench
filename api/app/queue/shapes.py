@@ -13,6 +13,7 @@ from sqlalchemy.orm import Session, contains_eager, lazyload, load_only, selecti
 
 from app import decisions, workflow
 from app.ai_check import coverage
+from app.clearance import holds
 from app.clearance import queries as clearance_queries
 from app.enums import ActorType, FactStatus, Line, QueueTab, RoleKey, ScoreState, Stage, Tier
 from app.followups import records as follow_ups
@@ -515,6 +516,8 @@ def submission_detail(db: Session, user: User, submission: Submission) -> Submis
         allowed_actions=[
             AllowedActionOut.model_validate(a) for a in workflow.allowed_actions(submission, user)
         ],
+        hold=holds.waits(submission, user) if submission.stage == Stage.IN_REVIEW else None,
+        flag_open=holds.still_open(db, submission, user),
     )
 
 

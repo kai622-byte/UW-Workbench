@@ -29,7 +29,6 @@ from test_after_a_hand_off import desk as desk
 from test_after_a_hand_off import states as states
 from test_ai_check import ai as ai
 from test_drafts import _periods
-from test_limited_reader import seeded, through_gateway
 from test_needs_you import Book, request_items
 from test_needs_you import book as book
 from test_needs_you import flagged as flagged
@@ -273,25 +272,21 @@ def test_what_the_click_cannot_settle_stands_first_and_stays_out_of_the_log(desk
         [found] = clearance(desk)["sanctions"]
         answer = {"resolution": "confirmed_match", "reason": "The same address"}
         book.post(desk.file, f"clearance/sanctions/{found['id']}/resolve", **answer)
-        match, flag, follow_up, *settled = page(desk)["warnings"]
+        match, follow_up, *settled = page(desk)["warnings"]
         assert match["text"].startswith("Confirmed sanctions match: Karvella Shipping Holding LLC")
         assert match["text"].endswith(f". A person decides what follows.{STAYS}")
-        assert flag["text"] == (
-            "Clearance flag: possibly the same insured as Ironvale Investments Inc."
-            " After the hand-off it can no longer be resolved."
-        )
         assert follow_up["text"] == (
             "A follow-up to the broker is ready to copy. The request stays open after the hand-off."
         )
-        assert [w["stays"] for w in (match, flag, follow_up)] == [
-            "clearance",
-            "clearance",
-            "drafts",
-        ]
+        assert [w["stays"] for w in (match, follow_up)] == ["clearance", "drafts"]
         assert [(w["label"], w["text"], w["stays"]) for w in settled] == [
             ("Federal tax ID", "Changed after clearance.", None),
             ("Legal name", "Changed after clearance.", None),
         ]
+        # The open flag holds it (`test_an_open_flag_holds`), so it is decided first.
+        [flag] = [f for f in clearance(desk)["findings"] if f["finding"]["status"] == "open"]
+        answer = {"resolution": "not_the_same", "reason": "Another owner"}
+        book.post(desk.file, f"clearance/{flag['finding']['id']}/resolve", **answer)
         desk.hands_off()
         names = "Federal tax ID changed after clearance; Legal name changed after clearance"
         assert logged(desk)["summary"].endswith(f": Ready. 2 warnings settled: {names}")
@@ -302,24 +297,6 @@ def test_what_the_click_cannot_settle_stands_first_and_stays_out_of_the_log(desk
         handed = f"handed off on {in_the_list(desk.day)}"
         assert desk.says() == ("needs_you", "1 item needs attention", [handed])
         assert desk.book.row(desk.file)["work"] == ["attention"]
-
-
-def test_a_flag_names_no_file_that_the_reader_may_not_open(
-    desk: Desk, monkeypatch: pytest.MonkeyPatch
-) -> None:
-    """An installation shows an underwriter their own files only (`test_limited_reader`)."""
-    book = desk.book
-    with desk.later(0):
-        other = raises_a_flag(desk)
-        other.assigned_underwriter_id = seeded(book.db, "Dexter").id
-        book.db.flush()
-        book.reader = through_gateway(book.client, monkeypatch, book.db, book.uw)
-        flag, value = above(desk)
-        assert value.startswith("Federal tax ID: ")
-        assert flag == (
-            "Clearance flag: a possible conflict with another file."
-            " After the hand-off it can no longer be resolved."
-        )
 
 
 def test_a_red_flag_nobody_confirmed_is_named_and_settled(desk: Desk, flagged: Submission) -> None:
