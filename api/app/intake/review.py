@@ -233,11 +233,16 @@ def fact_list(db: Session, submission: Submission, *, name_groups: bool = True) 
     facts.sort(key=labels.sort_key)
     contradicted = notes.contradicted(db, submission)
     again = {f.id for f in facts if notes.key_of_fact(f) in contradicted}
+    rows = [_fact_out(f, labels, reviewers, contradicted=f.id in again) for f in facts]
+    if name_groups:  # A model is given the remarks as they are stored.
+        said = notes.remarks(db, submission, facts)
+        for row in rows:
+            row.flags = said[row.id]
     counts = FactCounts()
     for fact in facts:
         setattr(counts, fact.status.value, getattr(counts, fact.status.value) + 1)
     return FactList(
-        facts=[_fact_out(f, labels, reviewers, contradicted=f.id in again) for f in facts],
+        facts=rows,
         counts=counts,
         needs_attention=sum(1 for f in facts if _needs_attention(f)) + len(again),
         confidence=_confidence_by_slot(db, facts),

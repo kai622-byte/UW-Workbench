@@ -8,6 +8,7 @@ settled once a person confirms or corrects it after that, or removes its record.
 from __future__ import annotations
 
 import hashlib
+import re
 import uuid
 from collections import Counter, defaultdict
 from collections.abc import Callable, Iterable, Iterator, Sequence
@@ -35,6 +36,7 @@ from app.models import (
     Submission,
 )
 from app.property.records import without_address
+from app.rules.values import LINE_LABELS
 
 Note = dict[str, Any]
 Value = dict[str, Any]  # a value of the file: its record and field, and what a paper says
@@ -146,6 +148,48 @@ def received(db: Session, papers: Sequence[Document]) -> dict[uuid.UUID, str]:
     at = {p.id: days_of.get(p.inbound_email_id, p.created_at).astimezone(zone) for p in same}
     days = Counter((p.filename, at[p.id].date()) for p in same)
     return {p.id: _received(at[p.id], days[p.filename, at[p.id].date()] > 1) for p in same}
+
+
+_STATED = re.compile(r"(?<= says )\d{4}-\d\d-\d\d(?=;|$| ·)")
+
+
+def on_screen(message: str) -> str:
+    """A note with the dates its papers give written for a person. An agent reads it as it is."""
+
+    def words(found: re.Match[str]) -> str:
+        try:
+            return date_words(date.fromisoformat(found[0]))
+        except ValueError:
+            return found[0]
+
+    return _STATED.sub(words, message)
+
+
+def in_a_remark(value: Any) -> str:
+    """What a paper says, as it is stored in the remark: lines by their names, not as a list."""
+    return ", ".join(LINE_LABELS[x] for x in value) if isinstance(value, list) else str(value)
+
+
+def remarks(db: Session, file: Submission, facts: Sequence[Fact]) -> dict[uuid.UUID, list[str]]:
+    """The remarks at each value, for a person. Where papers share a name, a remark says when
+    its own was received: the one whose note gives this value so, else the only other one."""
+    when = received(db, file.documents)
+    says = {
+        (note["paper"], key_of(v), in_a_remark(v["says"]))
+        for note in file.attention if note["code"] == DIFFERS for v in note["values"]
+    }  # fmt: skip
+
+    def named(fact: Fact, remark: str) -> list[str]:
+        head, _, said = remark.partition(" says ")
+        papers = [p for p in file.documents if p.id in when and head.endswith(f"({p.filename})")]
+        own = [p for p in papers if (str(p.id), key_of_fact(fact), said) in says]
+        other = [p for p in papers if p.id != fact.document_id]
+        return [
+            f"{head[:-1]}, {when[p.id]}) says {said}"
+            for p in own or (other if len(other) == 1 else [])
+        ] or [remark]
+
+    return {f.id: [words for flag in f.flags for words in named(f, flag)] for f in facts}
 
 
 def _received(at: datetime, with_time: bool) -> str:

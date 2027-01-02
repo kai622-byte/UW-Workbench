@@ -99,7 +99,7 @@ def warnings(db: Session, file: Submission, user: User) -> list[OpenWarning]:
                 values[change["field"]].append((DecisionKind(note["decision"]), change))
         else:
             fields = note.get("fields") or []
-            text, logged = note["message"], note.get("logged") or _closed(**note)
+            text, logged = notes.on_screen(note["message"]), note.get("logged") or _closed(**note)
             rest.append(OpenWarning(code=note["code"], fields=fields, text=text, logged=logged))
     if standing.follow_up_ready(db, user, file):
         stays.append(OpenWarning(code="follow_up", text=FOLLOW_UP, stays="drafts"))

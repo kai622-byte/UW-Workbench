@@ -51,7 +51,6 @@ from app.models import (
     Vehicle,
     VehicleGroup,
 )
-from app.rules.values import LINE_LABELS
 
 DOCUMENT_LABELS = {
     DocumentType.APPLICATION: "the application",
@@ -164,7 +163,7 @@ class _Writer:
                 else:
                     # Another document, or a person, already said something else. Keep
                     # that, and tell the reviewer what this document says.
-                    note = f"{self.source.label} says {_said(checked.path.spec, value)}"
+                    note = f"{self.source.label} says {notes.in_a_remark(value)}"
                     if note not in existing.flags:
                         existing.flags = [*existing.flags, note]
                     self.result.conflicts += 1
@@ -210,11 +209,6 @@ class _Writer:
 
     def skip(self, code: str, message: str, paths: list[str]) -> None:
         self.result.findings.append(Finding(code, "error", message, paths))
-
-
-def _said(spec: fields.FieldSpec, value: Any) -> Any:
-    """A value in a sentence: lines of business by their names, not as a list."""
-    return ", ".join(LINE_LABELS[line] for line in value) if spec.type == "lines" else value
 
 
 def _grouped(values: list[CheckedValue], prefix: str) -> dict[int, dict[str, CheckedValue]]:

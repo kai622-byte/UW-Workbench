@@ -11,6 +11,7 @@ import pytest
 from app import rows
 from app.clearance.wording import date_words
 from app.enums import DocumentType, Stage
+from app.handoff import settled
 from app.intake import notes
 from app.models import Document, ExtractionRun, Fact, InboundEmail, Submission
 from sqlalchemy import delete, event, select, update
@@ -18,6 +19,7 @@ from test_after_a_deletion import ALDER, File, Office
 from test_after_a_deletion import every_cell as every_cell
 from test_after_a_deletion import office as office
 from test_after_a_hand_off import Desk as HandedOff
+from test_agent_bounds import context, every_page, run_row
 from test_ingestion import key as key
 from test_limited_reader import through_gateway
 from test_needs_you import Book
@@ -422,6 +424,32 @@ def test_a_sentence_ends_with_a_word_on_its_value(desk: Desk, book: Book, about:
         assert value(desk, field)["contradicted"]
 
 
+def test_a_person_reads_dates_in_words_and_an_agent_what_is_stored(desk: Desk, book: Book) -> None:
+    """On the file, in the list and above the hand-off button. What an agent is given stays word
+    for word as it was: the dates, and a remark without the time its paper was received."""
+    office, db = desk.office, desk.office.db
+    desk.file = office.opens(named_as(desk, "scan.xlsx", **SAID), effective="2027-03-01")
+    desk.adds(named_as(desk, "scan.xlsx", insured__tax_id=OTHER_TAX))
+    book.post(desk.file, "assign", underwriter_id=str(book.uw.id))
+    office.headers = book.reader
+    about, mail = "The effective date differs: scan.xlsx says ", "; the broker's email says "
+    note = f"{about}Feb 1, 2027{mail}Mar 1, 2027"
+    assert [line for line in lines(desk) if line.startswith(about)] == [note]
+    above = [w.text for w in settled.warnings(db, desk.file, book.uw)]
+    assert note in above
+    office.confirms(desk.file, "tax_id")
+    assert book.row(desk.file)["text"] == note
+
+    stored = f"{about}2027-02-01{mail}2027-03-01"
+    ctx = context(db, run_row(db, desk.file, book.uw))
+    for tool, part in (("get_conflicts", "conflicts"), ("get_standing", "attention")):
+        answer = "\n".join(every_page(ctx, tool))
+        assert part in answer and stored in answer and "Feb 1" not in answer
+    answer = "\n".join(every_page(ctx, "get_facts", {"topic": "insured"}))
+    assert f"The application (scan.xlsx) says {OTHER_TAX}" in answer
+    assert f"Across documents: {stored}" in office.fact(desk.file, "effective_date").flags
+
+
 def test_an_application_that_prints_none_still_differs_from_the_loss_run(desk: Desk) -> None:
     """A sentence names a value and says nothing of its own of it: that is not the word "None"."""
     office = desk.office
@@ -541,9 +569,52 @@ def test_two_papers_with_one_name_say_when_they_were_received(mine: Desk, days: 
         clock = f", {at.hour % 12 or 12}:{at:%M %p}" if days == 0 else ""
         words.append(f"received {date_words(at.date())}{clock}")
     assert lines(mine) == [f"{name} ({when}) {differs}" for when in words]
+    remarks = zip(words, (OTHER_TAX, "00-7310003"), strict=True)
+    assert value(mine, "tax_id")["flags"] == [
+        f"The application ({name}, {when}) says {tax}" for when, tax in remarks
+    ]
     papers: Any = mine.page("/documents")
     assert {d["received"] for d in papers if d["filename"] == name} == set(words)
     assert {d["received"] for d in papers if d["filename"] != name} == {None}
+
+
+def test_a_remark_says_which_of_two_papers_with_one_name_it_means(mine: Desk) -> None:
+    """At the value, where the name alone would be that of its own source too."""
+    name = "application.xlsx"
+
+    def adds(dba: str) -> str:
+        email = mine.adds(named_as(mine, name, insured__dba=dba))
+        papers: Any = mine.page("/documents")
+        return str(next(d for d in papers if d["inbound_email_id"] == str(email))["id"])
+
+    def remarks() -> list[str]:
+        return value(mine, "dba")["flags"]  # type: ignore[no-any-return]
+
+    def says(paper: str, dba: str) -> str:
+        papers: Any = mine.page("/documents")
+        (when,) = [d["received"] for d in papers if d["id"] == paper]
+        assert when.startswith("received ")
+        return f"The application ({name}, {when}) says {dba}"
+
+    adds("Elm Works")
+    second = adds("Oak Works")
+    assert remarks() == [says(second, "Oak Works")]
+    # What is stored names no time: a deletion finds the remark by the name.
+    stored = f"The application ({name}) says Oak Works"
+    assert mine.office.fact(mine.file, "dba").flags == [stored]
+    # A remark from before there were notes: the other paper of the two.
+    kept = mine.file.attention
+    mine.file.attention = []
+    mine.office.db.commit()
+    assert remarks() == [says(second, "Oak Works")]
+    mine.file.attention = kept
+    mine.office.db.commit()
+    third = adds("Oak Works")
+    assert remarks() == [says(second, "Oak Works"), says(third, "Oak Works")]
+    # Of three, and without a note, nobody can tell.
+    mine.file.attention = []
+    mine.office.db.commit()
+    assert remarks() == [stored]
 
 
 def test_reading_an_email_again_does_not_bring_a_settled_value_back(mine: Desk) -> None:

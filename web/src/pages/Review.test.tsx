@@ -420,6 +420,83 @@ describe("ReviewPage", () => {
     expect(screen.queryByRole("button", { name: "Confirm" })).not.toBeInTheDocument();
   });
 
+  const remarks = (name: RegExp) => within(row(name).closest("li")!).getAllByRole("listitem")
+    .map((li) => [li.textContent, li.getAttribute("data-notice")]);
+  const tinted = (name: RegExp) => /--row-|bg-row/.test(row(name).closest("li")!.className);
+
+  it("keeps a remark as plain text once a person has settled the value, and warns again when a later document differs", async () => {
+    const user = userEvent.setup();
+    const flags = ["The application (revised.xlsx) says 1300000"];
+    const warns = "The application (revised.xlsx) says $1,300,000";
+    facts = facts.map((f) => f.id === "f-revenue" ? { ...f, flags } : f);
+    const client = renderReview();
+    await screen.findByText("Annual revenue");
+    expect(tinted(/Annual revenue/)).toBe(true);
+    await user.click(row(/Annual revenue/));
+    expect(remarks(/Annual revenue/)).toEqual([[warns, "waiting"]]);
+    await user.click(screen.getByRole("button", { name: "Confirm" }));
+    await waitFor(() => expect(row(/Annual revenue/)).toHaveTextContent("Confirmed by a person"));
+    expect(remarks(/Annual revenue/)).toEqual([[warns, null]]);
+    await user.click(row(/Annual revenue/));
+    expect(tinted(/Annual revenue/)).toBe(false);
+
+    facts = facts.map((f) => f.id === "f-revenue" ? { ...f, contradicted: true } : f);
+    await act(() => client.invalidateQueries({ queryKey: ["facts", "s1"] }));
+    await waitFor(() => expect(row(/Annual revenue/)).toHaveTextContent("Check"));
+    expect(tinted(/Annual revenue/)).toBe(true);
+    await user.click(row(/Annual revenue/));
+    expect(remarks(/Annual revenue/)).toEqual([[warns, "waiting"]]);
+  });
+
+  it("settles the remark and the tint of a value whose source was not found with its correction", async () => {
+    facts = facts.map((f) => f.id === "f-tax" ? { ...f, status: "overridden", reviewed_by: "Priya V", reviewed_at: "2026-11-14T11:00:00Z" } : f);
+    renderReview("/submissions/s1/review");
+    await userEvent.click(await screen.findByRole("button", { name: /Federal tax ID/ }));
+    expect(remarks(/Federal tax ID/)).toEqual([["The quoted text was not found at page 1", null]]);
+    await userEvent.click(row(/Federal tax ID/));
+    expect(tinted(/Federal tax ID/)).toBe(false);
+  });
+
+  // What the program stores after "says", and the value the file holds.
+  it.each<[Fact["value_type"], Fact["value"], string, string, string]>([
+    ["date", "2027-02-10", "2027-03-10", "Feb 10, 2027", "Mar 10, 2027"],
+    ["money", "400000", "450000", "$400,000", "$450,000"],
+    ["money", "1250.50", "1250.75", "$1,250.50", "$1,250.75"],
+    ["number", "0.25", "12.5", "0.25", "12.5"],
+    ["integer", 1990, "1991", "1990", "1991"],
+    ["boolean", true, "False", "Yes", "No"],
+    ["boolean", false, "True", "No", "Yes"],
+    ["choice", "frame", "masonry_non_combustible", "Frame", "Masonry non-combustible"],
+    ["lines", ["property"], "General liability, Property", "Property", "General liability, Property"],
+    ["lines", ["property"], "['general_liability', 'property']", "Property", "General liability, Property"],
+    ["text", "Elm Works", "450000", "Elm Works", "450000"],
+  ])("writes a %s that another document gives as the line above it", async (value_type, value, said, above, below) => {
+    const flags = [`The application (list (2).xlsx) says ${said}`];
+    facts = [fact({ id: "f-one", label: "One value", value, value_type, flags })];
+    renderReview();
+    await userEvent.click(await screen.findByRole("button", { name: /One value/ }));
+    expect(row(/One value/)).toHaveTextContent(`One value${above}`);
+    expect(remarks(/One value/)).toEqual([[`The application (list (2).xlsx) says ${below}`, "waiting"]]);
+  });
+
+  it("writes both dates of a sentence across the documents, and leaves one in a file's name alone", async () => {
+    const flags = ["Across documents: The effective date differs: app 2027-01-05.pdf says 2027-02-10; the broker's email says 2027-03-01"];
+    facts = [fact({ id: "f-date", label: "Effective date", value: "2027-02-10", value_type: "date", flags })];
+    renderReview();
+    await userEvent.click(await screen.findByRole("button", { name: /Effective date/ }));
+    expect(remarks(/Effective date/)[0]![0]).toBe("Across documents: The effective date differs: app 2027-01-05.pdf says Feb 10, 2027; the broker's email says Mar 1, 2027");
+  });
+
+  it("says at the source when a document was received that shares its name", async () => {
+    listed = documents.map((d) => ({ ...d, received: "received Jan 1, 2027, 10:02 PM" }));
+    facts = facts.map((f) => f.id === "f-tax" ? { ...f, source_type: "delivery" } : f);
+    renderReview();
+    await userEvent.click(await screen.findByRole("button", { name: /^Paid/ }));
+    expect(screen.getByText("acme_loss_runs.xlsx, received Jan 1, 2027, 10:02 PM, cell Claims!I2")).toBeInTheDocument();
+    await userEvent.click(screen.getByRole("button", { name: /Federal tax ID/ }));
+    expect(screen.getByText("Delivered with acme_application.pdf, received Jan 1, 2027, 10:02 PM, page 1")).toBeInTheDocument();
+  });
+
   it("corrects a value only with a reason", async () => {
     const user = userEvent.setup();
     renderReview();

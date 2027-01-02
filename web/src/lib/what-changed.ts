@@ -1,12 +1,12 @@
 import { useSyncExternalStore } from "react";
 
-import type { ActivityEvent, Score, SubmissionDetail, Triage } from "@/lib/api";
-import { firstLower, label, lineCode } from "@/lib/format";
+import type { ActivityEvent, Findings, Score, SubmissionDetail, Triage } from "@/lib/api";
+import { firstLower, label, lineCode, together } from "@/lib/format";
 
-export type Mark = { was?: string; now: string; why?: string };
+export type Mark = { was?: string; now: string; why?: string; fresh?: string };
 export type Words = (string | Mark)[];
 export type MarksByName = Record<string, Mark>;
-export type Seen = { triage?: Triage; open?: number; endorsements?: number | null; warnings?: number };
+export type Seen = { triage?: Triage; open?: number; items?: Map<string, string>; endorsements?: number | null; warnings?: number };
 export type Change = {
   file: string; version?: number; time: number; at: string; did: Words; seen: Seen;
   marks: MarksByName; followed: Words | "waiting" | "failed" | "unscored"; entry?: RegExp; by?: string;
@@ -83,6 +83,23 @@ export function newlyDeclined(was: Triage | undefined, now: Triage): Words {
 export const openWords = (n: number) =>
   n === 0 ? "No item is open." : n === 1 ? "1 item is still open." : `${n} items are still open.`;
 
+/** The open items by name. A rule that still waits is the same item, whatever it waits for. */
+export const openItems = (f?: Findings) => new Map([
+  ...[...(f?.missing ?? []), ...(f?.documents ?? [])].map((m): [string, string] => [m.label, m.label]),
+  ...(f?.unevaluated ?? []).map((r): [string, string] => [`${r.rule_id} ${r.line}`, `${r.name} needs ${r.missing_labels.join(", ")}`]),
+  ...(f?.notes ?? []).map((n): [string, string] => [n.text, n.text]),
+]);
+
+/** ", one of them new: Property: no loss run for 2026": one item can leave while another comes in. */
+function newItems(before: Seen, after: Seen) {
+  const names = [...after.items ?? []].filter(([key]) => !before.items?.has(key)).map(([, name]) => name.replace(/\.$/, ""));
+  const n = names.length, all = n === after.open;
+  if (!n) return {};
+  const many = n === 1 ? (all ? "a new one" : "one") : n === 2 ? (all ? "both" : "two") : all ? "all" : n;
+  const listed = n > 2 ? [...names.slice(0, 2), `${n - 2} more`] : names;
+  return { fresh: `, ${many}${all ? n === 1 ? "" : " new" : " of them new"}: ${together(listed)}` };
+}
+
 // Another scoring can have come between the last look and the click. The server
 // kept the previous score, but it has no such record for the open items or lines.
 export function figures(before: Seen, after: Seen): [MarksByName, Words] {
@@ -95,7 +112,7 @@ export function figures(before: Seen, after: Seen): [MarksByName, Words] {
     values.tier = pair(tierText(old), tierText(now));
     values.score = pair(scoreText(old), scoreText(now));
   }
-  if (known && before.open != null && after.open != null) values.open = pair(before.open, after.open);
+  if (known && before.open != null && after.open != null) values.open = { ...pair(before.open, after.open), ...newItems(before, after) };
   if (before.endorsements != null && after.endorsements != null && before.endorsements !== after.endorsements)
     values.endorsements = pair(before.endorsements, after.endorsements);
   return [values, known ? newlyDeclined(before.triage, after.triage!) : []];
@@ -109,9 +126,11 @@ export function followed(values: MarksByName, more: Words): Words {
   const names: Record<string, string> = { tier: "Tier", score: "Score", open: "Open items", endorsements: "Endorsements" };
   const words: Words = [];
   const same: string[] = [];
+  let still = "";
   for (const [key, value] of Object.entries(values)) {
-    const { was, now } = value;
-    if (was !== now) words.push(` ${names[key]}: `, value, ".");
+    const { was, now, fresh = "" } = value;
+    if (was !== now) words.push(` ${names[key]}: `, value, `${fresh}.`);
+    else if (fresh) still = ` Open items: still ${now}${fresh}.`;
     else if (key === "open") same.push(firstLower(openWords(Number(now))).slice(0, -1));
     else {
       const text = key === "score" && !/^\d+$/.test(now) ? `“${now}”` : now;
@@ -119,9 +138,10 @@ export function followed(values: MarksByName, more: Words): Words {
     }
   }
   if (same.length === 3) words.push(" Tier, score and open items are unchanged.");
+  else if (same.length === 2 && still) words.push(" Tier and score are unchanged.");
   else if (same.length) {
     const sentence = same.join(" and ");
     words.push(" " + sentence[0]!.toUpperCase() + sentence.slice(1) + ".");
   }
-  return [...words, ...more];
+  return [...words, ...(still ? [still] : []), ...more];
 }

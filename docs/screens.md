@@ -124,7 +124,7 @@ The first applicable reason in this table leads the row if nothing is new. List 
 | Past its date | "Waiting on the broker for loss runs · due 2 days ago" |
 | 1 clearance flag to decide | "Possibly the same insured as Quill Kitchen Inc. · holds the hand-off". Of several the oldest |
 | 1 red flag to confirm | "Found by the AI check on Dec 29" |
-| 1 item needs attention | the item itself, in the words it already has |
+| 1 item needs attention | the item itself, in the words it already has. The name of a document keeps its first letter as it is written, also in "… is back: …" |
 | Follow-up ready to copy | "The first follow-up to the broker · 3 things asked". Count only the things due now. |
 | Two follow-ups, no reply | "Call the broker or close the file" |
 | Effective soon | "Effective in 2 days", "Effective today" |
@@ -416,7 +416,7 @@ Only name a change with a known earlier reading. Read the results afresh after t
 
 The references in the tables are to the [rules for a change](plans/2026-12-29-2015-feat-every-click-shows-its-change-plan.md).
 
-Square brackets mark what comes from the file. An old value is written here as ~~old~~, a new one as **new**. [Numbers] stands for tier, score and open items as in R6: "Tier: ~~Considered~~ **Undesirable**. Score: ~~50~~ **35**. Open items: ~~5~~ **4**." and, for what stayed, "The tier is still [Considered] and the score is still [50].", "[4] items are still open.", "1 item is still open.", "No item is open.", or R6's one sentence. A score without a number is named as today, in quotation marks when it stayed: "the score is still “needs information”".
+Square brackets mark what comes from the file. An old value is written here as ~~old~~, a new one as **new**. [Numbers] stands for tier, score and open items as in R6: "Tier: ~~Considered~~ **Undesirable**. Score: ~~50~~ **35**. Open items: ~~5~~ **4**." and, for what stayed, "The tier is still [Considered] and the score is still [50].", "[4] items are still open.", "1 item is still open.", "No item is open.", or R6's one sentence. One item can leave while another comes in, so what is new is named behind the number: "Open items: ~~2~~ **3**, one of them new: [Property: no loss run for 2026]." Where the number stays: "Tier and score are unchanged. Open items: still 3, one of them new: [General liability: no loss run for 2026]." Of several the first two and how many more there are: "4 of them new: [A], [B] and 2 more". If all are new: "a new one: [A]", "both new: [A] and [B]", "all new: …". A rule that still cannot be evaluated is the same item, whatever it waits for. A score without a number is named as today, in quotation marks when it stayed: "the score is still “needs information”".
 
 **A. The row, action by action**
 
@@ -930,9 +930,12 @@ The card "Conflicts", the notes under Files and the values page say it in the sa
 | Order of the names | Effective date, lines, limits, the insured's name, federal tax ID, sales, payroll; then the name with the most values |
 | Two documents of the file share a name | "application.pdf (received Dec 30, 2026) differs …"; both on one day: "(received Dec 30, 2026, 2:05 PM)". The same words stand beside the name in the list under Files and in the tabs of the values page |
 | A premises only one document lists | "Premises 3 is on statement_of_values.xlsx but not on application.pdf. Confirm or correct its street, or remove it under Property exposures." Without a street: "its address" |
+| Dates in a sentence across documents | "The effective date differs: application.pdf says Feb 10, 2027; the broker's email says Mar 10, 2027" |
+| The remark at the value | "The application (application.pdf) says Mar 10, 2027", written as the value above it is: a date, an amount "$450,000", "Yes" or "No", a choice and the lines by their names. Numbers and text stand as the document gives them |
+| The remark where two documents share the name | "The application (application.pdf, received Jan 1, 2027, 10:03 PM) says …", and "Source: application.pdf, received Jan 1, 2027, 10:02 PM, cell B4" |
 | A value a person had confirmed or corrected, and a later document says otherwise | On the values page it stands under "Needs attention" with "Check", and **Confirm** is there again beside **Correct** |
 
-A value leaves the line when a person confirms or corrects it after the document came. The last one takes the line with it. Until then the remark at the value says what the document says, and the button that confirms all verified values leaves it out.
+A value leaves the line when a person confirms or corrects it after the document came. The last one takes the line with it. Until then the remark at the value says what the document says, with the triangle and on the tint of a value to check, and the button that confirms all verified values leaves it out. As soon as the value has its tick, the remark stays to read as plain text without either; so it does where a hand-off settled the line of a value a person had confirmed or corrected. A later document that says otherwise brings both back.
 
 Above the hand-off button the line stands in the same words. Activity and "Settled with it" name no file: "A document differs from the file in 2 values: effective date and federal tax ID". After the hand-off the line ends with "· settled by the hand-off on Dec 31, 2026"; a document that comes later has a line of its own, without these words.
 
