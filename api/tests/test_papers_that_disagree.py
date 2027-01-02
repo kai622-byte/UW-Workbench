@@ -425,13 +425,13 @@ def test_a_sentence_ends_with_a_word_on_its_value(desk: Desk, book: Book, about:
 
 def test_a_person_reads_dates_in_words_and_an_agent_what_is_stored(desk: Desk, book: Book) -> None:
     """On the file and in the list. What an agent is given stays word for word as it was: the
-    dates, and a remark without the time its paper was received."""
-    office, db = desk.office, desk.office.db
-    desk.file = office.opens(named_as(desk, "scan.xlsx", **SAID), effective="2027-03-01")
-    desk.adds(named_as(desk, "scan.xlsx", insured__tax_id=OTHER_TAX))
+    dates, and a remark without the time its paper was received. A paper's name stays too."""
+    office, db, scan = desk.office, desk.office.db, "2026-11-30 scan.xlsx"
+    desk.file = office.opens(named_as(desk, scan, **SAID), effective="2027-03-01")
+    desk.adds(named_as(desk, scan, insured__tax_id=OTHER_TAX))
     book.post(desk.file, "assign", underwriter_id=str(book.uw.id))
     office.headers = book.reader
-    about, mail = "The effective date differs: scan.xlsx says ", "; the broker's email says "
+    about, mail = f"The effective date differs: {scan} says ", "; the broker's email says "
     note = f"{about}Feb 1, 2027{mail}Mar 1, 2027"
     assert [line for line in lines(desk) if line.startswith(about)] == [note]
     office.confirms(desk.file, "tax_id")
@@ -443,8 +443,9 @@ def test_a_person_reads_dates_in_words_and_an_agent_what_is_stored(desk: Desk, b
         answer = "\n".join(every_page(ctx, tool))
         assert part in answer and stored in answer and "Feb 1" not in answer
     answer = "\n".join(every_page(ctx, "get_facts", {"topic": "insured"}))
-    assert f"The application (scan.xlsx) says {OTHER_TAX}" in answer
+    assert f"The application ({scan}) says {OTHER_TAX}" in answer
     assert f"Across documents: {stored}" in office.fact(desk.file, "effective_date").flags
+    assert notes.on_screen(no_day := f"{about}2027-02-30") == no_day
 
 
 def test_an_application_that_prints_none_still_differs_from_the_loss_run(desk: Desk) -> None:

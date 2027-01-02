@@ -90,14 +90,14 @@ export const openItems = (f?: Findings) => new Map([
   ...(f?.notes ?? []).map((n): [string, string] => [n.text, n.text]),
 ]);
 
-/** ", one of them new: Property: no loss run for 2026": one item can leave while another comes in. */
+/** ", one of them new: Property: no loss run for 2026": one item can leave while another comes in. Of more than two only the number. */
 function newItems(before: Seen, after: Seen) {
   const names = [...after.items ?? []].filter(([key]) => !before.items?.has(key)).map(([, name]) => name.replace(/\.$/, ""));
   const n = names.length, all = n === after.open;
   if (!n) return {};
-  const many = n === 1 ? (all ? "a new one" : "one") : n === 2 ? (all ? "both" : "two") : all ? "all" : n;
-  const listed = n > 2 ? [...names.slice(0, 2), `${n - 2} more`] : names;
-  return { fresh: `, ${many}${all ? n === 1 ? "" : " new" : " of them new"}: ${together(listed)}` };
+  if (n > 2) return { fresh: all ? ", all new" : `, ${n} of them new` };
+  const many = n === 1 ? (all ? "a new one" : "one of them new") : all ? "both new" : "two of them new";
+  return { fresh: `, ${many}: ${together(names)}` };
 }
 
 // Another scoring can have come between the last look and the click. The server

@@ -419,7 +419,8 @@ export function ReviewPage() {
           {change?.at.startsWith("review/") && change.at !== place && (
             <div className="px-3 py-2"><WhatChanged file={id} at={change.at} /></div>
           )}
-          <div ref={listRef} className="relative min-h-0 flex-1 overflow-auto">
+          {/* The result of a click arrives after the link below it has the focus: two long names take seven lines on a phone. */}
+          <div ref={listRef} className={cn("relative min-h-0 flex-1 overflow-auto", done && "pb-48")}>
             {s.attention.length > 0 && <Findings title="Across documents" items={s.attention} />}
             <PremiumEntries submission={s} triage={triage.data} can={can} className="border-b px-3 py-2" />
             {groups.length === 0 && (
@@ -460,7 +461,7 @@ export function ReviewPage() {
                         <div className="flex flex-wrap items-center gap-2" ref={focusLink}>
                           <Next on={guide || handed} bar={{ sentence: done?.words ?? IN_RATING }}>
                             {({ tag, thing }) => (
-                              <Link to={back} className={cn(nextLink, "scroll-mb-16")} {...thing}>
+                              <Link to={back} className={cn(nextLink, "scroll-mb-48")} {...thing}>
                                 {tag}{s.stage === "in_review" ? "Back to the review" : "Back to the file"}
                               </Link>
                             )}
@@ -642,7 +643,10 @@ function StatusBadge({ fact }: { fact: Fact }) {
 }
 
 function focusLink(row: HTMLDivElement | null) {
-  row?.querySelector("a")?.focus();
+  const link = row?.querySelector("a");
+  link?.focus({ preventScroll: true });
+  // No further than its room needs: a plain focus puts it in the middle, and the value above it out of sight.
+  link?.scrollIntoView({ block: "nearest" });
 }
 
 function FactRow(props: {
