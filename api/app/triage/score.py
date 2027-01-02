@@ -37,6 +37,7 @@ from sqlalchemy import select, update
 from sqlalchemy.orm import Session
 
 from app import clock
+from app.auth import cases
 from app.enums import (
     BrokerKind,
     Decision,
@@ -420,15 +421,17 @@ def work_out_from(
             f"score settings version {settings.number} is of the earlier structure, which no "
             "submission is scored under"
         )
-    return _calculate(
-        _read_inputs(
-            db, submission, version, results, settings, as_of, playbook, bind_model, source
+    # The hit ratios count every file, whoever's click began this (depth contract 20.3).
+    with cases.whole_office(db, writes=False) as book:
+        given = _read_inputs(
+            db, book, submission, version, results, settings, as_of, playbook, bind_model, source
         )
-    )
+    return _calculate(given)
 
 
 def _read_inputs(
     db: Session,
+    book: Session,
     submission: Submission,
     version: ConfigVersion,
     results: list[RuleResult],
@@ -438,8 +441,8 @@ def _read_inputs(
     bind_model: tuple[ConfigVersion, BindModel] | None,
     source: SubmissionFacts | None,
 ) -> Inputs:
-    """Everything one scoring reads, in the order written here. Nothing is asked of the
-    database after it returns."""
+    """Everything one scoring reads, in the order written here: the counts of the hit ratios
+    through `book`, all else through `db`. Nothing is asked of the database after it returns."""
     as_of = as_of or clock.today(db, submission.organisation_id)
     org = submission.organisation_id
     vocab = _cached(("vocab", version.id), lambda: vocabulary(db, org, version))
@@ -488,7 +491,7 @@ def _read_inputs(
         },
         playbook=_read_playbook(db, submission, playbook),
         record=hr.hit_ratio(
-            db,
+            book,
             submission.organisation_id,
             submission.broker_id,
             as_of=as_of,
@@ -496,9 +499,9 @@ def _read_inputs(
             min_quotes=settings.hit_ratio_min_quotes,
         ),
         broker_name=submission.broker.name if submission.broker else None,
-        model=_read_model(db, submission, bind_model, reader, as_of),
+        model=_read_model(book, submission, bind_model, reader, as_of),
         days=_days_to_effective_date(submission, reader),
-        groups=_read_groups(db, submission, industry, version, as_of),
+        groups=_read_groups(db, book, submission, industry, version, as_of),
         notes=_cached(
             ("notes", version.id),
             lambda: list(
@@ -998,7 +1001,7 @@ def _days_to_effective_date(submission: Submission, reader: Reader) -> Read:
 
 
 def _read_model(
-    db: Session,
+    book: Session,
     submission: Submission,
     bind_model: tuple[ConfigVersion, BindModel] | None,
     reader: Reader,
@@ -1021,7 +1024,7 @@ def _read_model(
         version=version,
         model=model,
         counts={
-            name: (by, key, hr.counts_by(db, org, as_of, by, months=months))
+            name: (by, key, hr.counts_by(book, org, as_of, by, months=months))
             for by, name, key in asked
             if name in model.inputs
         },
@@ -1123,6 +1126,7 @@ GROUP_WORDS = {"broker": "Broker", "office": "Office", "industry_type": "Industr
 
 def _read_groups(
     db: Session,
+    book: Session,
     submission: Submission,
     industry: Industry | Missing,
     version: ConfigVersion,
@@ -1146,7 +1150,7 @@ def _read_groups(
             name,
             None
             if key is None
-            else hr.counts_by(db, submission.organisation_id, as_of, by, version.id).get(
+            else hr.counts_by(book, submission.organisation_id, as_of, by, version.id).get(
                 key, hr.Counts(0, 0)
             ),
         )
