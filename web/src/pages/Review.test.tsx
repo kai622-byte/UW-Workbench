@@ -204,6 +204,8 @@ let posts: { path: string; body: unknown }[];
 // The Triage answer the review screen reads for a line's expiring premium to give; none by default.
 let triageAnswer: Partial<Triage> | null;
 let scoreFails: boolean;
+/** What a value is once it is confirmed: one that was corrected stays corrected. */
+let settles: Fact["status"];
 // The review page records the file opening (the operations record), apart from actions.
 let opened: string[];
 
@@ -220,7 +222,7 @@ function factList(): FactList {
       { slot: "submission_documents", confidence: "0.912", values: 4, low: 1 },
       { slot: "loss_runs", confidence: "0.880", values: 1, low: 0 },
     ],
-    needs_attention: facts.filter((f) => f.status === "proposed" && f.flags.length > 0).length,
+    needs_attention: facts.filter((f) => f.contradicted || (f.status === "proposed" && f.flags.length > 0)).length,
   };
 }
 
@@ -235,6 +237,7 @@ beforeEach(() => {
   opened = [];
   triageAnswer = null;
   scoreFails = false;
+  settles = "confirmed";
   session.set("test-token");
   vi.stubGlobal(
     "fetch",
@@ -262,7 +265,7 @@ beforeEach(() => {
         if (confirm) {
           facts = facts.map((f) =>
             f.id === confirm[1]
-              ? { ...f, status: "confirmed", reviewed_by: "Priya V", reviewed_at: "2026-11-14T11:00:00Z" }
+              ? { ...f, status: settles, contradicted: false, reviewed_by: "Priya V", reviewed_at: "2026-11-14T11:00:00Z" }
               : f,
           ); // prettier-ignore
         } else if (override) {
@@ -612,6 +615,25 @@ describe("ReviewPage", () => {
     await userEvent.click(await screen.findByRole("button", { name: "Confirm" }));
     await waitFor(() => expect(within(values()).queryByRole("button", { name: /Federal tax ID/ })).toBeNull());
     expect(changes()).toEqual([expect.stringMatching(/^~~Unconfirmed~~ \*\*Confirmed by you\*\*\. Federal tax ID is still 00-0000001\./)]);
+  });
+
+  it.each([
+    ["confirmed", "Confirmed by a person"],
+    ["overridden", "Corrected by a person"],
+  ] as const)("asks for a %s value again when a later paper gives another one", async (status, after) => {
+    facts = facts.map((f) => f.id === "f-revenue" ? { ...f, status, reviewed_by: "Priya V", contradicted: true } : f);
+    renderReview();
+    await userEvent.click(await screen.findByRole("button", { name: "Needs attention (2)" }));
+    expect(row(/Annual revenue/)).toHaveTextContent("Check");
+    expect(row(/Annual revenue/)).not.toHaveTextContent("by a person");
+    await userEvent.click(row(/Annual revenue/));
+    expect(screen.getByRole("button", { name: "Correct" })).toBeVisible();
+    settles = status;
+    await userEvent.click(screen.getByRole("button", { name: "Confirm" }));
+    await waitFor(() => expect(changes()).toEqual([expect.stringMatching(/^~~Needs attention~~ \*\*Confirmed by you\*\*\. Annual revenue is still \$1,250,000\./)]));
+    expect(screen.getByRole("button", { name: "Needs attention (1)" })).toBeVisible();
+    await userEvent.click(screen.getByRole("button", { name: /^All/ }));
+    expect(row(/Annual revenue/)).toHaveTextContent(after);
   });
 
   it("filters to the values that need attention", async () => {

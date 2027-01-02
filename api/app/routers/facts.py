@@ -15,7 +15,7 @@ from app.auth.deps import DbSession, require
 from app.auth.permissions import Permission
 from app.enums import FactStatus
 from app.extraction import fields
-from app.intake import review
+from app.intake import notes, review
 from app.models import Fact, Submission, User, Vehicle
 from app.routers.common import check_allowed, get_submission_or_404
 from app.schemas import ConfirmFactsRequest, FactList, OverrideRequest
@@ -47,10 +47,11 @@ def list_facts(db: DbSession, user: Reader, submission_id: uuid.UUID) -> FactLis
 
 @router.post("/facts/{fact_id}/confirm")
 def confirm_fact(db: DbSession, user: Reviewer, fact_id: uuid.UUID) -> FactList:
-    """Accept a proposed value as it stands."""
+    """Accept a proposed value as it stands, or keep one that a later paper contradicts."""
     fact, submission = _get_fact(db, user, fact_id)
     check_allowed(submission, user, intake_actions.REVIEW_FACTS)
-    if fact.status != FactStatus.PROPOSED:
+    settled = fact.status != FactStatus.PROPOSED
+    if settled and notes.key_of_fact(fact) not in notes.contradicted(db, submission):
         raise HTTPException(status.HTTP_409_CONFLICT, f"This value is already {fact.status.value}")
     return _confirm(db, submission, user, [fact])
 

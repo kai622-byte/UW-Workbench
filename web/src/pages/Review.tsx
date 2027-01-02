@@ -57,9 +57,9 @@ const DOCUMENT_TYPES: DocumentType[] = [
   "other",
 ];
 
-const needsAttention = (fact: Fact) =>
+const needsAttention = (fact: Fact) => fact.contradicted || (
   fact.status === "proposed" &&
-  (fact.flags.length > 0 || (fact.source_type === "document" && fact.evidence !== "verified"));
+  (fact.flags.length > 0 || (fact.source_type === "document" && fact.evidence !== "verified")));
 const isClean = (fact: Fact) =>
   fact.status === "proposed" && fact.evidence === "verified" && fact.flags.length === 0;
 
@@ -614,6 +614,7 @@ function DocumentBar(props: {
  * chip: a source not found, no source, a check. A person's word takes a small check.
  */
 function StatusBadge({ fact }: { fact: Fact }) {
+  if (fact.contradicted) return <Tag kind="waiting">Check</Tag>;
   if (fact.status === "confirmed" || fact.status === "overridden") {
     const words = fact.status === "confirmed" ? "Confirmed by a person" : "Corrected by a person";
     return (
@@ -656,11 +657,13 @@ function FactRow(props: {
     done: (updated) => props.onReviewed(updated, "Confirmed by you."),
     saved: (list) => {
       const value = valueOf(savedFact(list, fact));
+      const was = fact.contradicted ? "Needs attention" : "Unconfirmed";
       return { at, follows: follows(list, props.handed), marks: { confirmed: pair(props.count, confirmed(list)) },
-        did: [pair("Unconfirmed", "Confirmed by you"), `. ${fact.label} is still ${value}${fullStop(value)}`] };
+        did: [pair(was, "Confirmed by you"), `. ${fact.label} is still ${value}${fullStop(value)}`] };
     },
   });
-  const frame = props.guide && fact.status === "proposed";
+  const asks = fact.status === "proposed" || !!fact.contradicted;
+  const frame = props.guide && asks;
   const where = fact.cell
     ? `cell ${fact.cell}`
     : fact.page
@@ -752,7 +755,7 @@ function FactRow(props: {
                   {tag}
                   <div {...thing} role="group" aria-label="Confirm or correct"
                     className={cn("flex min-w-0 flex-wrap gap-2", frame && "rounded-lg border border-input p-2")}>
-                    {fact.status === "proposed" && (
+                    {asks && (
                       <Button size="sm" variant="outline" disabled={confirm.isPending} onClick={() => confirm.mutate()}>
                         <Check aria-hidden />
                         Confirm

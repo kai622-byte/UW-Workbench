@@ -606,6 +606,8 @@ class FactOut(BaseModel):
     # A person gave it as their own estimate, and whether the field takes one (T8).
     estimated: bool = False
     may_be_estimated: bool = False
+    # A person confirmed or corrected it before a paper came that says something else.
+    contradicted: bool = False
 
 
 class SlotConfidence(BaseModel):

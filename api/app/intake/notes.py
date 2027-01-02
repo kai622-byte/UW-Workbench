@@ -315,6 +315,12 @@ def of(db: Session, submission: Submission) -> list[Note]:
     return sorted(found, key=lambda n: bool(n.get("settled")))
 
 
+def contradicted(db: Session, file: Submission) -> set[Key]:
+    """The values where a person's word is older than a paper that says something else."""
+    asking = [note for note in of(db, file) if not note.get("settled")]
+    return {key_of(v) for n in asking for v in n.get("values", []) if v["settled_before"]}
+
+
 def changes(file: Submission) -> list[dict[str, Any]]:
     """The last change of each value a decision read, as `app.decisions` noted it."""
     return [change for note in file.attention or [] for change in note.get("changed") or []]

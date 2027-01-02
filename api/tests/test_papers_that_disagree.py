@@ -10,7 +10,7 @@ import pytest
 from app import rows
 from app.enums import DocumentType, Stage
 from app.intake import notes
-from app.models import Document, Fact, Submission
+from app.models import Document, ExtractionRun, Fact, Submission
 from sqlalchemy import delete, event, select, update
 from test_after_a_deletion import ALDER, File, Office
 from test_after_a_deletion import every_cell as every_cell
@@ -170,6 +170,69 @@ def test_each_value_leaves_the_line_and_the_last_takes_it(mine: Desk, book: Book
     says()
 
 
+@pytest.mark.parametrize("decided", ["confirms", "corrects"])
+def test_a_later_paper_brings_a_value_back_that_a_person_had_settled(
+    mine: Desk, book: Book, decided: str
+) -> None:
+    office = mine.office
+    if decided == "confirms":
+        office.confirms(mine.file, "tax_id")
+    else:
+        office.corrects(mine.file, "tax_id", "00-7310009")
+    held = value(mine, "tax_id")
+    assert (held["contradicted"], held["waiting"]) == (False, 0)
+    again = office.client.post(f"/api/facts/{held['id']}/confirm", headers=office.headers)
+    assert again.status_code == 409
+
+    mine.adds(office.application(insured__tax_id=OTHER_TAX))
+    came = value(mine, "tax_id")
+    assert (came["contradicted"], came["waiting"], waits(mine, book)) == (True, 1, 1)
+    assert came["value"] == held["value"]
+    office.confirms(mine.file, "tax_id")
+    kept = value(mine, "tax_id")
+    assert {k: kept[k] for k in ("value", "status", "original_value", "override_reason")} == {
+        k: held[k] for k in ("value", "status", "original_value", "override_reason")
+    }
+    assert (kept["contradicted"], kept["waiting"], waits(mine, book)) == (False, 0, 0)
+    assert "Confirmed Federal tax ID" in mine.log()
+
+
+def test_a_word_given_while_the_reading_waits_for_the_file_settles_nothing(
+    mine: Desk, book: Book
+) -> None:
+    """The reading is over, and a person's click still holds the file: they have not seen it."""
+    word = {"status": "confirmed", "reviewed_by_user_id": book.uw.id}
+
+    def clicked(mapper: Any, connection: Any, run: ExtractionRun) -> None:
+        mark = update(Fact).where(Fact.submission_id == mine.file.id, Fact.field == "tax_id")
+        connection.execute(mark.values(**word, reviewed_at=datetime.now(UTC)))
+
+    event.listen(ExtractionRun, "before_insert", clicked)
+    try:
+        mine.adds(mine.office.application(insured__tax_id=OTHER_TAX))
+    finally:
+        event.remove(ExtractionRun, "before_insert", clicked)
+    came = value(mine, "tax_id")
+    assert (came["status"], came["contradicted"], len(lines(mine))) == ("confirmed", True, 1)
+
+
+def test_a_value_confirmed_while_the_paper_is_read_is_not_settled(
+    mine: Desk, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    office, read = mine.office, mine.office.structured
+
+    def slow(*, task: str, **asked: Any) -> Any:
+        if task not in ("email.read", "document.classify", "judge.critical"):
+            office.confirms(mine.file, "tax_id")
+        return read(task=task, **asked)
+
+    monkeypatch.setattr(office, "structured", slow)
+    mine.adds(office.application(insured__tax_id=OTHER_TAX))
+    came = value(mine, "tax_id")
+    assert (came["status"], came["contradicted"]) == ("confirmed", True)
+    assert len(lines(mine)) == 1
+
+
 def test_another_spelling_or_form_of_a_number_is_the_same_value(mine: Desk) -> None:
     mine.adds(mine.office.application(insured__annual_revenue="$1,250,000.00"))
     mine.office.confirms(mine.file, "annual_revenue")
@@ -267,6 +330,16 @@ def test_a_paper_that_agrees_since_a_deletion_hides_no_sentence(desk: Desk) -> N
     assert lines(desk) == [note]
 
 
+def test_a_settled_line_hides_no_later_sentence(mine: Desk) -> None:
+    office = mine.office
+    mine.adds(office.application(insured__legal_name="Alder Works LLC"))
+    office.confirms(mine.file, "legal_name")
+    mine.adds(loss_run(mine, insured_name="Alder Group LLC"))
+    (note,) = lines(mine)
+    came = value(mine, "legal_name")
+    assert came["contradicted"] and came["flags"][-1] == f"Across documents: {note}"
+
+
 def test_a_value_that_is_gone_is_not_settled(mine: Desk) -> None:
     """No way through the app takes a value and leaves the paper that disagrees with it. If one
     comes, the line must not go in silence."""
@@ -344,6 +417,7 @@ def test_a_sentence_ends_with_a_word_on_its_value(desk: Desk, book: Book, about:
     if about == "name":
         desk.adds(loss_run(desk, **agrees | differs))
         assert (len(lines(desk)), waits(desk, book)) == (1, 1)
+        assert value(desk, field)["contradicted"]
 
 
 def test_no_sentence_says_what_a_line_says(mine: Desk, book: Book) -> None:
