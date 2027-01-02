@@ -15,6 +15,7 @@ from pypdf import PdfReader
 from app.extraction import sheets
 from app.intake import isolation
 from app.intake.text import decoded, is_spreadsheet
+from app.pdf_text import page_text
 
 if TYPE_CHECKING:
     from app.models import Document
@@ -119,7 +120,7 @@ def inspect_source(name: str, media: str, raw: bytes) -> list[dict[str, object]]
                         )
                     )
                 )
-                include(pos, page.extract_text() or "", mixed)
+                include(pos, page_text(page), mixed)
             except Exception:
                 portions.append({"number": pos, "status": "failed"})
     elif media.startswith("text/") and not name.lower().endswith((".eml", ".msg")):
