@@ -70,8 +70,16 @@ def confirms_all(desk: Desk) -> None:
     desk.post("facts/confirm", fact_ids=clean)
 
 
-def named_as(desk: Desk, name: str, **said: str) -> File:
-    """An application under this name, which another paper of the file can have too."""
+def named_as(desk: Desk | HandedOff, name: str, **said: str) -> File:
+    """An application under this name, which another paper of the file can have too. All rows
+    of a test have one time, so those with this name go back, and this paper is the later one.
+    By a microsecond only: an hour would show, and a page that gives the time of the upload
+    instead of the day the email came would pass."""
+    desk.office.db.execute(
+        update(Document)
+        .where(Document.filename == name)
+        .values(created_at=Document.created_at - timedelta(microseconds=1))
+    )
     paper = desk.office.application(**said)
     desk.office.read[name] = desk.office.read[paper[0]]
     return (name, *paper[1:])

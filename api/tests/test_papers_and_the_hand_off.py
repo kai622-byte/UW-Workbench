@@ -25,7 +25,7 @@ from test_after_a_hand_off import desk as desk
 from test_drafts import _periods
 from test_ingestion import key as key
 from test_needs_you import book as book
-from test_papers_that_disagree import ELM, loss_run
+from test_papers_that_disagree import ELM, loss_run, named_as
 from test_settled_by_a_hand_off import (
     above,
     asked,
@@ -272,9 +272,7 @@ def test_the_day_a_paper_came_is_the_same_where_its_email_is_hidden(
     with desk.later(0):
         for tax in (TAX, "00-7310003"):
             office.headers = desk.book.sign_in("constance")
-            paper = office.application(insured__tax_id=tax)
-            office.read[name] = office.read[paper[0]]
-            email = office.adds(desk.file, (name, *paper[1:]))
+            email = office.adds(desk.file, named_as(desk, name, insured__tax_id=tax))
             desk.book.db.execute(
                 update(InboundEmail)
                 .where(InboundEmail.id == email)
