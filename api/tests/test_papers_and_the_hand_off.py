@@ -449,3 +449,25 @@ def test_a_second_loss_run_with_the_same_name_and_fault_is_open(papers: Desk) ->
         fresh = [words for words, over in warned(desk) if not over]
         assert len(fresh) == 1 and fresh[0].startswith(f"{name}: ")
         assert fresh[0] in dict(before)
+
+
+def test_a_sentence_from_before_is_settled_though_its_dates_are_read_in_words(desk: Desk) -> None:
+    """It has neither a time nor the values it is about: the log of the hand-off knows it again
+    by the words it is stored with, and not by those a person reads."""
+    about = "The effective date differs: old.pdf says {}; the broker's email says {}"
+    old = {
+        "code": "effective_date_differs",
+        "severity": "error",
+        "message": f"Across documents: {about.format('2027-02-10', '2027-03-10')}",
+        "fields": ["submission.effective_date"],
+    }
+    read = about.format("Feb 10, 2027", "Mar 10, 2027")
+    with desk.later():
+        desk.file.attention = [old, *desk.file.attention]
+        desk.book.db.commit()
+        assert read in [words.removeprefix("Across documents: ") for words in above(desk)]
+        desk.hands_off()
+        entry = str(logged(desk))
+        assert not [word for word in ("old.pdf", "2027-02-10", "Feb 10") if word in entry]
+        ((words, over),) = of_papers(desk)
+        assert read in words and over

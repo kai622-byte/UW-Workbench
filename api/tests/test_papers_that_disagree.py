@@ -11,7 +11,6 @@ import pytest
 from app import rows
 from app.clearance.wording import date_words
 from app.enums import DocumentType, Stage
-from app.handoff import settled
 from app.intake import notes
 from app.models import Document, ExtractionRun, Fact, InboundEmail, Submission
 from sqlalchemy import delete, event, select, update
@@ -425,8 +424,8 @@ def test_a_sentence_ends_with_a_word_on_its_value(desk: Desk, book: Book, about:
 
 
 def test_a_person_reads_dates_in_words_and_an_agent_what_is_stored(desk: Desk, book: Book) -> None:
-    """On the file, in the list and above the hand-off button. What an agent is given stays word
-    for word as it was: the dates, and a remark without the time its paper was received."""
+    """On the file and in the list. What an agent is given stays word for word as it was: the
+    dates, and a remark without the time its paper was received."""
     office, db = desk.office, desk.office.db
     desk.file = office.opens(named_as(desk, "scan.xlsx", **SAID), effective="2027-03-01")
     desk.adds(named_as(desk, "scan.xlsx", insured__tax_id=OTHER_TAX))
@@ -435,8 +434,6 @@ def test_a_person_reads_dates_in_words_and_an_agent_what_is_stored(desk: Desk, b
     about, mail = "The effective date differs: scan.xlsx says ", "; the broker's email says "
     note = f"{about}Feb 1, 2027{mail}Mar 1, 2027"
     assert [line for line in lines(desk) if line.startswith(about)] == [note]
-    above = [w.text for w in settled.warnings(db, desk.file, book.uw)]
-    assert note in above
     office.confirms(desk.file, "tax_id")
     assert book.row(desk.file)["text"] == note
 

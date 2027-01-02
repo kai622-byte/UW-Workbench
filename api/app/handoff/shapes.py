@@ -215,6 +215,10 @@ def handoff_out(db: Session, submission: Submission, user: User) -> HandoffOut:
         if event is not None
         else None
     )
+    open_now = submission.stage == Stage.IN_REVIEW
+    warnings = settled.warnings(db, submission, user) if open_now else []
+    for warning in warnings:  # only here: the log knows one again by its stored words
+        warning.text = notes.on_screen(warning.text)
     return HandoffOut(
         version_number=version.number if version else None,
         version_is_current=bool(version and current and version.id == current.id),
@@ -225,9 +229,7 @@ def handoff_out(db: Session, submission: Submission, user: User) -> HandoffOut:
         lines=lines,
         catalogue=[EndorsementOut.model_validate(e) for e in catalogue],
         handed_off=handed_off,
-        warnings=settled.warnings(db, submission, user)
-        if submission.stage == Stage.IN_REVIEW
-        else [],
+        warnings=warnings,
         outcomes=outcomes_out(db, submission),
         quote_snapshot=_snapshot_out(db, submission),
     )
