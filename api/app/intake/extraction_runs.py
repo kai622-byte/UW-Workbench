@@ -259,28 +259,36 @@ def refresh_submission(db: Session, submission: Submission) -> None:
     """Re-run the checks across the submission's documents, and move it to "extracted"
     once every document that can be read has been."""
     db.refresh(submission, ["documents"])
+    read = list(read_from(db, submission))
     documents = [
         DocumentValues(
             document.id, document.filename, document.type, typed_values(run, document.type)
         )
-        for document, run in read_from(db, submission)
+        for document, run in read
     ]
     _, entry = opening_email(db, submission)
     findings = checks.cross_document(documents, entry)
     # The checks' findings are rewritten each time; items others raised are kept.
     others = [a for a in submission.attention if a.get("code") in decisions.KEPT_ATTENTION]
-    submission.attention = others + notes.papers(submission) + [f.as_dict() for f in findings]
+    facts = db.scalars(select(Fact).where(Fact.submission_id == submission.id)).all()
+    papers = notes.papers(submission)
+    came = {"": submission.received_at} | {str(d.id): run.finished_at for d, run in read}
+    across = [notes.across(submission, f, facts, came) for f in findings]
+    submission.attention = others + papers + across
     decisions.settle_premium_attention(submission)
     if any("submission.lines" in d.values for d in documents):
         decisions.settle_assumed_lines(submission)
 
-    facts = db.scalars(select(Fact).where(Fact.submission_id == submission.id)).all()
+    # What a paper's line still says otherwise stands at the value already.
+    lines = [n for n in notes.of(db, submission) if n["code"] == notes.DIFFERS]
+    named = {notes.key_of(v) for n in lines for v in n["values"]}
     for fact in facts:
         kept = [flag for flag in fact.flags if not flag.startswith(CROSS_DOCUMENT_PREFIX)]
+        key = notes.key_of_fact(fact)
         added = [
-            f.message
-            for f in findings
-            if fact.source_path is not None and fact.source_path in f.fields
+            note["message"]
+            for note in across
+            if key not in named and any(notes.key_of(v) == key for v in note.get("values", []))
         ]
         if kept + added != fact.flags:
             fact.flags = kept + added

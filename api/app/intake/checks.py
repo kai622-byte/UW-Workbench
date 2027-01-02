@@ -34,6 +34,9 @@ Severity = Literal["error", "warning", "info"]
 DEFAULT_CONFIDENCE = Decimal("0.500")
 UNFOUND_CONFIDENCE = Decimal("0.300")
 CROSS_DOCUMENT_PREFIX = "Across documents: "
+ADDRESS_PARTS = ("street", "city", "state", "postal_code")
+About = tuple[str, str, int | None]
+Said = tuple["DocumentValues | None", Any]
 
 
 @dataclass
@@ -42,9 +45,13 @@ class Finding:
     severity: Severity
     message: str
     fields: list[str] = field(default_factory=list)
+    # Across documents: the value it is about (record, field, number of the premises), and
+    # what each paper says of it, by document; "" is the broker's email.
+    about: About | None = None
+    said: dict[str, Any] = field(default_factory=dict)
 
     def as_dict(self) -> dict[str, Any]:
-        return asdict(self)
+        return {k: v for k, v in asdict(self).items() if k not in ("about", "said")}
 
 
 @dataclass
@@ -588,13 +595,13 @@ class DocumentValues:
         return items
 
 
-def _name_key(name: str) -> str:
+def name_key(name: str) -> str:
     return re.sub(r"[^a-z0-9]", "", name.lower())
 
 
 def _current_carriers(
     documents: list[DocumentValues], lines: list[str] | None, effective: date | None
-) -> list[tuple[str, str]]:
+) -> list[tuple[DocumentValues, str]]:
     """An undated run may be current. The issuer can be an administrator, so prefer
     the carrier on the policy period itself."""
     periods = [
@@ -609,14 +616,14 @@ def _current_carriers(
     )
     # Compare the components so that a February 29 anniversary also works in a shorter year.
     cutoff = (effective.year - 1, effective.month, effective.day) if effective else None
-    current: list[tuple[str, str]] = []
+    current: list[tuple[DocumentValues, str]] = []
     for document, period in periods:
         end = period.get("period_end")
         if cutoff and end and (end.year, end.month, end.day) <= cutoff:
             continue
         carrier = period.get("carrier") or document.values.get("loss_run.carrier")
-        if carrier and (document.filename, carrier) not in current:
-            current.append((document.filename, carrier))
+        if carrier and (document, carrier) not in current:
+            current.append((document, carrier))
     return current
 
 
@@ -626,22 +633,27 @@ def cross_document(
     """Do the documents of one submission say the same thing?"""
     findings: list[Finding] = []
 
-    def disagreement(code: str, what: str, said: list[tuple[str, Any]], paths: list[str]) -> None:
-        detail = "; ".join(f"{source} says {fields.to_json(value)}" for source, value in said)
-        findings.append(
-            Finding(code, "error", f"{CROSS_DOCUMENT_PREFIX}{what} differs: {detail}", paths)
-        )
+    def disagreement(
+        code: str, what: str, said: list[Said], path: str, about: About | None = None
+    ) -> None:
+        said = [(p, fields.to_json(value)) for p, value in said]
+        detail = "; ".join(f"{p.filename if p else "the broker's email"} says {v}" for p, v in said)
+        message = f"{CROSS_DOCUMENT_PREFIX}{what} differs: {detail}"
+        kind, _, name = path.partition(".")
+        papers = {str(p.document_id) if p else "": value for p, value in said}
+        about = about or (kind, name, None)
+        findings.append(Finding(code, "error", message, [path], about, papers))
 
     # Named insured: application, statement of values, loss run and the email.
-    names: list[tuple[str, Any]] = []
+    names: list[Said] = []
     for document in documents:
         for path in ("insured.legal_name", "sov.insured_name", "loss_run.insured_name"):
             if path in document.values:
-                names.append((document.filename, document.values[path]))
+                names.append((document, document.values[path]))
     if email_reading and email_reading.get("insured_name"):
-        names.append(("the broker's email", email_reading["insured_name"]))
-    if len({_name_key(str(name)) for _, name in names}) > 1:
-        disagreement("insured_name_differs", "The named insured", names, ["insured.legal_name"])
+        names.append((None, email_reading["insured_name"]))
+    if len({name_key(str(name)) for _, name in names}) > 1:
+        disagreement("insured_name_differs", "The named insured", names, "insured.legal_name")
 
     application = next((d for d in documents if d.kind == DocumentType.APPLICATION), None)
 
@@ -659,8 +671,8 @@ def cross_document(
             disagreement(
                 "effective_date_differs",
                 "The effective date",
-                [(application.filename, stated), ("the broker's email", emailed)],
-                ["submission.effective_date"],
+                [(application, stated), (None, emailed)],
+                "submission.effective_date",
             )
 
     if application and application.values.get("submission.prior_carrier"):
@@ -668,12 +680,12 @@ def cross_document(
         lines = application.values.get("submission.lines") or (email_reading or {}).get("lines")
         effective = application.values.get("submission.effective_date") or emailed
         current = _current_carriers(documents, lines, effective)
-        if current and all(_name_key(other) != _name_key(carrier) for _, other in current):
+        if current and all(name_key(other) != name_key(carrier) for _, other in current):
             disagreement(
                 "carrier_differs",
                 "The current carrier",
-                [(application.filename, carrier), *current],
-                ["submission.prior_carrier"],
+                [(application, carrier), *current],
+                "submission.prior_carrier",
             )
 
     # Premises on the application against the rows of the statement of values.
@@ -691,25 +703,33 @@ def cross_document(
                 listed = premises.get(number)
                 if listed is None:
                     if premises and number not in seen:
+                        # What a person confirms to end it: the first part the row gives.
+                        part = next((p for p in ADDRESS_PARTS if row.get(p)), "street")
+                        its = "street" if part == "street" else "address"
                         findings.append(
                             Finding(
                                 "location_not_on_application",
                                 "error",
-                                f"{CROSS_DOCUMENT_PREFIX}location {number} is on "
-                                f"{document.filename} but not on {application.filename}",
-                                [f"buildings[{index}].location_number"],
+                                f"{CROSS_DOCUMENT_PREFIX}Premises {number} is on "
+                                f"{document.filename} but not on {application.filename}. "
+                                f"Confirm or correct its {its}, or remove it under "
+                                "Property exposures.",
+                                [f"buildings[{index}].{part}"],
+                                ("location", part, number),
+                                {str(application.document_id): None},
                             )
                         )
                     seen.add(number)
                     continue
-                for part in ("street", "city", "state", "postal_code"):
+                for part in ADDRESS_PARTS:
                     here, there = row.get(part), listed.get(part)
-                    if here and there and _name_key(str(here)) != _name_key(str(there)):
+                    if here and there and name_key(str(here)) != name_key(str(there)):
                         disagreement(
                             "address_differs",
                             f"The {part.replace('_', ' ')} of location {number}",
-                            [(application.filename, there), (document.filename, here)],
-                            [f"buildings[{index}].{part}"],
+                            [(application, there), (document, here)],
+                            f"buildings[{index}].{part}",
+                            ("location", part, number),
                         )
 
     # Each loss run, by line of business: this one goes to the submission's attention too.

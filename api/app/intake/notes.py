@@ -22,6 +22,7 @@ from app.clearance.sanctions import ATTENTION as SANCTIONS
 from app.clearance.wording import date_words
 from app.enums import AskItemKind, ReceivedBy, Stage
 from app.extraction import fields
+from app.intake.checks import CROSS_DOCUMENT_PREFIX, Finding, name_key
 from app.models import (
     ActivityEvent,
     AskItem,
@@ -78,6 +79,10 @@ def key_of(value: Value) -> Key:
     return value["subject_type"], value["subject_id"], value["field"]
 
 
+def key_of_fact(fact: Fact) -> Key:
+    return fact.subject_type, str(fact.subject_id), fact.field
+
+
 def add_paper(file: Submission, paper: Document, came: datetime, differs: list[Value]) -> None:
     """Keep what a paper says otherwise, one note for each paper. After a deletion a paper is
     compared again, but only where something went: what it said elsewhere stays."""
@@ -96,6 +101,25 @@ def papers(file: Submission) -> list[Note]:
     """The notes of the papers still on the file."""
     names = {str(p.id) for p in file.documents}
     return [n for n in file.attention if n.get("paper") in names]
+
+
+def across(
+    file: Submission, finding: Finding, facts: Sequence[Fact], came: dict[str, datetime]
+) -> Note:
+    """The note for a disagreement the check across papers found. It is settled by a word
+    given after the last paper came that differs from what the file holds; one that agrees
+    does not bring it back."""
+    kind, field, number = finding.about or ("", "", None)
+    record = {"insured": file.insured_id, "submission": file.id}.get(kind) or next(
+        (p.id for p in file.locations if p.number == number), None
+    )
+    if record is None:
+        return finding.as_dict()
+    held = next((f.value for f in facts if (f.subject_id, f.field) == (record, field)), None)
+    differ = [p for p, says in finding.said.items() if name_key(str(says)) != name_key(str(held))]
+    last = max(came[paper] for paper in differ or finding.said)
+    values = [value_of(kind, record, field)]
+    return {**finding.as_dict(), "came": last.isoformat(), "values": values}
 
 
 def order(key: Key) -> int:
@@ -183,17 +207,21 @@ def _unsettled(
 
 def _disagreements(db: Session, files: Sequence[Submission]) -> dict[uuid.UUID, list[Note]]:
     """Each file's notes, where a paper has its line while it differs from the file and a
-    sentence stays as it is."""
+    sentence stands only where no line names its value."""
     unsettled, found = _unsettled(db, files), {}
     for file in files:
         kept: list[Note] = []
         notes = [(n, unsettled(file, n) if "came" in n else None) for n in file.attention or []]
+        lines = {key_of(v) for n, left in notes if n["code"] == DIFFERS for v in left or []}
         for note, left in notes:
             message = note["message"]
             if left is None:
                 kept.append(note)
-            elif left:
+            elif left and note["code"] == DIFFERS:
                 kept.append({**note, "message": message + _differs(left), "values": left})
+            elif not lines.issuperset(map(key_of, left)):
+                message = message.removeprefix(CROSS_DOCUMENT_PREFIX)
+                kept.append({**note, "message": message, "values": left})
         found[file.id] = kept
     return found
 

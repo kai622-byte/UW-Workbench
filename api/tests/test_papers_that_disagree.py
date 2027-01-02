@@ -88,7 +88,7 @@ def test_a_paper_has_one_line_with_the_values_that_decide_something_first(mine: 
     assert lines(mine) == []
     mine.adds(revised)
     name = revised[0]
-    assert lines(mine)[:1] == [
+    assert lines(mine) == [
         f"{name} differs from the file in 6 values: effective date, lines requested, "
         "legal name and 3 more"
     ]
@@ -251,6 +251,22 @@ def test_a_deleted_paper_takes_no_remark_of_another_one_with_its_name(mine: Desk
     assert lines(mine) == ["scan.xlsx differs from the file in 1 value: federal tax ID"]
 
 
+def test_a_paper_that_agrees_since_a_deletion_hides_no_sentence(desk: Desk) -> None:
+    """Its line has nothing left to say of the carrier, so the sentence is what the value's
+    remark says, and the button for all leaves the value out."""
+    office = desk.office
+    desk.opens(office.values({"building_value": 400000}), lines=("property",))
+    first = desk.adds(office.application(submission__prior_carrier="Copperline Casualty"))
+    second = office.application(submission__prior_carrier="Harrow Mutual")
+    desk.adds(second, loss_run(desk, carrier="Summit Indemnity"))
+    office.deletes(first)
+    (note,) = lines(desk)
+    assert note.startswith(f"The current carrier differs: {second[0]} says Harrow Mutual; ")
+    assert value(desk, "prior_carrier")["flags"] == [f"Across documents: {note}"]
+    confirms_all(desk)
+    assert lines(desk) == [note]
+
+
 def test_a_value_that_is_gone_is_not_settled(mine: Desk) -> None:
     """No way through the app takes a value and leaves the paper that disagrees with it. If one
     comes, the line must not go in silence."""
@@ -288,6 +304,121 @@ def test_a_removed_record_leaves_the_line_and_comes_back_with_it(
     assert lines(desk) == [line]
 
 
+def loss_run(desk: Desk, **said: str) -> File:
+    """One for the current year, by line, with these words at its head."""
+    given = {
+        "loss_periods[0].line": "property",
+        "loss_periods[0].period_start": "2026-02-01",
+        "loss_periods[0].period_end": "2027-02-01",
+        **{f"loss_run.{name}": words for name, words in said.items()},
+    }
+    cells = [{"field": p, "sheet": "Sheet", "cell": f"B{row}"} for row, p in enumerate(given, 1)]
+    return desk.office._file("loss_run", list(given.items()), {"cells": cells})
+
+
+@pytest.mark.parametrize("about", ["name", "date", "carrier"])
+def test_a_sentence_ends_with_a_word_on_its_value(desk: Desk, book: Book, about: str) -> None:
+    """A loss run's name and carrier, and the email's date, stand on no value of the file, so
+    a sentence says that they differ. A paper that agrees does not bring it back."""
+    office = desk.office
+    agrees = {"insured_name": ALDER, "carrier": "Copperline Casualty"}
+    differs, field, words = {
+        "name": ({"insured_name": "Alder Works LLC"}, "legal_name", "The named insured"),
+        "date": ({}, "effective_date", "The effective date"),
+        "carrier": ({"carrier": "Harrow Mutual"}, "prior_carrier", "The current carrier"),
+    }[about]
+    desk.file = office.opens(
+        office.application(**SAID, submission__prior_carrier="Copperline Casualty"),
+        loss_run(desk, **agrees | differs),
+        name=ALDER,
+        effective="2027-03-01" if about == "date" else "2027-02-01",
+    )
+    book.post(desk.file, "assign", underwriter_id=str(book.uw.id))
+    office.headers = book.reader
+    (note,) = lines(desk)
+    assert note.startswith(f"{words} differs: ") and waits(desk, book) == 1
+    office.confirms(desk.file, field)
+    assert (lines(desk), waits(desk, book)) == ([], 0)
+    desk.adds(loss_run(desk, **agrees))
+    assert (lines(desk), waits(desk, book)) == ([], 0)
+    if about == "name":
+        desk.adds(loss_run(desk, **agrees | differs))
+        assert (len(lines(desk)), waits(desk, book)) == (1, 1)
+
+
+def test_no_sentence_says_what_a_line_says(mine: Desk, book: Book) -> None:
+    renamed = mine.office.application(insured__legal_name="Alder Works LLC")
+    email = mine.adds(renamed)
+    assert lines(mine) == [f"{renamed[0]} differs from the file in 1 value: legal name"]
+    assert waits(mine, book) == 1
+    flags = value(mine, "legal_name")["flags"]
+    assert flags == [f"The application ({renamed[0]}) says Alder Works LLC"]
+    mine.office.deletes(email)
+    assert (lines(mine), value(mine, "legal_name")["flags"]) == ([], [])
+
+
+ELM = {"locations[0].number": "1", "locations[0].street": "12 Elm St"}
+
+
+@pytest.fixture
+def two_lists(desk: Desk, book: Book) -> Desk:
+    """An application with one premises and a list of values with two."""
+    desk.opens(
+        desk.office.application(**SAID, **ELM),
+        desk.office.values(
+            {"street": "12 Elm St", "building_value": 400000},
+            {"location_number": 3, "street": "9 Oak Rd", "building_value": 300000},
+        ),
+        lines=("property",),
+    )
+    book.post(desk.file, "assign", underwriter_id=str(book.uw.id))
+    desk.office.headers = book.reader
+    return desk
+
+
+def oak(desk: Desk) -> Row:
+    page = desk.page("/facts")
+    (street,) = [f for f in page["facts"] if f["value"] == "9 Oak Rd"]
+    return street  # type: ignore[no-any-return]
+
+
+def test_a_premises_only_one_paper_lists_waits_for_its_street(two_lists: Desk, book: Book) -> None:
+    desk = two_lists
+    (note,) = lines(desk)
+    assert note.startswith("Premises 3 is on statement_of_values-") and " but not on app" in note
+    assert note.endswith("Confirm or correct its street, or remove it under Property exposures.")
+    street = oak(desk)
+    assert [f.removeprefix("Across documents: ") for f in street["flags"]] == [note]
+    confirms_all(desk)
+    assert (lines(desk), waits(desk, book)) == ([note], 1)
+    done = desk.office.client.post(
+        f"/api/facts/{street['id']}/confirm", headers=desk.office.headers
+    )
+    assert done.status_code == 200
+    assert (lines(desk), waits(desk, book)) == ([], 0)
+
+
+def test_a_premises_only_one_paper_lists_ends_when_it_is_removed(two_lists: Desk) -> None:
+    (note,) = lines(two_lists)
+    row = oak(two_lists)["subject_id"]
+    two_lists.post(f"rows/locations/{row}/remove", reason="Not theirs")
+    assert lines(two_lists) == []
+    two_lists.post(f"rows/locations/{row}/restore")
+    assert lines(two_lists) == [note]
+
+
+def test_a_premises_without_a_street_waits_for_its_address(desk: Desk) -> None:
+    desk.opens(
+        desk.office.application(**SAID, **ELM),
+        desk.office.values({"location_number": 3, "city": "Dayton", "building_value": 300000}),
+        lines=("property",),
+    )
+    (note,) = lines(desk)
+    assert "Confirm or correct its address, or remove it" in note
+    desk.office.confirms(desk.file, "city")
+    assert lines(desk) == []
+
+
 def test_reading_an_email_again_does_not_bring_a_settled_value_back(mine: Desk) -> None:
     office = mine.office
     email = mine.adds(office.application(insured__tax_id=OTHER_TAX))
@@ -299,6 +430,21 @@ def test_reading_an_email_again_does_not_bring_a_settled_value_back(mine: Desk) 
     for path in (f"documents/{paper['id']}/extract", f"intake/emails/{email}/retry"):
         office.client.post(f"/api/{path}", headers=office.headers)
         assert lines(mine) == []
+
+
+def test_a_note_written_before_papers_were_compared_stays_as_it_was(mine: Desk) -> None:
+    """A file that exists already: its note names no value, so nothing can settle it. The next
+    paper writes it anew."""
+    office = mine.office
+    mine.adds(loss_run(mine, insured_name="Alder Works LLC"))
+    (note,) = mine.file.attention
+    old = {k: note[k] for k in ("code", "severity", "message", "fields")}
+    mine.file.attention = [old]
+    office.db.commit()
+    office.confirms(mine.file, "legal_name")
+    assert lines(mine) == [old["message"]]
+    mine.adds(office.application(insured__employees="60"))
+    assert lines(mine) == []
 
 
 def test_two_files_of_one_insured_are_settled_apart(mine: Desk, book: Book) -> None:

@@ -927,6 +927,7 @@ The card "Conflicts", the notes under Files and the values page say it in the sa
 | Several values of one name | "statement_of_values.xlsx differs from the file in 45 values: building value (40) and year built (5)". The number in brackets stands only from 2 on |
 | More than three names | "revised_application.xlsx differs from the file in 52 values: effective date, building value (40), year built (5) and 6 more". The last number counts values |
 | Order of the names | Effective date, lines, limits, the insured's name, federal tax ID, sales, payroll; then the name with the most values |
+| A premises only one document lists | "Premises 3 is on statement_of_values.xlsx but not on application.pdf. Confirm or correct its street, or remove it under Property exposures." Without a street: "its address" |
 
 A value leaves the line when a person confirms or corrects it after the document came. The last one takes the line with it. Until then the remark at the value says what the document says, and the button that confirms all verified values leaves it out.
 

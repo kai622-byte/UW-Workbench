@@ -207,7 +207,7 @@ def test_only_conflicts_are_listed_as_conflicts(office: Office) -> None:  # noqa
     codes = [note["code"] for note in shown["attention"]]
     assert codes[:3] == ["premium_unclear", "premium_unclear", "office_not_matched"]
     assert "loss_run_not_by_line" in codes
-    assert [note["code"] for note in shown["conflicts"]] == ["insured_name_differs"]
+    assert [note["code"] for note in shown["conflicts"]] == ["paper_differs"]
     assert shown["conflicts"][0] in shown["attention"]
 
 
