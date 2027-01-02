@@ -2,14 +2,19 @@
 
 from __future__ import annotations
 
+import base64
 import io
 import re
+import tracemalloc
 import zipfile
 from collections.abc import Callable
 
 import pytest
+from app.agent import pdf as agent_pdf
 from app.extraction import sheets
-from app.intake import emails, text
+from app.intake import coverage, emails, text
+from pypdf import PdfWriter
+from pypdf.generic import DecodedStreamObject, DictionaryObject, NameObject
 
 
 def _workbook() -> bytes:
@@ -213,3 +218,79 @@ def test_an_unknown_charset_is_read_as_bytes_not_an_error() -> None:
     assert parsed.body == "Please quote."
     assert [a.filename for a in parsed.attachments] == ["notes.txt"]
     assert parsed.attachments[0].data.strip() == b"Some notes."
+
+
+def _pdf_with_character_map(entries: int, entry: bytes) -> bytes:
+    """One page reading "Power units: 19", whose font has a compressed character map of
+    `entries` entries."""
+    writer = PdfWriter()
+    page = writer.add_blank_page(300, 300)
+    mapping = DecodedStreamObject()
+    mapping.set_data(
+        b"1 begincodespacerange\n<00> <FF>\nendcodespacerange\nbeginbfchar\n"
+        + entry * entries
+        + b"\nendbfchar\n"
+    )
+    font = DictionaryObject(
+        {
+            NameObject("/Type"): NameObject("/Font"),
+            NameObject("/Subtype"): NameObject("/Type1"),
+            NameObject("/BaseFont"): NameObject("/Helvetica"),
+            NameObject("/ToUnicode"): writer._add_object(mapping.flate_encode()),
+        }
+    )
+    content = DecodedStreamObject()
+    content.set_data(b"BT /F1 12 Tf 20 100 Td (Power units: 19) Tj ET")
+    fonts = DictionaryObject({NameObject("/F1"): writer._add_object(font)})
+    page[NameObject("/Resources")] = DictionaryObject({NameObject("/Font"): fonts})
+    page[NameObject("/Contents")] = writer._add_object(content)
+    out = io.BytesIO()
+    writer.write(out)
+    return out.getvalue()
+
+
+def _with_peak_memory(read: Callable[[], object]) -> tuple[object, int]:
+    """What `read` returns and the most memory it held at once, over what was in use before.
+    A tracer that was already running keeps running."""
+    already = tracemalloc.is_tracing()
+    if not already:
+        tracemalloc.start()
+    try:
+        tracemalloc.reset_peak()
+        before = tracemalloc.get_traced_memory()[0]
+        return read(), tracemalloc.get_traced_memory()[1] - before
+    finally:
+        if not already:
+            tracemalloc.stop()
+
+
+# pypdf limits the two spellings of a map entry in different places.
+MAP_ENTRIES = {"bare": b"0041 0041 ", "bracketed": b"<0041> <0041> "}
+
+
+@pytest.mark.parametrize("entry", MAP_ENTRIES.values(), ids=MAP_ENTRIES)
+def test_a_pdf_with_a_small_character_map_is_read(entry: bytes) -> None:
+    data = _pdf_with_character_map(50, entry)
+    assert text.extract_pages("quote.pdf", "application/pdf", data) == ["Power units: 19"]
+    [portion] = coverage.inspect_source("quote.pdf", "application/pdf", data)
+    assert portion["status"] == "read"
+    assert agent_pdf.text_of(base64.b64encode(data).decode()) == ("Power units: 19", None)
+
+
+@pytest.mark.parametrize("entry", MAP_ENTRIES.values(), ids=MAP_ENTRIES)
+def test_a_pdf_with_an_oversized_character_map_is_refused_with_little_memory(
+    entry: bytes,
+) -> None:
+    data = _pdf_with_character_map(600_000, entry)
+    assert len(data) < 20_000
+    limit = 50 * 1024 * 1024
+    pages, peak = _with_peak_memory(
+        lambda: text.extract_pages("quote.pdf", "application/pdf", data)
+    )
+    assert pages == [] and peak < limit
+    # Read in this process: memory traced here does not see the isolated reader's child.
+    portions, peak = _with_peak_memory(
+        lambda: coverage.inspect_source("quote.pdf", "application/pdf", data)
+    )
+    assert portions == [{"number": 1, "status": "failed"}] and peak < limit
+    assert agent_pdf.text_of(base64.b64encode(data).decode()) == (None, agent_pdf.PDF_UNREAD)

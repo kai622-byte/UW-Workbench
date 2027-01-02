@@ -2,10 +2,10 @@
 
 A PDF from the web is an untrusted file, and the thread that follows the run's session
 also keeps the run's deadline, so it is read in a child process that is killed when it
-overruns. The child is spawned, imports pypdf and nothing of the workbench, and sets
-limits on its own memory and processor time where the platform enforces them. Past any
-limit the whole PDF is refused, never cut short: a quote from a page left out would read
-as "source not found".
+overruns. The child is spawned and imports pypdf and app.pdf_text, which itself imports
+pypdf only, and nothing else of the workbench. It sets limits on its own memory and
+processor time where the platform enforces them. Past any limit the whole PDF is refused,
+never cut short: a quote from a page left out would read as "source not found".
 """
 
 from __future__ import annotations
@@ -133,6 +133,8 @@ def _read(
 
         from pypdf import PdfReader
 
+        from app.pdf_text import page_text
+
         pages = PdfReader(io.BytesIO(data)).pages
         if len(pages) > max_pages:
             sending.send((_TOO_LARGE, []))
@@ -140,7 +142,7 @@ def _read(
         texts: list[str] = []
         chars = 0
         for page in pages:
-            text = page.extract_text() or ""
+            text = page_text(page)
             chars += len(text)
             if chars > max_chars:
                 sending.send((_TOO_LARGE, []))

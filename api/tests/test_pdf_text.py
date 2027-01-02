@@ -5,16 +5,23 @@ from __future__ import annotations
 
 import io
 import itertools
+import re
+import subprocess
 import sys
 import tracemalloc
+import uuid
 from collections.abc import Callable
 from concurrent.futures import ThreadPoolExecutor
 from functools import partial
+from pathlib import Path
+from types import SimpleNamespace
 from typing import Any
 
 import pytest
-from app import pdf_text
-from app.intake import coverage, text
+from app import pdf_text, storage
+from app.agent import pdf as agent_pdf
+from app.guide import passages
+from app.intake import coverage, isolation, text
 from app.pdf_text import page_text
 from pypdf import PageObject, PdfReader, PdfWriter
 from pypdf import _page as pypdf_page
@@ -29,6 +36,7 @@ from pypdf.generic import (
     NullObject,
     NumberObject,
     StreamObject,
+    TextStringObject,
 )
 from reportlab.pdfbase.pdfmetrics import stringWidth
 from uw_synth.documents.pdf import PdfWriter as Sheet
@@ -811,6 +819,15 @@ def test_symbols_are_spaced_by_the_usual_table_of_letters(
     assert page_text(_page(_symbols(name, encoding, gap))) == text
 
 
+@pytest.mark.parametrize("mark", ["", "."])
+def test_a_guide_in_two_columns_keeps_both_statements_under_their_headings(mark: str) -> None:
+    split = passages.split("guide.pdf", "application/pdf", _two_columns(mark))
+    assert [(found.path, found.text) for found in split.passages] == [
+        (["Property"], "No frame buildings"),
+        (["Auto"], "No delivery vehicles" + mark),
+    ]
+
+
 @pytest.mark.parametrize("name", [*PAGES, "chain_of_400_forms"])
 def test_only_spacing_differs_from_plain_pypdf_and_the_page_is_left_as_found(name: str) -> None:
     data = PAGES[name]() if name in PAGES else _chain_of_400_forms()
@@ -863,6 +880,15 @@ def _fail(monkeypatch: pytest.MonkeyPatch, error: Exception, shows: bytes) -> No
     monkeypatch.setattr(pdf_text._Lines, "process_operation", failing)
 
 
+def _agent_reads(monkeypatch: pytest.MonkeyPatch, data: bytes) -> tuple[str, list[str]]:
+    """What the agent reader's child sends back, run here so that a forced error reaches it."""
+    monkeypatch.setattr(agent_pdf, "_limit", lambda *_: None)
+    sent: list[tuple[str, list[str]]] = []
+    sending: Any = SimpleNamespace(send=sent.append, close=lambda: None)
+    agent_pdf._read(data, 10, 10_000, 0, 0, sending)
+    return sent[0]
+
+
 @pytest.mark.parametrize(
     ("name", "status"),
     [
@@ -891,6 +917,64 @@ def test_a_page_that_can_show_no_text_gives_none_without_being_parsed(
     monkeypatch.setattr(pdf_text._Lines, "__init__", refuse)
     assert page_text(_page(data)) == ""
     assert _statuses(data) == [status]
+
+
+def _two_pages_one_with_resources_that_lead_nowhere(damaged_first: bool) -> bytes:
+    built = _Built()
+    second = built.writer.add_blank_page(612, 792)
+    damaged, good = (built.page, second) if damaged_first else (second, built.page)
+    for page, words in ((good, "- Valid statement."), (damaged, "- Other item.")):
+        page[NameObject("/Contents")] = built.writer._add_object(_stream(_cells(words)))
+    good[NameObject("/Resources")] = built.resources()
+    gone = built.writer._add_object(built.resources())
+    damaged[NameObject("/Resources")] = gone
+    data = io.BytesIO()
+    built.writer.write(data)
+    # The same length, so that the file's table of offsets still holds.
+    return data.getvalue().replace(b"/Resources %d 0 R" % gone.idnum, b"/Resources 0 0 R")
+
+
+@pytest.mark.parametrize("damaged_first", [False, True], ids=["damaged_last", "damaged_first"])
+def test_resources_that_lead_nowhere_empty_their_own_page_alone(damaged_first: bool) -> None:
+    data = _two_pages_one_with_resources_that_lead_nowhere(damaged_first)
+    pages, statuses = ["- Valid statement.\n", ""], ["read", "failed"]
+    if damaged_first:
+        pages, statuses = pages[::-1], statuses[::-1]
+    assert [page_text(page) for page in PdfReader(io.BytesIO(data)).pages] == pages
+    assert _intake_reads(data) == pages
+    assert _statuses(data) == statuses
+    split = passages.split("guide.pdf", "application/pdf", data)
+    assert [found.text for found in split.passages] == ["Valid statement."]
+
+
+def _coverage_of(monkeypatch: pytest.MonkeyPatch, data: bytes, stored: str) -> list[str]:
+    """What the coverage report says of a one-page file whose stored text is `stored`."""
+    monkeypatch.setattr(storage, "verified", lambda *_: data)
+    monkeypatch.setattr(
+        isolation,
+        "_invoke",
+        lambda _, raw, name, media: coverage.inspect_source(name, media, raw),
+    )
+    document: Any = SimpleNamespace(
+        id=uuid.uuid4(),
+        storage_key="private",
+        sha256="digest",
+        page_count=1,
+        pages=[SimpleNamespace(page_number=1, text=stored)],
+        filename="page.pdf",
+        content_type="application/pdf",
+    )
+    return [portion.status for portion in coverage.report(document).portions]
+
+
+@pytest.mark.parametrize("name", ["a_larger_font_after_tm", "a_larger_font_after_td"])
+def test_a_larger_figure_is_not_joined_to_the_one_before_it(
+    monkeypatch: pytest.MonkeyPatch, name: str
+) -> None:
+    data = PAGES[name]()
+    assert page_text(_page(data)) == "12 5"
+    assert _coverage_of(monkeypatch, data, "12 5") == ["read"]
+    assert _coverage_of(monkeypatch, data, "125") == ["partial"]
 
 
 def _peak_memory(read: Callable[[], object]) -> int:
@@ -1031,6 +1115,58 @@ def test_drawing_that_cannot_be_parsed_and_shows_no_text_is_left_unread() -> Non
     assert _intake_reads(data) == [""]
 
 
+@pytest.mark.parametrize("error", [ValueError, KeyError, TypeError, OverflowError, RecursionError])
+def test_an_error_on_the_page_is_raised_and_no_reader_reads_it_another_way(
+    monkeypatch: pytest.MonkeyPatch, error: type[Exception]
+) -> None:
+    data = _ruled_cells()
+    _fail(monkeypatch, error("forced"), b"Drivers")
+    with pytest.raises(error):
+        page_text(_page(data))
+    assert _intake_reads(data) == []
+    assert _statuses(data) == ["failed"]
+    assert _agent_reads(monkeypatch, data) == (agent_pdf._UNREAD, [])
+    with pytest.raises(passages.Unreadable):
+        passages.split("guide.pdf", "application/pdf", data)
+
+
+@pytest.mark.parametrize("width", ["50.5", "1e999"])
+@pytest.mark.parametrize("make", [_type3, _no_width_for_a_space], ids=["type3", "truetype"])
+def test_a_width_written_as_text_leaves_the_page_unread_in_every_reader(
+    monkeypatch: pytest.MonkeyPatch,
+    make: Callable[[PdfWriter], DictionaryObject],
+    width: str,
+) -> None:
+    def font(writer: PdfWriter) -> DictionaryObject:
+        made = make(writer)
+        made[NameObject("/Widths")] = ArrayObject([TextStringObject(width)] * 26)
+        return made
+
+    data = _in_font(font, _line(b"(12) Tj"))
+    with pytest.raises(ValueError):
+        page_text(_page(data))
+    assert _intake_reads(data) == []
+    assert _statuses(data) == ["failed"]
+    assert _agent_reads(monkeypatch, data) == (agent_pdf._UNREAD, [])
+    with pytest.raises(passages.Unreadable):
+        passages.split("guide.pdf", "application/pdf", data)
+
+
+def test_an_error_in_a_form_leaves_that_form_out_and_logs_it(
+    monkeypatch: pytest.MonkeyPatch, caplog: pytest.LogCaptureFixture
+) -> None:
+    # pypdf treats a form it cannot read this way, whatever the reason.
+    data = _form()
+    _fail(monkeypatch, ValueError("forced"), b"12")
+    page = _page(data)
+    before = _entries(page)
+    assert page_text(page) == "Drivers\nEnd\n"
+    assert "Impossible to decode XFormObject" in caplog.text
+    assert _are_the_same_objects(_entries(page), before)
+    assert _intake_reads(data) == ["Drivers\nEnd\n"]
+    assert _statuses(data) == ["partial"]
+
+
 def test_an_error_in_a_form_inside_a_form_leaves_only_the_inner_one_out(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
@@ -1039,6 +1175,27 @@ def test_an_error_in_a_form_inside_a_form_leaves_only_the_inner_one_out(
     before = _entries(page)
     assert page_text(page) == "Drivers\n12\n5\n3\n4\n"
     assert _are_the_same_objects(_entries(page), before)
+
+
+@pytest.mark.parametrize(
+    ("name", "shows"),
+    [("ruled_cells", b"Drivers"), ("form", b"12"), ("nested_forms", b"7")],
+)
+def test_running_out_of_memory_is_always_raised_and_the_page_is_left_as_found(
+    monkeypatch: pytest.MonkeyPatch, name: str, shows: bytes
+) -> None:
+    data = PAGES[name]()
+    page = _page(data)
+    before = _entries(page)
+    with monkeypatch.context() as patch:
+        _fail(patch, MemoryError(), shows)
+        with pytest.raises(MemoryError):
+            page_text(page)
+        assert _intake_reads(data) == []
+        assert _statuses(data) == ["failed"]
+        assert _agent_reads(patch, data) == (agent_pdf._TOO_LARGE, [])
+    assert _are_the_same_objects(_entries(page), before)
+    assert page.extract_text() == _page(data).extract_text()
 
 
 def _runs_out_of_memory_at(step: int, read: Callable[[], object]) -> bool:
@@ -1094,3 +1251,46 @@ def test_memory_running_out_at_any_point_leaves_the_page_as_found(name: str) -> 
         if not ran_out:
             break
     assert step > 10
+
+
+# -- No other way in ---------------------------------------------------------------------------
+
+APP = Path(__file__).resolve().parents[1] / "app"
+
+
+def test_every_reader_takes_page_text_from_one_place() -> None:
+    sources = {path.relative_to(APP).as_posix(): path.read_text() for path in APP.rglob("*.py")}
+    assert [
+        name for name, source in sources.items() if re.search(r"\.extract_text\b", source)
+    ] == []
+    readers = sorted(name for name, source in sources.items() if "PdfReader(" in source)
+    assert readers == [
+        "agent/pdf.py",
+        "guide/passages.py",
+        "intake/coverage.py",
+        "intake/text.py",
+    ]
+    assert all("page_text(" in sources[name] for name in readers)
+
+
+def test_the_agent_readers_child_loads_nothing_else_of_the_workbench() -> None:
+    code = """
+import sys
+from types import SimpleNamespace
+from app.agent import pdf
+
+data = sys.stdin.buffer.read()
+pdf._read(data, 10, 10_000, 2**30, 30, SimpleNamespace(send=print, close=lambda: None))
+print(*sorted(name for name in sys.modules if name.split(".")[0] == "app"))
+"""
+    child = subprocess.run(
+        [sys.executable, "-c", code],
+        input=_ruled_cells(),
+        capture_output=True,
+        cwd=APP.parent,
+        check=True,
+    )
+    assert child.stdout.decode().splitlines() == [
+        str(("text", [STORED["ruled_cells"]])),
+        "app app.agent app.agent.pdf app.pdf_text",
+    ]

@@ -240,12 +240,13 @@ def _is_heading(line: str) -> bool:
 
 def _split_pdf(data: bytes) -> Split:
     from pypdf import PdfReader
-    from pypdf.errors import PdfReadError
+
+    from app.pdf_text import page_text
 
     try:
         reader = PdfReader(io.BytesIO(data))
-        pages = [(page.extract_text() or "") for page in reader.pages]
-    except (PdfReadError, ValueError, KeyError):
+        pages = [page_text(page) for page in reader.pages]
+    except Exception:  # pypdf raises many kinds for a damaged file
         raise Unreadable("The PDF could not be read") from None
     result = Split("pdf", pages=len(pages))
 

@@ -7,9 +7,18 @@ from typing import Any
 
 import pytest
 from app import storage
-from app.intake import coverage, isolation
+from app.intake import coverage, isolation, text
 from openpyxl import Workbook
 from pypdf import PdfWriter
+from pypdf.generic import (
+    ArrayObject,
+    DecodedStreamObject,
+    DictionaryObject,
+    NameObject,
+    NumberObject,
+)
+from reportlab.pdfbase.pdfmetrics import stringWidth
+from uw_synth.documents.pdf import PdfWriter as SampleSheet
 
 
 def test_sheet_counts_and_redacted_omissions(monkeypatch: pytest.MonkeyPatch) -> None:
@@ -86,3 +95,88 @@ def test_pdf_no_pages() -> None:
     assert coverage.inspect_source("empty.pdf", "application/pdf", output.getvalue()) == [
         {"number": None, "status": "empty"}
     ]
+
+
+def test_a_row_stored_by_pypdf_7_1_0_is_complete_until_a_space_goes(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    sheet = SampleSheet("Loss run")
+    words = "Slip and fall at the loading dock"
+    sheet.put(46, "C-1")
+    sheet.put(120, words)
+    sheet.put(120 + stringWidth(words, "Helvetica", 9), "12,500")
+    raw = sheet.finish()
+    # What pypdf 7.1.0 itself read from this page: copied from a run of that version.
+    stored = "C-1\nSlip and fall at the loading dock\n12,500\n"
+    doc: Any = SimpleNamespace(
+        id=uuid.uuid4(),
+        storage_key="private",
+        sha256="digest",
+        page_count=1,
+        pages=[SimpleNamespace(page_number=1, text=stored)],
+        filename="loss-run.pdf",
+        content_type="application/pdf",
+    )
+    monkeypatch.setattr(storage, "verified", lambda *_args: raw)
+    assert coverage.report(doc).complete
+    doc.pages[0].text = stored.replace(" ", "", 1)
+    assert coverage.report(doc).portions[0].status == "partial"
+
+
+def _page_in_a_font_whose_own_table_says_another_figure() -> bytes:
+    """The page shows "15": its encoding gives code 53 to the shape of a five. A table inside
+    the font, which a viewer does not use here, gives the same code to a six."""
+    writer = PdfWriter()
+    page = writer.add_blank_page(300, 300)
+
+    def stored(words: bytes) -> Any:
+        stream = DecodedStreamObject()
+        stream.set_data(words)
+        return writer._add_object(stream)
+
+    def dictionary(**entries: Any) -> DictionaryObject:
+        return DictionaryObject({NameObject(f"/{key}"): value for key, value in entries.items()})
+
+    program = (
+        b"%!PS-AdobeFont-1.0: Made\n/Encoding 256 array\n"
+        b"dup 53 /six put\nreadonly def\ncurrentfile eexec\n"
+    )
+    font = dictionary(
+        Type=NameObject("/Font"),
+        Subtype=NameObject("/Type1"),
+        BaseFont=NameObject("/ABCDEF+Made"),
+        Encoding=NameObject("/WinAnsiEncoding"),
+        FirstChar=NumberObject(32),
+        LastChar=NumberObject(122),
+        Widths=ArrayObject([NumberObject(500)] * 91),
+        FontDescriptor=dictionary(
+            Type=NameObject("/FontDescriptor"),
+            FontName=NameObject("/ABCDEF+Made"),
+            Flags=NumberObject(32),
+            FontFile=stored(program),
+        ),
+    )
+    page[NameObject("/Resources")] = dictionary(Font=dictionary(F1=font))
+    page[NameObject("/Contents")] = stored(b"BT /F1 12 Tf 20 100 Td (Power units: 15) Tj ET")
+    out = io.BytesIO()
+    writer.write(out)
+    return out.getvalue()
+
+
+def test_a_figure_is_read_as_the_page_shows_it_and_one_stored_wrong_is_reported(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    raw = _page_in_a_font_whose_own_table_says_another_figure()
+    assert text.extract_pages("quote.pdf", "application/pdf", raw) == ["Power units: 15"]
+    monkeypatch.setattr(storage, "verified", lambda *_args: raw)
+    for stored, status in (("Power units: 15", "read"), ("Power units: 16", "partial")):
+        doc: Any = SimpleNamespace(
+            id=uuid.uuid4(),
+            storage_key="private",
+            sha256="digest",
+            page_count=1,
+            pages=[SimpleNamespace(page_number=1, text=stored)],
+            filename="quote.pdf",
+            content_type="application/pdf",
+        )
+        assert coverage.report(doc).portions[0].status == status

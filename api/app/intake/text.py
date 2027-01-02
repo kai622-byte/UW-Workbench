@@ -9,6 +9,7 @@ import logging
 from pypdf import PdfReader
 
 from app.extraction import sheets
+from app.pdf_text import page_text
 
 log = logging.getLogger(__name__)
 
@@ -66,7 +67,7 @@ def _extract(filename: str, content_type: str, data: bytes) -> list[str]:
             result = []
             available = MAX_TEXT
             for page in reader.pages:
-                text = page.extract_text() or ""
+                text = page_text(page)
                 available -= len(text)
                 if available < 0:
                     return []
