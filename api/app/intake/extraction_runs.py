@@ -24,7 +24,7 @@ from app.extraction.interface import (
     ProviderUnavailable,
     StoredDocument,
 )
-from app.intake import apply, checks, reading
+from app.intake import apply, checks, notes, reading
 from app.intake.checks import CROSS_DOCUMENT_PREFIX, DocumentValues, Finding
 from app.models import Document, EmailSubmission, ExtractionRun, Fact, Submission
 from app.workflow import moves
@@ -83,10 +83,11 @@ def run_extraction(
     except Exception as exc:  # a provider is outside code: whatever it raises is a failed run
         log.exception("extraction provider %s failed on %s", name, document.filename)
         run.error = f"{type(exc).__name__}: {exc}"
-    run.finished_at = datetime.now(UTC)
     db.add(run)
     document.runs.append(run)
     db.flush()
+    # From here on the file waits for this reading. Who held it until now has not seen it.
+    run.finished_at = datetime.now(UTC)
 
     findings: list[Finding] = []
     written = None
@@ -206,9 +207,11 @@ def apply_again(db: Session, submission: Submission, removed: set[uuid.UUID]) ->
     readings = [(d, r, described_by(d, r)) for d, r in read_from(db, submission)]
     touched: set[tuple[Any, ...]] = set()
     placed: set[tuple[Any, ...]] = set()
+    names = {d.filename for d in submission.documents if d.id in removed}
     for document, _, paths in readings:
-        if document.id in removed:
+        if document.filename in names:  # the remarks of another one with that name went too
             touched.update(paths.values())
+        if document.id in removed:
             placed.update(key for path, key in paths.items() if path.endswith(".vehicle_type"))
     if placed:
         for vehicle in submission.vehicles:
@@ -266,7 +269,7 @@ def refresh_submission(db: Session, submission: Submission) -> None:
     findings = checks.cross_document(documents, entry)
     # The checks' findings are rewritten each time; items others raised are kept.
     others = [a for a in submission.attention if a.get("code") in decisions.KEPT_ATTENTION]
-    submission.attention = others + [f.as_dict() for f in findings]
+    submission.attention = others + notes.papers(submission) + [f.as_dict() for f in findings]
     decisions.settle_premium_attention(submission)
     if any("submission.lines" in d.values for d in documents):
         decisions.settle_assumed_lines(submission)

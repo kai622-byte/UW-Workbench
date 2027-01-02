@@ -17,7 +17,7 @@ The navy theme (the owner, 20 November 2026). A navy top bar with the product an
 | Decline suggested, Needs information | Shown in place of a score |
 | Likelihood to bind: low, below average, average, above average, high | The broker's record against the book, shown beside the score (the owner, 27 November 2026) |
 | Reasons | What is behind a score, each leading to its evidence |
-| Conflicts | Values that disagree across documents, in review order. The card shows the first three and says how many more are on the review page. A loss run missing its breakdown by line stays on the review page and in the request to the broker |
+| Conflicts | One line for each document that disagrees with the file, then what else disagrees across the documents. The card shows the first three and says how many more are on the review page. A loss run missing its breakdown by line stays on the review page and in the request to the broker |
 | Submission file, topics | One submission, organised by subject |
 | Undeveloped, untrended | Losses as the loss runs report them: not developed to ultimate and not brought to today's cost level |
 | Waiting on broker | A person has asked the broker for something |
@@ -916,6 +916,19 @@ Every count opens the queue with the same filters. Premium appears only as a lis
 ## 11. Intake, email and review screens
 
 Intake shows whether automatic reading is available. Expand “How documents are read” to see the reader for each document type and model details. The review screen shows the SIC code, each line's governing state, vehicles and loss periods. Each loss run period and each vehicle group has a heading of its own that says what it is: “Loss run, general liability, Feb 21, 2022 to Feb 21, 2023”. The periods stand by line, the oldest first; a record that a person typed in ends with “added by hand”. The Loss runs topic reuses its document view.
+
+### Documents that disagree with the file
+
+The card "Conflicts", the notes under Files and the values page say it in the same words. A line counts as one thing to check, in the file, the brief and "Needs you".
+
+| When | Words |
+|---|---|
+| A document gives one value otherwise | "application.pdf differs from the file in 1 value: federal tax ID" |
+| Several values of one name | "statement_of_values.xlsx differs from the file in 45 values: building value (40) and year built (5)". The number in brackets stands only from 2 on |
+| More than three names | "revised_application.xlsx differs from the file in 52 values: effective date, building value (40), year built (5) and 6 more". The last number counts values |
+| Order of the names | Effective date, lines, limits, the insured's name, federal tax ID, sales, payroll; then the name with the most values |
+
+A value leaves the line when a person confirms or corrects it after the document came. The last one takes the line with it. Until then the remark at the value says what the document says, and the button that confirms all verified values leaves it out.
 
 ### Deleting a received email
 

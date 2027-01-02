@@ -1,26 +1,52 @@
-"""What still holds of the checks on the papers. Keep the original readings on file."""
+"""What still holds of the checks on the papers. Keep the original readings on file.
+
+Where papers disagree, the note names the values it is about (record and field, never the
+row that holds the value, which a deletion writes anew) and when the paper came. A value is
+settled once a person confirms or corrects it after that, or removes its record.
+"""
 
 from __future__ import annotations
 
 import hashlib
 import uuid
-from collections import defaultdict
-from collections.abc import Callable, Iterable
+from collections import Counter, defaultdict
+from collections.abc import Callable, Iterable, Iterator, Sequence
 from datetime import date, datetime
 from typing import Any
 
-from sqlalchemy import select
+from sqlalchemy import ARRAY, Text, Uuid, func, literal, select, union_all
 from sqlalchemy.orm import Session
 
-from app import clock
+from app import clock, rows
 from app.clearance.sanctions import ATTENTION as SANCTIONS
 from app.clearance.wording import date_words
 from app.enums import AskItemKind, ReceivedBy, Stage
-from app.models import ActivityEvent, AskItem, Document, LossPeriod, Submission
+from app.extraction import fields
+from app.models import (
+    ActivityEvent,
+    AskItem,
+    Building,
+    Document,
+    Fact,
+    Location,
+    LossPeriod,
+    Submission,
+)
 from app.property.records import without_address
 
 Note = dict[str, Any]
+Value = dict[str, Any]  # a value of the file: its record and field, and what a paper says
+Key = tuple[str, str, str]
 BY_LINE = "loss_run_not_by_line"
+DIFFERS = "paper_differs"
+OWN = ("submission", "insured")
+_DIFFERS = "differs from the file"
+# What a line names first; the rest follow by how many values they have.
+_FIRST = (
+    "effective_date", "lines", "each_occurrence", "general_aggregate", "products_aggregate",
+    "liability_limit", "employers_liability_limit", "limit", "attachment_point",
+    "legal_name", "tax_id", "annual_revenue", "annual_payroll",
+)  # fmt: skip
 _STANDS = (Stage.READY_FOR_RATING, Stage.BOUND, Stage.LOST, Stage.WITHDRAWN)
 
 
@@ -42,10 +68,140 @@ def marked_by_hand(day: date, *, plural: bool = False) -> str:
     )
 
 
+def value_of(subject_type: str, subject_id: uuid.UUID, field: str, says: Any = None) -> Value:
+    return {
+        "subject_type": subject_type, "subject_id": str(subject_id), "field": field, "says": says,
+    }  # fmt: skip
+
+
+def key_of(value: Value) -> Key:
+    return value["subject_type"], value["subject_id"], value["field"]
+
+
+def add_paper(file: Submission, paper: Document, came: datetime, differs: list[Value]) -> None:
+    """Keep what a paper says otherwise, one note for each paper. After a deletion a paper is
+    compared again, but only where something went: what it said elsewhere stays."""
+    others = [n for n in file.attention if n.get("paper") != str(paper.id)]
+    values = {key_of(v): v for n in file.attention if n not in others for v in n["values"]}
+    values |= {key_of(v): v for v in differs}
+    note = {
+        "code": DIFFERS, "severity": "error", "message": f"{paper.filename} {_DIFFERS}",
+        "fields": [], "paper": str(paper.id), "came": came.isoformat(),
+        "values": list(values.values()),
+    }  # fmt: skip
+    file.attention = [*others, note]
+
+
+def papers(file: Submission) -> list[Note]:
+    """The notes of the papers still on the file."""
+    names = {str(p.id) for p in file.documents}
+    return [n for n in file.attention if n.get("paper") in names]
+
+
+def order(key: Key) -> int:
+    """Where a value of the file or its insured stands in a line; every other comes last."""
+    last = key[2].rpartition(".")[2]
+    return _FIRST.index(last) if key[0] in OWN and last in _FIRST else len(_FIRST)
+
+
+def _differs(left: list[Value]) -> str:
+    """How a paper's line ends: how many values, and the names of the first three kinds."""
+    names: Counter[str] = Counter()
+    rank: dict[str, int] = {}
+    for value in left:
+        found = fields.spec_for_fact(value["subject_type"], value["field"])
+        name = found[1].label if found else value["field"].rpartition(".")[2].replace("_", " ")
+        name = name if name[1:2].isupper() else name[:1].lower() + name[1:]
+        names[name] += 1
+        rank[name] = min(order(key_of(value)), rank.get(name, len(_FIRST)))
+    first = sorted(names, key=lambda n: (rank[n], -names[n]))[:3]
+    words = [f"{n} ({names[n]})" if names[n] > 1 else n for n in first]
+    if more := len(left) - sum(names[n] for n in first):
+        words.append(f"{more} more")
+    listed = " and ".join(filter(None, [", ".join(words[:-1]), words[-1]]))
+    return f" in {len(left)} value{'s' if len(left) > 1 else ''}: {listed}"
+
+
+def _unsettled(
+    db: Session, files: Sequence[Submission]
+) -> Callable[[Submission, Note], list[Value]]:
+    """For a note about values, those nobody has settled since its paper came."""
+    named = {
+        (f.id, v["subject_type"], uuid.UUID(v["subject_id"]), v["field"])
+        for f in files for n in f.attention or [] if "came" in n for v in n["values"]
+    }  # fmt: skip
+    if not named:
+        return lambda file, note: []
+    org = files[0].organisation_id
+    # Four lists side by side ask for these values alone. Conditions one by one would bring
+    # back every value of the records. Two files can share one insured, so the file counts.
+    columns = zip(zip(*named, strict=True), (Uuid, Text, Uuid, Text), strict=True)
+    lists: list[Any] = [literal(list(column), ARRAY(kind)) for column, kind in columns]
+    ask = func.unnest(*lists).table_valued("file", "kind", "record", "field").render_derived()
+    asked: list[Any] = [*ask.c, Fact.value, Fact.reviewed_at]
+    held = {
+        (file, kind, str(record), name): (value, reviewed)
+        for file, kind, record, name, value, reviewed in db.execute(
+            select(*asked).where(
+                Fact.organisation_id == org, Fact.submission_id == ask.c.file,
+                Fact.subject_type == ask.c.kind, Fact.subject_id == ask.c.record,
+                Fact.field == ask.c.field,
+            )
+        )
+    }  # fmt: skip
+    kinds, records = {n[1] for n in named}, {n[2] for n in named}
+    gone: list[Any] = [
+        select(k.model.id).where(
+            k.model.organisation_id == org, k.model.id.in_(records),
+            k.model.removed_at.is_not(None),
+        )
+        for k in rows.KINDS.values() if k.subject in kinds
+    ]  # fmt: skip
+    if "building" in kinds:
+        gone.append(
+            select(Building.id).join(Location).where(
+                Building.organisation_id == org, Building.id.in_(records),
+                Building.removed_at.is_(None), Location.removed_at.is_not(None),
+            )
+        )  # fmt: skip
+    removed = {str(record) for record in db.scalars(union_all(*gone))} if gone else set()
+
+    def left(file: Submission, note: Note) -> Iterator[Value]:
+        came = datetime.fromisoformat(note["came"])
+        for value in note["values"]:
+            found = held.get((file.id, *key_of(value)))  # a value that is gone settles nothing
+            holds, reviewed = found or (None, None)
+            if value["subject_id"] in removed or (reviewed and reviewed > came):
+                continue
+            spec = fields.spec_for_fact(value["subject_type"], value["field"])
+            if found and spec and fields.same(spec[1], holds, value["says"]):
+                continue
+            yield {**value, "settled_before": bool(reviewed)}
+
+    return lambda file, note: list(left(file, note))
+
+
+def _disagreements(db: Session, files: Sequence[Submission]) -> dict[uuid.UUID, list[Note]]:
+    """Each file's notes, where a paper has its line while it differs from the file and a
+    sentence stays as it is."""
+    unsettled, found = _unsettled(db, files), {}
+    for file in files:
+        kept: list[Note] = []
+        notes = [(n, unsettled(file, n) if "came" in n else None) for n in file.attention or []]
+        for note, left in notes:
+            message = note["message"]
+            if left is None:
+                kept.append(note)
+            elif left:
+                kept.append({**note, "message": message + _differs(left), "values": left})
+        found[file.id] = kept
+    return found
+
+
 def _current(db: Session, files: list[Submission]) -> dict[uuid.UUID, list[Note]]:
     """The notes that hold, in review order, for one organisation. One that a person's mark
     has settled calls nobody and says so (`settled`): every reader takes that from here."""
-    result = {s.id: s.attention or [] for s in files}
+    result = _disagreements(db, files)
     ids = {sid for sid, notes in result.items() if any(n.get("code") == BY_LINE for n in notes)}
     if not ids:
         return result

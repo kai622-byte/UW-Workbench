@@ -1,0 +1,395 @@
+"""A paper that says something else than the file holds: one line for each paper, on the file
+and in every count, until a person has looked at each value."""
+
+from __future__ import annotations
+
+from datetime import UTC, datetime, timedelta
+from typing import Any
+
+import pytest
+from app import rows
+from app.enums import DocumentType, Stage
+from app.intake import notes
+from app.models import Document, Fact, Submission
+from sqlalchemy import delete, event, select, update
+from test_after_a_deletion import ALDER, File, Office
+from test_after_a_deletion import every_cell as every_cell
+from test_after_a_deletion import office as office
+from test_after_a_hand_off import Desk as HandedOff
+from test_ingestion import key as key
+from test_limited_reader import through_gateway
+from test_needs_you import Book
+from test_needs_you import book as book
+from test_requests_that_end import Desk, waits
+from test_requests_that_end import desk as desk
+from test_settled_by_a_hand_off import raises_a_flag
+
+Row = dict[str, Any]
+TAX, OTHER_TAX = "00-7310001", "00-7310002"
+SAID = {
+    "insured__legal_name": ALDER,
+    "insured__tax_id": TAX,
+    "submission__lines": "Property",
+    "submission__effective_date": "2027-02-01",
+}
+
+
+@pytest.fixture
+def mine(desk: Desk, book: Book) -> Desk:
+    """A file of Priya's with an application that gives every value of `SAID`."""
+    desk.opens(desk.office.application(**SAID), lines=("property",))
+    book.post(desk.file, "assign", underwriter_id=str(book.uw.id))
+    desk.office.headers = book.reader
+    return desk
+
+
+def lines(desk: Desk) -> list[str]:
+    """The card's lines, which are the file's notes too."""
+    page = desk.page()
+    said = [note["message"] for note in page["conflicts"]]
+    assert said == [note["message"] for note in page["attention"] if note["message"] in said]
+    return said
+
+
+def value(desk: Desk, field: str) -> Row:
+    """A value as the review page has it, with how many wait there for a person: all but the
+    first named insured's name and relation, which code works out from the insured's name."""
+    page = desk.page("/facts")
+    (found,) = [f for f in page["facts"] if f["field"] == field]
+    ours = [f for f in page["facts"] if f["subject_type"] == "named_insured" and f["flags"]]
+    return {**found, "waiting": page["needs_attention"] - len(ours)}
+
+
+def confirms_all(desk: Desk) -> None:
+    """The page's button for all: it sends the values without a flag."""
+    facts = desk.page("/facts")["facts"]
+    clean = [f["id"] for f in facts if not f["flags"] and f["evidence"] == "verified"]
+    desk.post("facts/confirm", fact_ids=clean)
+
+
+def named_as(desk: Desk, name: str, **said: str) -> File:
+    """An application under this name, which another paper of the file can have too."""
+    paper = desk.office.application(**said)
+    desk.office.read[name] = desk.office.read[paper[0]]
+    return (name, *paper[1:])
+
+
+def test_a_paper_has_one_line_with_the_values_that_decide_something_first(mine: Desk) -> None:
+    office = mine.office
+    revised = office.application(
+        insured__year_established="1990",
+        insured__employees="80",
+        insured__tax_id=OTHER_TAX,
+        insured__legal_name=f"{ALDER} Holdings",
+        submission__lines="General Liability, Property",
+        submission__effective_date="2027-03-01",
+    )
+    mine.adds(office.application(insured__year_established="1985", insured__employees="60"))
+    assert lines(mine) == []
+    mine.adds(revised)
+    name = revised[0]
+    assert lines(mine)[:1] == [
+        f"{name} differs from the file in 6 values: effective date, lines requested, "
+        "legal name and 3 more"
+    ]
+    # What is stored reads well too, for a program without this rule.
+    stored = [n["message"] for n in mine.file.attention if n.get("paper")]
+    assert stored == [f"{name} differs from the file"]
+    assert value(mine, "lines")["flags"] == [
+        f"The application ({name}) says General liability, Property"
+    ]
+
+
+def test_a_name_that_two_records_share_stands_where_the_insureds_own_does(mine: Desk) -> None:
+    office = mine.office
+
+    def listed(tax: str) -> File:
+        first = {"name": ALDER, "relation": "first_named", "tax_id": tax}
+        return office.table("named_insured_schedule", first)
+
+    mine.adds(office.application(insured__annual_revenue="1000000"), listed(TAX))
+    # One paper with both: an application can hold a schedule of its own.
+    both = {"named_insureds[0].name": ALDER, "named_insureds[0].relation": "first_named",
+            "named_insureds[0].tax_id": OTHER_TAX}  # fmt: skip
+    revised = office.application(
+        insured__annual_revenue="2000000", insured__tax_id=OTHER_TAX, **both
+    )
+    mine.adds(revised)
+    assert lines(mine) == [
+        f"{revised[0]} differs from the file in 3 values: federal tax ID (2) and annual revenue"
+    ]
+
+
+def test_a_revised_list_of_buildings_counts_a_name_once(desk: Desk) -> None:
+    def listed(worth: int, built: int, stories: int) -> File:
+        return desk.office.values(
+            *(
+                {
+                    "building_number": n,
+                    "building_value": worth + n,
+                    "year_built": built if n < 5 else 1990,
+                    "contents_value": worth if n < 4 else 9000,
+                    "stories": stories if n < 3 else 1,
+                }
+                for n in range(1, 13)
+            )
+        )
+
+    desk.opens(listed(400000, 1970, 1), lines=("property",))
+    revised = listed(500000, 1980, 2)
+    desk.adds(revised)
+    assert lines(desk) == [
+        f"{revised[0]} differs from the file in 21 values: building value (12), year built (4), "
+        "contents value (3) and 2 more"
+    ]
+
+
+def test_each_value_leaves_the_line_and_the_last_takes_it(mine: Desk, book: Book) -> None:
+    """The file, the list, the brief and the manager's column say the same after each step."""
+    revised = mine.office.application(
+        **SAID | {"insured__tax_id": OTHER_TAX, "submission__effective_date": "2027-03-01"}
+    )
+    mine.adds(revised)
+
+    def says(*names: str) -> None:
+        words = f"{revised[0]} differs from the file in "
+        words += f"{len(names)} values: " if len(names) > 1 else "1 value: "
+        expected = [words + " and ".join(names)] if names else []
+        assert lines(mine) == expected
+        assert waits(mine, book) == len(expected)
+        assert expected == [] or book.row(mine.file)["text"] == expected[0]
+        assert value(mine, "tax_id")["waiting"] == len(names)
+
+    says("effective date", "federal tax ID")
+    mine.office.confirms(mine.file, "tax_id")
+    says("effective date")
+    # A later paper that repeats what the file holds settles nothing.
+    mine.adds(mine.office.application(**SAID))
+    says("effective date")
+    mine.office.corrects(mine.file, "effective_date", "2027-02-15")
+    says()
+
+
+def test_another_spelling_or_form_of_a_number_is_the_same_value(mine: Desk) -> None:
+    mine.adds(mine.office.application(insured__annual_revenue="$1,250,000.00"))
+    mine.office.confirms(mine.file, "annual_revenue")
+    mine.adds(
+        mine.office.application(
+            insured__legal_name=f"  {ALDER.upper()} ",
+            insured__annual_revenue="1.25M",
+            submission__effective_date="February 1, 2027",
+        )
+    )
+    assert lines(mine) == []
+    mine.adds(mine.office.application(insured__annual_revenue="1,300,000"))
+    (line,) = lines(mine)
+    assert line.endswith("differs from the file in 1 value: annual revenue")
+
+
+def test_when_the_paper_a_value_came_from_goes_the_line_says_what_is_left(mine: Desk) -> None:
+    """The deletion writes the value anew, from the oldest paper that still gives it."""
+    office = mine.office
+    mine.adds(office.application(insured__employees="60", insured__tax_id=TAX))
+    first = mine.adds(office.application(insured__year_established="1985", insured__dba="Elm"))
+    second = office.application(
+        insured__year_established="1990",
+        insured__employees="75",
+        insured__dba="Oak Works",
+        submission__effective_date="2027-03-01",
+    )
+    mine.adds(second)
+    third = office.application(insured__year_established="1995", insured__dba="OAK WORKS")
+    last = mine.adds(third)
+    assert lines(mine) == [
+        f"{second[0]} differs from the file in 4 values: effective date, "
+        "year established, employees and 1 more",
+        f"{third[0]} differs from the file in 2 values: year established and doing business as",
+    ]
+    office.deletes(first)
+    assert value(mine, "year_established")["value"] == 1990
+    assert lines(mine) == [
+        f"{second[0]} differs from the file in 2 values: effective date and employees",
+        f"{third[0]} differs from the file in 1 value: year established",
+    ]
+    office.deletes(last)
+    assert lines(mine) == [
+        f"{second[0]} differs from the file in 2 values: effective date and employees"
+    ]
+
+
+def test_a_deletion_leaves_what_a_paper_says_of_another_premises(desk: Desk) -> None:
+    """Only the records the deleted paper named are compared again."""
+    office = desk.office
+
+    def listed(**buildings: Row) -> File:
+        return office.values(*({"location_number": int(n[1:])} | b for n, b in buildings.items()))
+
+    desk.opens(
+        listed(b1={"building_value": 400000}, b2={"building_value": 400000}), lines=("property",)
+    )
+    first = desk.adds(listed(b1={"year_built": 1970}))
+    second = listed(
+        b1={"building_value": 450000, "year_built": 1980}, b2={"building_value": 450000}
+    )
+    desk.adds(second)
+    words = f"{second[0]} differs from the file in"
+    assert lines(desk) == [f"{words} 3 values: building value (2) and year built"]
+    office.deletes(first)
+    assert lines(desk) == [f"{words} 2 values: building value (2)"]
+
+
+def test_a_deleted_paper_takes_no_remark_of_another_one_with_its_name(mine: Desk) -> None:
+    """A remark names its paper by name alone. Without it the value would pass for verified,
+    and the button for all would settle a line that nobody has looked at."""
+    office = mine.office
+    mine.adds(named_as(mine, "scan.xlsx", insured__tax_id=OTHER_TAX))
+    remark = value(mine, "tax_id")["flags"]
+    assert remark == [f"The application (scan.xlsx) says {OTHER_TAX}"]
+    office.deletes(mine.adds(named_as(mine, "scan.xlsx", insured__employees="60")))
+    assert value(mine, "tax_id")["flags"] == remark
+    confirms_all(mine)
+    assert lines(mine) == ["scan.xlsx differs from the file in 1 value: federal tax ID"]
+
+
+def test_a_value_that_is_gone_is_not_settled(mine: Desk) -> None:
+    """No way through the app takes a value and leaves the paper that disagrees with it. If one
+    comes, the line must not go in silence."""
+    mine.adds(mine.office.application(insured__tax_id=OTHER_TAX))
+    (line,) = lines(mine)
+    mine.office.db.execute(delete(Fact).where(Fact.field == "tax_id"))
+    mine.office.db.commit()
+    assert lines(mine) == [line]
+
+
+def test_a_correction_that_outlives_its_paper_stays_settled(mine: Desk) -> None:
+    office = mine.office
+    first = mine.adds(office.application(insured__year_established="1985"))
+    mine.adds(office.application(insured__year_established="1990"))
+    assert len(lines(mine)) == 1
+    office.corrects(mine.file, "year_established", 1987)
+    assert lines(mine) == []
+    office.deletes(first)
+    assert (value(mine, "year_established")["value"], lines(mine)) == (1987, [])
+
+
+@pytest.mark.parametrize("kind", ["locations", "buildings"])
+def test_a_removed_record_leaves_the_line_and_comes_back_with_it(
+    desk: Desk, book: Book, kind: str
+) -> None:
+    office, elm = desk.office, {"street": "12 Elm St"}
+    desk.opens(office.values(elm | {"building_value": 400000}), lines=("property",))
+    desk.adds(office.values(elm | {"building_value": 450000}))
+    (line,) = lines(desk)
+    building = office.buildings(desk.file)[1, 1]
+    row = building if kind == "buildings" else building.location
+    rows.remove(office.db, desk.file, kind, row, book.uw, "Sold")
+    assert lines(desk) == []
+    rows.restore(office.db, desk.file, kind, row, book.uw)
+    assert lines(desk) == [line]
+
+
+def test_reading_an_email_again_does_not_bring_a_settled_value_back(mine: Desk) -> None:
+    office = mine.office
+    email = mine.adds(office.application(insured__tax_id=OTHER_TAX))
+    papers: Any = mine.page("/documents")
+    (paper,) = [d for d in papers if d["inbound_email_id"] == str(email)]
+    assert len(lines(mine)) == 1
+    office.confirms(mine.file, "tax_id")
+    assert lines(mine) == []
+    for path in (f"documents/{paper['id']}/extract", f"intake/emails/{email}/retry"):
+        office.client.post(f"/api/{path}", headers=office.headers)
+        assert lines(mine) == []
+
+
+def test_two_files_of_one_insured_are_settled_apart(mine: Desk, book: Book) -> None:
+    """A broker of record letter opens a second file for the insured of the first."""
+    office, first = mine.office, mine.file
+    mine.adds(office.application(insured__tax_id=OTHER_TAX))
+    mine.opens(office.application(**SAID), lines=("property",))
+    book.post(mine.file, "assign", underwriter_id=str(book.uw.id))
+    own = Fact.submission_id == mine.file.id, Fact.subject_type == "insured"
+    office.db.execute(update(Fact).where(*own).values(subject_id=first.insured_id))
+    mine.file.insured_id = first.insured_id
+    office.db.commit()
+    mine.adds(office.application(insured__tax_id=OTHER_TAX))
+    assert (book.entry(first)["attention"], waits(mine, book)) == (1, 1)
+    office.confirms(mine.file, "tax_id")
+    assert (book.entry(first)["attention"], waits(mine, book)) == (1, 0)
+
+
+@pytest.mark.parametrize("own_files_only", [False, True])
+def test_beside_an_open_flag_the_line_is_said_once_and_is_what_they_can_do(
+    book: Book, office: Office, monkeypatch: pytest.MonkeyPatch, own_files_only: bool
+) -> None:
+    """In an installed copy a flag about a file they may not open waits for somebody else. The
+    paper's line is theirs all the same, so the file still calls them."""
+    desk = HandedOff(book, office, book.assign(41))
+    desk.file.effective_date = desk.day + timedelta(days=40)
+    with desk.later(0):
+        raises_a_flag(desk)
+    with desk.later():
+        office.headers = book.manager
+        paper = office.application(insured__tax_id=OTHER_TAX)
+        office.adds(desk.file, paper)
+        book.sees(desk.file)
+        if own_files_only:
+            book.reader = through_gateway(book.client, monkeypatch, book.db, book.uw)
+        row = book.row(desk.file)
+        line = f"{paper[0]} differs from the file in 1 value: federal tax ID"
+        if own_files_only:
+            assert (row["title"], row["text"]) == ("1 item needs attention", line)
+            assert row["also"] == ["waiting on a clearance decision"]
+        else:
+            assert row["title"] == "1 clearance flag to decide"
+            assert row["also"] == ["1 item needs attention"]
+        assert row["group"] == "needs_you"
+
+
+@pytest.mark.parametrize("own_files_only", [False, True])
+@pytest.mark.parametrize("stage", [Stage.IN_REVIEW, Stage.READY_FOR_RATING])
+def test_twenty_files_with_a_line_ask_the_database_as_often_as_one(
+    book: Book, monkeypatch: pytest.MonkeyPatch, own_files_only: bool, stage: Stage
+) -> None:
+    """Two papers of each file differ from it and share their name."""
+    db, counts, statements = book.db, list[int](), list[str]()
+    files = list(db.scalars(select(Submission).order_by(Submission.reference).limit(20)))
+    for file in files:
+        file.stage, file.assigned_underwriter_id = stage, None
+        for number in range(2):
+            paper = Document(
+                organisation_id=book.org.id, submission_id=file.id, filename="application.pdf",
+                type=DocumentType.APPLICATION, content_type="application/pdf", size_bytes=1,
+                sha256=str(number), storage_key=f"{file.id}/{number}",
+            )  # fmt: skip
+            db.add(paper)
+            db.flush()
+            says = [
+                notes.value_of("submission", file.id, "effective_date", "1999-01-01"),
+                notes.value_of("insured", file.insured_id, "tax_id", OTHER_TAX),
+            ]
+            notes.add_paper(file, paper, datetime.now(UTC) + timedelta(days=400), says)
+    db.flush()
+    if own_files_only:
+        book.reader = through_gateway(book.client, monkeypatch, db, book.uw)
+
+    def note(conn: Any, cursor: Any, statement: str, *_: Any) -> None:
+        statements.append(statement)
+
+    connection = db.connection()
+    event.listen(connection, "before_cursor_execute", note)
+    try:
+        for some in (files[:1], files[:5], files):
+            for file in some:
+                file.assigned_underwriter_id = book.uw.id
+            db.flush()
+            db.expire_all()
+            statements.clear()
+            listed = {f["id"]: f for f in book.queue()["files"]}
+            counts.append(len(statements))
+    finally:
+        event.remove(connection, "before_cursor_execute", note)
+    for file in files:
+        row = listed[str(file.id)]
+        asks = [words for words in [row["title"], *row["also"]] if "attention" in words]
+        assert asks == (["2 items need attention"] if stage == Stage.IN_REVIEW else [])
+    assert len(set(counts)) == 1, counts
