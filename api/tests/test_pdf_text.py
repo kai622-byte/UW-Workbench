@@ -5,6 +5,8 @@ from __future__ import annotations
 
 import io
 import itertools
+import json
+import math
 import re
 import subprocess
 import sys
@@ -703,6 +705,35 @@ CARRIED_PAGES: dict[str, Callable[[], bytes]] = {
 
 
 # The fonts of the rows in fixtures/pdf-limits.json, by the name a row gives them.
+ROW_FONTS: dict[str, Callable[[PdfWriter], DictionaryObject]] = {
+    "F1": _helvetica,
+    "F2": lambda _: _font("Type1", BaseFont=NameObject("/Times-Bold"), Encoding=WINANSI),
+    "F3": lambda _: _font("Type1", BaseFont=NameObject("/Courier"), Encoding=WINANSI),
+    "F4": lambda _: _truetype(32, [226, *[507] * 90]),
+    "F5": _no_width_for_a_space,
+    "F6": _type3_with_fractions,
+    "F7": _own_table,
+    "F8": _one_code_three_letters,
+    "F9": lambda _: _truetype(32, [300, *[1] * 90]),
+}
+
+
+def row_page(row: str) -> bytes:
+    built = _Built()
+    for name, make in ROW_FONTS.items():
+        if f"/{name} " in row:
+            built.more_fonts[name] = built.writer._add_object(make(built.writer))
+    return built.file(row.encode())
+
+
+def parted(read: Callable[[PageObject], str], row: str, number: float, kind: str) -> bool:
+    """Whether the row's last text stands apart from the one before it."""
+    words = read(_page(row_page(row.replace("N", repr(number))))).rstrip("\n")
+    assert words.endswith("5")
+    return words[-2] == ("\n" if kind == "a new line" else " ")
+
+
+LIMITS = Path(__file__).parent / "fixtures" / "pdf-limits.json"
 
 
 def _right_to_left() -> bytes:
@@ -817,6 +848,24 @@ def test_symbols_are_spaced_by_the_usual_table_of_letters(
     """7.1.0 read "A 5" on each page: it took the usual table for an /Encoding that says
     nothing. pypdf now takes the font's own table, whose letter is wider and fills the gap."""
     assert page_text(_page(_symbols(name, encoding, gap))) == text
+
+
+@pytest.mark.parametrize(
+    "kind", ["a space", "a space after another font", "a space in a TJ", "a new line"]
+)
+def test_a_gap_gets_its_space_or_its_line_at_the_very_number_where_7_1_0_gave_it(kind: str) -> None:
+    """Each row has a number N, and 7.1.0 joined the texts on both sides of N up to one
+    number and parted them from the next one on. Sums that give another last digit anywhere
+    move that place."""
+    limits: dict[str, float] = json.loads(LIMITS.read_text())[kind]
+    assert len(limits) == 100
+    moved = [
+        f"{row}  N = {limit!r}"
+        for row, limit in limits.items()
+        if not parted(page_text, row, limit, kind)
+        or parted(page_text, row, math.nextafter(limit, 0), kind)
+    ]
+    assert moved == []
 
 
 @pytest.mark.parametrize("mark", ["", "."])
