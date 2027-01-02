@@ -379,7 +379,7 @@ def test_a_removed_record_leaves_the_line_and_comes_back_with_it(
     assert lines(desk) == [line]
 
 
-def loss_run(desk: Desk, **said: str) -> File:
+def loss_run(desk: Desk | HandedOff, **said: str) -> File:
     """One for the current year, by line, with these words at its head."""
     given = {
         "loss_periods[0].line": "property",
@@ -420,6 +420,20 @@ def test_a_sentence_ends_with_a_word_on_its_value(desk: Desk, book: Book, about:
         desk.adds(loss_run(desk, **agrees | differs))
         assert (len(lines(desk)), waits(desk, book)) == (1, 1)
         assert value(desk, field)["contradicted"]
+
+
+def test_an_application_that_prints_none_still_differs_from_the_loss_run(desk: Desk) -> None:
+    """A sentence names a value and says nothing of its own of it: that is not the word "None"."""
+    office = desk.office
+    desk.opens(
+        office.application(**SAID, submission__prior_carrier="None"),
+        loss_run(desk, carrier="Summit Indemnity"),
+        lines=("property",),
+    )
+    (note,) = lines(desk)
+    assert note.startswith("The current carrier differs: ") and " says None; " in note
+    office.confirms(desk.file, "prior_carrier")
+    assert lines(desk) == []
 
 
 def test_no_sentence_says_what_a_line_says(mine: Desk, book: Book) -> None:
@@ -472,6 +486,16 @@ def test_a_premises_only_one_paper_lists_waits_for_its_street(two_lists: Desk, b
     )
     assert done.status_code == 200
     assert (lines(desk), waits(desk, book)) == ([], 0)
+
+
+def test_a_confirmed_premises_stays_settled_when_a_later_list_repeats_it(two_lists: Desk) -> None:
+    desk, again = two_lists, {"location_number": 3, "building_value": 300000}
+    desk.office.client.post(f"/api/facts/{oak(desk)['id']}/confirm", headers=desk.office.headers)
+    desk.adds(desk.office.values(again | {"street": "9 Oak Rd"}))
+    assert lines(desk) == []
+    other = desk.office.values(again | {"street": "11 Oak Rd"})
+    desk.adds(other)
+    assert lines(desk) == [f"{other[0]} differs from the file in 1 value: street"]
 
 
 def test_a_premises_only_one_paper_lists_ends_when_it_is_removed(two_lists: Desk) -> None:

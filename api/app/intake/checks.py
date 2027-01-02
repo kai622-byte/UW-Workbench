@@ -716,7 +716,10 @@ def cross_document(
                                 "Property exposures.",
                                 [f"buildings[{index}].{part}"],
                                 ("location", part, number),
-                                {str(application.document_id): None},
+                                {
+                                    str(application.document_id): None,
+                                    str(document.document_id): row.get(part),
+                                },
                             )
                         )
                     seen.add(number)
@@ -738,7 +741,6 @@ def cross_document(
             continue
         problem = _not_by_line(document.items("claims"), document.items("loss_periods"))
         if problem:
-            findings.append(
-                Finding("loss_run_not_by_line", "error", f"{document.filename}: {problem}")
-            )
+            message, said = f"{document.filename}: {problem}", {str(document.document_id): None}
+            findings.append(Finding("loss_run_not_by_line", "error", message, said=said))
     return findings

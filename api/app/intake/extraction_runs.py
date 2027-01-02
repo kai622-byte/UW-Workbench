@@ -279,16 +279,19 @@ def refresh_submission(db: Session, submission: Submission) -> None:
     if any("submission.lines" in d.values for d in documents):
         decisions.settle_assumed_lines(submission)
 
-    # What a paper's line still says otherwise stands at the value already.
-    lines = [n for n in notes.of(db, submission) if n["code"] == notes.DIFFERS]
-    named = {notes.key_of(v) for n in lines for v in n["values"]}
+    # What a paper's line says otherwise stands at the value already, but not a sentence that
+    # the file's own pages say beside that line.
+    named: dict[bool, set[notes.Key]] = {True: set(), False: set()}
+    for note in notes.of(db, submission):
+        named[note["code"] == notes.DIFFERS].update(map(notes.key_of, note.get("values", [])))
     for fact in facts:
         kept = [flag for flag in fact.flags if not flag.startswith(CROSS_DOCUMENT_PREFIX)]
         key = notes.key_of_fact(fact)
         added = [
             note["message"]
             for note in across
-            if key not in named and any(notes.key_of(v) == key for v in note.get("values", []))
+            if key not in named[True] - named[False]
+            and any(notes.key_of(v) == key for v in note.get("values", []))
         ]
         if kept + added != fact.flags:
             fact.flags = kept + added

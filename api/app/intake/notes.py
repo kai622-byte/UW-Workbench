@@ -112,20 +112,21 @@ def papers(db: Session, file: Submission) -> list[Note]:
 def across(
     file: Submission, finding: Finding, facts: Sequence[Fact], came: dict[str, datetime]
 ) -> Note:
-    """The note for a disagreement the check across papers found. It is settled by a word
-    given after the last paper came that differs from what the file holds; one that agrees
-    does not bring it back."""
+    """The note for what the check across papers found, with the time of the last paper that
+    takes part: one that differs from what the file holds, or the one that value came from.
+    One that only agrees does not bring a settled note back."""
     kind, field, number = finding.about or ("", "", None)
     record = {"insured": file.insured_id, "submission": file.id}.get(kind) or next(
         (p.id for p in file.locations if p.number == number), None
     )
-    if record is None:
-        return finding.as_dict()
-    held = next((f.value for f in facts if (f.subject_id, f.field) == (record, field)), None)
-    differ = [p for p, says in finding.said.items() if name_key(str(says)) != name_key(str(held))]
-    last = max(came[paper] for paper in differ or finding.said)
-    values = [value_of(kind, record, field)]
-    return {**finding.as_dict(), "came": last.isoformat(), "values": values}
+    source = next((f for f in facts if (f.subject_id, f.field) == (record, field)), None)
+    held = source and name_key(str(source.value))
+    part = {p for p, says in finding.said.items() if says is None or name_key(str(says)) != held}
+    if source and str(source.document_id) in came:
+        part.add(str(source.document_id))
+    last = max(came[paper] for paper in part or finding.said)
+    note = {**finding.as_dict(), "came": last.isoformat()}
+    return note if record is None else {**note, "values": [value_of(kind, record, field)]}
 
 
 def received(db: Session, papers: Sequence[Document]) -> dict[uuid.UUID, str]:
@@ -182,7 +183,7 @@ def _unsettled(
     """For a note about values, those nobody has settled since its paper came."""
     named = {
         (f.id, v["subject_type"], uuid.UUID(v["subject_id"]), v["field"])
-        for f in files for n in f.attention or [] if "came" in n for v in n["values"]
+        for f in files for n in f.attention or [] for v in n.get("values", [])
     }  # fmt: skip
     if not named:
         return lambda file, note: []
@@ -228,7 +229,8 @@ def _unsettled(
             if value["subject_id"] in removed or (reviewed and reviewed > came):
                 continue
             spec = fields.spec_for_fact(value["subject_type"], value["field"])
-            if found and spec and fields.same(spec[1], holds, value["says"]):
+            says = value["says"]  # nothing, where a sentence names the value: then it ends above
+            if found and spec and says is not None and fields.same(spec[1], holds, says):
                 continue
             yield {**value, "settled_before": bool(reviewed)}
 
@@ -236,26 +238,38 @@ def _unsettled(
 
 
 def _disagreements(db: Session, files: Sequence[Submission]) -> dict[uuid.UUID, list[Note]]:
-    """Each file's notes, where a paper has its line while it differs from the file and a
-    sentence stands only where no line names its value."""
+    """Each file's notes, where a paper has its line and the check across papers its sentence
+    while nobody has settled a value they name."""
     unsettled, found = _unsettled(db, files), {}
     for file in files:
         kept: list[Note] = []
-        notes = [(n, unsettled(file, n) if "came" in n else None) for n in file.attention or []]
-        lines = {key_of(v) for n, left in notes if n["code"] == DIFFERS for v in left or []}
-        for note, left in notes:
+        for note in file.attention or []:
             message = note["message"]
-            if left is None:
+            if "values" not in note:
                 kept.append(note)
-            elif left and note["code"] == DIFFERS:
-                words = _differs(left)
-                said = {"message": message + words, "logged": f"A document {_DIFFERS}{words}"}
+            elif left := unsettled(file, note):
+                said = {"message": message.removeprefix(CROSS_DOCUMENT_PREFIX)}
+                if note["code"] == DIFFERS:
+                    words = _differs(left)
+                    said = {"message": message + words, "logged": f"A document {_DIFFERS}{words}"}
                 kept.append({**note, **said, "values": left})
-            elif not lines.issuperset(map(key_of, left)):
-                message = message.removeprefix(CROSS_DOCUMENT_PREFIX)
-                kept.append({**note, "message": message, "values": left})
         found[file.id] = kept
     return found
+
+
+def _said_once(notes: list[Note]) -> list[Note]:
+    """Without the sentences about a value that a paper's line names. A line the hand-off has
+    settled stands for none that came after it."""
+    lines: dict[bool, set[Key]] = {True: set(), False: set()}
+    for n in notes:
+        if n["code"] == DIFFERS:
+            lines[bool(n.get("settled"))].update(map(key_of, n["values"]))
+
+    def named(note: Note) -> bool:
+        said = lines[False] | (lines[True] if note.get("settled") else set())
+        return note["code"] != DIFFERS and said.issuperset(map(key_of, note["values"]))
+
+    return [n for n in notes if "values" not in n or not named(n)]
 
 
 def _current(db: Session, files: list[Submission]) -> dict[uuid.UUID, list[Note]]:
@@ -323,13 +337,14 @@ def counted(db: Session, files: list[Submission]) -> dict[uuid.UUID, list[Note]]
     for file in files:
         if file.stage == Stage.READY_FOR_RATING:
             found[file.id] = [n for n in found[file.id] if n.get("code") == SANCTIONS]
-    return {sid: [n for n in notes if not n.get("settled")] for sid, notes in found.items()}
+    return {k: [n for n in _said_once(v) if not n.get("settled")] for k, v in found.items()}
 
 
 def of(db: Session, submission: Submission) -> list[Note]:
     """All of a file's, the settled ones last. After a hand-off a warning about a paper stays
     to read; one about a value stands beside the hand-off and in the log, unless it changed
-    again. Of a warning that carries no time the hand-off's own list says it was settled."""
+    again. Of a warning that names no value the hand-off's own list says it was settled, unless
+    its paper came later: two papers can share a name and a fault."""
     found = _current(db, [submission])[submission.id]
     if found and (event := last_hand_off(db, submission, stands=True)):
         listed = {line.get("same") for line in (event.details or {}).get("settled", [])}
@@ -338,13 +353,14 @@ def of(db: Session, submission: Submission) -> list[Note]:
         for note in found:
             at = [note["came"]] if "came" in note else [c["at"] for c in note.get("changed") or []]
             text, last = note["message"], max(map(datetime.fromisoformat, at), default=None)
-            settled = last <= event.occurred_at if last else same(text) in listed
+            names = "values" in note or note.get("changed")
+            settled = (not last or last <= event.occurred_at) and (names or same(text) in listed)
             if settled and note["code"] == "decision_may_not_hold":
                 continue
             text = f"{text} · settled by the hand-off on {date_words(day)}"
             kept.append({**note, "message": text, "settled": True} if settled else note)
         found = kept
-    return sorted(found, key=lambda n: bool(n.get("settled")))
+    return sorted(_said_once(found), key=lambda n: bool(n.get("settled")))
 
 
 def contradicted(db: Session, file: Submission) -> set[Key]:

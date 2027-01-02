@@ -4,23 +4,28 @@ after it, and which of its values "Next" is given (depth contract 15, F3, and 25
 from __future__ import annotations
 
 import uuid
+from collections.abc import Callable
 from datetime import timedelta
 from typing import Any
 
 import pytest
+from app.clearance import sanctions
 from app.decisions import record_basis
 from app.enums import DecisionKind, Stage
 from app.models import Document, Fact, InboundEmail, Submission
 from app.risk import summary
 from app.workflow.moves import move_stage
 from sqlalchemy import select, update
+from test_after_a_deletion import ALDER, File
 from test_after_a_deletion import every_cell as every_cell
 from test_after_a_deletion import office as office
 from test_after_a_hand_off import RESTS, Desk
 from test_after_a_hand_off import asked_behind_a_gateway_too as asked_behind_a_gateway_too
 from test_after_a_hand_off import desk as desk
+from test_drafts import _periods
 from test_ingestion import key as key
 from test_needs_you import book as book
+from test_papers_that_disagree import ELM, loss_run
 from test_settled_by_a_hand_off import (
     above,
     asked,
@@ -29,6 +34,9 @@ from test_settled_by_a_hand_off import (
     page,
     settled,
     warned,
+)
+from test_settled_by_a_hand_off import (
+    papers as papers,
 )
 
 Row = dict[str, Any]
@@ -279,3 +287,165 @@ def test_the_day_a_paper_came_is_the_same_where_its_email_is_hidden(
 
         assert days(installed) == days(here)
         assert len(set(days(here))) == 2 and all(days(here))
+
+
+def uploads(desk: Desk, *papers: File) -> uuid.UUID:
+    """A colleague's email with these papers. A new name is screened, as it is after a commit."""
+    desk.office.headers = desk.book.sign_in("constance")
+    email = desk.office.adds(desk.file, *papers)
+    sanctions.screen(desk.book.db, desk.file)
+    desk.book.db.refresh(desk.file)
+    return email
+
+
+def remarks(desk: Desk, field: str) -> list[str]:
+    """What stands at a value of the file or its insured."""
+    subjects = str(desk.file.id), str(desk.file.insured_id)
+    (found,) = [
+        f["flags"]
+        for f in page_of_values(desk)
+        if f["field"] == field and f["subject_id"] in subjects
+    ]
+    return found  # type: ignore[no-any-return]
+
+
+def of_papers(desk: Desk) -> list[tuple[str, bool]]:
+    """The file's notes about its papers alone: not that a decision read another value."""
+    return [(words, over) for words, over in warned(desk) if "has changed since" not in words]
+
+
+def test_a_line_the_hand_off_settled_hides_no_sentence_of_a_later_paper(
+    desk: Desk, every_cell: None
+) -> None:
+    """The line and the sentence are about one value. What the hand-off settled is said once;
+    what came after it is open, on the file and at the value."""
+    office = desk.office
+    first = {"insured__legal_name": ALDER, "submission__prior_carrier": "Copperline Casualty"}
+    with desk.later(0):
+        uploads(desk, office.application(**first))
+        revised = office.application(
+            insured__legal_name="Alder Works LLC", submission__prior_carrier="Harrow Mutual"
+        )
+        uploads(desk, revised)
+    with desk.later():
+        line = f"{revised[0]} differs from the file in 2 values: legal name and current carrier"
+        assert of_papers(desk) == [(line, False)]
+        desk.hands_off()
+        closed = settled(desk, line)
+        assert of_papers(desk) == [closed]
+        name_at, carrier_at = (remarks(desk, f) for f in ("legal_name", "prior_carrier"))
+        assert len(name_at) == len(carrier_at) == 1
+    with desk.later():
+        uploads(desk, loss_run(desk, insured_name="Alder Group LLC", carrier="Summit Indemnity"))
+        name, carrier, *others = of_papers(desk)
+        assert others == [closed]
+        assert name[0].startswith("The named insured differs: ") and not name[1]
+        assert carrier[0].startswith("The current carrier differs: ") and not carrier[1]
+        assert remarks(desk, "legal_name") == [*name_at, f"Across documents: {name[0]}"]
+        assert remarks(desk, "prior_carrier") == [*carrier_at, f"Across documents: {carrier[0]}"]
+        settles(desk, "legal_name", "prior_carrier")
+        assert of_papers(desk) == []
+
+
+CARRIER = {"submission__prior_carrier": "Copperline Casualty"}
+# What is on the file at the hand-off, what comes after it, and how the note it opens begins.
+LATER: dict[str, tuple[Callable[[Desk], File], Callable[[Desk], File], str]] = {
+    "a list names a new premises": (
+        lambda d: d.office.application(**ELM),
+        lambda d: d.office.values({"location_number": 3, "street": "9 Oak Rd"}),
+        "Premises 3 is on statement_of_values-",
+    ),
+    "an application leaves a premises out": (
+        lambda d: d.office.values({"location_number": 3, "street": "9 Oak Rd"}),
+        lambda d: d.office.application(**ELM),
+        "Premises 3 is on statement_of_values-",
+    ),
+    "a list gives another street": (
+        lambda d: d.office.application(**ELM),
+        lambda d: d.office.values({"street": "9 Oak Rd"}),
+        "statement_of_values-",
+    ),
+    "an application gives another street": (
+        lambda d: d.office.values({"street": "9 Oak Rd"}),
+        lambda d: d.office.application(**ELM),
+        "application-",
+    ),
+    "a loss run has another carrier": (
+        lambda d: d.office.application(**CARRIER),
+        lambda d: loss_run(d, carrier="Summit Indemnity"),
+        "The current carrier differs: ",
+    ),
+    "an application has another carrier": (
+        lambda d: loss_run(d, carrier="Summit Indemnity"),
+        lambda d: d.office.application(**CARRIER),
+        "The current carrier differs: ",
+    ),
+    "a loss run has another name": (
+        lambda d: d.office.application(insured__legal_name=ALDER),
+        lambda d: loss_run(d, insured_name="Alder Works LLC"),
+        "The named insured differs: ",
+    ),
+    "an application has another name": (
+        lambda d: loss_run(d, insured_name="Alder Works LLC"),
+        lambda d: d.office.application(insured__legal_name=ALDER),
+        "The named insured differs: ",
+    ),
+}
+
+
+@pytest.mark.parametrize("order", LATER)
+def test_nothing_that_comes_after_the_hand_off_is_settled_by_it(
+    desk: Desk, every_cell: None, order: str
+) -> None:
+    before, after, words = LATER[order]
+    with desk.later(0):
+        uploads(desk, before(desk))
+    with desk.later():
+        desk.hands_off()
+        assert of_papers(desk) == []
+    with desk.later():
+        uploads(desk, after(desk))
+        assert [(w[: len(words)], over) for w, over in of_papers(desk)] == [(words, False)]
+
+
+@pytest.mark.parametrize("about", ["a premises", "a name"])
+def test_a_paper_that_agrees_opens_nothing_again_after_the_hand_off(
+    desk: Desk, every_cell: None, about: str
+) -> None:
+    """The time is that of the papers that disagree, not of each one that names the value."""
+    first, second, _ = LATER[
+        "a list names a new premises" if about == "a premises" else "a loss run has another name"
+    ]
+    with desk.later(0):
+        uploads(desk, first(desk))
+        uploads(desk, second(desk))
+    with desk.later():
+        ((_, over),) = of_papers(desk)
+        assert not over
+        desk.hands_off()
+    with desk.later():
+        uploads(desk, second(desk) if about == "a premises" else first(desk))
+        assert {over for _, over in of_papers(desk)} == {True}
+
+
+def test_a_second_loss_run_with_the_same_name_and_fault_is_open(papers: Desk) -> None:
+    """The words of its note are those the hand-off has settled. Its paper is another one."""
+    desk, name = papers, "loss_run.xlsx"
+
+    def arrives(year: int) -> None:
+        run = _periods(desk.office, year, line="")
+        desk.office.read[name] = desk.office.read[run[0]]
+        uploads(desk, (name, *run[1:]))
+
+    with desk.later(0):
+        arrives(2023)
+    with desk.later():
+        before = warned(desk)
+        assert {over for _, over in before} == {False}
+        desk.hands_off()
+        assert {over for _, over in warned(desk)} == {True}
+    with desk.later():
+        arrives(2024)
+        fresh = [words for words, over in warned(desk) if not over]
+        assert len(fresh) == 1 and fresh[0].startswith(f"{name}: ")
+        assert fresh[0] in dict(before)
