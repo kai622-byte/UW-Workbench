@@ -66,6 +66,19 @@ describe("an action that shows what it changed", () => {
     await waitFor(() => expect(lastChange.get()?.marks).toEqual({ score: { was: "50", now: "35" }, open: { was: "5", now: "4" } }));
   });
 
+  it("names an open item that came in with the click: a value or a document that is missing, not what was there", async () => {
+    const item = (label: string) => ({ label });
+    client.setQueryData(["findings", "s1"], { needs_attention: 3, missing: [item("SIC code"), item("Effective date")], documents: [item("Loss runs")] });
+    vi.mocked(api.findings).mockResolvedValue({
+      needs_attention: 4, missing: [item("SIC code"), item("No loss run for 2026")], documents: [item("Loss runs"), item("Schedule of vehicles")],
+    } as never);
+    const it = change(true);
+    act(() => it.current.mutate());
+    const fresh = ", two of them new: No loss run for 2026 and Schedule of vehicles";
+    await waitFor(() => expect(lastChange.get()?.marks.open).toEqual({ was: "3", now: "4", fresh }));
+    expect(lastChange.get()?.followed).toContain(`${fresh}.`);
+  });
+
   it("remembers the button that started the save when focus moves", async () => {
     const button = document.body.appendChild(document.createElement("button"));
     const action = change();
