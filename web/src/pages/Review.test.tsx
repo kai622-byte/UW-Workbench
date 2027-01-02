@@ -636,6 +636,16 @@ describe("ReviewPage", () => {
     expect(row(/Annual revenue/)).toHaveTextContent(after);
   });
 
+  it("tells two papers with one name apart by when they came", async () => {
+    listed = documents.map((d) => ({ ...d, filename: "application.pdf", received: d.id === "d-app" ? "received Dec 12, 2026" : "received Dec 14, 2026" }));
+    renderReview();
+    await screen.findByText("Federal tax ID");
+    expect(screen.getAllByRole("tab").map((t) => t.textContent)).toEqual([
+      "Applicationapplication.pdfreceived Dec 12, 2026",
+      "Loss runapplication.pdfreceived Dec 14, 2026",
+    ]);
+  });
+
   it("filters to the values that need attention", async () => {
     const user = userEvent.setup();
     renderReview();

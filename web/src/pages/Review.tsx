@@ -329,6 +329,7 @@ export function ReviewPage() {
                   <span className="block max-w-56 truncate text-muted-foreground">
                     {document.filename}
                   </span>
+                  {document.received && <span className="block text-muted-foreground">{document.received}</span>}
                 </button>
               ))}
             </div>

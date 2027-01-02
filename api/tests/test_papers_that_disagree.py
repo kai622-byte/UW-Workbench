@@ -5,12 +5,14 @@ from __future__ import annotations
 
 from datetime import UTC, datetime, timedelta
 from typing import Any
+from zoneinfo import ZoneInfo
 
 import pytest
 from app import rows
+from app.clearance.wording import date_words
 from app.enums import DocumentType, Stage
 from app.intake import notes
-from app.models import Document, ExtractionRun, Fact, Submission
+from app.models import Document, ExtractionRun, Fact, InboundEmail, Submission
 from sqlalchemy import delete, event, select, update
 from test_after_a_deletion import ALDER, File, Office
 from test_after_a_deletion import every_cell as every_cell
@@ -491,6 +493,33 @@ def test_a_premises_without_a_street_waits_for_its_address(desk: Desk) -> None:
     assert "Confirm or correct its address, or remove it" in note
     desk.office.confirms(desk.file, "city")
     assert lines(desk) == []
+
+
+@pytest.mark.parametrize("days", [0, 1])
+def test_two_papers_with_one_name_say_when_they_were_received(mine: Desk, days: int) -> None:
+    """In the line, in the list of papers and on the review page: the day, and the time where
+    the day is the same too."""
+    office, name = mine.office, "application.xlsx"
+
+    def adds(tax: str) -> InboundEmail:
+        paper = named_as(mine, name, insured__tax_id=tax)
+        return office.db.get_one(InboundEmail, mine.adds(paper))
+
+    first = adds(OTHER_TAX)
+    differs = "differs from the file in 1 value: federal tax ID"
+    assert lines(mine) == [f"{name} {differs}"]
+    first.received_at -= timedelta(days=days)
+    office.db.commit()
+    second = adds("00-7310003")
+    words = []
+    for email in (first, second):
+        at = email.received_at.astimezone(ZoneInfo("America/New_York"))
+        clock = f", {at.hour % 12 or 12}:{at:%M %p}" if days == 0 else ""
+        words.append(f"received {date_words(at.date())}{clock}")
+    assert lines(mine) == [f"{name} ({when}) {differs}" for when in words]
+    papers: Any = mine.page("/documents")
+    assert {d["received"] for d in papers if d["filename"] == name} == set(words)
+    assert {d["received"] for d in papers if d["filename"] != name} == {None}
 
 
 def test_reading_an_email_again_does_not_bring_a_settled_value_back(mine: Desk) -> None:

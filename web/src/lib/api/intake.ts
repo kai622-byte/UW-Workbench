@@ -51,6 +51,8 @@ export interface DocumentInfo {
   already_read: boolean;
   submission_id: string | null;
   inbound_email_id: string | null;
+  /** "received Dec 30, 2026", only when another document of the file has the same name. */
+  received?: string | null;
   latest_run: ExtractionRun | null;
 }
 export interface Sheet {

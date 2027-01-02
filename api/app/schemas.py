@@ -568,6 +568,8 @@ class DocumentOut(BaseModel):
     already_read: bool
     submission_id: uuid.UUID | None
     inbound_email_id: uuid.UUID | None
+    # "received Dec 30, 2026", only when another document of the file has the same name.
+    received: str | None = None
     latest_run: RunOut | None
 
 

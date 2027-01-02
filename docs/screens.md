@@ -927,6 +927,7 @@ The card "Conflicts", the notes under Files and the values page say it in the sa
 | Several values of one name | "statement_of_values.xlsx differs from the file in 45 values: building value (40) and year built (5)". The number in brackets stands only from 2 on |
 | More than three names | "revised_application.xlsx differs from the file in 52 values: effective date, building value (40), year built (5) and 6 more". The last number counts values |
 | Order of the names | Effective date, lines, limits, the insured's name, federal tax ID, sales, payroll; then the name with the most values |
+| Two documents of the file share a name | "application.pdf (received Dec 30, 2026) differs …"; both on one day: "(received Dec 30, 2026, 2:05 PM)". The same words stand beside the name in the list under Files and in the tabs of the values page |
 | A premises only one document lists | "Premises 3 is on statement_of_values.xlsx but not on application.pdf. Confirm or correct its street, or remove it under Property exposures." Without a street: "its address" |
 | A value a person had confirmed or corrected, and a later document says otherwise | On the values page it stands under "Needs attention" with "Check", and **Confirm** is there again beside **Correct** |
 

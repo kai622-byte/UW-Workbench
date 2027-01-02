@@ -271,7 +271,7 @@ def refresh_submission(db: Session, submission: Submission) -> None:
     # The checks' findings are rewritten each time; items others raised are kept.
     others = [a for a in submission.attention if a.get("code") in decisions.KEPT_ATTENTION]
     facts = db.scalars(select(Fact).where(Fact.submission_id == submission.id)).all()
-    papers = notes.papers(submission)
+    papers = notes.papers(db, submission)
     came = {"": submission.received_at} | {str(d.id): run.finished_at for d, run in read}
     across = [notes.across(submission, f, facts, came) for f in findings]
     submission.attention = others + papers + across

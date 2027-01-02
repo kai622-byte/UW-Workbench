@@ -29,6 +29,7 @@ from app.models import (
     Building,
     Document,
     Fact,
+    InboundEmail,
     Location,
     LossPeriod,
     Submission,
@@ -97,10 +98,15 @@ def add_paper(file: Submission, paper: Document, came: datetime, differs: list[V
     file.attention = [*others, note]
 
 
-def papers(file: Submission) -> list[Note]:
-    """The notes of the papers still on the file."""
-    names = {str(p.id) for p in file.documents}
-    return [n for n in file.attention if n.get("paper") in names]
+def papers(db: Session, file: Submission) -> list[Note]:
+    """The notes of the papers still on the file, each with the name it is told apart by."""
+    when = {k: f" ({words})" for k, words in received(db, file.documents).items()}
+    names = {str(p.id): p.filename + when.get(p.id, "") for p in file.documents}
+    return [
+        {**n, "message": f"{names[n['paper']]} {_DIFFERS}"}
+        for n in file.attention
+        if n.get("paper") in names
+    ]
 
 
 def across(
@@ -120,6 +126,30 @@ def across(
     last = max(came[paper] for paper in differ or finding.said)
     values = [value_of(kind, record, field)]
     return {**finding.as_dict(), "came": last.isoformat(), "values": values}
+
+
+def received(db: Session, papers: Sequence[Document]) -> dict[uuid.UUID, str]:
+    """When a paper was received, in words, for those that share their name with another."""
+    named = Counter(p.filename for p in papers)
+    same = [p for p in papers if named[p.filename] > 1]
+    if not same:
+        return {}
+    org = same[0].organisation_id
+    zone, mail = clock.zone(db, org), InboundEmail.__table__.c
+    # Asked of the table: in a shared installation the email itself can be hidden from a person
+    # who has the file, and the day must not differ by who reads it.
+    sent = select(mail.id, mail.received_at).where(
+        mail.organisation_id == org, mail.id.in_({p.inbound_email_id for p in same})
+    )
+    days_of = dict(db.execute(sent).all())
+    at = {p.id: days_of.get(p.inbound_email_id, p.created_at).astimezone(zone) for p in same}
+    days = Counter((p.filename, at[p.id].date()) for p in same)
+    return {p.id: _received(at[p.id], days[p.filename, at[p.id].date()] > 1) for p in same}
+
+
+def _received(at: datetime, with_time: bool) -> str:
+    words = f"received {date_words(at.date())}"
+    return f"{words}, {at:%I:%M %p}".replace(", 0", ", ") if with_time else words
 
 
 def order(key: Key) -> int:

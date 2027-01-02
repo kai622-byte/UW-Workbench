@@ -12,7 +12,7 @@ from sqlalchemy.orm import Session
 from app import storage
 from app.auth.deps import DbSession, require
 from app.auth.permissions import Permission
-from app.intake import coverage, pipeline, shapes, text
+from app.intake import coverage, notes, pipeline, shapes, text
 from app.intake.extraction_runs import is_extractable
 from app.intake.jobs import IntakeScheduler
 from app.models import Document, Submission, User
@@ -50,7 +50,8 @@ def list_documents(db: DbSession, user: Reader, submission_id: uuid.UUID) -> lis
     """The submission's documents, each with its latest extraction run and what the
     checks found."""
     submission = get_submission_or_404(db, user, submission_id)
-    return [shapes.document_out(d) for d in submission.documents]
+    received = notes.received(db, submission.documents)
+    return [shapes.document_out(d, received.get(d.id)) for d in submission.documents]
 
 
 @router.get("/documents/{document_id}")
