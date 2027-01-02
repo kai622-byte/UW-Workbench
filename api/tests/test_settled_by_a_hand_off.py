@@ -489,13 +489,14 @@ def test_papers_that_disagree_are_still_named_on_the_overview(desk: Desk) -> Non
         listed = office.values({"street": "14 Birch Street"})
         office.adds(desk.file, office.application(**said), listed)
         [conflict] = on_file(desk)["conflicts"]
-        assert "12 Alder Street" in conflict["message"] and conflict["message"] in above(desk)
+        assert conflict["message"] == f"{listed[0]} differs from the file in 1 value: street"
+        assert above(desk) == [conflict["message"]]
         assert not conflict["settled"]
         desk.hands_off()
         [kept] = on_file(desk)["conflicts"]
         assert (kept["message"], kept["settled"]) == settled(desk, conflict["message"])
         entry = str(logged(desk))
-        assert "Address differs" in entry
+        assert "A document differs from the file in 1 value: street" in entry
         assert not [w for w in ("Alder", "Birch", ".xlsx") if w in entry]
 
 

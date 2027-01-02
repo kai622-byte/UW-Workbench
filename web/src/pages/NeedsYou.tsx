@@ -102,7 +102,7 @@ function Reason({ file: { group, title, text, also, new: isNew, failed, running,
         {works && !due ? works : failed ? <Marked kind="failed" className="items-baseline [&>svg]:mt-0 [&>svg]:self-center">{title}</Marked> : title}
         {isNew && <Tag className="ml-2">New</Tag>}
       </p>
-      <p className="text-body first-letter:uppercase">
+      <p className={cn("text-body", !text && "first-letter:uppercase")}>
         {text}{at && <>{text && (due ? " · " : " ")}<Ago at={at} /></>}
       </p>
       {(also.length > 0 || (works && due)) && (
@@ -113,6 +113,9 @@ function Reason({ file: { group, title, text, also, new: isNew, failed, running,
     </div>
   );
 }
+
+/** In the middle of a sentence. The name of a document keeps its first letter. */
+const inSentence = (text: string) => /^[^:]+\.\w{2,5}\b/.test(text) ? text : firstLower(text);
 
 const score = (file: NeedsYouFile) => file.score_state ? (
   <span className="inline-flex flex-wrap items-baseline gap-1.5">
@@ -243,7 +246,7 @@ function difference(shown: NeedsYouFile[], newer: NeedsYouFile[]): { words: Reac
     button: "Show them", to: first.id,
   };
   if (first) return {
-    words: <><span className="type-value">{name(first)}</span> is back: {[first.title, ...firstLower(first.text).split(" · ")].filter(Boolean).join(", ")}.</>,
+    words: <><span className="type-value">{name(first)}</span> is back: {[first.title, ...inSentence(first.text).split(" · ")].filter(Boolean).join(", ")}.</>,
     button: "Show it", to: first.id,
   };
   return {

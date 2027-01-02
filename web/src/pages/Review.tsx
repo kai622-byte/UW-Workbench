@@ -25,7 +25,7 @@ import {
   type Finding,
 } from "@/lib/api";
 import { CONFIDENCE_HELP, lowNote, percent, SLOT_NAMES } from "@/lib/confidence";
-import { formatAsReported, formatDateTime, formatValue, label, plural, readingIssueWords } from "@/lib/format";
+import { formatAsReported, formatDate, formatDateTime, formatValue, label, plural, readingIssueWords } from "@/lib/format";
 import { useAuth } from "@/lib/auth";
 import { whose } from "@/lib/next-step";
 import { useOpenFile } from "@/lib/open-file";
@@ -38,6 +38,14 @@ import { PremiumEntries } from "./submission/triage";
 const confirmed = (list: FactList) => list.counts.confirmed + list.counts.overridden;
 const shown = (value: FactValue, type: string) => type === "money" && value != null && value !== ""
   ? formatAsReported(String(value)) : formatValue(value, type);
+/** What another document says is written as the value above it. It is stored as the program holds it. */
+function remark(flag: string, type: Fact["value_type"]) {
+  if (type === "date") return flag.replace(/(?<= says )\d{4}-\d\d-\d\d/g, (day) => Date.parse(day) ? formatDate(day) : day);
+  const [, who, said] = /^(.+\) says )(.+)$/s.exec(flag) ?? [];
+  if (!said || type === "text") return flag;
+  if (type === "boolean") return who + shown(said === "True", type);
+  return who + (type === "lines" && said.startsWith("[") ? said.match(/\w+/g)!.map(label).join(", ") : shown(said, type));
+}
 const valueOf = (fact: Fact) => shown(fact.value, fact.value_type) + (fact.estimated ? ", estimated" : "");
 const savedFact = (list: FactList, fact: Fact) => list.facts.find((f) => f.id === fact.id)!;
 const NOT_SCORED = " This file is handed off, so the score is not worked out again.";
@@ -57,9 +65,9 @@ const DOCUMENT_TYPES: DocumentType[] = [
   "other",
 ];
 
-const needsAttention = (fact: Fact) =>
+const needsAttention = (fact: Fact) => fact.contradicted || (
   fact.status === "proposed" &&
-  (fact.flags.length > 0 || (fact.source_type === "document" && fact.evidence !== "verified"));
+  (fact.flags.length > 0 || (fact.source_type === "document" && fact.evidence !== "verified")));
 const isClean = (fact: Fact) =>
   fact.status === "proposed" && fact.evidence === "verified" && fact.flags.length === 0;
 
@@ -123,6 +131,7 @@ export function ReviewPage() {
     void queryClient.invalidateQueries({ queryKey: ["submission", id] });
     // A stale finding would offer the value just checked while the next one loads.
     queryClient.removeQueries({ queryKey: ["findings", id], exact: true, type: "inactive" });
+    queryClient.removeQueries({ queryKey: ["looked", id, "values"] });
     void queryClient.invalidateQueries({ queryKey: ["ask", id] });
     void queryClient.invalidateQueries({ queryKey: ["activity", id] });
   }
@@ -142,8 +151,8 @@ export function ReviewPage() {
 
   const all = useMemo(() => facts.data?.facts ?? [], [facts.data]);
   // After a hand-off a link leads to a value somebody has changed, whatever its state.
-  const linked = field ? all.find((f) => f.field === field
-    && (handed ? !focus.size || focus.has(f.subject_id) : f.status === "proposed")) : null;
+  const linked = field ? all.find((f) => f.field === field && (!focus.size || focus.has(f.subject_id))
+    && (handed || f.contradicted || f.status === "proposed")) : null;
   const selection = choice?.field === field ? choice : linked && { id: linked.id, fromLink: true };
   const selectedId = selection?.id;
   const selected = all.find((fact) => fact.id === selectedId) ?? null;
@@ -329,6 +338,7 @@ export function ReviewPage() {
                   <span className="block max-w-56 truncate text-muted-foreground">
                     {document.filename}
                   </span>
+                  {document.received && <span className="block text-muted-foreground">{document.received}</span>}
                 </button>
               ))}
             </div>
@@ -409,7 +419,8 @@ export function ReviewPage() {
           {change?.at.startsWith("review/") && change.at !== place && (
             <div className="px-3 py-2"><WhatChanged file={id} at={change.at} /></div>
           )}
-          <div ref={listRef} className="relative min-h-0 flex-1 overflow-auto">
+          {/* The result of a click arrives after the link below it has the focus: two long names take seven lines on a phone. */}
+          <div ref={listRef} className={cn("relative min-h-0 flex-1 overflow-auto", done && "pb-48")}>
             {s.attention.length > 0 && <Findings title="Across documents" items={s.attention} />}
             <PremiumEntries submission={s} triage={triage.data} can={can} className="border-b px-3 py-2" />
             {groups.length === 0 && (
@@ -450,7 +461,7 @@ export function ReviewPage() {
                         <div className="flex flex-wrap items-center gap-2" ref={focusLink}>
                           <Next on={guide || handed} bar={{ sentence: done?.words ?? IN_RATING }}>
                             {({ tag, thing }) => (
-                              <Link to={back} className={cn(nextLink, "scroll-mb-16")} {...thing}>
+                              <Link to={back} className={cn(nextLink, "scroll-mb-48")} {...thing}>
                                 {tag}{s.stage === "in_review" ? "Back to the review" : "Back to the file"}
                               </Link>
                             )}
@@ -614,6 +625,7 @@ function DocumentBar(props: {
  * chip: a source not found, no source, a check. A person's word takes a small check.
  */
 function StatusBadge({ fact }: { fact: Fact }) {
+  if (fact.contradicted) return <Tag kind="waiting">Check</Tag>;
   if (fact.status === "confirmed" || fact.status === "overridden") {
     const words = fact.status === "confirmed" ? "Confirmed by a person" : "Corrected by a person";
     return (
@@ -631,7 +643,10 @@ function StatusBadge({ fact }: { fact: Fact }) {
 }
 
 function focusLink(row: HTMLDivElement | null) {
-  row?.querySelector("a")?.focus();
+  const link = row?.querySelector("a");
+  link?.focus({ preventScroll: true });
+  // No further than its room needs: a plain focus puts it in the middle, and the value above it out of sight.
+  link?.scrollIntoView({ block: "nearest" });
 }
 
 function FactRow(props: {
@@ -656,11 +671,14 @@ function FactRow(props: {
     done: (updated) => props.onReviewed(updated, "Confirmed by you."),
     saved: (list) => {
       const value = valueOf(savedFact(list, fact));
+      const was = fact.contradicted ? "Needs attention" : "Unconfirmed";
       return { at, follows: follows(list, props.handed), marks: { confirmed: pair(props.count, confirmed(list)) },
-        did: [pair("Unconfirmed", "Confirmed by you"), `. ${fact.label} is still ${value}${fullStop(value)}`] };
+        did: [pair(was, "Confirmed by you"), `. ${fact.label} is still ${value}${fullStop(value)}`] };
     },
   });
-  const frame = props.guide && fact.status === "proposed";
+  const asks = fact.status === "proposed" || !!fact.contradicted;
+  const frame = props.guide && asks;
+  const source = document && document.filename + (document.received ? ", " + document.received : "");
   const where = fact.cell
     ? `cell ${fact.cell}`
     : fact.page
@@ -669,11 +687,12 @@ function FactRow(props: {
         ? "no page given"
         : null;
   return (
-    // A value a check flagged, or whose source was not found, is itself the exception.
+    // A value a check flagged, or whose source was not found, is itself the exception until
+    // a person has given their word on it.
     <li
       className={cn(
         "border-b border-subtle",
-        open ? "bg-accent" : rowTint(fact.evidence === "not_found" ? "failed" : fact.flags.length > 0 ? "waiting" : null),
+        open ? "bg-accent" : rowTint(!asks ? null : fact.evidence === "not_found" ? "failed" : fact.flags.length > 0 ? "waiting" : null),
       )}
     >
       <button
@@ -697,17 +716,17 @@ function FactRow(props: {
             <NoticeList
               aria-label="Flags"
               className="space-y-0.5"
-              items={fact.flags.map((flag) => ({ kind: "waiting" as const, text: flag }))}
+              items={fact.flags.map((flag) => ({ kind: asks ? "waiting" : null, text: remark(flag, fact.value_type) }))}
             />
           )}
           <dl className="grid grid-cols-[auto_1fr] gap-x-3 gap-y-1">
             <dt className="text-faint">Source</dt>
             <dd>
               {fact.source_type === "document"
-                ? `${document?.filename ?? "A document"}, ${where}`
+                ? `${source ?? "A document"}, ${where}`
                 : fact.source_type === "delivery"
-                  ? document
-                    ? `Delivered with ${document.filename}, ${where ?? "no page given"}`
+                  ? source
+                    ? `Delivered with ${source}, ${where ?? "no page given"}`
                     : "Delivered without a document"
                   : fact.source_type === "user"
                     ? "Entered by a person"
@@ -752,7 +771,7 @@ function FactRow(props: {
                   {tag}
                   <div {...thing} role="group" aria-label="Confirm or correct"
                     className={cn("flex min-w-0 flex-wrap gap-2", frame && "rounded-lg border border-input p-2")}>
-                    {fact.status === "proposed" && (
+                    {asks && (
                       <Button size="sm" variant="outline" disabled={confirm.isPending} onClick={() => confirm.mutate()}>
                         <Check aria-hidden />
                         Confirm

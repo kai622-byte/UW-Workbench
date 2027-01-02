@@ -51,7 +51,9 @@ export function DocumentsPanel({ submission }: PanelProps) {
               return (
                 <li key={document.id} className="flex flex-wrap items-center gap-2">
                   <Tag>{label(document.type)}</Tag>
-                  <span className="min-w-0 break-all">{document.filename}</span>
+                  <span className="min-w-0 break-all">
+                    {document.filename}{document.received && ` (${document.received})`}
+                  </span>
                   <span className="text-xs text-muted-foreground">
                     {!run ? (
                       "not read"

@@ -1,5 +1,5 @@
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import { cleanup, act, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { MemoryRouter, useLocation } from "react-router";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
@@ -613,6 +613,24 @@ describe("what came back and what the workbench is doing", () => {
     } finally {
       vi.restoreAllMocks();
     }
+  });
+
+  it.each(["revised_application.xlsx", "Application 2.pdf"])("keeps the name %s as it is written, in the row and in the line", async (name) => {
+    media = ["(pointer: coarse)"];
+    const text = `${name} differs from the file in 1 value: federal tax ID`;
+    const differs = file(7, "needs_you", { title: "1 item needs attention", text });
+    answer = standing(due, differs, replied(6, { text: "", at: new Date(Date.now() - 180_000).toISOString() }));
+    open();
+    await screen.findByRole("table", { name: "Needs you" });
+    expect(screen.getByText(text)).not.toHaveClass("first-letter:uppercase");
+    // A time alone is a sentence of ours.
+    expect(screen.getByText("3 minutes ago")).toHaveClass("first-letter:uppercase");
+    cleanup();
+    answer = standing(due);
+    open();
+    await screen.findByRole("table", { name: "Needs you" });
+    await now(due, differs);
+    await waitFor(() => expect(line()).toHaveTextContent(`Insured 7 LLC is back: 1 item needs attention, ${text}.`));
   });
 
   it("says that a file already in the list has news again, but not that its days went on", async () => {

@@ -124,6 +124,53 @@ describe("Continue review", () => {
     expect(await within(await show(file("ready_for_rating"), { files })).findByRole("link", { name: /Back to the work queue/ })).toHaveAttribute("href", "/queue");
   });
 
+  describe("for values that a later paper gives otherwise", () => {
+    const differs = (field: string, label: string, subject_id: string) =>
+      ({ kind: "contradicted_value", field, subject_id, line: null, label: `${label} differs in a later document` }) as const;
+    const date = differs("effective_date", "Effective date", "s1");
+    const tax = differs("tax_id", "Federal tax ID", "i1");
+    const at = (label: string) => screen.findByText(label, { selector: "p" });
+    const lead = async (card: HTMLElement) => {
+      const link = await within(card).findByRole("link", { name: "Check the value and its source" });
+      await userEvent.click(link);
+      return screen.getByTestId("address").textContent;
+    };
+
+    it("leads to each once, with the record it stands on, and then on for who decides nothing", async () => {
+      vi.mocked(api.findings).mockResolvedValue({ ...findings, missing: [date, tax, ...findings.missing] });
+      const card = await show(file("in_review"));
+      expect(await at(date.label)).toBeVisible();
+      expect(await lead(card)).toBe("/submissions/s1/review?field=effective_date&subjects=s1");
+      expect(await at(tax.label)).toBeVisible();
+      expect(await lead(card)).toBe("/submissions/s1/review?field=tax_id&subjects=i1");
+      // A value nobody has confirmed yet keeps its place, as before.
+      expect(await at("SIC code is unconfirmed")).toBeVisible();
+      expect(await lead(card)).toBe("/submissions/s1/review?field=insured.sic_code");
+      expect(await at("SIC code is unconfirmed")).toBeVisible();
+      // Left as they were, both stand under what is still open, above what is missing.
+      expect(within(card).getByText("Still open (6)")).toBeVisible();
+      expect(within(card).getAllByRole("listitem").slice(0, 2).map((li) => li.textContent)).toEqual([date.label, tax.label]);
+    });
+
+    it("goes on to the hand-off when the last was looked at, and comes back to the rest once one is decided", async () => {
+      vi.mocked(api.findings).mockResolvedValue({ ...findings, missing: [date, tax] });
+      const card = await show(file("in_review"));
+      await lead(card);
+      await at(tax.label);
+      await lead(card);
+      expect(await within(card).findByText("Look through the 9 recommended endorsements, then hand the file off.")).toBeVisible();
+      expect(nexts()).toEqual(["Endorsements and hand-off"]);
+      expect(within(card).getAllByText(/differs in a later document/)).toHaveLength(2);
+      // What the values page does when a person confirms or corrects one (`Review.test.tsx`).
+      vi.mocked(api.findings).mockResolvedValue({ ...findings, missing: [tax] });
+      act(() => asked.setQueryData(["looked", "s1", "values"], []));
+      await act(() => asked.refetchQueries({ queryKey: ["findings", "s1"] }));
+      expect(await at(tax.label)).toBeVisible();
+      await lead(card);
+      expect(await within(card).findByText("Look through the 9 recommended endorsements, then hand the file off.")).toBeVisible();
+    });
+  });
+
   const value = findings.missing[0]!;
   const onlyValue = { ...findings, missing: [value], unevaluated: [], notes: [], documents: [], needs_attention: 1 };
   const action = (name: string, allowed: boolean, role_allows = allowed, reason = allowed ? null : "Your role does not allow this") =>

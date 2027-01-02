@@ -17,7 +17,8 @@ from sqlalchemy.orm import Session, load_only
 
 from app.enums import DocumentType, EvaluationKind, FactSource, FactStatus, Line, RuleOutcome
 from app.extraction import fields
-from app.models import Document, Fact, RuleResult, Score, Submission
+from app.intake import notes
+from app.models import DecisionBasis, Document, Fact, RuleResult, Score, Submission
 from app.risk.grid import Grid
 from app.rules.evaluate import current_evaluation
 from app.rules.values import LINE_LABELS
@@ -132,6 +133,22 @@ def _proposed_read(db: Session, submission: Submission) -> list[Fact]:
             .order_by(Fact.subject_type, Fact.field)
         )
     )
+
+
+def _contradicted_read(db: Session, submission: Submission) -> list[notes.Key]:
+    """Values of the file itself and its insured that a person had settled, a later paper gives
+    otherwise and a decision that stands read, in the order of the paper's line. Not those of a
+    list, such as the buildings: nobody is led through them one by one."""
+    reads = db.scalars(
+        select(DecisionBasis.facts).where(
+            DecisionBasis.organisation_id == submission.organisation_id,
+            DecisionBasis.submission_id == submission.id,
+            DecisionBasis.current,
+        )
+    )
+    read = {notes.key_of(r) for facts in reads for r in facts}
+    found = [k for k in notes.contradicted(db, submission) & read if k[0] in notes.OWN]
+    return sorted(found, key=lambda k: (notes.order(k), k))
 
 
 def _missing_documents(
@@ -270,6 +287,15 @@ def findings(
                             line=line,
                         )
                     )
+    for kind, record, name in _contradicted_read(db, submission) if for_display else []:
+        missing.append(
+            MissingItemOut(
+                kind="contradicted_value",
+                label=f"{field_label(kind, name)} differs in a later document",
+                field=name,
+                subject_id=uuid.UUID(record),
+            )
+        )
     # Values the rules read that are still proposed.
     dropped_fields = tuple(f"requested_coverage.{line}." for line in dropped)
     for fact in _proposed_read(db, submission):

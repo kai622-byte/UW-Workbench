@@ -28,6 +28,7 @@ from app.enums import (
     VehicleType,
 )
 from app.extraction import fields
+from app.intake import notes
 from app.intake.checks import CheckedValue, Finding
 from app.models import (
     Broker,
@@ -110,6 +111,7 @@ class Applied:
     updated: int = 0
     unchanged: int = 0
     conflicts: int = 0
+    differs: list[notes.Value] = field(default_factory=list)  # what it says otherwise
     findings: list[Finding] = field(default_factory=list)
 
 
@@ -161,10 +163,13 @@ class _Writer:
                 else:
                     # Another document, or a person, already said something else. Keep
                     # that, and tell the reviewer what this document says.
-                    note = f"{self.source.label} says {value}"
+                    note = f"{self.source.label} says {notes.in_a_remark(value)}"
                     if note not in existing.flags:
                         existing.flags = [*existing.flags, note]
                     self.result.conflicts += 1
+                    self.result.differs.append(
+                        notes.value_of(subject_type, record.id, fact_field, value)
+                    )
                     if self.source.kind == FactSource.DELIVERY:
                         # Documents' disagreements are found by the checks across them;
                         # a delivery's are raised here, for a person to settle.
@@ -267,6 +272,8 @@ def apply(
     _vehicle_groups(w, values)
     _vehicle_list(w, values)
     _broker(w, values)
+    if source.document and source.run and w.result.differs:
+        notes.add_paper(submission, source.document, source.run.finished_at, w.result.differs)
     db.flush()
     return w.result
 

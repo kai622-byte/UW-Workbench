@@ -51,6 +51,8 @@ export interface DocumentInfo {
   already_read: boolean;
   submission_id: string | null;
   inbound_email_id: string | null;
+  /** "received Dec 30, 2026", only when another document of the file has the same name. */
+  received?: string | null;
   latest_run: ExtractionRun | null;
 }
 export interface Sheet {
@@ -93,6 +95,8 @@ export interface Fact {
   estimated?: boolean;
   /** The field allows a person's estimate (the expiring premium). */
   may_be_estimated?: boolean;
+  /** A person confirmed or corrected it before a paper came that says something else. */
+  contradicted?: boolean;
   reviewed_by: string | null;
   reviewed_at: string | null;
 }

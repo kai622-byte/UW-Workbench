@@ -240,6 +240,10 @@ it("finds the value to check only for who may check it", () => {
   expect(valueToCheck(file("yours", "in_review"), findings)).toMatchObject(VALUE);
   expect(valueToCheck(file("role", "in_review"), findings)).toBeNull();
   expect(valueToCheck(file("yours", "in_review"), undefined)).toBeNull();
+  // To one that a later paper gives otherwise it leads once; every other waits for a word.
+  const later = { missing: [{ kind: "contradicted_value", line: null, ...VALUE }, { kind: "proposed_value", line: null, ...VALUE, label: "Unconfirmed" }] } as never;
+  expect(valueToCheck(file("yours", "in_review"), later)).toMatchObject(VALUE);
+  expect(valueToCheck(file("yours", "in_review"), later, [VALUE.field])).toMatchObject({ label: "Unconfirmed" });
 });
 
 it("leads back to the path from every other topic, for whom the path leads on", () => {

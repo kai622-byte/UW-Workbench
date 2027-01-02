@@ -1510,6 +1510,23 @@ describe("what comes next, on the page", () => {
     expect(within(card).getByText(`${count} ${noun} to check across the documents`)).toBeVisible();
   });
 
+  it.each([
+    [1, 1, "1 conflict to check", "1 thing to check"],
+    [2, 1, "2 conflicts to check", "2 things to check"],
+    [0, 2, "2 conflicts", null],
+  ] as const)("counts the %i open conflicts beside %i settled, as the menu does", async (open, settled, words, menu) => {
+    const conflicts = Array.from({ length: open + settled }, (_, n) => ({
+      code: "paper_differs", severity: "error" as const, message: `scan_${n + 1}.pdf differs`, fields: [], settled: n >= open,
+    }));
+    shown = { ...mine, stage: "ready_for_rating", document_count: 3, conflicts, attention: conflicts };
+    renderFile();
+    const card = (await screen.findByRole("heading", { name: "Conflicts" })).closest("section")!;
+    expect(within(card).getByText(`${words} across the documents`)).toBeVisible();
+    expect(within(card).getAllByRole("listitem")).toHaveLength(open + settled);
+    const topics = screen.getByRole("navigation", { name: "Topics" }).textContent;
+    expect(/\d+ things? to check/.exec(topics)?.[0] ?? null).toBe(menu);
+  });
+
   it("lists a conflict that a hand-off settled, without asking to check it", async () => {
     const message = "Address differs · settled by the hand-off on Dec 31, 2026";
     shown = { ...mine, conflicts: [{ code: "address_differs", severity: "warning", message, fields: [], settled: true }] };

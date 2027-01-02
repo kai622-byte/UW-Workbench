@@ -17,7 +17,7 @@ The navy theme (the owner, 20 November 2026). A navy top bar with the product an
 | Decline suggested, Needs information | Shown in place of a score |
 | Likelihood to bind: low, below average, average, above average, high | The broker's record against the book, shown beside the score (the owner, 27 November 2026) |
 | Reasons | What is behind a score, each leading to its evidence |
-| Conflicts | Values that disagree across documents, in review order. The card shows the first three and says how many more are on the review page. A loss run missing its breakdown by line stays on the review page and in the request to the broker |
+| Conflicts | One line for each document that disagrees with the file, then what else disagrees across the documents. The card counts those still open, and all of them once every one is settled; it shows the first three and says how many more are on the review page. A loss run missing its breakdown by line stays on the review page and in the request to the broker |
 | Submission file, topics | One submission, organised by subject |
 | Undeveloped, untrended | Losses as the loss runs report them: not developed to ultimate and not brought to today's cost level |
 | Waiting on broker | A person has asked the broker for something |
@@ -124,7 +124,7 @@ The first applicable reason in this table leads the row if nothing is new. List 
 | Past its date | "Waiting on the broker for loss runs · due 2 days ago" |
 | 1 clearance flag to decide | "Possibly the same insured as Quill Kitchen Inc. · holds the hand-off". Of several the oldest |
 | 1 red flag to confirm | "Found by the AI check on Dec 29" |
-| 1 item needs attention | the item itself, in the words it already has |
+| 1 item needs attention | the item itself, in the words it already has. The name of a document keeps its first letter as it is written, also in "… is back: …" |
 | Follow-up ready to copy | "The first follow-up to the broker · 3 things asked". Count only the things due now. |
 | Two follow-ups, no reply | "Call the broker or close the file" |
 | Effective soon | "Effective in 2 days", "Effective today" |
@@ -331,6 +331,7 @@ The buttons are "Start risk review", "Send on to review…", "Decline…", "With
 |---|---|---|---|
 | Documents came in | as in table A, also where the findings cannot be read; a value to check stands under "Still open" meanwhile | | |
 | A value is to check | Start here | The finding's own words | **Check the value and its source** |
+| A later document gives a value otherwise that a person had confirmed or corrected, and clearance, triage or the endorsements read it | Start here | "Effective date differs in a later document" | The same link, before the unconfirmed values. "Next" leads to each such value once; one left as it was stays under "Still open" |
 | Nobody's file, and the person cannot simply go on | as in table A | "… Assign it to yourself, then go on with the review."; the others as in table A | "Assign to me" or none |
 | It waits on somebody else | Next step | as in table A | **Back to the work queue** |
 | A flag or a match holds the hand-off, and the reader decides it | On hold | "This file cannot be handed off yet. Decide the clearance flag first: possibly the same insured as [Quill Kitchen Inc.]" Several: "… Decide the 2 clearance flags first." A match: "… A possible sanctions match waits on a person: decide it at clearance first." | **Decide the flag**, **Decide the flags**, **Decide the match** |
@@ -380,7 +381,7 @@ After a hand-off the box leads its underwriter to what came back and to the work
 
 **The hand-off, after the click:** "Handed off ready for rating by [name] on [date and time]", then where it is so "Changed since: SIC code ~~5812~~ **1711**, by [name] on [date and time]", one line for each value and whoever changed it, and muted "Settled with it:" with the lines of Activity. Nothing about it stands at the top of the page.
 
-**The hand-off:** below the warnings and above the note: "4 items are still open. You can hand off anyway.", "1 item is still open. You can hand off anyway.", or nothing. A preliminary score is named there too ("The AI check", part E). **The values page:** "What changed" in the open value’s box, then **Back to the review**, before the start and after the hand-off **Back to the file**. After the hand-off a link leads to the record that changed, whatever its state, and only its underwriter is led back. **Settled warnings:** on Files and the values page one about a paper ends with "· settled by the hand-off on Dec 31, 2026"; one about a value stands beside the hand-off only. The card "Conflicts" goes on naming papers that disagree, "1 conflict across the documents", and leaves out "to check" once all are settled.
+**The hand-off:** below the warnings and above the note: "4 items are still open. You can hand off anyway.", "1 item is still open. You can hand off anyway.", or nothing. Where the hand-off settles some of them, the sentence says that they are the ones above: "3 items are still open, 2 of them in the warning above. …", "2 items are still open, both in the warning above. …", from three on "all in the warning above", "1 item is still open, the one in the warning above. …"; with more than one warning "in the warnings above". A preliminary score is named there too ("The AI check", part E). **The values page:** "What changed" in the open value’s box, then **Back to the review**, before the start and after the hand-off **Back to the file**. After the hand-off a link leads to the record that changed, whatever its state, and only its underwriter is led back. **Settled warnings:** on Files and the values page one about a paper ends with "· settled by the hand-off on Dec 31, 2026"; one about a value stands beside the hand-off only. The card "Conflicts" goes on naming papers that disagree, "1 conflict across the documents", and leaves out "to check" once all are settled.
 
 Following a link to a value keeps its row and Confirm in view, even if the PDF or workbook arrives later. The document scrolls within its pane to the passage or cell. Selecting a row by hand still scrolls the page to the source.
 
@@ -415,7 +416,7 @@ Only name a change with a known earlier reading. Read the results afresh after t
 
 The references in the tables are to the [rules for a change](plans/2026-12-29-2015-feat-every-click-shows-its-change-plan.md).
 
-Square brackets mark what comes from the file. An old value is written here as ~~old~~, a new one as **new**. [Numbers] stands for tier, score and open items as in R6: "Tier: ~~Considered~~ **Undesirable**. Score: ~~50~~ **35**. Open items: ~~5~~ **4**." and, for what stayed, "The tier is still [Considered] and the score is still [50].", "[4] items are still open.", "1 item is still open.", "No item is open.", or R6's one sentence. A score without a number is named as today, in quotation marks when it stayed: "the score is still “needs information”".
+Square brackets mark what comes from the file. An old value is written here as ~~old~~, a new one as **new**. [Numbers] stands for tier, score and open items as in R6: "Tier: ~~Considered~~ **Undesirable**. Score: ~~50~~ **35**. Open items: ~~5~~ **4**." and, for what stayed, "The tier is still [Considered] and the score is still [50].", "[4] items are still open.", "1 item is still open.", "No item is open.", or R6's one sentence. One item can leave while another comes in, so what is new is named behind the number: "Open items: ~~2~~ **3**, one of them new: [Property: no loss run for 2026]." Where the number stays: "Tier and score are unchanged. Open items: still 3, one of them new: [General liability: no loss run for 2026]." Two are named as well: "two of them new: [A] and [B]". Of more than two only the number is said, for they stand in the file: "Open items: ~~3~~ **18**, 16 of them new." If all are new: "a new one: [A]", "both new: [A] and [B]", "all new". On the values page "Back to the review" keeps enough room below it for the longest of these sentences, which comes after the click; the page does not scroll for it. A rule that still cannot be evaluated is the same item, whatever it waits for. A score without a number is named as today, in quotation marks when it stayed: "the score is still “needs information”".
 
 **A. The row, action by action**
 
@@ -424,13 +425,13 @@ Square brackets mark what comes from the file. An old value is written here as ~
 | Start risk review | Overview | "You started the review. Stage: ~~Triaged~~ **In review**. In the work queue it is now under In review." Then table C |
 | Send on to review | Overview | "You sent the file on to review without [industry type]. Stage: ~~Triaged~~ **In review**. …" Then table C |
 | Decline, withdraw | Triage | "You declined this file. Stage: ~~Triaged~~ **Declined**. In the work queue it is now under Closed, in “History and all files”." "You withdrew this file. …" |
-| Hand off | Overview | "You handed the file off. Stage: ~~In review~~ **Ready for rating**. Warnings: ~~2~~ **0**, kept in Activity. The [4] open items stay listed in Findings. In the work queue it is now under Ready for rating." One open item: "The open item stays listed in Findings." Without warnings, or without open items, their sentence is left out. What stays open is not counted among the warnings |
+| Hand off | Overview | "You handed the file off. Stage: ~~In review~~ **Ready for rating**. Warnings: ~~2~~ **0**, kept in Activity. The [4] open items stay listed in Findings. In the work queue it is now under Ready for rating." One open item: "The open item stays listed in Findings." Without warnings, or without open items, their sentence is left out. What stays open is not counted among the warnings. A value that a later document gives otherwise is not counted among the open items: the hand-off settles that document's line |
 | Re-score | Triage, top box, below the buttons | "The file was scored again." If the guide's version moved: "Appetite guide: ~~v3~~ **v4**." [Numbers] |
 | Drop a line | Triage, in the open part | "You dropped [excess]. Lines: ~~3~~ **2**." [Numbers] In review also "Endorsements: ~~9~~ **7**.", if it moved |
 | Restore a line | the same | "You restored [excess]. Lines: ~~2~~ **3**." and the same |
 | Expiring premium | where it was entered: Triage or the values page | "[Excess: expiring premium]: ~~unknown~~ **$12,000**." With the tick: "**$12,000, estimated**" [Numbers] |
 | Another missing value | Triage, "What is missing" | "[Industry type]: ~~unknown~~ **[Restaurants]**." Then "Still missing: [number of employees]." or, if the file can be scored now, is triaged and is this person's to decide: "You can start the review now." [Numbers] |
-| Confirm a value | Values page, in its row | "~~Unconfirmed~~ **Confirmed by you**. [SIC code] is still [7025]." [Numbers] |
+| Confirm a value | Values page, in its row | "~~Unconfirmed~~ **Confirmed by you**. [SIC code] is still [7025]." [Numbers] A value a later document contradicts: "~~Needs attention~~ **Confirmed by you**. …" |
 | Correct a value | the same | "[SIC code]: ~~7025~~ **7021**." [Numbers] |
 | Confirm or correct a value on a file handed off | the same | The same first sentence, then "This file is handed off, so the score is not worked out again." After a correction also: "If the rating uses this value, change it in the rating system too." |
 | Confirm all | Values page, above the list | "You confirmed [12] values. Confirmed by a person: ~~2~~ **14**." [Numbers] |
@@ -649,7 +650,7 @@ If one agent is in the list and the other is done, "Nothing else runs, …" ends
 | Overview, "Earlier work" | an entry for each agent somebody started | one entry for the click: "Started the AI check: [the casualty agent, the check against the playbook, the summary]", with the name and the time. What the check then does by itself is not listed there |
 | Triage, "Flags from the playbook" | "Not read for the playbook yet." and a button | "The documents have not been checked against the playbook. That is part of the AI check, which is optional and costs money." with "See what it does and costs". On a file without documents, if there is something else to check: "What outside sources found has not been checked against the playbook. …". Before the review: "… That is part of the AI check, which can run after the review has started." While it runs, without a link: "The documents have not been checked against the playbook yet. The AI check is running." Where it cannot run, without a link: "The documents have not been checked against the playbook. [Not available here. / This file has no documents. / The playbook looks for nothing in a file like this.]" After a change: "Read for the playbook v[1] […]. That does not cover the file as it is now. That is part of …", and while it runs "… That does not cover the file as it is now. The AI check is running." If the documents are checked once more without a change, only "The AI check is running." stands behind the reading. Without an approved playbook it stays "There is no approved playbook yet." Closed, the part says "documents not checked yet" or "not checked since the file changed" |
 | Summary | "No summary has been written yet." and a button | "Not written yet. It is part of the AI check." No link: the row "AI check" on the same page has it. While it is written: "The summary is being written." After the review: "No summary was written." If the summary went with an email: "The summary was removed when an email was deleted." Below a summary: "Written by the AI check that [name] started." When a value has changed: "A value it cites has changed since it was written ([date])." and, for whoever may start it, while the review goes on and no check runs: "It can be written again on the page “AI check”, which costs money." |
-| Above the hand-off button, below the warnings | "[4] items are still open. You can hand off anyway." | "[4] items are still open and the score of [50] is preliminary. You can hand off anyway." Without open items: "The score of [50] is preliminary. You can hand off anyway." |
+| Above the hand-off button, below the warnings | "[4] items are still open. You can hand off anyway." | "[4] items are still open and the score of [50] is preliminary. You can hand off anyway." Where warnings above name some: "[4] items are still open, [2] of them in the warning above, and the score of [50] is preliminary. …" Without open items: "The score of [50] is preliminary. You can hand off anyway." |
 | Hand-off, decline, withdraw, while it runs | – | "The AI check is still running. [Handing off] stops it, and what it has cost so far is still charged." ("Declining", "Withdrawing") |
 | Drafts for the broker | "Use AI for the greeting and closing" | "Use AI for the greeting and closing (paid, about 2 cents)" |
 | Intake | "… is held for review." | "… is held for review. AI reads each new email, which costs a little each time." |
@@ -916,6 +917,27 @@ Every count opens the queue with the same filters. Premium appears only as a lis
 ## 11. Intake, email and review screens
 
 Intake shows whether automatic reading is available. Expand “How documents are read” to see the reader for each document type and model details. The review screen shows the SIC code, each line's governing state, vehicles and loss periods. Each loss run period and each vehicle group has a heading of its own that says what it is: “Loss run, general liability, Feb 21, 2022 to Feb 21, 2023”. The periods stand by line, the oldest first; a record that a person typed in ends with “added by hand”. The Loss runs topic reuses its document view.
+
+### Documents that disagree with the file
+
+The card "Conflicts", the notes under Files and the values page say it in the same words. A line counts as one thing to check, in the file, the brief and "Needs you".
+
+| When | Words |
+|---|---|
+| A document gives one value otherwise | "application.pdf differs from the file in 1 value: federal tax ID" |
+| Several values of one name | "statement_of_values.xlsx differs from the file in 45 values: building value (40) and year built (5)". The number in brackets stands only from 2 on |
+| More than three names | "revised_application.xlsx differs from the file in 52 values: effective date, building value (40), year built (5) and 6 more". The last number counts values |
+| Order of the names | Effective date, lines, limits, the insured's name, federal tax ID, sales, payroll; then the name with the most values |
+| Two documents of the file share a name | "application.pdf (received Dec 30, 2026) differs …"; both on one day: "(received Dec 30, 2026, 2:05 PM)". The same words stand beside the name in the list under Files and in the tabs of the values page |
+| A premises only one document lists | "Premises 3 is on statement_of_values.xlsx but not on application.pdf. Confirm or correct its street, or remove it under Property exposures." Without a street: "its address" |
+| Dates in a sentence across documents | "The effective date differs: application.pdf says Feb 10, 2027; the broker's email says Mar 10, 2027" |
+| The remark at the value | "The application (application.pdf) says Mar 10, 2027", written as the value above it is: a date, an amount "$450,000", "Yes" or "No", a choice and the lines by their names. Numbers and text stand as the document gives them |
+| The remark where two documents share the name | "The application (application.pdf, received Jan 1, 2027, 10:03 PM) says …", and "Source: application.pdf, received Jan 1, 2027, 10:02 PM, cell B4" |
+| A value a person had confirmed or corrected, and a later document says otherwise | On the values page it stands under "Needs attention" with "Check", and **Confirm** is there again beside **Correct** |
+
+A value leaves the line when a person confirms or corrects it after the document came. The last one takes the line with it. Until then the remark at the value says what the document says, with the triangle and on the tint of a value to check, and the button that confirms all verified values leaves it out. As soon as the value has its tick, the remark stays to read as plain text without either; so it does where a hand-off settled the line of a value a person had confirmed or corrected. A later document that says otherwise brings both back.
+
+Above the hand-off button the line stands in the same words. Activity and "Settled with it" name no file: "A document differs from the file in 2 values: effective date and federal tax ID". After the hand-off the line ends with "· settled by the hand-off on Dec 31, 2026"; a document that comes later has a line of its own, without these words.
 
 ### Deleting a received email
 

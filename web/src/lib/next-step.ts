@@ -16,7 +16,7 @@ export interface Step {
   plain?: boolean;
 }
 
-type Value = { field: string; label: string };
+type Value = { field: string; label: string; subject_id?: string | null };
 // Whatever a caller passes in from the API must be current. After a change made elsewhere the
 // old answer is still in memory: `invalidateQueries` keeps drawing it until the new one has
 // arrived, and an answer nobody invalidated counts as fresh for 15 seconds (`main.tsx`). So
@@ -83,12 +83,15 @@ export function missingNames(t?: Triage) {
     .map((m) => firstLower(m.label.split(" (")[0]!)).join(", ") ?? "";
 }
 
-export function proposedValue(findings?: Findings) {
-  return findings?.missing.find((m): m is typeof m & Value => m.kind === "proposed_value" && !!m.field) ?? null;
+export const isValue = (m: Findings["missing"][number]) => m.kind === "contradicted_value" || m.kind === "proposed_value";
+/** The next value to look at. To one that a later paper contradicts "Next" leads once (`seen`): who leaves it as it is goes on. */
+export function proposedValue(findings?: Findings, seen: string[] = []) {
+  return findings?.missing.find((m): m is typeof m & Value =>
+    isValue(m) && !!m.field && !(m.kind === "contradicted_value" && seen.includes(m.field))) ?? null;
 }
 
-export function valueToCheck(s: SubmissionDetail, findings?: Findings) {
-  return action(s, "review_facts")?.allowed ? proposedValue(findings) : null;
+export function valueToCheck(s: SubmissionDetail, findings?: Findings, seen?: string[]) {
+  return action(s, "review_facts")?.allowed ? proposedValue(findings, seen) : null;
 }
 
 export const QUEUE = { words: "Back to the work queue", path: "/queue" };
@@ -129,7 +132,7 @@ export const CAME_IN = start("Something new came in. Look at it before you go on
 function check(s: SubmissionDetail, value: Value) {
   return start(value.label, {
     words: "Check the value and its source",
-    path: `/submissions/${s.id}/review?field=${encodeURIComponent(value.field)}`,
+    path: `/submissions/${s.id}/review?field=${encodeURIComponent(value.field)}${value.subject_id ? "&subjects=" + value.subject_id : ""}`,
   });
 }
 
@@ -246,8 +249,14 @@ export function inReview(s: SubmissionDetail, me: string | undefined, { value, w
   return { heading: "Next step", sentence, link: { words: "Endorsements and hand-off", topic: "endorsements" } };
 }
 
-export function stillOpen(n?: number, score?: string | null) {
-  const open = n ? `${n} ${n === 1 ? "item is" : "items are"} still open` : "";
-  const preliminary = score ? `${open ? " and the" : "The"} score of ${score} is preliminary` : "";
+/** How many open items a warning above the hand-off button names too: the click settles them with it. */
+export const inWarnings = (f?: Findings) => f?.missing?.filter((m) => m.kind === "contradicted_value").length ?? 0;
+
+/** `named` of the `n` open items stand in the warnings above as well. */
+export function stillOpen(n = 0, score?: string | null, named = 0, warnings = 1) {
+  const some = n === 1 ? "the one" : named < n ? `${named} of them` : n === 2 ? "both" : "all";
+  const where = named ? `, ${some} in the warning${warnings > 1 ? "s" : ""} above` : "";
+  const open = n ? `${n} ${n === 1 ? "item is" : "items are"} still open${where}` : "";
+  const preliminary = score ? `${open ? `${where && ","} and the` : "The"} score of ${score} is preliminary` : "";
   return open || preliminary ? open + preliminary + ". You can hand off anyway." : null;
 }

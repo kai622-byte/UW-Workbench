@@ -20,6 +20,7 @@ from app.clearance import holds
 from app.enums import QueueTab, ScoreState, Stage, Tier, WaitingParty
 from app.followups import numbers, switch
 from app.followups.job import ordinal
+from app.intake import notes
 from app.models import Organisation, Submission, User
 from app.queue import shapes, tabs
 from app.rules.wording import _label
@@ -265,9 +266,8 @@ def needs_you(db: Session, user: User) -> NeedsYou:
         marks = sorted(
             entry["marks"], key=lambda m: -1 if m.get("new") else _ORDER.index(m["kind"])
         )
-        title, text, also = _reason(
-            entry, file, marks, entry.get("first_note") or "unknown", decider, context.zone
-        )
+        note = notes.on_screen(entry.get("first_note") or "unknown")
+        title, text, also = _reason(entry, file, marks, note, decider, context.zone)
         if file.stage == Stage.READY_FOR_RATING and marks and not marks[0].get("new"):
             handed_on = file.stage_entered_at.astimezone(context.zone).date()
             also.append(f"handed off on {_day(handed_on)}")

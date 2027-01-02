@@ -39,7 +39,7 @@ import { formatAsReported, formatDate, formatDateTime, label, plural } from "@/l
 
 import { useAuth } from "@/lib/auth";
 import { Preliminary, StopsCheck } from "./ai-check";
-import { goesOn, lookThrough, onHold, recommendedCount, whose } from "@/lib/next-step";
+import { goesOn, inWarnings, lookThrough, onHold, recommendedCount, whose } from "@/lib/next-step";
 import { useTopicLink } from "@/lib/url-state";
 
 import { useDecision } from "./decide";
@@ -338,6 +338,7 @@ function HandOff(props: PanelProps & { unavailable: boolean; next: boolean; hand
   const held = onHold(s, user?.id);
   const { reset } = handOff;
   const open = !held;
+  const warnings = props.handoff.warnings.length;
   // What a refusal said is over with the hold.
   useEffect(() => { if (open) reset(); }, [open, reset]);
   if (held) return (
@@ -349,7 +350,7 @@ function HandOff(props: PanelProps & { unavailable: boolean; next: boolean; hand
   return (
     <div className="flex flex-wrap items-end gap-2">
       {findings.isError ? <Failed what="findings" error={findings.error} retry={findings.refetch} />
-        : <Preliminary file={s.id} open={findings.data?.needs_attention} />}
+        : <Preliminary file={s.id} open={findings.data?.needs_attention} warnings={warnings} named={warnings && inWarnings(findings.data)} />}
       <StopsCheck file={s.id} action="Handing off" />
       <label className="block min-w-0 max-w-[560px] flex-1 basis-64 text-xs">
         <span className="mb-1 block text-muted-foreground">Note for the log (optional)</span>

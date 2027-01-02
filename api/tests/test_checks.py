@@ -452,7 +452,7 @@ def test_the_current_carrier_is_in_doubt_when_no_current_loss_run_is_that_carrie
     assert note["fields"] == ["submission.prior_carrier"]
     said = "; ".join(f"loss_run-{index}.xlsx says {name}" for index, name in named)
     assert (
-        note["message"] == "Across documents: The current carrier differs: "
+        note["message"] == "The current carrier differs: "
         f"application-1.xlsx says Osprey Mutual; {said}"
     )
 

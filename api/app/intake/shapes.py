@@ -47,7 +47,7 @@ from app.schemas import (
 )
 
 
-def document_out(document: Document) -> DocumentOut:
+def document_out(document: Document, received: str | None = None) -> DocumentOut:
     """A stored document with its type, how it is shown and its latest extraction run."""
     run = latest_run(document)
     if document.content_type == "application/pdf" or document.filename.lower().endswith(".pdf"):
@@ -70,6 +70,7 @@ def document_out(document: Document) -> DocumentOut:
         already_read=pipeline.has_been_read(document),
         submission_id=document.submission_id,
         inbound_email_id=document.inbound_email_id,
+        received=received,
         latest_run=RunOut.model_validate(run) if run else None,
     )
 

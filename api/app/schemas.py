@@ -568,6 +568,8 @@ class DocumentOut(BaseModel):
     already_read: bool
     submission_id: uuid.UUID | None
     inbound_email_id: uuid.UUID | None
+    # "received Dec 30, 2026", only when another document of the file has the same name.
+    received: str | None = None
     latest_run: RunOut | None
 
 
@@ -606,6 +608,8 @@ class FactOut(BaseModel):
     # A person gave it as their own estimate, and whether the field takes one (T8).
     estimated: bool = False
     may_be_estimated: bool = False
+    # A person confirmed or corrected it before a paper came that says something else.
+    contradicted: bool = False
 
 
 class SlotConfidence(BaseModel):
@@ -1370,10 +1374,14 @@ class LossGridOut(BaseModel):
 
 
 class MissingItemOut(BaseModel):
-    kind: Literal["field", "governing_state", "loss_run_year", "proposed_value", "document"]
+    kind: Literal[
+        "field", "governing_state", "loss_run_year", "contradicted_value", "proposed_value",
+        "document",
+    ]  # fmt: skip
     label: str
     line: Line | None = None
     field: str | None = None
+    subject_id: uuid.UUID | None = None  # the record of a contradicted value
 
 
 # deliveries

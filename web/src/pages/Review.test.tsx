@@ -204,6 +204,8 @@ let posts: { path: string; body: unknown }[];
 // The Triage answer the review screen reads for a line's expiring premium to give; none by default.
 let triageAnswer: Partial<Triage> | null;
 let scoreFails: boolean;
+/** What a value is once it is confirmed: one that was corrected stays corrected. */
+let settles: Fact["status"];
 // The review page records the file opening (the operations record), apart from actions.
 let opened: string[];
 
@@ -220,7 +222,7 @@ function factList(): FactList {
       { slot: "submission_documents", confidence: "0.912", values: 4, low: 1 },
       { slot: "loss_runs", confidence: "0.880", values: 1, low: 0 },
     ],
-    needs_attention: facts.filter((f) => f.status === "proposed" && f.flags.length > 0).length,
+    needs_attention: facts.filter((f) => f.contradicted || (f.status === "proposed" && f.flags.length > 0)).length,
   };
 }
 
@@ -235,6 +237,7 @@ beforeEach(() => {
   opened = [];
   triageAnswer = null;
   scoreFails = false;
+  settles = "confirmed";
   session.set("test-token");
   vi.stubGlobal(
     "fetch",
@@ -262,7 +265,7 @@ beforeEach(() => {
         if (confirm) {
           facts = facts.map((f) =>
             f.id === confirm[1]
-              ? { ...f, status: "confirmed", reviewed_by: "Priya V", reviewed_at: "2026-11-14T11:00:00Z" }
+              ? { ...f, status: settles, contradicted: false, reviewed_by: "Priya V", reviewed_at: "2026-11-14T11:00:00Z" }
               : f,
           ); // prettier-ignore
         } else if (override) {
@@ -415,6 +418,83 @@ describe("ReviewPage", () => {
     expect(opened).toHaveLength(1);
     expect(screen.getByText("Priya V, Nov 14, 11:00 AM")).toBeInTheDocument();
     expect(screen.queryByRole("button", { name: "Confirm" })).not.toBeInTheDocument();
+  });
+
+  const remarks = (name: RegExp) => within(row(name).closest("li")!).getAllByRole("listitem")
+    .map((li) => [li.textContent, li.getAttribute("data-notice")]);
+  const tinted = (name: RegExp) => /--row-|bg-row/.test(row(name).closest("li")!.className);
+
+  it("keeps a remark as plain text once a person has settled the value, and warns again when a later document differs", async () => {
+    const user = userEvent.setup();
+    const flags = ["The application (revised.xlsx) says 1300000"];
+    const warns = "The application (revised.xlsx) says $1,300,000";
+    facts = facts.map((f) => f.id === "f-revenue" ? { ...f, flags } : f);
+    const client = renderReview();
+    await screen.findByText("Annual revenue");
+    expect(tinted(/Annual revenue/)).toBe(true);
+    await user.click(row(/Annual revenue/));
+    expect(remarks(/Annual revenue/)).toEqual([[warns, "waiting"]]);
+    await user.click(screen.getByRole("button", { name: "Confirm" }));
+    await waitFor(() => expect(row(/Annual revenue/)).toHaveTextContent("Confirmed by a person"));
+    expect(remarks(/Annual revenue/)).toEqual([[warns, null]]);
+    await user.click(row(/Annual revenue/));
+    expect(tinted(/Annual revenue/)).toBe(false);
+
+    facts = facts.map((f) => f.id === "f-revenue" ? { ...f, contradicted: true } : f);
+    await act(() => client.invalidateQueries({ queryKey: ["facts", "s1"] }));
+    await waitFor(() => expect(row(/Annual revenue/)).toHaveTextContent("Check"));
+    expect(tinted(/Annual revenue/)).toBe(true);
+    await user.click(row(/Annual revenue/));
+    expect(remarks(/Annual revenue/)).toEqual([[warns, "waiting"]]);
+  });
+
+  it("settles the remark and the tint of a value whose source was not found with its correction", async () => {
+    facts = facts.map((f) => f.id === "f-tax" ? { ...f, status: "overridden", reviewed_by: "Priya V", reviewed_at: "2026-11-14T11:00:00Z" } : f);
+    renderReview("/submissions/s1/review");
+    await userEvent.click(await screen.findByRole("button", { name: /Federal tax ID/ }));
+    expect(remarks(/Federal tax ID/)).toEqual([["The quoted text was not found at page 1", null]]);
+    await userEvent.click(row(/Federal tax ID/));
+    expect(tinted(/Federal tax ID/)).toBe(false);
+  });
+
+  // What the program stores after "says", and the value the file holds.
+  it.each<[Fact["value_type"], Fact["value"], string, string, string]>([
+    ["date", "2027-02-10", "2027-03-10", "Feb 10, 2027", "Mar 10, 2027"],
+    ["money", "400000", "450000", "$400,000", "$450,000"],
+    ["money", "1250.50", "1250.75", "$1,250.50", "$1,250.75"],
+    ["number", "0.25", "12.5", "0.25", "12.5"],
+    ["integer", 1990, "1991", "1990", "1991"],
+    ["boolean", true, "False", "Yes", "No"],
+    ["boolean", false, "True", "No", "Yes"],
+    ["choice", "frame", "masonry_non_combustible", "Frame", "Masonry non-combustible"],
+    ["lines", ["property"], "General liability, Property", "Property", "General liability, Property"],
+    ["lines", ["property"], "['general_liability', 'property']", "Property", "General liability, Property"],
+    ["text", "Elm Works", "450000", "Elm Works", "450000"],
+  ])("writes a %s that another document gives as the line above it", async (value_type, value, said, above, below) => {
+    const flags = [`The application (list (2).xlsx) says ${said}`];
+    facts = [fact({ id: "f-one", label: "One value", value, value_type, flags })];
+    renderReview();
+    await userEvent.click(await screen.findByRole("button", { name: /One value/ }));
+    expect(row(/One value/)).toHaveTextContent(`One value${above}`);
+    expect(remarks(/One value/)).toEqual([[`The application (list (2).xlsx) says ${below}`, "waiting"]]);
+  });
+
+  it("writes both dates of a sentence across the documents, and leaves one in a file's name alone", async () => {
+    const flags = ["Across documents: The effective date differs: app 2027-01-05.pdf says 2027-02-10; the broker's email says 2027-03-01"];
+    facts = [fact({ id: "f-date", label: "Effective date", value: "2027-02-10", value_type: "date", flags })];
+    renderReview();
+    await userEvent.click(await screen.findByRole("button", { name: /Effective date/ }));
+    expect(remarks(/Effective date/)[0]![0]).toBe("Across documents: The effective date differs: app 2027-01-05.pdf says Feb 10, 2027; the broker's email says Mar 1, 2027");
+  });
+
+  it("says at the source when a document was received that shares its name", async () => {
+    listed = documents.map((d) => ({ ...d, received: "received Jan 1, 2027, 10:02 PM" }));
+    facts = facts.map((f) => f.id === "f-tax" ? { ...f, source_type: "delivery" } : f);
+    renderReview();
+    await userEvent.click(await screen.findByRole("button", { name: /^Paid/ }));
+    expect(screen.getByText("acme_loss_runs.xlsx, received Jan 1, 2027, 10:02 PM, cell Claims!I2")).toBeInTheDocument();
+    await userEvent.click(screen.getByRole("button", { name: /Federal tax ID/ }));
+    expect(screen.getByText("Delivered with acme_application.pdf, received Jan 1, 2027, 10:02 PM, page 1")).toBeInTheDocument();
   });
 
   it("corrects a value only with a reason", async () => {
@@ -612,6 +692,35 @@ describe("ReviewPage", () => {
     await userEvent.click(await screen.findByRole("button", { name: "Confirm" }));
     await waitFor(() => expect(within(values()).queryByRole("button", { name: /Federal tax ID/ })).toBeNull());
     expect(changes()).toEqual([expect.stringMatching(/^~~Unconfirmed~~ \*\*Confirmed by you\*\*\. Federal tax ID is still 00-0000001\./)]);
+  });
+
+  it.each([
+    ["confirmed", "Confirmed by a person"],
+    ["overridden", "Corrected by a person"],
+  ] as const)("asks for a %s value again when a later paper gives another one", async (status, after) => {
+    facts = facts.map((f) => f.id === "f-revenue" ? { ...f, status, reviewed_by: "Priya V", contradicted: true } : f);
+    renderReview();
+    await userEvent.click(await screen.findByRole("button", { name: "Needs attention (2)" }));
+    expect(row(/Annual revenue/)).toHaveTextContent("Check");
+    expect(row(/Annual revenue/)).not.toHaveTextContent("by a person");
+    await userEvent.click(row(/Annual revenue/));
+    expect(screen.getByRole("button", { name: "Correct" })).toBeVisible();
+    settles = status;
+    await userEvent.click(screen.getByRole("button", { name: "Confirm" }));
+    await waitFor(() => expect(changes()).toEqual([expect.stringMatching(/^~~Needs attention~~ \*\*Confirmed by you\*\*\. Annual revenue is still \$1,250,000\./)]));
+    expect(screen.getByRole("button", { name: "Needs attention (1)" })).toBeVisible();
+    await userEvent.click(screen.getByRole("button", { name: /^All/ }));
+    expect(row(/Annual revenue/)).toHaveTextContent(after);
+  });
+
+  it("tells two papers with one name apart by when they came", async () => {
+    listed = documents.map((d) => ({ ...d, filename: "application.pdf", received: d.id === "d-app" ? "received Dec 12, 2026" : "received Dec 14, 2026" }));
+    renderReview();
+    await screen.findByText("Federal tax ID");
+    expect(screen.getAllByRole("tab").map((t) => t.textContent)).toEqual([
+      "Applicationapplication.pdfreceived Dec 12, 2026",
+      "Loss runapplication.pdfreceived Dec 14, 2026",
+    ]);
   });
 
   it("filters to the values that need attention", async () => {
@@ -909,6 +1018,24 @@ describe("ReviewPage", () => {
       await userEvent.click(row(/Paid/));
       expect(nexts()).toEqual([]);
       expect(frame()).not.toHaveClass("border");
+    });
+
+    it("opens the value of the record it names, and once that is decided the file leads to those left as they were", async () => {
+      on = { stage: "in_review", assigned_underwriter: priya };
+      actions = [...ACTIONS, allowed("adjust_endorsements")];
+      const tax = facts.find((f) => f.id === "f-tax")!;
+      facts = [
+        { ...tax, id: "f-other", subject_type: "named_insured", subject_id: "n1", subject_label: "Named insured 1" },
+        ...facts.map((f) => f === tax ? { ...f, status: "confirmed" as const, contradicted: true } : f),
+      ];
+      const client = renderReview("/submissions/s1/review?field=tax_id&subjects=i1");
+      client.setQueryData(["looked", "s1", "values"], ["effective_date", "tax_id"]);
+      await screen.findByRole("button", { name: /Federal tax ID.*Check/, expanded: true });
+      expect(nexts()).toEqual(["Confirm, Correct"]);
+      await userEvent.click(screen.getByRole("button", { name: "Confirm" }));
+      await waitFor(() => expect(nexts()).toEqual(["Back to the review"]));
+      expect(facts.map((f) => [f.id, f.status]).slice(0, 2)).not.toContainEqual(["f-other", "confirmed"]);
+      expect(client.getQueryData(["looked", "s1", "values"])).toBeUndefined();
     });
 
     it("points nowhere during confirmation of all verified values or after a failed read", async () => {

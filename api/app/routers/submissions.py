@@ -12,6 +12,7 @@ from app.ai_check import check
 from app.auth.deps import DbSession, require
 from app.auth.permissions import Permission
 from app.enums import ActorType, QueueTab
+from app.intake import notes
 from app.key_figures import KeyFiguresOut, key_figures
 from app.models import Submission, User
 from app.queue import filters as filtering
@@ -96,7 +97,10 @@ def queue_filters(db: DbSession, user: Reader) -> QueueFilters:
 
 def submission_detail(db: Session, user: User, submission: Submission) -> SubmissionDetail:
     """One submission in full (`app.queue.shapes`); the stage routers answer with it."""
-    return shapes.submission_detail(db, user, submission)
+    found = shapes.submission_detail(db, user, submission)
+    for note in (*found.attention, *found.conflicts):
+        note.message = notes.on_screen(note.message)
+    return found
 
 
 @router.get("/{submission_id}")

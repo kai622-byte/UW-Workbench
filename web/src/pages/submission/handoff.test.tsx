@@ -81,6 +81,25 @@ describe("the hand-off", () => {
     if (!check.running) expect(screen.queryByText(/still running/)).toBeNull();
   });
 
+  const contradicted = (n: number) => Array.from({ length: n }, () => ({ kind: "contradicted_value", field: "tax_id", subject_id: "i1", line: null, label: "Federal tax ID differs in a later document" }));
+  const warning = { code: "paper_differs", fields: [], text: "revised_application.xlsx differs from the file in 45 values: building value (45)", label: null, was: null, now: null, stays: null };
+  it.each([
+    ["some of them", 3, 2, 1, true, "3 items are still open, 2 of them in the warning above, and the score of 50 is preliminary. You can hand off anyway."],
+    ["one of them, and the score holds", 3, 1, 1, false, "3 items are still open, 1 of them in the warning above. You can hand off anyway."],
+    ["both", 2, 2, 1, true, "2 items are still open, both in the warning above, and the score of 50 is preliminary. You can hand off anyway."],
+    ["all of three", 3, 3, 1, true, "3 items are still open, all in the warning above, and the score of 50 is preliminary. You can hand off anyway."],
+    ["the only one", 1, 1, 1, true, "1 item is still open, the one in the warning above, and the score of 50 is preliminary. You can hand off anyway."],
+    ["some of them, in several warnings", 4, 2, 2, true, "4 items are still open, 2 of them in the warnings above, and the score of 50 is preliminary. You can hand off anyway."],
+    ["none of them", 3, 0, 1, true, "3 items are still open and the score of 50 is preliminary. You can hand off anyway."],
+    ["some of them, whose warning is gone already", 3, 2, 0, true, "3 items are still open and the score of 50 is preliminary. You can hand off anyway."],
+  ])("says which of the open items the warnings above name: %s", async (_which, count, named, warnings, preliminary, words) => {
+    vi.spyOn(api, "findings").mockResolvedValue({ needs_attention: count, missing: [...contradicted(named), { kind: "proposed_value", field: "sic_code", line: null, label: "SIC code is unconfirmed" }], documents: [] } as unknown as Findings);
+    vi.mocked(api.handoff).mockResolvedValue({ ...recommended, warnings: Array.from({ length: warnings }, () => warning) } as Handoff);
+    if (preliminary) vi.mocked(api.aiCheck).mockResolvedValue(aiCheck());
+    show();
+    expect(await screen.findByText(words)).toBeVisible();
+  });
+
   const other = { assigned_underwriter: { id: "halima", name: "Halima Osei" } };
   const never = { version_number: null, ran_at: null, current_version_number: 3 };
   it.each([

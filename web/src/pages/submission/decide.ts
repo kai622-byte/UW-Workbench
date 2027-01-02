@@ -1,10 +1,10 @@
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { useRef } from "react";
 
-import { missingNames } from "@/lib/next-step";
+import { inWarnings, missingNames } from "@/lib/next-step";
 import { seen, showChange } from "@/lib/use-change";
 import { fullStop, pair, stageChange as stageWords, type Change, type Words } from "@/lib/what-changed";
-import { api, ApiError, failureWords, FILE_CHANGED, FILE_CHANGED_MESSAGE, type ActivityEvent, type SubmissionDetail } from "@/lib/api";
+import { api, ApiError, failureWords, FILE_CHANGED, FILE_CHANGED_MESSAGE, type ActivityEvent, type Findings, type SubmissionDetail } from "@/lib/api";
 import { useAuth } from "@/lib/auth";
 
 import type { PanelProps } from "./shared";
@@ -58,6 +58,7 @@ export function useDecision({ submission: s, onChanged, onDecided }: PanelProps)
     }
 
     const before = seen(client, s.id);
+    const named = inWarnings(client.getQueryData<Findings>(["findings", s.id]));
     let file: SubmissionDetail;
     let already = false;
     let mine = true;
@@ -101,7 +102,7 @@ export function useDecision({ submission: s, onChanged, onDecided }: PanelProps)
         send_on: missing ? `You sent the file on to review without ${missing}${fullStop(missing)}` : "You sent the file on to review.",
         decline: "You declined this file.", withdraw: "You withdrew this file.", hand_off: "You handed the file off.",
       };
-      const open = input.what === "hand_off" && before.open;
+      const open = input.what === "hand_off" && before.open && before.open - named;
       const extra: Words = input.what === "hand_off" && before.warnings
         ? [" Warnings: ", pair(before.warnings, 0), ", kept in Activity."] : [];
       if (open) extra.push(open === 1 ? " The open item stays listed in Findings."

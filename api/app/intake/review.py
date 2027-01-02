@@ -17,6 +17,7 @@ from app import facts as facts_module
 from app.clearance.wording import date_words
 from app.enums import Evidence, ExtractionSlot, FactSource, FactStatus
 from app.extraction import confidence, fields
+from app.intake import notes
 from app.models import (
     Building,
     Exposure,
@@ -181,7 +182,9 @@ def _label(fact: Fact, spec: fields.FieldSpec | None) -> str:
     return spec.label
 
 
-def _fact_out(fact: Fact, labels: _Labels, reviewers: dict[uuid.UUID, str]) -> FactOut:
+def _fact_out(
+    fact: Fact, labels: _Labels, reviewers: dict[uuid.UUID, str], *, contradicted: bool
+) -> FactOut:
     found = fields.spec_for_fact(fact.subject_type, fact.field)
     spec = found[1] if found else None
     return FactOut(
@@ -211,6 +214,7 @@ def _fact_out(fact: Fact, labels: _Labels, reviewers: dict[uuid.UUID, str]) -> F
         reviewed_at=fact.reviewed_at,
         estimated=fact.estimated,
         may_be_estimated=bool(spec and spec.may_be_estimated),
+        contradicted=contradicted,
     )
 
 
@@ -227,13 +231,20 @@ def fact_list(db: Session, submission: Submission, *, name_groups: bool = True) 
     labels = _Labels(db, submission, facts, name_groups=name_groups)
     reviewers = people_names(db, (f.reviewed_by_user_id for f in facts), submission.organisation_id)
     facts.sort(key=labels.sort_key)
+    contradicted = notes.contradicted(db, submission)
+    again = {f.id for f in facts if notes.key_of_fact(f) in contradicted}
+    rows = [_fact_out(f, labels, reviewers, contradicted=f.id in again) for f in facts]
+    if name_groups:  # A model is given the remarks as they are stored.
+        said = notes.remarks(db, submission, facts)
+        for row in rows:
+            row.flags = said[row.id]
     counts = FactCounts()
     for fact in facts:
         setattr(counts, fact.status.value, getattr(counts, fact.status.value) + 1)
     return FactList(
-        facts=[_fact_out(f, labels, reviewers) for f in facts],
+        facts=rows,
         counts=counts,
-        needs_attention=sum(1 for f in facts if _needs_attention(f)),
+        needs_attention=sum(1 for f in facts if _needs_attention(f)) + len(again),
         confidence=_confidence_by_slot(db, facts),
     )
 
@@ -289,10 +300,11 @@ def _reviewed_label(fact: Fact) -> str:
 
 
 def confirm(db: Session, submission: Submission, user: User, facts: list[Fact]) -> None:
-    """Accept proposed values as they stand, logged as one event."""
+    """Accept values as they stand, logged as one event. A correction stays one."""
     now = datetime.now(UTC)
     for fact in facts:
-        fact.status = FactStatus.CONFIRMED
+        if fact.status == FactStatus.PROPOSED:
+            fact.status = FactStatus.CONFIRMED
         fact.reviewed_by_user_id = user.id
         fact.reviewed_at = now
     one = facts[0]

@@ -3,7 +3,7 @@ import { useRef } from "react";
 
 import { api, ApiError, failureWords, FILE_CHANGED, FILE_CHANGED_MESSAGE, openFile, type ActivityEvent, type Findings, type Handoff, type SubmissionDetail, type Triage } from "@/lib/api";
 import { useAuth } from "@/lib/auth";
-import { changed, figures, followed, lastChange, type Change, type Seen, type Words } from "@/lib/what-changed";
+import { changed, figures, followed, lastChange, openItems, type Change, type Seen, type Words } from "@/lib/what-changed";
 import { loadFindings } from "@/pages/submission/risk/pieces";
 
 type Saved = Pick<Change, "at" | "did"> & Partial<Pick<Change, "marks" | "started" | "by" | "entry" | "version" | "trigger">> & { follows?: boolean | "unscored" | Words };
@@ -20,9 +20,9 @@ export function seen(client: QueryClient, file: string): Seen {
     const state = client.getQueryState<T>([key, file]);
     return state?.isInvalidated ? undefined : state?.data;
   }
+  const findings = read<Findings>("findings");
   return {
-    triage: read<Triage>("triage"),
-    open: read<Findings>("findings")?.needs_attention,
+    triage: read<Triage>("triage"), open: findings?.needs_attention, items: openItems(findings),
     endorsements: count(read<Handoff>("handoff")),
     warnings: read<Handoff>("handoff")?.warnings?.filter((w) => !w.stays).length,
   };
@@ -65,7 +65,7 @@ export async function follow(client: QueryClient, change: Change, refresh = fals
       const newer = previous ? now.id !== previous.id : event && Date.parse(now.computed_at) > Date.parse(event.occurred_at);
       if (!newer) return;
     }
-    const result = figures(before, { triage, open: findings.needs_attention, endorsements: count(handoff) });
+    const result = figures(before, { triage, open: findings.needs_attention, items: openItems(findings), endorsements: count(handoff) });
     lastChange.add(change, { marks: { ...change.marks, ...changed(result[0]) }, followed: followed(...result) });
   } catch {
     if (change.followed !== "unscored") lastChange.add(change, { followed: "failed" });

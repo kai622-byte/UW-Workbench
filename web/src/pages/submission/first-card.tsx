@@ -127,6 +127,7 @@ function OpenItems({ findings, omit, ask }: { findings: Findings; omit: Findings
 function Next(props: PanelProps) {
   const { submission: s, claim, can, decided } = props;
   const { user } = useAuth();
+  const client = useQueryClient();
   const [opened] = useState(Date.now);
   const review = s.stage === "in_review";
   const since = decided?.started ? decided.at : null;
@@ -144,7 +145,10 @@ function Next(props: PanelProps) {
   const waiting = useQuery(waitingQuery(s.id));
   const w = waiting.data?.current;
   const wait = waitsOnOthers(waiting.data);
-  const value = review ? proposedValue(findings.data) : valueToCheck(s, findings.data);
+  // The contradicted values they were led to, kept by this window until one is decided (`pages/Review.tsx`).
+  const queryKey = ["looked", s.id, "values"];
+  const { data: seen = [] } = useQuery<string[]>({ queryKey, queryFn: skipToken, gcTime: Infinity });
+  const value = review ? proposedValue(findings.data, seen) : valueToCheck(s, findings.data, seen);
   const recommended = recommendedCount(handoff.data);
   const came = useLastChange(s.id);
   const step = came?.documents ? CAME_IN : waiting.isPending || findings.isPending || triage.isPending ? null : review
@@ -164,7 +168,10 @@ function Next(props: PanelProps) {
         </div>
       )}
       {review && findings.isError && step !== CAME_IN ? <Failed what="findings" error={findings.error} retry={findings.refetch} />
-        : step ? <Row step={step} claim={claim} first={!review} onFollow={() => looked(came)} /> : <Working>Loading…</Working>}
+        : step ? <Row step={step} claim={claim} first={!review} onFollow={() => {
+          looked(came);
+          if (value && step.sentence === value.label) client.setQueryData(queryKey, [...seen, value.field]);
+        }} /> : <Working>Loading…</Working>}
       {waiting.isError && <Failed verb="check" what="whether this file waits on somebody" error={waiting.error} retry={waiting.refetch} />}
       {review && (
         <>

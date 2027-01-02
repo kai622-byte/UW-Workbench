@@ -205,6 +205,7 @@ function InsuredCard({ submission: s }: PanelProps) {
 /** What the checks across documents found: values that disagree, totals that do not add up. */
 function ConflictsCard({ submission: s }: PanelProps) {
   const count = s.conflicts.length;
+  const open = s.conflicts.filter((item) => !item.settled).length;
   const more = count - 3;
   return (
     <Card>
@@ -223,7 +224,7 @@ function ConflictsCard({ submission: s }: PanelProps) {
         ) : (
           <>
             <p>
-              {plural(count, "conflict")}{s.conflicts.some((item) => !item.settled) && " to check"} across the documents
+              {plural(open || count, "conflict")}{open > 0 && " to check"} across the documents
             </p>
             <NoticeList
               aria-label="Conflicts across documents"
