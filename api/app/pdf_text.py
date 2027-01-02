@@ -80,7 +80,7 @@ class _Lines(TextExtraction):
             try:
                 self._encodings[id(font)] = _as_before(font, self.font_resources[name])
             except TypeError:  # its flags are needed and are no number: left out, as before
-                del self.fonts[name], self.font_resources[name]
+                del self.fonts[name]
 
     def process_operation(self, operator: bytes, operands: list[Any]) -> None:
         if operator in self.operation_handlers:

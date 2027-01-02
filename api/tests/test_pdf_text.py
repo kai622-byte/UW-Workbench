@@ -73,7 +73,8 @@ STORED: dict[str, str] = {
     "a_default_beside_no_descendant": "AA AA",
     "a_default_in_a_descendant_of_a_simple_font": "abcd",
     "flags_that_are_null": "12 5",
-    "flags_that_are_null_and_needed": "\ufffd\ufffd\ufffd",
+    "flags_that_are_null_and_needed_for_a_letter": "\ufffd\ufffd\ufffd",
+    "flags_that_are_null_and_needed_for_a_space": "\ufffd\ufffd \ufffd",
     "a_limit_that_outlives_q": "x\n125",
     "a_limit_forgotten_at_the_next_text": "12345",
     "two_font_changes_in_a_row": "125",
@@ -465,12 +466,15 @@ def _referenced_default_width(writer: PdfWriter) -> DictionaryObject:
     )
 
 
-def _flags_that_are_null(writer: PdfWriter, *missing_width: int) -> DictionaryObject:
-    """7.1.0 left such a font out, unless it gave the width of a letter it does not list."""
+def _flags_that_are_null(
+    writer: PdfWriter, missing_width: int | None = 500, first: int = 32
+) -> DictionaryObject:
+    """7.1.0 left such a font out, unless it gave the width of a space and of the letters it
+    does not list."""
     descriptor = _dictionary(Type=NameObject("/FontDescriptor"), Flags=NullObject())
-    for width in missing_width:
-        descriptor[NameObject("/MissingWidth")] = _number(width)
-    return _truetype(32, [250] + [556] * 90, FontDescriptor=writer._add_object(descriptor))
+    if missing_width:
+        descriptor[NameObject("/MissingWidth")] = _number(missing_width)
+    return _truetype(first, [250] + [556] * 90, FontDescriptor=writer._add_object(descriptor))
 
 
 def _a_default_width_below_zero(writer: PdfWriter) -> DictionaryObject:
@@ -656,12 +660,17 @@ ODD_DEFAULT_PAGES: dict[str, Callable[[], bytes]] = {
         b"BT /F1 10 Tf 1 0 0 1 50 700 Tm (ab) Tj 1 0 0 1 61 700 Tm (cd) Tj ET",
     ),
     "flags_that_are_null": partial(
-        _in_font,
-        lambda writer: _flags_that_are_null(writer, 500),
-        _line(b"(12) Tj 12.4 0 Td (5) Tj"),
+        _in_font, _flags_that_are_null, _line(b"(12) Tj 12.4 0 Td (5) Tj")
     ),
-    "flags_that_are_null_and_needed": partial(
-        _in_font, _flags_that_are_null, _line(b"(12) Tj 11.2 0 Td (5) Tj")
+    "flags_that_are_null_and_needed_for_a_letter": partial(
+        _in_font,
+        partial(_flags_that_are_null, missing_width=None),
+        _line(b"(12) Tj 11.2 0 Td (5) Tj"),
+    ),
+    "flags_that_are_null_and_needed_for_a_space": partial(
+        _in_font,
+        partial(_flags_that_are_null, first=33),
+        _line(b"(12) Tj 11.9 0 Td (5) Tj"),
     ),
 }
 
@@ -1285,7 +1294,7 @@ def _runs_out_of_memory_at(step: int, read: Callable[[], object]) -> bool:
         "type3_widths",
         "a_referenced_default_width",
         "a_type1_font_with_its_own_table",
-        "flags_that_are_null_and_needed",
+        "flags_that_are_null_and_needed_for_a_letter",
     ],
 )
 def test_memory_running_out_at_any_point_leaves_the_page_as_found(name: str) -> None:
