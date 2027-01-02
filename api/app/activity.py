@@ -42,7 +42,12 @@ def record(
     endorsements on entering review) does not raise it again: it follows from a change
     the version already counts, and would otherwise refuse the very person whose action
     started it a moment after their screen was redrawn. A read may log a consequence
-    too, such as a summary going stale after a cited fact changed."""
+    too, such as a summary going stale after a cited fact changed.
+
+    An entry cannot lose a word later: deleting an email blanks whole entries, and only those
+    `app/intake/deletion.py` selects. One that is to stand after that, such as a decision's, says
+    what it says of the file in the code's own words (a field's label, a kind of warning), never
+    with a value, a warning's sentence or `fields`, or a paper's name (`app/handoff/settled.py`)."""
     if user is None and (actor_type in (None, ActorType.USER) or not actor_label):
         raise ValueError("an event needs a user, or a non-user actor type with a label")
     event = ActivityEvent(

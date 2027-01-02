@@ -1374,10 +1374,14 @@ class LossGridOut(BaseModel):
 
 
 class MissingItemOut(BaseModel):
-    kind: Literal["field", "governing_state", "loss_run_year", "proposed_value", "document"]
+    kind: Literal[
+        "field", "governing_state", "loss_run_year", "contradicted_value", "proposed_value",
+        "document",
+    ]  # fmt: skip
     label: str
     line: Line | None = None
     field: str | None = None
+    subject_id: uuid.UUID | None = None  # the record of a contradicted value
 
 
 # deliveries

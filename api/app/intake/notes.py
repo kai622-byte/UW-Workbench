@@ -248,7 +248,9 @@ def _disagreements(db: Session, files: Sequence[Submission]) -> dict[uuid.UUID, 
             if left is None:
                 kept.append(note)
             elif left and note["code"] == DIFFERS:
-                kept.append({**note, "message": message + _differs(left), "values": left})
+                words = _differs(left)
+                said = {"message": message + words, "logged": f"A document {_DIFFERS}{words}"}
+                kept.append({**note, **said, "values": left})
             elif not lines.issuperset(map(key_of, left)):
                 message = message.removeprefix(CROSS_DOCUMENT_PREFIX)
                 kept.append({**note, "message": message, "values": left})
@@ -327,16 +329,16 @@ def counted(db: Session, files: list[Submission]) -> dict[uuid.UUID, list[Note]]
 def of(db: Session, submission: Submission) -> list[Note]:
     """All of a file's, the settled ones last. After a hand-off a warning about a paper stays
     to read; one about a value stands beside the hand-off and in the log, unless it changed
-    again. Which papers' were settled, the hand-off's own list says: they carry no time."""
+    again. Of a warning that carries no time the hand-off's own list says it was settled."""
     found = _current(db, [submission])[submission.id]
     if found and (event := last_hand_off(db, submission, stands=True)):
         listed = {line.get("same") for line in (event.details or {}).get("settled", [])}
         day = event.occurred_at.astimezone(clock.zone(db, submission.organisation_id)).date()
         kept = []
         for note in found:
-            changed = [datetime.fromisoformat(c["at"]) for c in note.get("changed") or []]
-            text = note["message"]
-            settled = max(changed) <= event.occurred_at if changed else same(text) in listed
+            at = [note["came"]] if "came" in note else [c["at"] for c in note.get("changed") or []]
+            text, last = note["message"], max(map(datetime.fromisoformat, at), default=None)
+            settled = last <= event.occurred_at if last else same(text) in listed
             if settled and note["code"] == "decision_may_not_hold":
                 continue
             text = f"{text} · settled by the hand-off on {date_words(day)}"

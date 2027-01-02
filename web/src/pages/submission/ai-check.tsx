@@ -44,10 +44,10 @@ function useFigures(id: string) {
   };
 }
 
-export function Preliminary({ file, open }: { file: string; open?: number }) {
+export function Preliminary({ file, open, named, warnings }: { file: string; open?: number; named: number; warnings: number }) {
   const { score } = useFigures(file);
   const { data } = useCheck(file);
-  const words = stillOpen(open, data?.gap ? score : null);
+  const words = stillOpen(open, data?.gap ? score : null, named, warnings);
   return words && <p className="w-full">{words}</p>;
 }
 

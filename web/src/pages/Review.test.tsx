@@ -943,6 +943,24 @@ describe("ReviewPage", () => {
       expect(frame()).not.toHaveClass("border");
     });
 
+    it("opens the value of the record it names, and once that is decided the file leads to those left as they were", async () => {
+      on = { stage: "in_review", assigned_underwriter: priya };
+      actions = [...ACTIONS, allowed("adjust_endorsements")];
+      const tax = facts.find((f) => f.id === "f-tax")!;
+      facts = [
+        { ...tax, id: "f-other", subject_type: "named_insured", subject_id: "n1", subject_label: "Named insured 1" },
+        ...facts.map((f) => f === tax ? { ...f, status: "confirmed" as const, contradicted: true } : f),
+      ];
+      const client = renderReview("/submissions/s1/review?field=tax_id&subjects=i1");
+      client.setQueryData(["looked", "s1", "values"], ["effective_date", "tax_id"]);
+      await screen.findByRole("button", { name: /Federal tax ID.*Check/, expanded: true });
+      expect(nexts()).toEqual(["Confirm, Correct"]);
+      await userEvent.click(screen.getByRole("button", { name: "Confirm" }));
+      await waitFor(() => expect(nexts()).toEqual(["Back to the review"]));
+      expect(facts.map((f) => [f.id, f.status]).slice(0, 2)).not.toContainEqual(["f-other", "confirmed"]);
+      expect(client.getQueryData(["looked", "s1", "values"])).toBeUndefined();
+    });
+
     it("points nowhere during confirmation of all verified values or after a failed read", async () => {
       on = { stage: "in_review", assigned_underwriter: priya };
       actions = [...ACTIONS, allowed("adjust_endorsements")];

@@ -206,6 +206,19 @@ describe("every other decision", () => {
   });
 
   it.each([
+    [1, " The open item stays listed in Findings."],
+    [0, ""],
+  ])("a hand-off leaves out the values of a later paper, which it settles: %i other open", async (others, words) => {
+    answers = { [PATH.hand_off]: json({ ...file("ready_for_rating", 8), stage_label: "Ready for rating" }) };
+    const { run, client } = mount();
+    const missing = ["contradicted_value", "contradicted_value", ...Array.from({ length: others }, () => "proposed_value")].map((kind) => ({ kind }));
+    client.setQueryData(["findings", "s1"], { needs_attention: missing.length, missing });
+    await run("hand_off");
+    expect(lastChange.get()!.did.map((w) => (typeof w === "string" ? w : `~~${w.was}~~ **${w.now}**`)).join(""))
+      .toBe(`You handed the file off. Stage: ~~Triaged~~ **Ready for rating**.${words} In the work queue it is now under Ready for rating.`);
+  });
+
+  it.each([
     ["send_on", "in_review", "In review", "overview", "You sent the file on to review without payroll. Stage: ~~Triaged~~ **In review**. In the work queue it is now under In review."],
     ["withdraw", "withdrawn", "Withdrawn", "triage/decisions", "You withdrew this file. Stage: ~~Triaged~~ **Withdrawn**. In the work queue it is now under Closed, in “History and all files”."],
     ["hand_off", "ready_for_rating", "Ready for rating", "overview", "You handed the file off. Stage: ~~Triaged~~ **Ready for rating**. The 3 open items stay listed in Findings. In the work queue it is now under Ready for rating."],

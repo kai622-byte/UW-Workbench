@@ -389,10 +389,12 @@ export interface LossGrid {
 }
 
 export interface MissingItem {
-  kind: "field" | "governing_state" | "loss_run_year" | "proposed_value" | "document";
+  kind: "field" | "governing_state" | "loss_run_year" | "contradicted_value" | "proposed_value" | "document";
   label: string;
   line: Line | null;
   field: string | null;
+  /** Of a contradicted value: its record. */
+  subject_id?: string | null;
 }
 
 export interface Sender {

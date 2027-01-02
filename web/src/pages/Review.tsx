@@ -123,6 +123,7 @@ export function ReviewPage() {
     void queryClient.invalidateQueries({ queryKey: ["submission", id] });
     // A stale finding would offer the value just checked while the next one loads.
     queryClient.removeQueries({ queryKey: ["findings", id], exact: true, type: "inactive" });
+    queryClient.removeQueries({ queryKey: ["looked", id, "values"] });
     void queryClient.invalidateQueries({ queryKey: ["ask", id] });
     void queryClient.invalidateQueries({ queryKey: ["activity", id] });
   }
@@ -142,8 +143,8 @@ export function ReviewPage() {
 
   const all = useMemo(() => facts.data?.facts ?? [], [facts.data]);
   // After a hand-off a link leads to a value somebody has changed, whatever its state.
-  const linked = field ? all.find((f) => f.field === field
-    && (handed ? !focus.size || focus.has(f.subject_id) : f.status === "proposed")) : null;
+  const linked = field ? all.find((f) => f.field === field && (!focus.size || focus.has(f.subject_id))
+    && (handed || f.contradicted || f.status === "proposed")) : null;
   const selection = choice?.field === field ? choice : linked && { id: linked.id, fromLink: true };
   const selectedId = selection?.id;
   const selected = all.find((fact) => fact.id === selectedId) ?? null;

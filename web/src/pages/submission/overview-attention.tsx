@@ -6,6 +6,7 @@ import { Marked } from "@/components/ui/marks";
 import { Failed } from "@/components/ui/states";
 import type { Findings } from "@/lib/api";
 import { plural } from "@/lib/format";
+import { isValue } from "@/lib/next-step";
 import { useTopicLink } from "@/lib/url-state";
 
 import { loadFindings } from "./risk/pieces";
@@ -29,11 +30,11 @@ function Items({ items }: { items: string[] }) {
 
 export function reviewItems(f: Findings, omit?: Findings["missing"][number] | null) {
   const checks = [
-    ...f.missing.filter((m) => m !== omit && m.kind === "proposed_value").map((m) => m.label),
+    ...f.missing.filter((m) => m !== omit && isValue(m)).map((m) => m.label),
     ...f.unevaluated.map((r) => `${r.name} needs ${r.missing_labels.join(", ")}`),
     ...f.notes.map((n) => n.text),
   ];
-  const missing = [...f.missing.filter((m) => m.kind !== "proposed_value"), ...f.documents];
+  const missing = [...f.missing.filter((m) => !isValue(m)), ...f.documents];
   return { checks, missing };
 }
 
